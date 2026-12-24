@@ -1,0 +1,116 @@
+/* The tempo to choose of a converted score (tempoBar.ts, item L33), downloaded with it: a band under the score, in the
+   place of the notes to check (doubtBar.css), which come after it. The tokens are style.css's. */
+.tempo-ask {
+  grid-area: find;
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.tempo-ask-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: calc(var(--hit) + 16px);
+  padding: 6px 4px 6px 14px;
+}
+/* (one thing at a time: the search over it; the notes to check and "how did it go?" after it) */
+.tempo-ask[hidden],
+.app:has(.find:not([hidden])) .tempo-ask,
+.app:has(.tempo-ask:not([hidden])) .doubts,
+body:has(.app[data-area='score'] .tempo-ask:not([hidden])) .cv-rate {
+  display: none;
+}
+.tempo-ask-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.tempo-ask-title {
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.tempo-ask-hint {
+  margin-top: 1px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* (Japanese breaks between phrases, not inside a word, where the browser knows how) */
+.tempo-ask-text:lang(ja) {
+  word-break: auto-phrase;
+}
+.tempo-ask-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.tempo-ask-fields select,
+.tempo-ask-fields input {
+  height: var(--hit);
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.tempo-ask-fields input {
+  width: 4em;
+  font-variant-numeric: tabular-nums;
+}
+.tempo-ask-note {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.tempo-ask-dot {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tempo-ask-fields .btn {
+  margin-left: 4px;
+}
+/* (typed, or chosen with the arrow keys: no arrows to touch, which take the number's room) */
+.tempo-ask-fields input {
+  appearance: textfield;
+}
+.tempo-ask-fields input::-webkit-inner-spin-button {
+  appearance: none;
+}
+/* (narrow, the fields under the question; not on a phone on its side, which has the width and no height) */
+@container (max-width: 780px) {
+  @media (min-height: 501px) {
+    .tempo-ask-row {
+      flex-wrap: wrap;
+    }
+    .tempo-ask-fields {
+      order: 1;
+      flex: 1 0 100%;
+      min-width: 0;
+      gap: 6px;
+      padding: 0 6px 4px 0;
+    }
+    .tempo-ask-fields select {
+      flex: 0 1 auto;
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
+  }
+}
+@media (max-height: 500px) {
+  .tempo-ask-row {
+    min-height: calc(var(--hit) + 4px);
+    padding-block: 2px;
+  }
+  .tempo-ask-hint {
+    display: none;
+  }
+}

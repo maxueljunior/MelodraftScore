@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createServer, get, type Server } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import { chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
@@ -20,6 +21,8 @@ const HOST = 'convert.melodraft.com';
 const FAKE = resolve('tests/unit/conversaoFake.mjs');
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const T = CONVERT_TEXTS.pt;
+/** A score of the converter, with a tempo, so that the app does not ask for one (item L33). */
+const SCORE = readFileSync('tests/fixtures/search-fixture.musicxml', 'utf8').replace('</attributes>', '$&<sound tempo="120"/>');
 
 /** Files the stand-ins understand: what they do is written in them. */
 const pdf = (text: string, name = 'coral.pdf', size = 0) => ({ name, mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from(`%PDF-1.7 ${text} `), Buffer.alloc(size, 0x20)]) });
@@ -207,7 +210,7 @@ test.describe('light version, Convert file with the service', () => {
       if (route.request().method() !== 'GET') return route.continue();
       await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { id: 'job', estimate_s: 40, elapsed_s: 5, pages: 1, engine: 'homr', ...job } });
     });
-    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync('tests/fixtures/search-fixture.musicxml') }));
+    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: SCORE }));
     const begin = async (name: string) => {
       await command(page);
       await choose(on, png('music sleep=100', name));
@@ -538,6 +541,98 @@ test.describe('light version, Convert file with the service', () => {
   });
 
   // Item L23z: the pages are centered by the stylesheet, so they move with no zoom when the view changes size
+  test('a photo with no tempo asks for one: put over the first note, undone, closed; with one, or from audio, nothing is asked (item L33)', async () => {
+    serve();
+    const marked = async (page: Page) => {
+      const { mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump());
+      const files = unzipSync(Buffer.from(mscz, 'base64'));
+      const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!]);
+      return [...mscx.matchAll(/<Tempo>[\s\S]*?<tempo>([\d.]+)<\/tempo>[\s\S]*?<text>([\s\S]*?)<\/text>/g)].map(([, speed, text]) => [Number(speed) * 60, text]);
+    };
+    const [asks, checks, slip] = ['#tempo-ask', '#doubts', '#cv-rate'];
+    const on = await open();
+    const { page } = on;
+    await choose(on, png('music notempo'));
+    await convert(on);
+    const ask = page.getByRole('region', { name: 'Andamento' });
+    await expect(ask).toContainText('Não achamos o andamento desta partitura. Quer escolher?', { timeout: 40_000 });
+    // One thing at a time: the notes to check and "how did it go?" come after it
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(1);
+    await expect(page.locator(checks)).toBeHidden();
+    await expect(page.locator(slip)).toBeHidden();
+    expect(await marked(page)).toEqual([]);
+    // By the keyboard: the figure, the number, Enter
+    const [figure, number] = [ask.getByRole('combobox', { name: 'Figura' }), ask.getByRole('spinbutton', { name: 'Batidas por minuto' })];
+    await figure.focus();
+    await figure.selectOption('Semínima pontuada');
+    await page.keyboard.press('Tab');
+    await expect(number).toBeFocused();
+    await page.keyboard.type('60');
+    await page.keyboard.press('Enter');
+    await expect(ask).toBeHidden();
+    await expect(page.locator('#score')).toBeFocused();
+    const dotted = [[90, '<sym>metNoteQuarterUp</sym><sym>space</sym><sym>metAugmentationDot</sym> = 60']];
+    expect(await marked(page)).toEqual(dotted);
+    await expect(page.locator(checks)).toBeVisible();
+    await expect(page.locator(slip)).toBeVisible();
+    // One step to undo, which asks again; and again
+    await page.keyboard.press('Control+z');
+    await expect(ask).toBeVisible();
+    expect(await marked(page)).toEqual([]);
+    await page.keyboard.press('Control+Shift+z');
+    await expect(ask).toBeHidden();
+    expect(await marked(page)).toEqual(dotted);
+    await page.keyboard.press('Control+z');
+    // Nothing without a number, and none out of what a score takes
+    await number.fill('');
+    await ask.getByRole('button', { name: 'Pôr andamento' }).click();
+    await expect(number).toBeFocused();
+    await number.fill('9');
+    await number.press('Tab');
+    await expect(number).toHaveValue('20');
+    // Closed, it stays closed, and the score has none
+    await ask.getByRole('button', { name: 'Fechar sem andamento' }).click();
+    await expect(ask).toBeHidden();
+    await expect(page.locator(checks)).toBeVisible();
+    expect(await marked(page)).toEqual([]);
+
+    // With a tempo nothing is asked, nor downloaded; what is heard has its own
+    await on.done();
+    for (const file of [png('music range'), wav('music')]) {
+      const other = await open();
+      await choose(other, file);
+      if (file.name.endsWith('.wav')) await other.dialog.getByRole('radio').first().check();
+      await convert(other);
+      await expect(other.page.locator(slip)).toBeVisible({ timeout: 40_000 });
+      expect(await other.page.evaluate(() => performance.getEntriesByType('resource').some((r) => /tempoBar/.test(r.name)))).toBe(false);
+      // (a range stays as it is printed, and plays in the middle of it: 111 eighth notes a minute)
+      if (file.name.endsWith('.png')) expect(await marked(other.page)).toEqual([[55.5, '(<sym>metNote8thUp</sym> = 96 - 126)']]);
+      await other.done();
+    }
+
+    // On a phone and on a tablet, by touch, within the screen
+    const phone = await open(true);
+    await choose(phone, pdf('music notempo'));
+    await convert(phone);
+    const there = phone.page.locator(asks);
+    await expect(there).toBeVisible({ timeout: 40_000 });
+    for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
+      await phone.page.setViewportSize({ width, height });
+      for (const field of await there.locator('select, input, button').all()) {
+        const box = (await field.boundingBox())!;
+        expect(box.x + box.width, `${width}x${height}`).toBeLessThanOrEqual(width);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await there.locator('select').selectOption('Colcheia');
+    await there.locator('input').fill('126');
+    await there.getByRole('button', { name: 'Pôr andamento' }).tap();
+    await expect(there).toBeHidden();
+    expect(await marked(phone.page)).toEqual([[63, '<sym>metNote8thUp</sym> = 126']]);
+    await phone.done();
+  });
+
   test('what lies over the pages follows them when the window changes size, and a phone on its side keeps the score and Play in view', async () => {
     serve();
     const on = await open(true);
@@ -869,7 +964,7 @@ test.describe('light version, Convert file with the service', () => {
     // be converted, and goes now because the person said so
     const before = posted();
     await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 9, running: 1 } }));
-    const xml = readFileSync('tests/fixtures/search-fixture.musicxml', 'utf8');
+    const xml = SCORE;
     await page.route('**/homr.html', (route) => route.fulfill({ contentType: 'text/html', body: `<script>
       addEventListener('message', (e) => { if (e.data.type === 'convert') parent.postMessage({ type: 'done', xml: ${JSON.stringify(xml).replace(/</g, '\\u003c')} }, location.origin); });
       parent.postMessage({ type: 'ready', isolated: true, cores: 4 }, location.origin);

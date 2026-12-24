@@ -13,7 +13,6 @@ import { parseAst } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
-import zlib from 'node:zlib';
 import { inlineDockerfile } from '../../tools/leve/conversao/servico/deploy.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
@@ -1109,8 +1108,8 @@ describe('the image Coolify builds', () => {
       'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
     // The files of each packed line (L23t; with Brotli since L23x), by where they go: the tar read back, block by block
     const packed = new Map<string, { body: string; mode: string }>();
-    for (const [, data, to] of text.matchAll(/echo '([A-Za-z0-9+/=]+)' \| base64 -d \| node -e "[^"]+" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
-      const tar = zlib.brotliDecompressSync(Buffer.from(data, 'base64'));
+    for (const [, data, program, to] of text.matchAll(/echo '([!#(-;=-[\]-|]+)' \| node -e "([^"$`\\]+)" \| tar -x --no-same-owner -C (\S+\/)$/gm)) {
+      const tar = spawnSync(process.execPath, ['-e', program], { input: data + '\n', maxBuffer: 1 << 24 }).stdout; // (by the image's own program, L33)
       const str = (from: number, size: number) => tar.subarray(from, from + size).toString('latin1').replace(/\0.*$/s, '');
       for (let at = 0; tar[at];) {
         const size = parseInt(str(at + 124, 12), 8);

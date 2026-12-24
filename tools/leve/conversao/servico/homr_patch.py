@@ -1,7 +1,8 @@
 # Items L23d, L23d3, L23m and others: small changes to homr 1.0.0 (AGPL-3.0, https://github.com/liebharc/homr), applied after
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
-# L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; and L32's, where a system ends):
+# L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
+# and L33's, the tempo printed over the first staff):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -1878,6 +1879,466 @@ MAIN_L32 = [
 '''),
 ]
 
+# Item L33 (docs/LEVE-REGISTRO.md, L33): the tempo printed over the first staff ("♩ = 66 - 88", "Andante"), which homr does
+# not read. RapidOCR, which reads the title, reads the page over the beginning of the first staff, set straight; it does not
+# know a note from a letter, so the note before the "=" is told by its own shape: the stem, the head (hollow or filled), the
+# flag, the dot. A tempo with any doubt is none: the app then asks for it. A range plays at its middle; words alone, at what
+# MuseScore plays them at. The numbers in it were set on painted pages (andamento_make.py) and proved on others.
+MARK_L33 = '# Melodraft L33'
+
+TEMPO = r'''
+
+TEMPO_WORDS = {  # Melodraft L33: the words a tempo is told by, and MuseScore's quarter notes a minute for each (its palette)
+    "grave": 35, "largo": 50, "lento": 52.5, "larghetto": 63, "adagio": 71, "andante": 92, "andantino": 94, "moderato": 114,
+    "allegretto": 116, "allegro": 144, "vivace": 172, "presto": 187, "prestissimo": 200,
+}
+_TEMPO_SHORT = {"allo": "allegro", "allegto": "allegretto", "alltto": "allegretto", "andte": "andante", "modto": "moderato", "modo": "moderato"}
+_TEMPO_BESIDE = set(  # what may be next to them, without accents
+    """a ad al alla allo assai molto poco piu meno non troppo tanto ma e ed et con di quasi un in il la sempre ben bene si
+    moto brio fuoco spirito anima grazia espressione sentimento dolore gusto energia forza passione tenerezza semplicita
+    grazioso giocoso maestoso marcato cantabile dolce espressivo sostenuto mosso agitato animato appassionato tranquillo
+    risoluto scherzando scherzoso pesante marziale religioso pastorale semplice affettuoso amabile brillante deciso energico
+    feroce funebre giusto gioioso mesto misterioso nobile pathetic patetico rubato sereno serioso spiritoso spirituoso teneroso
+    vivo comodo commodo espress express cant sost marcia marziale valse valsa valzer minuetto tempo mm m""".split()
+)
+
+
+def _tempo_words(text: str) -> list[tuple[str, str]]:
+    """The words of a line that says a tempo, as [(plain, as it is written)]; none when there is another one among them. A
+    space may have been lost ("conmoto"), or one letter of a long one ("Andanle")."""
+    words = []
+    for word in re.findall(rf"[{_LATIN}]+\.?(?:(?:to|tto|te|o)\b\.?)?|[0-9]+", text):
+        plain = "".join(c for c in unicodedata.normalize("NFKD", word.lower()) if c.isalnum())
+        plain = _TEMPO_SHORT.get(plain, plain)
+        if plain in TEMPO_WORDS or plain in _TEMPO_BESIDE:
+            words.append((plain, word))
+            continue
+        near = [w for w in TEMPO_WORDS if len(w) >= 7 and plain != "moderate" and _one_off(plain, w)]
+        if len(near) == 1:
+            words.append((near[0], near[0].capitalize() if word[0].isupper() or not words else near[0]))
+            continue
+        known = sorted((w for w in {*TEMPO_WORDS, *_TEMPO_BESIDE} if len(w) > 1), key=len, reverse=True)
+        joined = re.fullmatch("((?:" + "|".join(known) + ")+)", plain)
+        parts, at = [], 0
+        while joined and at < len(plain):
+            part = next((w for w in known if plain.startswith(w, at) and re.fullmatch("(?:" + "|".join(known) + ")*", plain[at + len(w) :])), None)
+            if part is None:
+                break
+            parts.append((part, word[at : at + len(part)]))
+            at += len(part)
+        if not parts or not any(len(part) >= 4 for part, _ in parts):
+            return []
+        words += parts
+    return words
+
+
+def _one_off(word: str, other: str) -> bool:
+    """Whether one letter apart: another one, one lost or one too many."""
+    if abs(len(word) - len(other)) > 1 or word == other:
+        return False
+    same = next((i for i, (a, b) in enumerate(zip(word, other, strict=False)) if a != b), min(len(word), len(other)))
+    return word[same + 1 :] == other[same + 1 :] or word[same:] == other[same + 1 :] or word[same + 1 :] == other[same:]
+
+
+def tempo_of_words(text: str) -> tuple[str, float]:
+    """A line that is only a tempo ("Andante con moto"): how it is written, and its quarter notes a minute; 0 for another
+    line. Of two of the words ("Allegro moderato"), what is between them."""
+    words = _tempo_words(text)
+    plain = [word for word, _ in words]
+    written = re.sub(r"\s+([.,])", r"\1", " ".join(word for _, word in words))
+    if not words or len(words) > 6 or plain[0] in ("piu", "meno", "quasi", "a", "al", "alla", "tempo"):
+        return written, 0.0
+    if "non" in plain:  # ("Allegro ma non troppo presto")
+        plain = plain[: plain.index("non")]
+    speeds = [TEMPO_WORDS[word] for word in plain if word in TEMPO_WORDS][:2]
+    return written, sum(speeds) / len(speeds) if speeds else 0.0
+
+
+def band_above(image: np.ndarray, staff: Staff) -> tuple[np.ndarray, int]:
+    """The page over the first staff, 15 staff spaces high, straight along it, from a little before it to past its middle;
+    the page's column it begins at."""
+    unit = float(staff.average_unit_size)
+    xs, ys = np.array([p.x for p in staff.grid], float), np.array([p.y[0] for p in staff.grid], float)
+    left, right = max(0, int(staff.min_x - 10 * unit)), int(min(image.shape[1], staff.min_x + max(0.55 * (staff.max_x - staff.min_x), 45 * unit)))
+    lean = np.polyfit(xs[: max(2, len(xs) // 4)], ys[: max(2, len(xs) // 4)], 1)[0] if len(xs) > 1 else 0.0
+    across = np.arange(left, right, dtype=np.float32)
+    line = np.interp(across, xs, ys) + np.minimum(0, across - xs[0]) * lean
+    high = int(round(15 * unit))
+    down = np.arange(high, dtype=np.float32)[:, None] - high - 0.4 * unit
+    return cv2.remap(image, np.repeat(across[None], high, 0), (line[None] + down).astype(np.float32), cv2.INTER_LINEAR,
+                     borderMode=cv2.BORDER_REPLICATE), left
+
+
+def _blobs(dark: np.ndarray, least: float = 0.5) -> list[tuple[int, ...]]:
+    """The pieces of ink: left, top, width, height, area."""
+    count, _, stats, _ = cv2.connectedComponentsWithStats((dark > least).astype(np.uint8), connectivity=8)
+    return [tuple(int(v) for v in stats[i]) for i in range(1, count)]
+
+
+def _darkness(gray: np.ndarray, about: tuple[slice, slice]) -> np.ndarray:
+    """How dark each point is, from 0 (the paper around it) to 1 (the ink of these columns)."""
+    paper = cv2.GaussianBlur(cv2.dilate(gray, np.ones((25, 25), np.uint8)), (0, 0), 9).astype(np.float32)
+    dark = np.clip(1 - gray.astype(np.float32) / np.maximum(paper, 1), 0, 1)
+    return np.clip(dark / max(0.08, float(np.percentile(dark[about], 96))), 0, 1.6)
+
+
+def _find_equals(dark: np.ndarray, size: float) -> list[tuple[int, ...]]:
+    """The "=" signs, two bars one over the other: left, top, right, bottom."""
+    found = []
+    for least in (0.5, 0.65, 0.8):  # (in a blurred page the bars touch)
+        bars = [b for b in _blobs(dark, least) if 0.2 * size <= b[2] <= 1.3 * size and b[3] <= 0.32 * size and b[2] >= 1.8 * b[3]]
+        for a in bars:
+            for b in bars:
+                gap = b[1] - (a[1] + a[3])
+                shared = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+                if 0.02 * size <= gap <= 0.6 * size and shared >= 0.75 * max(a[2], b[2]):
+                    found.append((min(a[0], b[0]), a[1], max(a[0] + a[2], b[0] + b[2]), b[1] + b[3]))
+        if found:
+            return sorted(found)
+    # (or they are one: the first such piece)
+    one = [b for b in _blobs(dark) if 0.3 * size <= b[2] <= 1.1 * size and 0.2 * size <= b[3] <= 0.5 * size and b[2] >= 1.3 * b[3] and b[4] >= 0.7 * b[2] * b[3]]
+    return [(b[0], b[1], b[0] + b[2], b[1] + b[3]) for b in sorted(one)[:1]]
+
+
+TALL = 40  # Melodraft L33: the number's height, in the image the figure is looked at in
+
+
+def _near_number(gray: np.ndarray, box: tuple[float, ...]) -> tuple | None:
+    """The line of the band with the number, from a little before it, as _darkness, and enlarged so that the number is TALL;
+    and the place of the text's box in it. `box`: left, top, right, bottom."""
+    left, top, right, bottom = box
+    high = bottom - top
+    x0, y0 = max(0, int(left - 1.5 * high)), max(0, int(top - 0.6 * high))
+    part = gray[y0 : int(bottom + 0.4 * high), x0 : int(right + 0.2 * high)]
+    scale = TALL / (0.55 * high)
+    for _ in range(3):
+        seen = cv2.resize(part, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        rows = slice(max(0, int((top - y0) * scale)), int((bottom - y0) * scale))
+        last = slice(int((right - x0 - 0.45 * (right - left)) * scale), None)  # (the number is in the last part of the text)
+        dark = _darkness(seen, (rows, slice(max(0, int((left - x0) * scale)), None)))
+        signs = [e for e in _find_equals(dark, TALL) if e[1] > rows.start and e[3] < rows.stop]
+        if signs:
+            last = slice(signs[0][2] + 1, None)
+        tall = [b[3] for b in _blobs(dark[rows][:, last]) if b[3] > 6 and b[1] > 0 and b[1] + b[3] < rows.stop - rows.start]
+        tall = [high for high in tall if high > 0.6 * max(tall)]
+        if not tall:
+            return None
+        scale *= TALL / float(np.median(tall))
+        if scale > 12:
+            return None
+    return dark, rows, seen
+
+
+def _runs(line: np.ndarray) -> list[tuple[int, int]]:
+    """Where a line of the image has ink: (first, last + 1)."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], line.astype(np.int8), [0]])))
+    return list(zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True))
+
+
+def figure_before(dark: np.ndarray, equals: tuple[int, ...], size: float, say: dict | None = None, start: int = 0) -> tuple[str, bool] | None:
+    """The note printed before the "=", as (its name, dotted), or None in any doubt: a quarter taken for an eighth would
+    halve the tempo. `size` is the height of the number; the stem is looked for from the column `start`."""
+    say = say if say is not None else {}
+    left = max(0, int(equals[0] - 2.4 * size))
+    zone = dark[:, left : int(equals[0] - 0.04 * size)]
+    ink, middle = zone > 0.5, (equals[1] + equals[3]) / 2
+    height, width = ink.shape
+    # The stem: the longest straight run down, and the nearest to the "=" (it is thin, and may be paler than the rest)
+    best = None
+    for least in (0.5, 0.36):
+        for x in range(start, width):
+            for top, bottom in _runs(zone[:, x] > least):
+                if 0.8 * size <= bottom - top <= 2.6 * size and top < middle - 0.2 * size and bottom > middle - 0.1 * size:
+                    if best is None or bottom - top >= 0.93 * (best[2] - best[1]):
+                        best = (x, top, bottom)
+        if best:
+            break
+    if best is None:
+        say["why"] = "no stem"
+        return None
+    x, top, bottom = best
+    high = bottom - top
+    # (its sides, row by row: a flag begins at its right, the head is at its left)
+    sides = [next(((a, b - 1) for a, b in _runs(zone[y] > least) if a <= x < b), (x, x)) for y in range(int(top + 0.1 * high), int(top + 0.75 * high))]
+    first = int(np.percentile([a for a, _ in sides[: len(sides) // 2]], 50))
+    last = int(np.percentile([b for _, b in sides], 25))
+    if last - first + 1 > 0.32 * size:
+        say["why"] = "not a stem"
+        return None
+    # The head, to the left of the stem's foot; a hollow one is filled first
+    y0, y1 = max(0, int(bottom - 0.8 * size)), min(height, int(bottom + 0.3 * size))
+    for cut in (0.5, 0.3):  # (a hollow one's line may be thin)
+        around = (zone[y0:y1, : last + 1] > cut).astype(np.uint8)
+        outlines, _ = cv2.findContours(np.pad(around, 1), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        whole = np.zeros((around.shape[0] + 2, around.shape[1] + 2), np.uint8)
+        cv2.drawContours(whole, outlines, -1, 1, cv2.FILLED)
+        whole = whole[1:-1, 1:-1].astype(bool)
+        reach = np.array([next((first - a for a, b in _runs(row[:first]) if b >= first - 1), 0) for row in whole], float)
+        reach = np.minimum(reach, 1.3 * size)
+        if reach.max(initial=0) < 0.3 * size:
+            continue
+        rows = np.flatnonzero(reach >= 0.5 * reach.max())
+        center = y0 + float(np.average(rows, weights=reach[rows]))
+        wide = float(np.percentile(reach[rows], 70))
+        column = whole[:, max(0, int(first - 0.55 * wide)) : int(first - 0.35 * wide) + 1].mean(axis=1) > 0.5
+        head = max(_runs(column), key=lambda run: run[1] - run[0], default=(0, 0))
+        thick = head[1] - head[0]
+        if thick >= 0.26 * size:
+            break
+    if reach.max(initial=0) < 0.3 * size:
+        if not start:  # (it was the "(", taller than the note)
+            return figure_before(dark, equals, size, say, last + 1)
+        say["why"] = "no head"
+        return None
+    say.update(wide=round(wide / size, 2), thick=round(thick / size, 2), high=round(high / size, 2))
+    if not 0.28 * size <= thick <= 1.1 * size or not 0.33 * size <= wide or center < top + 0.45 * high:
+        say["why"] = "not a head"
+        return None
+    beside = ink[int(top + 0.08 * high) : int(min(center - 0.42 * size, top + 0.6 * high)), max(0, int(first - 0.4 * wide)) : max(0, first - 1)]
+    if beside.size and beside.mean() > 0.08:
+        say["why"] = "ink beside the stem"
+        return None
+    # Hollow or filled: how light the head's inside is, between its upper and its lower edge
+    dips = []
+    for c in range(max(0, int(first - 0.7 * wide)), int(first - 0.25 * wide) + 1):
+        line = zone[y0 + head[0] : y0 + head[1], c]
+        if len(line) >= 5:
+            at = len(line) // 5 + int(np.argmin(line[len(line) // 5 : len(line) - len(line) // 5]))
+            dips.append(float(line[at]) / max(0.05, min(float(line[: at + 1].max()), float(line[at:].max()))))
+    dip = float(np.percentile(dips, 30)) if dips else 0.7
+    core = zone[max(0, int(center - 0.08 * size)) : int(center + 0.08 * size) + 1, max(0, int(first - 0.6 * wide)) : int(first - 0.35 * wide) + 1]
+    core = float(core.mean()) if core.size else 0.0
+    say["core"] = round(core, 2)
+    low = float(np.percentile(dips, 5)) if dips else 0.7
+    say["dip"], say["low"] = round(dip, 2), round(low, 2)
+    solid = low > 0.82 and core > 0.95 and (low > 0.93 or core > 1.2)  # (a blur may fill a hollow one)
+    # The flag, to the right of the stem's upper half
+    y2 = int(center - 0.3 * size)
+    right = ink[max(0, int(top - 0.15 * size)) : y2, last + 1 :]
+    flags = []  # (how much ink each column has, in how many pieces)
+    for c in range(int(0.04 * size), min(right.shape[1], int(0.2 * size) + 1)):
+        flags.append([b - a for a, b in _runs(right[:, c]) if b - a > 0.08 * size and a < len(right) - 0.15 * size])  # (or it is the head)
+    pale = zone[max(0, int(top)) : y2, last + 1 + int(0.08 * size) :]
+    pale = float(cv2.blur(pale.astype(np.float32), (4, 4)).max(initial=0)) if pale.size else 0.0
+    say["pale"] = round(pale, 2)
+    most = max((len(f) for f in flags), default=0)
+    light = []  # (two flags that a blur made one are lighter between them)
+    for c in range(int(0.1 * size), min(right.shape[1], int(0.24 * size) + 1)):
+        for a, b in _runs(right[:, c]):
+            line = zone[max(0, int(top - 0.15 * size)) :, last + 1 + c][a:b]
+            if len(line) >= 7:
+                at = 2 + int(np.argmin(line[2:-2]))
+                light.append(float(line[at]) / min(float(line[:at].max()), float(line[at:].max())))
+    light = float(np.percentile(light, 25)) if light else 1.0
+    say["light"] = round(light, 2)
+    long = max((sum(f) for f in flags), default=0)
+    out = next((c for c in range(right.shape[1]) if not right[:, c].any()), right.shape[1])
+    say.update(flags=most, long=round(long / high, 2), out=round(out / size, 2))
+    # The dot, to the right of the head
+    y3, y4 = max(0, int(center - 0.34 * size)), min(height, int(center + 0.45 * size))
+    past = last + 1 + int(0.06 * size)
+    beyond = zone[y3:y4, past:]
+    dots, other = [], 0.0
+    hanging = np.zeros_like(beyond, bool)
+    if most:  # (the flag may come down to where the dot is)
+        _, names = cv2.connectedComponents((zone[: int(center + 0.45 * size), last + 1 :] > 0.4).astype(np.uint8), connectivity=8)
+        tops = set(np.unique(names[: int(top + 0.4 * high)])) - {0}
+        hanging = np.isin(names[y3:y4, past - last - 1 :], list(tops))
+    for a, b, w, h, area in _blobs(np.where(hanging, 0, beyond), 0.4):
+        round_ = 0.09 * size <= min(w, h) and max(w, h) <= 0.56 * size and max(w, h) <= 1.9 * min(w, h) and area >= 0.55 * w * h
+        if round_ and abs(y3 + b + h / 2 - center) <= 0.3 * size:
+            dots.append((past + a, w, h))
+        elif area > 0.004 * size * size:
+            other += area / size**2
+    knob = 0.0
+    if hanging.any() and not dots:  # (a dot that touches the flag's end, which is thin and ends higher)
+        round_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(0.17 * size), int(0.17 * size)))
+        knob = float(cv2.erode(np.where(hanging, beyond, 0).astype(np.float32), round_)[int(0.18 * size) :].max(initial=0))
+    say.update(dots=len(dots), other=round(other, 3), knob=round(knob, 2))
+    clear = np.where(hanging, 0, beyond)[:, : max(0, int(beyond.shape[1] - 0.1 * size))]
+    faint = float(cv2.blur(clear.astype(np.float32), (4, 4)).max(initial=0)) if clear.size else 0.0
+    say["faint"] = round(faint, 2)
+    if len(dots) > 1 or other > 0.012 or (not dots and (faint > 0.36 or knob > 0.4)):
+        say["why"] = "a dot, or not"
+        return None
+    if most == 0 and out <= 0.1 * size and pale < 0.36:
+        name = "half" if dip < 0.62 else "quarter" if solid else None
+    elif most == 1 and light > 0.88 and 0.14 <= long / high <= 0.62 and out >= 0.2 * size and solid:
+        name = "eighth"
+    else:
+        name = None
+    if name is None:
+        say["why"] = "which note"
+        return None
+    return name, bool(dots)
+
+
+_DASH = "\\-\u2010-\u2015\u4e00~.\u00b7"
+_NUMBER = rf"[=\uff1d]\s*((?:c|ca|circa)\.?\s*)?(\d{{2,3}})(?:\s*[{_DASH}]\s*(\d{{2,3}}))?(?!\s*[\d{_DASH}]?\d)"
+
+
+def _speed(name: str, dotted: bool, low: int, high: int) -> float:
+    """The quarter notes a minute of the middle of the two numbers, or 0 when no music goes so."""
+    if not (20 <= low <= 320 and (not high or low < high <= 2.5 * low)):
+        return 0.0
+    speed = {"half": 2.0, "quarter": 1.0, "eighth": 0.5}[name] * (1.5 if dotted else 1.0) * (low + (high or low)) / 2
+    return speed if 20 <= speed <= 420 else 0.0
+
+
+def _read_with(image: np.ndarray, **flags: bool) -> object:
+    """RapidOCR's reading, without some of its steps; it would keep them so for the next image."""
+    try:
+        return _reader(image, **flags)
+    finally:
+        _reader.update_params(use_det=True, use_cls=True, use_rec=True)
+
+
+def read_tempo(image: np.ndarray, staff: Staff, reader: Callable = _read_with, say: Callable = eprint) -> dict | None:
+    """The tempo printed over the beginning of the first staff, or None when there is none or in any doubt."""
+    band, left = band_above(image, staff)
+    room = band.shape[0] // 2  # (the reader sees a small text better with paper around it)
+    padded = cv2.copyMakeBorder(band, room, room, 0, 0, cv2.BORDER_REPLICATE)
+    read = reader(padded, use_cls=False)  # (it may take a short line for one upside down)
+    if getattr(read, "boxes", None) is None or read.txts is None:
+        return None
+    texts = [TextBox(text, box) for box, text in zip(read.boxes, read.txts, strict=True)]
+    for text, sure in zip(texts, read.scores or (), strict=False):
+        text.sure = float(sure)
+    single = [copy.copy(text) for text in texts]
+    texts = _merge_texts(texts)
+    say("Over the first staff:", [(text.text, round(text.sure, 2)) for text in texts])
+    wide, start = staff.max_x - staff.min_x, staff.min_x - left
+    signs = [text for text in texts if re.search(r"[=\uff1d]", text.text)]
+    numbers = [text for text in signs if re.search(_NUMBER, text.text)]
+    if numbers:
+        if len(signs) > 1 or len(re.findall(r"[=\uff1d]", numbers[0].text)) > 1 or numbers[0].left > start + 0.3 * wide:
+            say("More than one =, or not where a tempo is")
+            return None
+        return _tempo_of_number(cv2.cvtColor(padded, cv2.COLOR_BGR2GRAY), numbers[0], texts, reader, say)
+    found = []
+    for text in texts + [text for text in single if not any(text.text == other.text for other in texts)]:
+        written, speed = tempo_of_words(text.text)
+        if speed and text.sure >= 0.85 and text.left <= start + 0.25 * wide:
+            beside = [t for t in single if t.text != text.text and t.left > text.left and min(t.bottom, text.bottom) - max(t.top, text.top) > 0.5 * min(t.height, text.height)]
+            if any(re.search(r"\d\d|[=\uff1d]", t.text) and t.left - text.right < 4 * text.height for t in beside):
+                say("A number next to", written)
+                return None
+            # (what was not read after it, in the same line, may be the number)
+            x, y, high = int(text.right), slice(int(text.top + 0.2 * text.height), int(text.bottom - 0.2 * text.height)), text.height
+            strip = _darkness(cv2.cvtColor(padded, cv2.COLOR_BGR2GRAY), (y, slice(int(text.left), x)))[y, x : x + int(2 * high)]
+            for t in beside:
+                strip[:, max(0, int(t.left) - x) : max(0, int(t.right) - x)] = 0
+            if any(b[3] > 0.2 * high for b in _blobs(strip)):
+                say("Something next to", written)
+                return None
+            found.append((written, speed))
+    if len({speed for _, speed in found}) != 1:
+        return None
+    return {"words": found[0][0], "tempo": found[0][1], "per_minute": ""}
+
+
+def _tempo_of_number(gray: np.ndarray, line: TextBox, texts: list[TextBox], reader: Callable, say: Callable) -> dict | None:
+    match = re.search(_NUMBER, line.text)
+    near = _near_number(gray, (line.left, line.top, line.right, line.bottom))
+    if near is None:
+        say("The number is not clear")
+        return None
+    dark, rows, seen = near
+    signs = [e for e in _find_equals(dark, TALL) if e[1] > rows.start - 0.2 * TALL and e[3] < rows.stop + 0.2 * TALL]
+    if len(signs) != 1:
+        say("The = is not clear", signs, _find_equals(dark, TALL), rows)
+        return None
+    why = {}
+    figure = figure_before(dark, signs[0], TALL, why)
+    say("The figure:", figure, why)
+    if figure is None:
+        return None
+    # The number again, by itself, as it is on the page and cleaned: two of the three must say the same
+    middle = (signs[0][1] + signs[0][3]) // 2
+    lines, begin = slice(max(0, middle - int(0.85 * TALL)), middle + int(0.85 * TALL)), signs[0][2] + int(0.1 * TALL)
+    reads = [match.groups()[1:]]
+    for image in (seen, 255 - np.clip(255 * dark, 0, 255).astype(np.uint8)):
+        again = reader(cv2.cvtColor(image[lines, begin:], cv2.COLOR_GRAY2BGR), use_det=False, use_cls=False)
+        twice = re.search(_NUMBER, "=" + (again.txts[0] if again.txts else ""))
+        reads.append(twice.groups()[1:] if twice else None)
+    say("The number:", line.text, reads)
+    number = max(reads, key=reads.count)
+    if number is None or reads.count(number) < 2 or any(read and bool(read[1]) != bool(number[1]) for read in reads):
+        return None
+    low, high = int(number[0]), int(number[1] or 0)
+    speed = _speed(*figure, low, high)
+    if not speed:
+        return None
+    # The words before it, in the same line
+    before = re.split(r"[=\uff1d]", line.text)[0]
+    row = [t for t in texts if t is not line and t.right <= line.left + 0.3 * line.height and line.left - t.right < 4 * line.height
+           and min(t.bottom, line.bottom) - max(t.top, line.top) > 0.5 * min(t.height, line.height)]
+    if row:
+        before = " ".join(t.text for t in sorted(row, key=lambda t: t.left)) + " " + before
+    before = re.sub(r"(?<=[a-z]{3})[a-zA-Z]?\.?\s*$", lambda end: end[0] if tempo_of_words(before)[1] else "", before.strip())  # ("Vivaced.")
+    if figure[1]:
+        before = re.sub(r"\s*\.$", "", before)
+    tokens, words = re.split(r"[\s(\[]+", before), ""
+    for count in range(len(tokens), 0, -1):
+        if len("".join(filter(str.isalnum, "".join(tokens[count:])))) > 3:
+            break
+        written, known = tempo_of_words(" ".join(tokens[:count]))
+        if known:
+            words = written
+            break
+    around = "(" in before or ")" in line.text[match.end() :]
+    return {"words": words, "tempo": speed, "beat_unit": figure[0], "dotted": figure[1], "around": around,
+            "per_minute": ("c. " if match[1] else "") + (f"{low} - {high}" if high else str(low))}
+'''
+
+TITLE_DETECTION_L33 = [
+    ('from concurrent.futures import Future, ThreadPoolExecutor\n',
+     'import copy  # Melodraft L33\nimport re\nimport unicodedata\nfrom collections.abc import Callable\nfrom concurrent.futures import Future, ThreadPoolExecutor\n'),
+    ('import numpy as np\nfrom rapidocr', 'import cv2\nimport numpy as np\nfrom rapidocr'),
+    ('\n\ndef _detect_title_and_names(', TEMPO + '\n\ndef _detect_title_and_names('),
+    ('    names: tuple = ()  # Melodraft L23x\n', '    names: tuple = ()  # Melodraft L23x\n    tempo: dict | None = None\n'),
+    ('        eprint("The names of the parts could not be read:", repr(e))\n',
+     '        eprint("The names of the parts could not be read:", repr(e))\n'
+     '    try:\n'
+     '        title.tempo = read_tempo(debug.original_image, systems[0][0])\n'
+     '    except Exception as e:  # noqa: BLE001\n'
+     '        eprint("The tempo could not be read:", repr(e))\n'
+     '    eprint("Tempo:", title.tempo)\n'),
+]
+
+MODEL_L33 = [
+    ('    per_minute: int\n    tempo: int\n    time: int = 0\n',
+     '    per_minute: int | str  # Melodraft L33: as it is printed ("66 - 88"), "" for words alone\n    tempo: float\n    time: int = 0\n'
+     '    beat_unit: str = "quarter"\n    dotted: bool = False\n    words: str = ""\n    around: bool = False  # in parentheses\n'),
+]
+
+MUSIC_XML_L33 = [
+    ('        metronome = m.Metronome(args.metronome, args.tempo if args.tempo else args.metronome)\n',
+     '        metronome = m.Metronome(args.metronome, args.tempo if args.tempo else args.metronome)\n'
+     '    elif getattr(title, "tempo", None):  # Melodraft L33\n'
+     '        metronome = m.Metronome(**title.tempo)\n'),
+]
+
+WRITER_L33 = [
+    ('''    direction = _sub(parent, "direction")
+    xml = _sub(_sub(direction, "direction-type"), "metronome")
+    _sub(xml, "beat-unit", "quarter")
+    _sub(xml, "per-minute", metronome.per_minute)
+    _sub(direction, "sound", tempo=str(metronome.tempo))
+''', '''    direction = _sub(parent, "direction", placement="above")  # Melodraft L33
+    if metronome.words:
+        _sub(_sub(direction, "direction-type"), "words", metronome.words + (" " if metronome.per_minute else ""))
+    if metronome.per_minute:
+        around = {"parentheses": "yes"} if metronome.around else {}
+        xml = _sub(_sub(direction, "direction-type"), "metronome", **around)
+        _sub(xml, "beat-unit", metronome.beat_unit)
+        if metronome.dotted:
+            _sub(xml, "beat-unit-dot")
+        _sub(xml, "per-minute", metronome.per_minute)
+    _sub(direction, "sound", tempo=f"{metronome.tempo:g}")
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
@@ -1913,6 +2374,10 @@ STEPS = [
     ('main.py', 'def is_footnote(', MAIN_L23O6),
     ('staff_parsing.py', MARK_L23O6, STAFF_PARSING_L23O6),
     ('main.py', MARK_L32, MAIN_L32),
+    ('title_detection.py', MARK_L33, TITLE_DETECTION_L33),
+    ('music_xml/model.py', MARK_L33, MODEL_L33),
+    ('music_xml/writer.py', MARK_L33, WRITER_L33),
+    ('music_xml_generator.py', MARK_L33, MUSIC_XML_L33),
 ]
 
 

@@ -6615,3 +6615,40 @@ The 21 pages made here that change, read whole (notes right, in %: reading / in 
 1/hidden1 and 2/hidden10 have their systems right now, but homr can't tell which staff each smaller system lacks and reads
 every staff in line (item L32b): in place they lose 1 to 13 points, out of 13 to 26. 2/hidden2 has a system of one staff that
 no sign tells apart from its neighbor. In 2/two4 homr misreads notes, before and after.
+
+### L33: the tempo printed over the first staff (2026-12-24)
+
+The reader: `TEMPO` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why: `docs/LEVE-REGISTRO.md`, L33. Three
+counts for the pages with a tempo printed: right (the note, the number and the words), not found (the app asks), wrong.
+
+Pages homr had read before (its image of the page and its first staff, recorded in L32):
+
+| set | pages | tempo printed | right | not found | wrong note | wrong number | another text taken for one |
+|---|---|---|---|---|---|---|---|
+| a hymnal, the user's photos | 5 | 5 | 5 | 0 | 0 | 0 | 0 |
+| the rest of L31's 116 pages | 111 | 41 | 34 | 1, and 6 with a style only | 0 | 0 | 0 |
+| L23x's names and systems | 51 | 17 | 11 | 6 with a style only | 0 | 0 | 0 |
+
+"A style only": "Fast swing", "Med. swing", "Tempo giusto", "FOX TROT", "March Tempo", which have no speed of their own. The one
+not found is a photo from the side ("Allegro moderato"). 11 of the 50 right have a note and a number (9 a quarter, 2 an eighth);
+the others are words. For the other notes, pages made here (`andamento_make.py`: a tempo, or a text that is none, painted
+over the first staff of pages drawn by us, then as a scan or as a phone's photo):
+
+| group | with a tempo | right | right speed, words lost | not found | wrong note | wrong number | without one, or a 16th | one taken from them |
+|---|---|---|---|---|---|---|---|---|
+| 1 and 2, the rules were made with them | 257 | 216 | 0 | 41 | 0 | 0 | 103 | 0 |
+| 3 (fonts not seen before), corrected after it | 149 | 135 | 0 | 14 | 0 | 0 | 61 | 0 |
+| 4 (another draw), corrected after it | 157 | 147 | 1 | 9 | 0 | 0 | 53 | 0 |
+| 5 (another draw), corrected after it | 161 | 150 | 1 | 10 | 0 | 0 | 49 | 0 |
+| **6, measured once, with the rules done** | **164** | **144** | **1** | **19** | **0** | **0** | **46** | **0** |
+
+Group 3, before its correction, had 1 wrong (a dotted eighth read as an eighth, its dot touching the flag); group 4 had 2 (a dotted
+half filled by the blur, read as a dotted quarter; a number cut off, so that only the word was read).
+
+By the note, groups 3 to 6 together (right / printed): quarter 157 / 168, dotted quarter 108 / 113, eighth 61 / 81, dotted eighth
+23 / 28, half 72 / 80, dotted half 50 / 56; words only 105 / 105. The
+3 whose words were lost are not among the right. Every 16th (30) gives none.
+
+homr whole, in its container, before and after, on 13 of these pages (the five photos, four drawn pages, two of the lesson
+book, two photos of old prints): but for the tempo's own element the files are the same, byte by byte (notes, title, composer,
+names). The reading takes 0.4 to 1.7 s of a page's 25 to 120 s; in Chrome on this computer, 0.8 to 1.9 s of about 95 s.

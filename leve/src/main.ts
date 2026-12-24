@@ -366,6 +366,8 @@ interface OpenScore {
   original?: import('./original').Original;
   /** Item L23o: the notes the converter was least sure of, to check (doubtBar.ts). */
   review?: import('./doubtBar').Review;
+  /** Item L33: it came from a photo or a PDF without a tempo, to be chosen (tempoBar.ts). */
+  tempo?: import('./tempoBar').TempoAsk;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -581,6 +583,7 @@ async function openFile(
   converted = false,
   original?: import('./original').Original,
   review?: import('./doubtBar').Review,
+  tempo?: import('./tempoBar').TempoAsk,
 ): Promise<void> {
   const suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -721,6 +724,7 @@ async function openFile(
       thumbDone: false,
       original,
       review,
+      tempo,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -3238,7 +3242,9 @@ const convertHost: import('./convertFile').ConvertHost = {
     const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer()), () => undefined));
     // Item L23o: and the notes the converter was least sure of, to check
     const review = await loadReview(file).catch(() => undefined);
-    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review);
+    // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
+    const tempo = from && (await loadTempo(file).catch(() => undefined));
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo);
     return scores.some((s) => s.id === id);
   },
   tell,
@@ -3469,7 +3475,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
@@ -3676,9 +3682,26 @@ async function loadReview(file: File): Promise<import('./doubtBar').Review | und
   }
   return makeReview(bytes) ?? undefined;
 }
-/** The notes to check of the score shown, when it has any and they are not closed; its parts have none. */
+// Item L33: the tempo of a score converted from a photo or a PDF, chosen in a band (tempoBar.ts) when the converter found
+// none. Downloaded then. One band at a time: the notes to check come after it.
+let tempoBar: import('./tempoBar').TempoBar | null = null;
+async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | undefined> {
+  const xml = await file.text();
+  // (a score with one downloads nothing)
+  if (!xml.includes('<score-partwise') || /<metronome[\s>]|<sound\s[^>]*tempo=/.test(xml)) return undefined;
+  const { TempoBar } = await import('./tempoBar');
+  if (!tempoBar) {
+    tempoBar = new TempoBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
+    app.append(tempoBar.el);
+    dockWatch.observe(tempoBar.el);
+  }
+  return { closed: false };
+}
+/** The tempo to choose and the notes to check of the score shown, when it has any and they are not closed; its parts have
+ *  none. */
 function showReview(): void {
   const review = current && current.parts.view < 0 ? current.review : undefined;
+  tempoBar?.show(current?.tempo && !current.tempo.closed && current.parts.view < 0 ? current.tempo : null);
   doubtsButton.hidden = !review;
   doubtsButton.setAttribute('aria-expanded', String(!!review?.open));
   doubtBar?.show(review?.open ? review : null);
@@ -3689,7 +3712,13 @@ function setReviewOpen(open: boolean): void {
   showReview();
 }
 doubtsButton.title = t('doubts');
-doubtsButton.addEventListener('click', () => setReviewOpen(!current?.review?.open));
+doubtsButton.addEventListener('click', () => {
+  // (asked for while the tempo is being chosen, they take its place)
+  if (tempoBar && !tempoBar.el.hidden) {
+    tempoBar.close();
+    setReviewOpen(true);
+  } else setReviewOpen(!current?.review?.open);
+});
 
 {
   const { title, shortcut } = action('toggle-timeline');

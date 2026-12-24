@@ -32,7 +32,19 @@ const LIMITS = { limits_cpus: '1.5', limits_memory: '3g', limits_memory_swap: '3
 // Item L23o6: nor the lines of the Python files that are only a comment (withoutComments: 122 KB became 110 KB).
 // Item L30: nor those of the service's own .mjs files (125 KB became 111 KB); they stay in the image GitHub builds.
 export const PACK_OVER = 3000;
-const UNPACK = `node -e "process.stdin.pipe(require('zlib').createBrotliDecompress()).pipe(process.stdout)"`;
+// Item L33: written with 85 characters, 5 for each 4 bytes, and not in base64, 4 for each 3 (126 KB became 119 KB): the ones from
+// "(" on, but for "!" and "#" in the places of "<" (two of them begin a heredoc) and of the backslash.
+export function pack85(bytes) {
+    const whole = Buffer.concat([bytes, Buffer.alloc((4 - (bytes.length % 4)) % 4)]);
+    let text = '';
+    for (let at = 0; at < whole.length; at += 4) {
+        let value = whole.readUInt32BE(at), five = '';
+        for (let k = 0; k < 5; k++, value = Math.floor(value / 85)) five = String.fromCharCode(40 + (value % 85)) + five;
+        text += five;
+    }
+    return text.replaceAll('<', '!').replaceAll('\\', '#');
+}
+const unpack = (length) => `node -e "let s=require('fs').readFileSync(0,'latin1').trim(),b=Buffer.alloc(s.length/5*4),i=0,j,v,c;for(;i<s.length;i+=5){for(v=j=0;j<5;j++){c=s.charCodeAt(i+j);v=v*85+(c==33?20:c==35?52:c-40)}b.writeUInt32BE(v,i/5*4)}process.stdout.write(require('zlib').brotliDecompressSync(b.subarray(0,${length})))"`;
 
 // A tar (ustar) of the files: { name, body, mode }. No owner and no date, so the same files give the same line, and
 // Docker's cache of it.
@@ -88,8 +100,8 @@ export function inlineDockerfile() {
         });
         if (files.reduce((sum, f) => sum + Buffer.byteLength(f.body), 0) > PACK_OVER) {
             const all = tar(files);
-            const packed = zlib.brotliCompressSync(all, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: all.length } }).toString('base64');
-            return `RUN mkdir -p ${m[3]} && echo '${packed}' | base64 -d | ${UNPACK} | tar -x --no-same-owner -C ${m[3]}`;
+            const packed = zlib.brotliCompressSync(all, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: all.length } });
+            return `RUN mkdir -p ${m[3]} && echo '${pack85(packed)}' | ${unpack(packed.length)} | tar -x --no-same-owner -C ${m[3]}`;
         }
         return files.map(({ name, body }) => {
             const end = 'L23B_END_OF_' + name.replace(/\W/g, '_').toUpperCase();

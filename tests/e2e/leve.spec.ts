@@ -108,6 +108,9 @@ const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browser
 const args = process.env.CI ? [] : ['--disable-audio-output'];
 test.use({ launchOptions: { executablePath, args }, locale: 'pt-BR' });
 
+/** Item L33: a photo's score with a tempo, as most printed ones, so that the app does not ask for one. */
+const withTempo = (xml: string) => xml.replace('</attributes>', '$&<sound tempo="120"/>');
+
 test.describe('light version', () => {
   test.skip(!ENGINE_BUILT, 'the engine is not built (bash tools/leve/setup.sh)');
 
@@ -647,7 +650,7 @@ test.describe('light version', () => {
         return json(202, { id: 'j', state: 'queued', kind: 'image', units: 3, estimate_s: 1, ahead: 0, wait_s: 1 });
       }
       if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
-      if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: result });
+      if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(result) });
       return json(404, { error: 'not_found' });
     });
     await start(page);
@@ -857,7 +860,7 @@ test.describe('light version', () => {
         if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
         if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'pdf', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
         if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
-        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: result });
+        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(result) });
         return json(404, { error: 'not_found' });
       });
       await start(page);
@@ -1059,7 +1062,7 @@ test.describe('light version', () => {
         if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
         if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'image', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
         if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
-        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: result });
+        if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(result) });
         return json(404, { error: 'not_found' });
       });
       await start(page);
@@ -1243,7 +1246,7 @@ test.describe('light version', () => {
       if (pathname === '/jobs/job1' && request.method() === 'DELETE') return json(200, { id: 'job1', state: 'cancelled' });
       if (pathname === '/jobs/job1') return json(200, answers.length > 1 ? answers.shift() : answers[0]);
       if (pathname === '/jobs/job1/result') {
-        return route.fulfill({ status: 200, contentType: 'application/vnd.recordare.musicxml+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(MUSICXML) });
+        return route.fulfill({ status: 200, contentType: 'application/vnd.recordare.musicxml+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: withTempo(readFileSync(MUSICXML, 'utf8')) });
       }
       // Item L23g: what went wrong, in words (the JSON asks the browser for a preflight first)
       if (pathname === '/feedback' && request.method() === 'OPTIONS') {
