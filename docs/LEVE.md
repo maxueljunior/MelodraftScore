@@ -69,7 +69,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L39c. A segunda publicação [Opus]**: L38, L39 e L67, já autorizada, logo depois do L39. O push no `main` leva tudo; o que cuidar: registro, L30b.
 - [ ] **L38c. As recusas do app, antes de enviar [Sonnet]**: formato, mistura, tamanho e quantidade não entram em total nenhum (registro, L38).
 - [ ] **L40. Um programa melhor para a voz [Opus, xhigh, ultracode]**: GAME, ROSVOT e STARS contra o Basic Pitch (49%), no molde do L31 (registro, "L40 e L41").
 - [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
@@ -85,7 +84,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
-- [ ] **L29b. A troca de versão, na próxima publicação [Sonnet]**: na do L30b nada faltou em 275 aberturas, e a recuperação não foi vista; de novo na L39c, também no iPhone (registro, L30b).
+- [ ] **L29b. A troca de versão, na próxima publicação [Sonnet]**: em duas (L30b e L39c), nada faltou em 720 aberturas, e a recuperação não foi vista; falta o iPhone (registro, L39c).
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
@@ -123,7 +122,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para.
-- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) e a publicação dele (L39c, já autorizada) antes de tudo; depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
+- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) e a publicação dele (L39c, feita) antes de tudo; depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
 - 2026-12-23 (usuário): os arquivos do "Ruim" não treinam nenhuma IA.
 
 ## Onde estamos
