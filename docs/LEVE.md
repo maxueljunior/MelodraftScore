@@ -72,17 +72,19 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L38. Por que o Converter recusa arquivos [Sonnet]**: 66 em dois dias, sem dizer o motivo; contar cada um (registro, L38). Vai na próxima imagem do serviço.
 - [ ] **L39. Apoiar com Pix [Opus, high]**: "Apoiar" na barra do Início, a página, a faixa e o quadro depois de "Boa", como nos mockups aprovados (registro, L39). O Pix já foi testado.
 - [ ] **L39c. A segunda publicação [Opus]**: L38, L39 e L67, já autorizada, logo depois do L39. O push no `main` leva tudo; o que cuidar: registro, L30b.
+- [ ] **L40. Um programa melhor para a voz [Opus, xhigh, ultracode]**: GAME, ROSVOT e STARS contra o Basic Pitch (49%), no molde do L31 (registro, "L40 e L41").
+- [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
+- [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, "L30 a L35" e "L40 e L41").
+- [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
-- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, as sem claves e o aviso, que pega 24 das 63 ruins (registro, L23o3); e a torta de 7 a 12 graus que o homr não aplaina (registro, L36).
-- [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: em 3 de 10 pautas da foto das escalas (e 2 sem barra); e uma foto que corta o fim das pautas perde a última nota sem dizer (registro, L23o6 e L31).
-- [ ] **L23o2. Os erros em série do homr [Opus, xhigh]**: uma clave errada ou um acorde repetido saem com confiança alta (59 dos 130 erros, 3 com anel; registro, L23o); avisar. No PDF limpo e na tela, o copista aponta 51 de 54 compassos errados (L31): depois do L35.
+- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
+- [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas (e 2 sem barra); e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
+- [ ] **L23o2. Os erros em série do homr [Opus, xhigh]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
 - [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
-- [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
-- [ ] **L34. O ritmo do áudio que não é piano [Opus, xhigh]**: hoje tudo vai para a colcheia; escolher a grade por música (registro, "L30 a L35").
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L29b. A troca de versão, na próxima publicação [Sonnet]**: na do L30b nada faltou em 275 aberturas, e a recuperação não foi vista; de novo na L39c, também no iPhone (registro, L30b).
 
@@ -122,7 +124,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para.
-- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) passa na frente de tudo, e a publicação dele vem assim que terminar, já autorizada (L39c).
+- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) e a publicação dele (L39c, já autorizada) antes de tudo; depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
 - 2026-12-23 (usuário): os arquivos do "Ruim" não treinam nenhuma IA.
 
 ## Onde estamos

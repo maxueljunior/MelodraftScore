@@ -8635,3 +8635,14 @@ O usuário quer que o projeto se pague sem deixar de ser grátis. **Decisões de
 - **Para a L39c:** se a página da política mudar, ela vai antes do app (`docs/CONVERSOR.md`), e as datas de `landing/src/cookies.ts` são as do dia.
 - **Não provado:** um iPhone e um Android de verdade.
 - **Decisão do usuário que saiu de `docs/LEVE.md`:** 2026-12-23: o L30 vai ao ar junto com o hinário, o andamento, a sombra e a foto torta (feito); o contato é contato@melodraft.com, testado.
+
+## L40 e L41: a voz e os outros instrumentos (pedido do usuário, 2026-12-24)
+
+O usuário quer pelo menos 95% de acerto na Voz e nos Outros instrumentos. Foi dito a ele que 95% em tudo não é possível hoje. O que segue é pesquisa (artigos e repositórios, em 2026-12-24); **nada foi testado aqui**. As comparações vêm antes do L34 e do L23k5, porque trocar o programa muda as notas que o ritmo recebe.
+
+- **Hoje.** Voz, Basic Pitch: 49,3% no vocadito (altura e início a 50 ms, a média das duas anotações; L23k2). Outros instrumentos, MT3: coral 89,4, cordas 90,2, metais 53,1, piano e metais 56,0, coral e cordas juntos 70,4 (L23k, sons sintetizados, uma peça de cada). Os outros programas têm de ser medidos do mesmo jeito.
+- **O teto do vocadito.** As duas pessoas que anotaram as gravações só concordam em 74% das notas, sem contar o fim delas (arXiv 2110.05580, tabela 2). 95% ali é impossível: medir também com canto e cantarolar simples, de melodia conhecida, com licença livre.
+- **L40, os candidatos.** GAME (openvpi/GAME, MIT, março de 2026; ONNX de 46, 180 e 362 MB; feito para o canto virar partitura, também com ruído e acompanhamento), ROSVOT (MIT) e STARS (MIT). A licença dos **pesos** e dos dados de treino ainda não foi conferida.
+- **L41, os candidatos.** YourMT3+ (GPL-3.0) e MIROS (licença a conferir). No AMT Challenge de 2025 (arXiv 2603.27528; até três instrumentos, som sintetizado): MIROS 60,0, YourMT3+ 59,4, MT3 39,3. O MuScriptor (arXiv 2607.08168) deu 60,4 contra 32,5 do YourMT3+ em 372 músicas variadas, mas os pesos são CC BY-NC: só com autorização dos donos; não usar.
+- **O ritmo (L34).** Testar o Beat This (CPJKU/beat_this, código e pesos MIT, de 8 a 78 MB) no lugar do `beat_track` do librosa. E medir o ritmo escrito do piano (Transkun e o importador), que nunca foi medido: só a nota (98,3%, uma peça).
+- **Pronto quando:** a tabela com os programas nos mesmos arquivos, a memória e o tempo no servidor (contêiner de 1,5 processador e 3 GB), a licença lida, e a troca feita só se nenhum conjunto piorar.
