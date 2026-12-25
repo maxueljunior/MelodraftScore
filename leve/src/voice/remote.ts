@@ -31,6 +31,8 @@ interface Going {
   since: number;
   /** It is at a pause: worth hearing with more care. */
   well: boolean;
+  /** It was told so there, for this very sound. */
+  told: boolean;
   over: boolean;
   asking: boolean;
   /** How many times in a row it did not come out right. */
@@ -68,7 +70,7 @@ export class Remote {
   hear(id: number, sound: Float32Array, cut: number, lang: 'pt' | 'en', where: 'more' | 'pause' | 'end'): void {
     const over = where === 'end';
     let one = this.going.get(id);
-    if (!one) this.going.set(id, (one = { name: newName(), lang, cut, sound, sent: 0, text: '', since: 0, well: false, over, asking: false, tries: 0 }));
+    if (!one) this.going.set(id, (one = { name: newName(), lang, cut, sound, sent: 0, text: '', since: 0, well: false, told: false, over, asking: false, tries: 0 }));
     if (one.cut !== cut) Object.assign(one, { name: newName(), cut, sent: 0 });
     one.sound = sound;
     one.well = where !== 'more';
@@ -89,16 +91,13 @@ export class Remote {
     while (!one.asking && going.get(id) === one) {
       const { name, sent, sound, lang, well } = one;
       const left = sound.length - sent;
-      if (left <= 0 && one.over) {
-        going.delete(id);
-        host.said(id, one.text, true, one.since);
-        return;
-      }
-      if (left <= 0 || (left < LEAST && !one.over)) return;
+      const { over } = one;
+      // (at a pause it goes even with nothing new: the careful hearing is then done by the time the phrase ends)
+      if (!over && left < LEAST && (!well || one.told)) return;
       one.asking = true;
       const body = Int16Array.from(sound.subarray(sent), (value) => Math.max(-1, Math.min(1, value)) * 32767);
       const began = performance.now();
-      const answer = await fetch(`${VOICE_ADDRESS}/hear?phrase=${name}&from=${sent}&lang=${lang}${well ? '&well=1' : ''}${one.over ? '&end=1' : ''}`, {
+      const answer = await fetch(`${VOICE_ADDRESS}/hear?phrase=${name}&from=${sent}&lang=${lang}${well ? '&well=1' : ''}${over ? '&end=1' : ''}`, {
         method: 'POST',
         // (as plain text the browser asks nothing before it: half the time)
         headers: { 'Content-Type': 'text/plain' },
@@ -117,10 +116,11 @@ export class Remote {
         this.took.push(performance.now() - began);
         if (this.took.length > 50) this.took.shift();
         one.tries = 0;
-        one.sent = sound.length;
+        one.sent = Math.max(sent, sound.length);
+        one.told = well;
         one.text = answer.said.text ?? '';
         one.since = answer.said.since ?? 0;
-        const all = one.over && one.sound.length <= one.sent;
+        const all = over && one.sound.length <= one.sent;
         if (all) going.delete(id);
         host.said(id, one.text, all, one.since);
         continue;

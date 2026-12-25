@@ -54,6 +54,19 @@ test('only what is new goes, one request at a time, and the end is told once', a
   expect(said).toEqual([[1, '8000', false], [1, '14400', false], [1, '16000', true]]);
 });
 
+test('a pause is told even with nothing new to send, and the end is always asked for: the careful text of the same sound may be another', async () => {
+  const { remote, said } = listen();
+  remote.hear(1, sound(0.5), 0, 'pt', 'more');
+  await vi.waitFor(() => expect(said).toHaveLength(1));
+  remote.hear(1, sound(0.5), 0, 'pt', 'pause');
+  await vi.waitFor(() => expect(said).toHaveLength(2));
+  remote.hear(1, sound(0.5), 0, 'pt', 'pause');
+  remote.hear(1, sound(0.5), 0, 'pt', 'end');
+  await vi.waitFor(() => expect(said).toHaveLength(3));
+  expect(server.now.asked).toEqual(['/hear?phrase&from=0&lang=pt', '/hear?phrase&from=8000&lang=pt&well=1', '/hear?phrase&from=8000&lang=pt&well=1&end=1']);
+  expect(said.map(([, , all]) => all)).toEqual([false, false, true]);
+});
+
 test('a phrase the server forgot, or whose line fell, goes again whole and no answer is lost', async () => {
   const { remote, said, lost } = listen();
   remote.hear(1, sound(0.5), 0, 'en', 'more');

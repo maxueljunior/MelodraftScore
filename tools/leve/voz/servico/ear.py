@@ -39,7 +39,7 @@ PORT = int(env('PORT', 8000))
 DATA = env('DATA', '/data')
 # How many phrases are heard at the same time, and the processors for each
 AT_ONCE = int(env('AT_ONCE', 4))
-THREADS = int(env('THREADS', 2))
+THREADS = int(env('THREADS', 4))
 # People speaking at the same moment; phrases an address may have open at once; and minutes of sound it may send in a day (a school shares one)
 PEOPLE = int(env('PEOPLE', 24))
 PEOPLE_PER_ADDRESS = int(env('PEOPLE_PER_ADDRESS', 8))
@@ -195,7 +195,7 @@ class Ear:
             # (no thread waits by turning around: the computer has other things to do)
             options.add_session_config_entry('session.intra_op.allow_spinning', env('SPIN', '0'))
             # (no memory is kept aside for the next time: a quarter less of it, and no slower)
-            options.enable_cpu_mem_arena = options.enable_mem_pattern = False
+            options.enable_cpu_mem_arena = options.enable_mem_pattern = env('ARENA', '0') == '1'
             return onnxruntime.InferenceSession(f'{DATA}/{lang}/{name}.int8.onnx', options, providers=['CPUExecutionProvider']).run
         self.encoder, self.predictor, self.joiner = run('encoder', THREADS), run('decoder', 1), run('joiner', 1)
         with open(f'{DATA}/{lang}/tokens.txt', encoding='utf-8') as f:
@@ -287,16 +287,39 @@ class Phrase:
         # What was closed: its samples, and its words
         self.closed, self.words = 0, []
         # While it is said: the words that are not heard again, up to when, and all of the last hearing
-        self.sure, self.seam = [], 0.0
+        self.sure, self.seam, self.quick = [], 0.0, []
+        # The careful hearing of what there was at the last pause: how many samples, what was said in them, and whether one is to be done, or is
+        # being done
+        self.pause, self.careful, self.wants, self.going = 0, [], False, False
+        self.changed = threading.Condition(self.lock)
         self.touched = time.monotonic()
+
+
+class Turns:
+    """So many hearings at once: what someone waits for while they speak goes before the careful ones, which nobody waits for yet"""
+
+    def __init__(self, many):
+        self.free, self.live, self.door = many, 0, threading.Condition()
+
+    def take(self, live):
+        with self.door:
+            self.live += live
+            self.door.wait_for(lambda: self.free and (live or not self.live))
+            self.live -= live
+            self.free -= 1
+
+    def give(self):
+        with self.door:
+            self.free += 1
+            self.door.notify_all()
 
 
 phrases = {}
 door = threading.Lock()
-turns = threading.Semaphore(AT_ONCE)
+turns = Turns(AT_ONCE)
 minutes = {}
 day = [0]
-counts = dict(phrases=0, requests=0, sound=0.0, work=0.0, waited=0.0, slowest=0.0, busy=0, most=0)
+counts = dict(phrases=0, requests=0, sound=0.0, work=0.0, slowest=0.0, busy=0, most=0)
 key = secrets.token_bytes(32)
 ears = {}
 
@@ -315,32 +338,61 @@ def pause_in(sound):
     return None
 
 
-def words(phrase, start, paths):
+def words(lang, sound, start, paths, live=True):
     """What is said from a sample on, with its times in the whole phrase"""
     # (the least it takes to hear a word)
-    if len(phrase.sound) - start < RATE // 5:
+    if len(sound) - start < RATE // 5:
         return []
-    return [[word, first + start / RATE, last + start / RATE] for word, first, last in ears[phrase.lang].hear(phrase.sound[start:], paths)]
+    turns.take(live)
+    try:
+        return [[word, first + start / RATE, last + start / RATE] for word, first, last in ears[lang].hear(sound[start:], paths)]
+    finally:
+        turns.give()
 
 
-def well(phrase):
-    """The words of all of the phrase so far, heard carefully"""
-    rest = phrase.sound[phrase.closed:]
-    if len(rest) > CLOSE * RATE:
-        at = pause_in(rest)
+def well(phrase, live):
+    """Hears all of the phrase so far carefully; its lock is let go meanwhile, for who goes on speaking"""
+    lang, sound, closed, before = phrase.lang, phrase.sound, phrase.closed, phrase.words
+    phrase.pause, phrase.wants, phrase.going = len(sound), False, True
+    phrase.lock.release()
+    try:
+        rest = sound[closed:]
+        at = pause_in(rest) if len(rest) > CLOSE * RATE else None
         if at:
-            phrase.words += [word for word in words(phrase, phrase.closed, PATHS) if word[1] * RATE < phrase.closed + at]
-            phrase.closed += at
-    said = phrase.words + words(phrase, phrase.closed, PATHS)
-    # (what comes next is all that will be heard until the next pause)
-    phrase.sure, phrase.seam = said, len(phrase.sound) / RATE
-    return said
+            before = before + [word for word in words(lang, sound, closed, PATHS, live) if word[1] * RATE < closed + at]
+            closed += at
+        said = before + words(lang, sound, closed, PATHS, live)
+    finally:
+        phrase.lock.acquire()
+        phrase.going = False
+        phrase.changed.notify_all()
+    phrase.closed, phrase.words, phrase.careful = closed, before, said
+    # (what comes after the pause is all that will be heard until the next one)
+    seam = len(sound) / RATE
+    phrase.sure = said + [word for word in phrase.sure if word[1] >= seam]
+    phrase.seam = max(phrase.seam, seam)
+
+
+def after(phrase):
+    """The careful hearing, while whoever speaks has the quick one already"""
+    with phrase.lock:
+        phrase.changed.wait_for(lambda: not phrase.going)
+        if phrase.wants:
+            well(phrase, False)
+
+
+def whole(phrase):
+    """All that was said, heard carefully: most times that was done during the pause before the end"""
+    phrase.changed.wait_for(lambda: not phrase.going)
+    if phrase.pause < len(phrase.sound):
+        well(phrase, True)
+    return phrase.careful
 
 
 def quickly(phrase):
     """The words so far, of which only the last seconds are heard again"""
     start = max(0, phrase.seam - BEFORE)
-    said = phrase.sure + [word for word in words(phrase, int(start * RATE), QUICK) if word[1] >= phrase.seam]
+    said = phrase.sure + [word for word in words(phrase.lang, phrase.sound, int(start * RATE), QUICK) if word[1] >= phrase.seam]
     now = len(phrase.sound) / RATE
     if now - start > WINDOW:
         # The widest space between two words, not among the last ones, which may still change
@@ -348,6 +400,7 @@ def quickly(phrase):
         if fits:
             _, seam, many = max(fits)
             phrase.sure, phrase.seam = said[:many], seam - STEP
+    phrase.quick = said
     return said
 
 
@@ -448,18 +501,18 @@ class Handler(BaseHTTPRequestHandler):
             if len(one.sound) + len(body) // 2 > LONGEST * RATE:
                 raise Refused(413)
             one.sound = np.concatenate([one.sound, np.frombuffer(body, '<i2').astype(np.float32) / 32768])
-            with turns:
-                began = time.monotonic()
-                said = well(one) if asked.get('well') or asked.get('end') else quickly(one)
-                ended = time.monotonic()
-            one.touched = ended
+            began = time.monotonic()
+            said = whole(one) if asked.get('end') else quickly(one) if body or not one.quick else one.quick
+            ended = one.touched = time.monotonic()
+            if asked.get('well') and not asked.get('end'):
+                one.wants = True
+                threading.Thread(target=after, args=(one,), daemon=True).start()
         with door:
             if asked.get('end'):
                 phrases.pop(name, None)
             counts['requests'] += 1
             counts['sound'] += len(body) / 2 / RATE
             counts['work'] += ended - began
-            counts['waited'] += began - started
             counts['slowest'] = max(counts['slowest'], ended - started)
         since = len(one.sound) / RATE - said[-1][2] if said else 0
         return dict(text=' '.join(word for word, *_ in said), since=round(since, 2), heard=len(one.sound), ms=round((ended - started) * 1000))
@@ -472,7 +525,7 @@ def tell():
         with door:
             if counts['requests'] or counts['busy']:
                 n = max(1, counts['requests'])
-                print(f"phrases {counts['phrases']}, at once {counts['most']}, sound {counts['sound']:.0f} s, each hearing {counts['work'] / n:.2f} s after waiting {counts['waited'] / n:.2f} s, slowest {counts['slowest']:.2f} s, refused {counts['busy']}", flush=True)
+                print(f"phrases {counts['phrases']}, at once {counts['most']}, sound {counts['sound']:.0f} s, each answer {counts['work'] / n:.2f} s, slowest {counts['slowest']:.2f} s, refused {counts['busy']}", flush=True)
                 for name in counts:
                     counts[name] = type(counts[name])()
 

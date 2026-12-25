@@ -12,7 +12,7 @@ services:
       FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/d7026fedf166a866a8e83be8f11c4d84050b77da/tools/leve/voz/servico/ear.py
       SHA: 78c517d5da8f39067d44c49db78b378fcb8c5f9483c8d0d65afd44720540e4ea
       AT_ONCE: '${AT_ONCE:-4}'
-      THREADS: '${THREADS:-2}'
+      THREADS: '${THREADS:-4}'
       PEOPLE: '${PEOPLE:-24}'
       PEOPLE_PER_ADDRESS: '${PEOPLE_PER_ADDRESS:-8}'
       # numpy 2.4.1 and ONNX Runtime 1.32.0, exactly these files
