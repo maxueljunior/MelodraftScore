@@ -69,7 +69,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
+- [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3; começado; continuar pelo registro, L41.
 - [ ] **L42. As colcheias lidas como semicolcheias [Opus, xhigh]**: relato de uma usuária (2026-12-25): 9 de 27 compassos errados, e só eles não fecham a conta; usar isso para reler e corrigir (registro, L42).
 - [ ] **L42b. Os compassos que não fecham [Opus, high]**: depois do Converter, dizer quais são e, se dobrar as figuras resolve, oferecer isso num toque (registro, L42).
 - [ ] **L40c. A publicação da Voz, do L41, do L42 e do L42b [Opus, high]**: autorizada pelo usuário em 2026-12-25, sem novo ok, com os testes passando; o que criar no servidor e como voltar atrás: registro, L40b.

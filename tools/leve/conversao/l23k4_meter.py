@@ -8,6 +8,8 @@
 # the piece) and corpus (pitch by measure / pitch and duration by measure / right tempo within 8%), and by meter.
 # --set: another set of pieces made as L23k3's (l23k3_corpus.py --seed=11 --exclude=..., l23k3_synth.py, and each
 # ref.mid to ref.musicxml by l23k-midi2xml.mjs), in place of L23k3's; L23k4's second set is .cache/conversao/l23k4/val2.
+# --est=<folder>: the notes of another program (L41), <folder>/demos/<demo>.mid and <folder>/trechos/<piece>.mid (trechos2 for
+# L23k4's set), in place of MT3's; without it the pieces' notes are the right ones, moved by 15 ms (l23k3_synth.py).
 # The beats of each audio are found once (find_beats) and kept in .cache/conversao/l23k4/beats/.
 import collections
 import json
@@ -51,16 +53,18 @@ def main():
     opts = {k: value(v) for k, v in (a[2:].split('=', 1) for a in sys.argv[2:] if a.startswith('--'))}
     folder_of_set = opts.pop('set', os.path.join(CACHE, 'l23k3', 'val'))
     tag = os.path.basename(folder_of_set.rstrip('/\\')) + '-' if any(a.startswith('--set=') for a in sys.argv[2:]) else ''
+    est = opts.pop('est', None)
+    notes_of = lambda kind, name, usual: os.path.join(est, kind, name + '.mid') if est else usual  # noqa: E731
     out = os.path.join(CACHE, 'l23k4', tag + name)
     os.makedirs(out, exist_ok=True)
     pieces = {p['name']: p for p in json.load(open(os.path.join(folder_of_set, 'pieces.json')))}
     jobs = []
     for d in DEMOS:
-        jobs.append((d, os.path.join(CACHE, 'ref', d + '.wav'), os.path.join(CACHE, 'mt3', 'out-vps', d + '.mid'),
+        jobs.append((d, os.path.join(CACHE, 'ref', d + '.wav'), notes_of('demos', d, os.path.join(CACHE, 'mt3', 'out-vps', d + '.mid')),
                      os.path.join(CACHE, 'ref', d + '.musicxml'), None))
     for p in sorted(pieces):
         folder = os.path.join(folder_of_set, p)
-        jobs.append((tag + p, os.path.join(folder, 'audio.wav'), os.path.join(folder, 'est.mid'),
+        jobs.append((tag + p, os.path.join(folder, 'audio.wav'), notes_of('trechos2' if tag else 'trechos', p, os.path.join(folder, 'est.mid')),
                      os.path.join(folder, 'ref.musicxml'), pieces[p]))
     args = []
     for n, wav, mid, ref, piece in jobs:

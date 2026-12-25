@@ -8878,6 +8878,109 @@ Os 11 comentários do "Ruim" de 23 a 25/12, lidos um a um. Decisão do usuário 
 - **O caso com o áudio** (um MP3 de 7 min 55 s; a pasta de 2026-12-24). A pessoa pede para escolher os instrumentos antes. O MIDI saiu com piano (804 notas), violão (192), coro (738) e bateria (118); sem a partitura original, não dá para dizer o que está certo. **L41b:** na opção "outro instrumento ou voz", deixar dizer quais instrumentos tocam, e o programa só escreve esses; sem escolha, como hoje. Outros dois comentários de áudio, sem arquivo, falam de tudo ter ido para o violão e de um resultado sem sentido: são do L41.
 - **Os comentários sem arquivo,** a repetir com páginas nossas: pausas de vários compassos que somem e o número de compassos errado, numa parte de trompa (L44b, dois comentários, talvez da mesma pessoa); textos e digitação de violão (L35b); a dinâmica (L35); o nome e o instrumento da trompa (L23x2); o baixo separado da harmonia (L32b ou L44, a conferir); notas erradas numa foto de baixa qualidade (L23o4). Dois não dizem o que houve.
 
+## L41. Um programa melhor para os outros instrumentos (inacabado, 2026-12-25)
+
+Parado a pedido do usuário (troca de conta) antes do fim. **Nada mudou no serviço nem no app.** Falta o que está em "Próximos passos". Nada ficou rodando.
+
+**O que já se sabe**
+- **O MIROS está fora.** Não tem licença nenhuma, nem no código nem nos pesos, e perde para o YourMT3+ na maior parte dos conjuntos (e para o MT3 nas demos e nas madeiras).
+- **O YourMT3+ ganha do MT3 em música tocada por gente, com folga, mas não em tudo.** Perde nos trechos de som simples e no coro sem instrumentos (`coro`; no `coro2`, empata nas notas e perde no instrumento). E nas madeiras, na partitura pronta, põe menos notas no compasso certo. Pela regra do usuário ("não entra se piorar algum"), **ele não entra sozinho no lugar do MT3**.
+- **Não dá para reconhecer o coro pelo que o YourMT3+ ouve** (a ideia de deixar só o coro para o MT3): no `coro` ele dá tudo como voz; no `coro2`, escolhido depois para conferir, só de 34 a 100%.
+- **Os outros pesos oficiais do YourMT3+, "PS"** (treinados também com o som mudado de tom), saíram melhores que os do demo dele em 5 conjuntos de música de verdade e piores nas demos e na orquestra. São os mais promissores, mas estão **parciais**.
+- **Os dois juntos** (as notas do YourMT3+ do demo mais as do MT3 que ele não tem, na mesma altura a 100 ms) ficam à frente do MT3 nas notas em 11 dos 12 conjuntos e empatam no outro (`trechos2`). Custa o tempo dos dois. É uma **pista**, achada olhando estes mesmos conjuntos: só vale depois de provada em música nova.
+
+**As notas** (F1 a 50 ms / na família certa de instrumentos a 50 ms / F1 a 200 ms; a média das gravações). **Conferido** por outro agente, com código dele, para MT3, YourMT3+ e MIROS: os mesmos números, fora o leitor de MIDI e o `coro`, já corrigidos.
+
+| conjunto | gravações | MT3 (hoje) | YourMT3+ | YourMT3+ PS (parcial: só a nossa conta) | MIROS |
+|---|---|---|---|---|---|
+| demos | 6 | 75,9 / 61,7 / 77,1 | 83,0 / 69,8 / 84,4 | 80,3 / 68,8 / 81,4 | 74,6 / 61,1 / 76,1 |
+| trechos | 52 | 96,1 / 96,1 / 96,2 | 89,8 / 89,8 / 90,1 | 92,9 / 90,8 / 93,1 | não rodou |
+| trechos2 | 49 | 96,9 / 96,2 / 97,1 | 87,7 / 87,3 / 87,9 | 93,8 / 91,3 / 94,0 | não rodou |
+| conjuntos | 9 | 76,6 / 73,6 / 82,9 | 79,0 / 77,9 / 86,1 | 81,7 / 80,5 / 87,7 | 80,8 / 79,0 / 86,1 |
+| metais_reais | 10 | 29,1 / 9,9 / 53,8 | 40,1 / 36,8 / 57,2 | 44,5 / 41,8 / 59,1 | 40,4 / 38,1 / 58,7 |
+| madeiras | 10 | 31,1 / 5,5 / 68,2 | 41,9 / 13,5 / 62,7 | 44,4 / 14,5 / 64,1 | 28,4 / 7,7 / 40,1 |
+| sala (difícil) | 9 | 20,4 / 1,9 / 28,7 | 42,6 / 37,2 / 56,4 | 42,4 / 36,2 / 55,4 | 38,6 / 25,4 / 49,9 |
+| orquestra (difícil) | 20 | 29,3 / 21,4 / 51,2 | 44,0 / 36,8 / 55,5 | 41,9 / 34,8 / 55,1 | 38,4 / 30,7 / 49,7 |
+| classicos (difícil) | 12 | 29,1 / 24,4 / 54,8 | 37,9 / 33,9 / 59,7 | 38,1 / 34,4 / 59,6 | 37,6 / 33,9 / 60,0 |
+| banda (difícil) | 10 | 32,0 / 16,5 / 36,1 | 35,3 / 25,7 / 40,6 | 38,6 / 28,4 / 44,6 | 35,6 / 24,5 / 38,7 |
+| coro (difícil; vale o de 200 ms) | 3 | 17,9 / 17,9 / 46,5 | 16,3 / 16,3 / 37,0 | 21,3 / 18,3 / 41,3 | 16,6 / 14,7 / 39,2 |
+| coro2 (difícil; vale o de 200 ms) | 20 | 17,8 / 15,6 / 47,4 | 19,5 / 9,1 / 45,1 | parou em 10 das 20 | não rodou |
+
+- O `coro` de MT3, YourMT3+ e MIROS é a conta do outro agente sobre as saídas antigas, cortadas a 46,9 s; as nossas foram apagadas e **precisam ser refeitas**. O do PS já é com o áudio certo.
+- YourMT3+ contra MT3, por gravação (melhor/pior a 50 ms; Wilcoxon): demos 6/0; trechos 11/39 e 9/37 (p < 0,00001); conjuntos 5/4 (p = 0,30; a 200 ms, 7/2, 0,02); metais_reais 9/1; madeiras 10/0 (a 200 ms, 2/8, p = 0,13); sala 9/0; orquestra 19/1; classicos 10/2; banda 7/3 (p = 0,23); coro2 14/6 (a 200 ms, 7/13; na família, 1/19).
+- **Cuidado com os 50 ms:** nas gravações de sopros e coro, os programas escrevem as notas uns 40 a 60 ms adiantadas, o MT3 mais. Com o melhor deslocamento de cada um, as madeiras ficam 55,3 contra 57,0 e o `coro2` empata. Nos outros, a ordem não muda. Olhar os dois números.
+- Certas, sobrando e faltando, e o instrumento exato: em `out/score-4.json`, por gravação.
+
+**Os dois juntos** (50 ms / família / 200 ms): demos 79,0 / 65,5 / 80,5; trechos 95,5 e trechos2 95,8, contra 94,9 e 95,9 do MT3 no mesmo leitor de MIDI antigo; conjuntos 78,9 / 77,1 / 85,9; metais_reais 36,0 / 26,2 / 55,7; madeiras 44,4 / 13,1 / 74,0; sala 40,6 / 33,8 / 54,4; orquestra 43,8 / 35,1 / 58,1; classicos 37,7 / 32,9 / 60,4; banda 39,0 / 24,2 / 45,1; coro2 20,0 / 15,7 / 45,5 (a 200 ms, abaixo do MT3). Na partitura, contra o MT3: demos 54,2 e 54,4; metais_reais 33,7 e 33,9; madeiras 43,2 e 39,1. **Parcial**, ninguém conferiu.
+
+**A partitura inteira** (batida, compasso e importador do serviço; altura no compasso certo / e na pauta certa / em qualquer lugar; pautas). Só a nossa conta, com os metais e as madeiras de verdade e quatro demos:
+
+| | a partitura tem | as notas certas | MT3 | YourMT3+ | PS | MIROS |
+|---|---|---|---|---|---|---|
+| demos (4) | 3,5 pautas | 59,2 / 49,0 / 84,7; 2,8 | 54,4 / 26,0 / 77,0; 2,2 | 55,8 / 27,4 / 79,6; 2,0 | 52,4 / 27,2 / 77,5; 2,0 | 54,5 / 26,8 / 76,7; 2,2 |
+| metais_reais (10) | 4 | 45,3 / 37,1 / 99,8; 3,5 | 33,9 / 15,7 / 69,5; 4,5 | 32,8 / 18,8 / 70,8; 4,0 | 31,3 / 19,5 / 72,3; 4,3 | 29,3 / 18,8 / 65,1; 3,6 |
+| madeiras (10) | 4 | 49,3 / 37,2 / 99,5; 3,3 | 39,1 / 18,2 / 81,4; 7,3 | 31,9 / 17,7 / 69,7; 3,1 | 35,9 / 19,5 / 73,3; 5,7 | 20,1 / 13,2 / 43,3; 2,2 |
+
+Nos trechos (uma pauta, altura no compasso certo): as notas certas 47,7 e 51,0; MT3 47,6 e 49,7; YourMT3+ 45,7 e 46,4. A coluna "as notas certas" é o teto de hoje: com todas as notas, só a metade cai no compasso certo. Isso é o L34 e o L23k5.
+
+**O MT3 de hoje se repetiu** (a prova 1): os MIDI de cinco demos saem byte a byte iguais aos do L23h2, e o de coral com cordas, ao do L23k. Na placa de vídeo as notas são as mesmas.
+
+**Tempo e memória** (contêiner de 1,5 processador e 3 GB, neste computador; **incompleto**):
+
+| | tempo | pico |
+|---|---|---|
+| MT3 | piano 61,9 s para 139,5 s de áudio; coral 15,0 para 41,3; cordas 94,6 para 85,9; metais 78,1 para 48,8; mix 70,3 para 48,8; coral com cordas 58,8 para 41,3 | 866 a 876 MB |
+| YourMT3+, o código original | coral 86,5 s para 41,3 s | 2607 MB |
+| YourMT3+, o nosso caminho rápido (as mesmas notas) | coral 41,4 s para 41,3 s | 1415 MB |
+
+Faltam: 10 minutos de áudio nos dois, música cheia no YourMT3+ e o MIROS no processador (só para a tabela). No tamanho, o YourMT3+ pede uns 100 MB a mais na imagem e o arquivo de pesos (536 MB; o PS, 724 MB).
+
+**As licenças, lidas na fonte em 2026-12-25**
+- **YourMT3+: pode ser usado, com uma ressalva.** O código e os pesos estão no Hugging Face com "apache-2.0" (https://huggingface.co/spaces/mimbres/YourMT3, commit `5e66c1e`; https://huggingface.co/mimbres/YourMT3). O GitHub (https://github.com/mimbres/YourMT3) diz GPL-3.0, mas só tem a página de apresentação; o autor respondeu que é Apache 2.0 (https://github.com/mimbres/YourMT3/issues/12) e que o aviso de GPL não vale para o código do Hugging Face (`/issues/23`). Na mesma resposta ele **não garante** que os direitos de terceiros dos pesos (dados de treino como o MAESTRO, CC BY-NC-SA) permitam uso comercial nem redistribuir os pesos com um aplicativo. Proposta: não pôr os pesos na imagem nem no repositório; o serviço os baixa num volume, como o GAME; e rever antes de um plano pago ou de anúncios.
+- **MIROS** (https://github.com/amt-os/ai4m-miros, commit `668a0aa`): sem licença para o código e os pesos; só a parte do MusicFM (MIT) e uma da flash-attn (Apache-2.0) têm. Sem autorização dos autores, não entra. Só foi medido aqui.
+- **MuScriptor:** não usado nem testado (CC BY-NC).
+- **Os conjuntos, só para medir:** ChoraleBricks CC BY 4.0; Choral Singing Dataset CC BY 4.0 (a versão mais nova, CC BY-NC); RUBATO CC BY 3.0; BSED e Dagstuhl ChoirSet CC BY-NC-SA 4.0; RWC-P CC BY-NC 4.0; URMP, dos autores do YourMT3 no Zenodo.
+
+**Os conjuntos, e por quê** (escolhidos antes de qualquer programa rodar neles, fora o `coro2`; a lista inteira no começo de `l41_outros.py`)
+- `demos`: as seis que já havia, sintetizadas. `trechos`, `trechos2`: as 52 e 49 peças do L23k3 e do L23k4, num som simples; ninguém tinha medido as notas do MT3 nelas.
+- `conjuntos`: as nove peças do URMP que os autores do MT3 e do YourMT3+ deixaram fora do treino (1, 2, 12, 13, 24, 25, 31, 38, 39).
+- `metais_reais`, `madeiras`: os dez corais do ChoraleBricks (https://zenodo.org/records/20849469), tocados por quatro metais e por quatro madeiras (no de Telemann, o tenor é um barítono); os únicos com a partitura. A tuba toca uma oitava abaixo dela, e a conta leva isso em conta.
+- Difíceis: `sala` (o URMP numa sala com ruído a -10 dB); `orquestra` (os 20 trechos do BSED, uma gravação de cada: a de número (i mod 4) + 1; https://zenodo.org/records/20344500); `classicos` (as 12 obras do RUBATO que não são de piano só, um minuto da gravação mais nova entre as mais limpas; https://zenodo.org/records/23472735); `banda` (RWC-P, canções 5, 15 ... 95, do segundo 20 ao 80; https://zenodo.org/records/18656623); `coro` (Choral Singing Dataset, oito cantores, 47 s; https://zenodo.org/records/1286570).
+- `coro2` (as 20 gravações do Dagstuhl ChoirSet, https://zenodo.org/records/4618287) veio **depois** de ver o `coro`, para conferir se coro é mesmo melhor no MT3. Em `DCS_LI_QuartetB_Take04` e `DCS_TP_FullChoir_Take04` os cantores desafinam até um semitom: as notas certas contam como erradas, para todos.
+
+**Onde está cada coisa** (tudo em `.cache/leve/l41/`, fora do Git; não apagar)
+- `weights/ymt3/last.ckpt` (sha256 `ae38e415...`), `weights/ymt3ps/model.ckpt` (PS, `7427055b...`), `weights/miros/miros.pt` (só os pesos; o original, de 4,3 GB, foi conferido igual e apagado; pode ir embora quando o tempo dele for medido ou dispensado).
+- `src/`: o código dos dois. `data/`: o que foi baixado. `sets/`: os áudios a 16 kHz, os gabaritos e `manifest.json` (210 gravações).
+- `out/<mt3 | ymt3-gpu | ymt3ps | miros | right | any>/<conjunto>/<nome>.mid`: as notas de cada programa (`right`, as certas; `any`, os dois juntos). `raw/` do YourMT3+ e do MIROS não serve (o escritor misturava os instrumentos; já corrigido para as próximas). `out/score-4.json` e `log/score4.txt`: a última conta; `log/score3.txt`: a do MIROS (ignorar ali as linhas dos trechos); `out/sheets/`: a partitura.
+- O volume do Docker `l41` tem o PyTorch com placa de vídeo e as bibliotecas dos candidatos: é nosso; apagar no fim. Os contêineres `l41-*` também.
+
+**Como refazer** (Git Bash, na raiz; `L=.cache/leve/l41`; o que já existe em `out/` não é feito de novo, e para refazer um conjunto apaga-se a pasta dele)
+- Os conjuntos: `$L/run.sh l41-prep 4 3g /tools/l41_outros.py prep /l41/data /l41/sets /cache [conjunto ...]` e depois `sed -i 's#\.\./l41/#leve/l41/#g' $L/sets/manifest.json`.
+- As notas, na placa de vídeo (só o acerto, nunca o tempo): MT3, `$L/mt3gpu.sh l41-mt3gpu /tools/l41_mt3.py /cache /l41/sets/manifest.json /l41/out/mt3 --device=cuda [conjunto ...]`; YourMT3+, `$L/gpu.sh l41-ymt3 /tools/l41_ymt3.py /cache /l41/sets/manifest.json /l41/out/ymt3-gpu --device=cuda --batch=16 [conjunto ...]`; PS, o mesmo com `$L/psgpu.sh l41-ps` e `/l41/out/ymt3ps`; MIROS, `$L/mirosgpu.sh l41-miros /tools/l41_miros.py ... /l41/out/miros --device=cuda --batch=2`.
+- A conta: `$L/run.sh l41-score 1 1g -W ignore /tools/l41_outros.py score /l41/sets/manifest.json /cache /l41/out/score-5.json mt3=/l41/out/mt3 ymt3=/l41/out/ymt3-gpu ps=/l41/out/ymt3ps miros=/l41/out/miros`.
+- A partitura: `.cache/conversao/pyt/Scripts/python.exe -W ignore -I tools/leve/conversao/l41_outros.py sheets $L/sets/sheets.json .cache $L/out/sheets right=$L/out/right mt3=$L/out/mt3 ymt3=$L/out/ymt3-gpu ps=$L/out/ymt3ps` (e `trechos.json` com `$L/out/sheets-trechos`).
+- Os dois juntos: `$L/run.sh l41-any 1 2g -W ignore /l41/any.py /l41/out/mt3 /l41/out/ymt3ps /l41/out/any-ps`.
+- O tempo e a memória, escrito e **nunca rodado**: `$L/times.sh` (1,5 processador, 3 GB; quatro gravações de até um minuto e `sets/ten.wav`, os 10 minutos da banda, no MT3 e no YourMT3+; duas no MIROS). Uns 45 minutos, com a placa de vídeo parada.
+
+**O que travou ou foi descartado, para não repetir**
+- O caminho rápido do YourMT3+ (`l41_ymt3.py`) já dá as mesmas notas do original. A atenção do T5 dele **não** é dividida pela raiz do tamanho (`scale=1.0`).
+- Em `servico/` e em `tools/leve/conversao/` há dois `mt3_run.py`: vale o do serviço (a ordem do `sys.path`).
+- O MIROS precisa do transformers 4.48.3 e do caminho sem flash-attn. "Faltam 2 pesos" no aviso dele é só mudança de nome: conferido.
+- Os áudios do `coro` foram baixados só até 47 s, e a mistura ia até 60 s com silêncio: corrigido. O `pretty_midi` perdia 2% das notas dos trechos: agora o MIDI é lido com o `mido`.
+- O Zenodo é lento (uns 0,65 MB/s): `zipget.py` baixa só os arquivos precisos de dentro de um zip. O `docker builder prune` já foi feito (14,9 GB).
+- Pouca memória livre (de 1 a 2 GB): um programa por vez.
+
+**Para o L41b** (a pessoa escolhe os instrumentos): nenhum dos três aceita uma lista de instrumentos. O YourMT3+ escreve em 13 canais separados, um por família: dá para só ler os canais escolhidos (e poupar o tempo dos outros), mas uma nota posta no instrumento errado some, não muda de lugar. No MT3, dá para proibir os símbolos dos instrumentos não escolhidos enquanto ele escreve, ou juntar depois, como `merge_programs` faz. Nada disso foi testado.
+
+**Próximos passos, em ordem**
+1. Terminar o PS no `coro2` (faltam 10) e refazer o `coro` do MT3, do YourMT3+ e do MIROS; a conta inteira de novo.
+2. "Os dois juntos" com o PS (`any.py`), nas notas e na partitura. É o candidato que talvez não piore nenhum conjunto.
+3. Rodar `times.sh`; para o PS, com `YMT3_WEIGHTS` do `psgpu.sh`. Se forem os dois juntos, somar os tempos: hoje o serviço conta 2 s por segundo de áudio (`MT3_FACTOR`).
+4. O MP3 de usuário (`.cache/conversao/ruins/2026-12-24-...`): só olhar se os instrumentos são plausíveis, sem porcentagem e sem publicar nada dele.
+5. Se os dois juntos ganharem em tudo: provar em música nova, escolhida antes, e que não esteja nestes conjuntos.
+6. Decidir pela regra. O que não vencer em tudo, ou demorar demais em 10 minutos, não entra sozinho: levar ao usuário os números, com a ressalva da licença. Se entrar, no molde do L40b (pesos num volume, variável para voltar ao MT3, volta sozinha, crédito, testes), num item à parte se for grande.
+7. Fechar: as tabelas por gravação em `docs/EVIDENCE.md`, "L41" (`table.py` as escreve), `npm test`, a regra 10; apagar os pesos do MIROS e o volume `l41`.
+
 ## A fila adiada
 
 Itens que o usuário adiou em 2026-12-15: ficam parados até ele pedir. Saíram de `docs/LEVE.md` em 2026-12-25, só para ele continuar curto (regra 10); quando ele pedir um, o item volta para a "Fila" de lá.
