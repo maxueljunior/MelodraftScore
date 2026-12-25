@@ -44,21 +44,21 @@ interface Item {
   onward?: boolean;
 }
 
-const NOTE: Table<string> = {
+export const NOTE: Table<string> = {
   pt: { dó: 'C', do: 'C', ré: 'D', re: 'D', mi: 'E', fá: 'F', fa: 'F', sol: 'G', lá: 'A', la: 'A', si: 'B' },
   en: { c: 'C', d: 'D', e: 'E', f: 'F', g: 'G', a: 'A', b: 'B', see: 'C', sea: 'C', be: 'B', gee: 'G' },
 };
 /** Heard as a note only next to other music: in a sentence they are nearly always something else. */
 const WEAK: Words = { pt: new Set(['do', 're', 'la', 'fa']), en: new Set(['a', 'see', 'sea', 'be', 'gee']) };
-const ACC: Table<string> = {
+export const ACC: Table<string> = {
   pt: { sustenido: '#', bemol: 'b', natural: 'n', bequadro: 'n' },
   en: { sharp: '#', flat: 'b', natural: 'n' },
 };
-const DUR: Table<string> = {
+export const DUR: Table<string> = {
   pt: { semibreve: '1', mínima: '2', mínimas: '2', semínima: '4', semínimas: '4', colcheia: '8', colcheias: '8', semicolcheia: '16', semicolcheias: '16', semibreves: '1', fusa: '32', fusas: '32', semifusa: '64', semifusas: '64' },
   en: { whole: '1', half: '2', halves: '2', quarter: '4', quarters: '4', eighth: '8', eighths: '8', sixteenth: '16', sixteenths: '16', 'thirty-second': '32', 'sixty-fourth': '64' },
 };
-const NUM: Table<number> = {
+export const NUM: Table<number> = {
   pt: { um: 1, uma: 1, dois: 2, duas: 2, três: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, vinte: 20, meio: 0.5 },
   en: { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20 },
 };
@@ -71,7 +71,7 @@ const TENS: Record<VoiceLang, string[]> = {
   pt: ['vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'],
   en: ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'],
 };
-function measureOf([first = '', ...more]: string[], lang: VoiceLang): number | null {
+export function measureOf([first = '', ...more]: string[], lang: VoiceLang): number | null {
   const tens = TENS[lang].indexOf(first);
   if (tens >= 0) {
     const [unit, over] = more[0] === 'e' ? more.slice(1) : more;
@@ -82,27 +82,27 @@ function measureOf([first = '', ...more]: string[], lang: VoiceLang): number | n
   const number = first === 'catorze' ? 14 : /^\d+$/.test(first) ? Number(first) : TEENS[lang].includes(first) ? 13 + TEENS[lang].indexOf(first) : NUM[lang][first];
   return number >= 1 ? number : null;
 }
-const ORD: Table<number> = {
+export const ORD: Table<number> = {
   pt: { primeira: 1, segunda: 2, terceira: 3, quarta: 4, quinta: 5, sexta: 6, sétima: 7 },
   en: { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7 },
 };
 /** Beats to a duration: a beat is a quarter. */
-const BEATS: Record<number, string> = { 0.5: '8', 1: '4', 1.5: '4.', 2: '2', 3: '2.', 4: '1' };
+export const BEATS: Record<number, string> = { 0.5: '8', 1: '4', 1.5: '4.', 2: '2', 3: '2.', 4: '1' };
 const BEAT: Words = { pt: new Set(['tempo', 'tempos']), en: new Set(['beat', 'beats']) };
 const DOT: Words = { pt: new Set(['pontuada', 'pontuado', 'ponto']), en: new Set(['dotted']) };
 const REST: Words = { pt: new Set(['pausa', 'silêncio']), en: new Set(['rest']) };
 const CHORD: Words = { pt: new Set(['acorde']), en: new Set(['chord']) };
-const TUPLET: Table<number> = {
+export const TUPLET: Table<number> = {
   pt: { tercina: 3, tercinas: 3, duína: 2, quintina: 5, sextina: 6 },
   en: { triplet: 3, triplets: 3, duplet: 2, quintuplet: 5, sextuplet: 6 },
 };
 const DOUBLE: Words = { pt: new Set(['dobrado', 'duplo']), en: new Set(['double']) };
-const MARK: Table<string> = {
+export const MARK: Table<string> = {
   pt: { staccato: 's', tenuto: 't', marcato: 'm', acento: 'a', acentuado: 'a', acentuada: 'a', acentuados: 'a', acentuadas: 'a' },
   en: { staccato: 's', tenuto: 't', marcato: 'm', accent: 'a', accents: 'a', accented: 'a' },
 };
 const LINK: Words = { pt: new Set(['ligado', 'ligada', 'ligados', 'ligadas', 'ligadura']), en: new Set(['tied', 'slurred', 'slur']) };
-const QUALITY: Table<'major' | 'minor'> = { pt: { maior: 'major', menor: 'minor' }, en: { major: 'major', minor: 'minor' } };
+export const QUALITY: Table<'major' | 'minor'> = { pt: { maior: 'major', menor: 'minor' }, en: { major: 'major', minor: 'minor' } };
 const FILLER: Words = {
   pt: new Set('hum é e aí agora depois então vem começa bota põe coloca escreve mais outro outra isso esse aqui comece com de da em no na o a os as um uma pro para pra ser quero usa faz nota notas figura com ao'.split(' ')),
   en: new Set('um uh and now then start with put make it one more another there here for to the an a of note notes that was is use with together'.split(' ')),
@@ -202,7 +202,7 @@ const PLACE: Record<VoiceLang, RegExp[]> = {
 const MIDDLE: Record<VoiceLang, number> = { pt: 3, en: 4 };
 /** An octave's number as it is said, from MuseScore's. */
 export const octaveSaid = (octave: number, lang: VoiceLang): number => octave - 4 + MIDDLE[lang];
-const octaveMeant = (said: number, lang: VoiceLang): number => said + 4 - MIDDLE[lang];
+export const octaveMeant = (said: number, lang: VoiceLang): number => said + 4 - MIDDLE[lang];
 const octaveOf = (word: string, lang: VoiceLang): number | null => {
   if (word === 'central' || word === 'middle') return 4;
   const said = ORD[lang][word] ?? NUM[lang][word];
@@ -220,7 +220,7 @@ const partOf = ([, number, order, hand, clef]: RegExpExecArray, lang: VoiceLang)
 
 /** The instrument the notes go to from now on: "vai para o oboé", "segundo violino", "violino dois", "próximo instrumento", "instrumento
  *  dois". (A number is of the notes when they are counted: "flauta, três colcheias".) */
-const INSTRUMENT: Record<VoiceLang, RegExp> = {
+export const INSTRUMENT: Record<VoiceLang, RegExp> = {
   pt: new RegExp(
     `^(?:(?:vai|volta|muda|troca) )?(?:(?:para [oa]s?|pr[oa]s?|n[oa]s?|ao|[oa]s?) )?(?:(?:(primeir|segund|terceir|quart)[oa] )?(${Object.keys(INSTRUMENTS.pt).join('|')})(?: (um|dois|três|quatro)(?! (?:mínim|semínim|colcheia|semicolcheia|semibreve|fusa|semifusa|tempo)))?|(próximo) instrumento|(?:(primeir|segund|terceir|quart)o )?instrumento(?: (anterior|seguinte|um|dois|três|quatro|cinco|seis|sete|oito))?|de instrumento)(?= |$)`,
   ),
@@ -229,7 +229,7 @@ const INSTRUMENT: Record<VoiceLang, RegExp> = {
   ),
 };
 const FIRSTS = ['primeir', 'segund', 'terceir', 'quart'];
-function instrumentOf([all, order, name, number, beside, first, which]: RegExpExecArray, lang: VoiceLang): string | null {
+export function instrumentOf([all, order, name, number, beside, first, which]: RegExpExecArray, lang: VoiceLang): string | null {
   const nth = (word: string): number => (FIRSTS.includes(word) ? FIRSTS.indexOf(word) + 1 : (ORD[lang][word] ?? NUM[lang][word]));
   if (name) {
     const said = order ?? number;
@@ -659,12 +659,13 @@ function link(flat: Item[]): void {
 const LETTERS = 'CDEFGAB';
 const SEMITONES = [0, 2, 4, 5, 7, 9, 11];
 /** The third and the fifth of a chord said by its name. */
-function triad(letter: string, accidental: string, quality: 'major' | 'minor'): string[] {
+export function triad(letter: string, accidental: string, quality: 'major' | 'minor', seventh = 0): string[] {
   const at = LETTERS.indexOf(letter);
   const root = SEMITONES[at] + (accidental.startsWith('#') ? 1 : accidental.startsWith('b') ? -1 : 0) * accidental.length;
   return [
     [2, quality === 'major' ? 4 : 3],
     [4, 7],
+    ...(seventh ? [[6, seventh]] : []),
   ].map(([steps, over]) => {
     const to = at + steps;
     const off = root + over - SEMITONES[to % 7] - (to > 6 ? 12 : 0);
