@@ -16,7 +16,7 @@ import { placesOf, spotNow, type Landing, type ScorePages, type Spot } from './p
 import { Remote, type HearingHost, type Lost } from './remote';
 import { LivingStaff, type StaffInks, type StaffNote } from './staff';
 import { filled, sayings, voiceTexts } from './texts';
-import { octaveSaid, understand } from './understand';
+import { octaveSaid } from './understand';
 import { drawnAt, octaveEnds, OCTAVES, Writer, type ScoreHands } from './writer';
 
 export interface VoiceHost {
@@ -821,10 +821,11 @@ export class VoicePanel {
     if (all) this.waiting.delete(id);
     const { duration, dots } = writer.length;
     turn.about ??= { written: writer.written(), octave: writer.octave, length: `${duration}${dots ? '.' : ''}`, wrong: performance.now() - this.wrongAt < STILL };
-    // (of someone farther away, only what can be nothing but music)
+    const rules = follow(text, spoken, turn.about, turn.mine, all);
+    let step = all ? decide(rules, turn.asks, text, spoken, turn.about) : rules;
+    // (of someone farther away, only what is sure)
     const far = turn.far && !turn.mine.length;
-    const rules = far ? { notes: [], then: understand(text, spoken), doubt: false, lost: false } : follow(text, spoken, turn.about, turn.mine, all);
-    const step = far || !all ? rules : decide(rules, turn.asks, text, spoken, turn.about);
+    if (far && (step.doubt || step.lost)) step = { ...step, notes: [], then: [], doubt: false, lost: false };
     const notes = all ? step.notes : settled(step.notes, turn.before, text, turn.tail, spoken);
     turn.before = step.notes;
     const [before, track] = (turn.from ??= [writer.octave, writer.track]);

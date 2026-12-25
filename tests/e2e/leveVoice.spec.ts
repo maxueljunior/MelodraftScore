@@ -136,7 +136,11 @@ async function band(options: BrowserContextOptions = {}, first?: (() => void) | 
     await expect(page.locator('#speech')).toHaveAttribute('data-state', 'intro');
   }
   /** Says a phrase, once the one before is done, and waits for the answer to it. */
+  let before = false;
   const dictate = async (text: string, answer?: string): Promise<void> => {
+    // (its notes are in the score before it is over: only then is it told)
+    if (before) await expect(told(page)).not.toHaveText('');
+    before = true;
     ear.hears = text;
     // (the answer may be the same as the one before)
     await told(page).evaluate((line) => void (line.textContent = ''));

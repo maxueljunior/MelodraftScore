@@ -57,8 +57,9 @@ const TWICE = 2;
 const NEAR = 0.5;
 const CAP = 0.22;
 const BACK = 0.6;
-/** A phrase quieter than this part of the last ones is `far`: three in four of other people's are, and one in twenty of one's own. */
-const FARTHER = 0.7;
+/** A phrase quieter than this part of the last ones is `far`. People do not say all their phrases as loud: with 0.7, one in ten of one's own
+ *  was taken for someone else's (tools/leve/voz/cortes.mjs), and what is no music is told apart by what it says. */
+const FARTHER = 0.35;
 /** What is left of how loud the last phrases were after each frame: half in about a minute, for one who moves away. */
 const FORGETS = 0.9998;
 /** Going on takes `LOUD` loud frames among the last `AMONG`. */
@@ -253,8 +254,9 @@ export class Phrases {
     this.frames = [];
   }
 
+  /** (Where nothing else is heard there is nobody else: what is said low is the same person.) */
   private get far(): boolean {
-    return part(this.voiced, 0.8) < this.near * FARTHER;
+    return this.others > this.near * HEARD && part(this.voiced, 0.8) < this.near * FARTHER;
   }
 
   private soFar(): SoFar {

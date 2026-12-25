@@ -116,13 +116,25 @@ describe('other people around', () => {
     inTime(heard(over(dictated, others), undefined, phrases).filter((one) => one.type === 'end' && !one.far));
   });
 
-  it('tells theirs as far', () => {
+  it('learns that they are not who dictates', () => {
     const phrases = new Phrases(RATE);
     heard(dictated, undefined, phrases);
-    const theirs = ends(heard(inARow(voice(2, 0.055), nothing(2)), () => false, phrases));
-    for (const one of theirs) expect(one.far).toBe(true);
+    // (the first time, in a quiet room, it may be the one who dictates, speaking low: what it says tells. Then they are only what is around)
+    const [first, ...more] = ends(heard(inARow(voice(2, 0.03), nothing(2), voice(2, 0.03), nothing(2)), () => false, phrases));
+    expect(first.far).toBe(false);
+    expect(more).toEqual([]);
     const [mine] = ends(heard(inARow(voice(2, 0.1), nothing(2)), undefined, phrases));
     expect(mine.far).toBe(false);
+  });
+
+  it('does not take for theirs what the one who dictates says lower', () => {
+    const phrases = new Phrases(RATE);
+    heard(dictated, undefined, phrases);
+    for (const loud of [0.07, 0.05, 0.1, 0.03]) {
+      const told = heard(inARow(voice(2, loud), nothing(1.5)), undefined, phrases).filter((one) => 'far' in one);
+      expect(told.length).toBeGreaterThan(3);
+      expect(told.filter((one) => 'far' in one && one.far)).toEqual([]);
+    }
   });
 
   it('does not take the one who dictates for them, when that one speaks of something else', () => {
