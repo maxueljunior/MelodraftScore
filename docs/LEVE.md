@@ -70,9 +70,12 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
-- [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, "L30 a L35", "L40 e L41" e L40: na voz, com todas as notas certas, só 38% caem no compasso certo).
+- [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, L30 a L35, L40 e L41: na voz, com as notas certas, só 38% no compasso certo).
 - [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
 - [ ] **L40c. A publicação das melhorias do áudio (com o usuário: pedir o ok) [Opus, high]**: o GAME na Voz (L40b) e o que os itens acima fizerem; o que criar no servidor e como voltar atrás: registro, L40b.
+- [ ] **L42. As colcheias lidas como semicolcheias [Opus, xhigh]**: relato de uma usuária (2026-12-25): 9 de 27 compassos errados, e só eles não fecham a conta; usar isso para reler e corrigir (registro, L42).
+- [ ] **L42b. Os compassos que não fecham [Opus, high]**: depois do Converter, dizer quais são e, se dobrar as figuras resolve, oferecer isso num toque (registro, L42).
+- [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4 (registro, L42).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
@@ -120,7 +123,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para.
-- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) e a publicação dele (L39c, feita) antes de tudo; depois, o Ko-fi (L68 da landing e L39b), publicado junto com o L38c (L39d, feita); depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
+- 2026-12-24 (usuário): primeiro o apoio por Pix e por Ko-fi (feitos e no ar); depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
 - 2026-12-23 (usuário): os arquivos do "Ruim" não treinam nenhuma IA.
 - 2026-12-24 (usuário): para comparar programas de áudio (L40, L41 e L34), valem também músicas difíceis, num conjunto à parte, com número próprio e gabarito confiável, escolhidas antes de ver os resultados; "não entra se piorar algum" vale nele também.
 

@@ -8841,3 +8841,19 @@ O usuário quer pelo menos 95% de acerto na Voz e nos Outros instrumentos. Foi d
 **Não provado:** o tempo no servidor de verdade, uma gravação ruim de verdade feita por um celular, e a imagem inteira montada do zero: aqui só as últimas linhas do `Dockerfile`, sobre uma imagem local com os mesmos programas (faltava disco).
 
 **Como refazer.** A imagem local, `basicpitch_run.py <wav> <mid> --no-beats` com `GAME_MODEL` em cada gravação de `.cache/leve/l40/sets`, e `l40_voz.py score`. As saídas: `.cache/leve/l40b/`. Números: `docs/EVIDENCE.md`, "L40b".
+
+## L42. As colcheias lidas como semicolcheias (relato de uma usuária, 2026-12-25)
+
+Análise do orquestrador, antes de qualquer correção. O material (a foto, a partitura que saiu, dois vídeos e a mensagem) está só no computador do usuário, fora do Git: tem dados de uma pessoa. O repositório é público: não citar o nome dela nem pôr a foto em `tests/`.
+
+- **O caso.** Uma página de um livro de exercícios (papel amarelado, uma pauta, compasso "C", só colcheias, muitas barras de repetição, 27 compassos). Ela viu colcheias saírem como semicolcheias, tentou corrigir no app, e cada nota corrigida apagou a seguinte.
+- **Conferido, compasso por compasso** (a foto contra a partitura que saiu): 18 certos e **9 errados**:
+  - *as figuras:* 1 e 2 (as oito colcheias como semicolcheias), 23 e 24 (parte delas), 25 (duas semicolcheias e uma colcheia solta);
+  - *uma nota perdida, a primeira do compasso:* 14 e 18;
+  - *8 e 9:* a última nota do 8 ficou longa demais e invadiu o 9, que perdeu a primeira nota e terminou numa semicolcheia.
+- **O que ajuda: a conta do compasso acha todos.** O 4/4 não fecha em nenhum dos 9 (o motor já marca 8 com o "-" de compasso irregular; o 8 só parece fechar porque o excesso passou para o 9), e fecha nos 18 certos. Hoje o serviço não usa isso para as figuras.
+- **O caminho (L42).** O L23o6 já faz o mesmo com as quiálteras de dedilhado, que só saem se o compasso passa a fechar (`homr_patch.py`). Aqui: no compasso que não fecha, contar na imagem as barras que ligam as notas (uma é colcheia, duas é semicolcheia) e procurar a cabeça de nota sem símbolo, ou reler só aquele recorte; e só mudar o que faz o compasso fechar. Nunca mexer num compasso que já fecha. Cuidado com os que são curtos de verdade: a anacruse e as metades em volta de uma repetição.
+- **Provas (L42).** Primeiro, repetir o caso no serviço de hoje com a foto. Depois, antes e depois em todos os conjuntos de foto e PDF que já existem: nenhum pode piorar.
+- **A nota que apaga a seguinte não é defeito nosso:** é o que o MuseScore faz ao aumentar uma figura. O que confunde é o compasso ter nascido com 2 tempos no lugar de 4, sem ninguém dizer. Isso é o **L42b**: avisar depois da conversão quais compassos não fecham e, quando dobrar as figuras fecha a conta (1 e 2), fazer isso num toque, com o compasso de volta aos 4 tempos e Desfazer.
+- **O MIDI: não repetido.** Ela ouviu colcheias nos dois primeiros compassos do `.mid` exportado, e semicolcheias no app. Num caso parecido montado aqui (dois compassos de 2 tempos num 4/4, com repetições), o MIDI traz as semicolcheias nos tempos em que estão escritas, e marca esses compassos como 2/4. Falta o arquivo dela e saber em que programa ela o ouviu.
+- **Também sumiram (L42c):** os números dos exercícios (1 a 20); o "C" virou 4/4. O subtítulo ("1ª SERIE") é o L23m4. A parte sem nome saiu como "Voice": conferir se é o esperado.
