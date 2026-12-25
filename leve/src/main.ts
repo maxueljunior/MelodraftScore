@@ -3614,6 +3614,8 @@ function setVoiceOpen(open: boolean): void {
           return ((await engine.request('timeline', {}))?.staves ?? []).map(([name, shown, instrument, part]) => ({ name, shown, instrument, part }));
         },
         measure: measureShown,
+        // Item L26h: a script does it, as a score from a photo gets its tempo (tempoBar.ts)
+        tempo: async ({ text, quarters }, tick) => (await askScore((await import('./voice/score')).tempoAt(text, quarters, tick), true)) === true,
         // (what is selected is the last note written: the score is heard from its start, if not told otherwise)
         play: (from) => {
           if (from === 'here') void playFromSelection();

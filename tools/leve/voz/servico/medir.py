@@ -32,14 +32,14 @@ def person(until, late, times, bad):
         name, sent, began = secrets.token_urlsafe(12), 0, time.time()
         while sent < len(whole):
             said = min(len(whole), int((time.time() - began) * 16000))
-            # (as the app: with at least a quarter of a second of new sound)
-            if said - sent < 4000 and said < len(whole):
+            # (as the app: with at least 0.16 s of new sound)
+            if said - sent < 2560 and said < len(whole):
                 time.sleep(0.02)
                 continue
             body = whole[sent:said].tobytes()
             asked = time.time()
             try:
-                c.request('POST', f"/hear?phrase={name}&from={sent}&lang={lang}{'&end=1' if said == len(whole) else ''}", body, {'Origin': 'https://app.melodraft.com', 'Content-Type': 'text/plain'})
+                c.request('POST', f"/hear?phrase={name}&from={sent}&lang={lang}{'&well=1&end=1' if said == len(whole) else ''}", body, {'Origin': 'https://app.melodraft.com', 'Content-Type': 'text/plain'})
                 r = c.getresponse()
                 d = json.loads(r.read())
             except (OSError, ValueError, http.client.HTTPException) as error:

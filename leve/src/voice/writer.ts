@@ -3,6 +3,7 @@
 import type { Spot } from './places';
 import type { StaffNote } from './staff';
 import { isLow, ofKind } from './instruments';
+import { dynamicCell, keyCell, TEMPOS, timeCell } from './score';
 import { octaveSaid } from './understand';
 
 /** Where the next note goes: the staff and its voice, as MuseScore's track (four to a staff), the time in its ticks, which stays the same
@@ -47,6 +48,9 @@ export interface ScoreHands {
   measure(): number;
   /** Where the note just written was drawn. */
   spot(): Promise<Spot | null>;
+  /** Puts a tempo at a time of the score, or changes the one there: a number of quarter notes a minute, or a name and how fast it is.
+   *  @returns false when it cannot be done now */
+  tempo(tempo: { text: string; quarters: number }, tick: number): Promise<boolean>;
   /** From the start of the score, or from what is selected. */
   play(from: 'start' | 'here'): void;
 }
@@ -216,7 +220,7 @@ export class Writer {
   private seen = -1;
   lang: 'pt' | 'en' = 'pt';
   /** The phrase being said: its number, its notes as they were last told, and what is written of it. */
-  private now: { id: number; events: string[]; phrase: Written | null } | null = null;
+  private now: { id: number; events: string[]; phrase: Written | null; refused: string } | null = null;
 
   constructor(hands: ScoreHands, told: WriterEars) {
     this.hands = hands;
@@ -473,7 +477,7 @@ export class Writer {
   async live(id: number, told: string[]): Promise<boolean> {
     const { hands } = this;
     this.refused = '';
-    if (this.now?.id !== id) this.now = { id, events: [], phrase: null };
+    if (this.now?.id !== id) this.now = { id, events: [], phrase: null, refused: '' };
     const { now } = this;
     if (!told.length && !now.events.length) return true;
     if (told.some((one) => CHANGES.test(one)) || !hands.input()) if (!(await this.start())) return false;
@@ -541,7 +545,9 @@ export class Writer {
         }
       }
     }
-    this.refused ||= missing;
+    // (nothing new was said: what could not be done of it still cannot)
+    if (more.length || same < old.length) now.refused = this.refused;
+    this.refused = now.refused || missing;
     this.seen = hands.edits();
     this.left = hands.input() ?? this.left;
     return did;
@@ -596,6 +602,7 @@ export class Writer {
       return true;
     }
     if (first === '@flip') return this.flip();
+    if (/^@(?:key|time|tempo|dynamic|measures|cannot):/.test(first)) return this.score(first);
     if (first.startsWith('@drop')) return this.there(() => this.drop(Number(first.slice(6)) || 1));
     if (first.startsWith('@set:')) return this.set(Number(first.split(':')[1]), first.split(':')[2]);
     if (/^@marks?:/.test(first)) return this.there(() => this.mark(first.slice(first.indexOf(':') + 1), first.startsWith('@marks')));
@@ -1015,6 +1022,42 @@ export class Writer {
     this.told.tookBack(1);
     for (const { one, name } of sets) await this.right(one, name);
     return true;
+  }
+
+  /** "Sol maior", "três por quatro", "andamento 120", "mezzo forte", "mais quatro compassos": the score's own things, each one step to undo. */
+  private async score(event: string): Promise<boolean> {
+    const { hands } = this;
+    const [, what, value, how] = /^@(\w+):([^:]+)(?::(\w+))?$/.exec(event) ?? [];
+    if (what === 'cannot' || !(await this.start())) {
+      this.refused = event;
+      return false;
+    }
+    this.readDuration();
+    const from = hands.place();
+    const before = this.places();
+    const { here } = before;
+    const track = here?.track ?? 0;
+    const start = { track, measure: 1 } as const;
+    let did = false;
+    if (what === 'measures') did = await hands.act('append-measures', value);
+    else if (what === 'dynamic') {
+      const last = this.phrases.findLast((one) => one.notes)?.put ?? [];
+      const at = (how === 'first' ? last[0] : last.at(-1))?.in;
+      // (with nothing written yet, on the rest the first note takes the place of)
+      did = (!(at ?? here) || (await hands.go((at ?? here)!))) && (await hands.act('palette-apply', dynamicCell(value)));
+    } else {
+      const there = how === 'here' || (await hands.go(start));
+      if (what === 'tempo') {
+        const quarters = TEMPOS[value] ?? Number(value);
+        did = there && (await hands.tempo({ text: value, quarters }, how === 'here' ? (here?.tick ?? 0) : 0));
+      } else did = there && (await hands.act('palette-apply', what === 'key' ? keyCell(Number(value)) : timeCell(value)));
+    }
+    if (here && !same(here, hands.input() ?? { ...here, tick: -1 })) await hands.go(here);
+    await this.setDuration(this.duration, this.dots);
+    // (already so: nothing to take back)
+    if (did && hands.place() > from) this.phrases.push({ from, notes: 0, put: [], events: [event], lengths: [this.length, this.length], before, to: hands.input() });
+    if (!did) this.refused = event;
+    return did;
   }
 
   /** "inverte a haste": the last note's stem goes the other way. */

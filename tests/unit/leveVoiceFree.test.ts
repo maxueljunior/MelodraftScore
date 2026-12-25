@@ -1,0 +1,70 @@
+// Item L26h of docs/LEVE.md: what someone says their own way (leve/src/voice/free.ts and score.ts), word by word as while it is being said,
+// against the phrases of tools/leve/voz/livres.mjs, and what the band says can be said (texts.ts).
+import { expect, test } from 'vitest';
+import { follow, settled } from '../../leve/src/voice/free';
+import { keyCell, numberIn, tempoAt, timeCell } from '../../leve/src/voice/score';
+import { sayings } from '../../leve/src/voice/texts';
+// @ts-expect-error (a Node tool, with no types)
+import { isRight, LIVRES, live } from '../../tools/leve/voz/livres.mjs';
+
+type Lang = 'pt' | 'en';
+const phrases = LIVRES as Record<Lang, Record<string, { say: string; written: string[]; events: string[] }[]>>;
+const come = (say: string, lang: Lang, written: string[] = []): string => {
+  const { notes, then } = live(say, lang, { written, octave: 4, length: '4' }) as { notes: string[]; then: string[] };
+  return [...notes, ...then].join(' ');
+};
+
+test('what is said freely gives its notes and requests, and what is said to someone else gives none', () => {
+  const wrong: string[] = [];
+  let all = 0;
+  for (const lang of ['pt', 'en'] as const)
+    for (const [group, rows] of Object.entries(phrases[lang]))
+      for (const { say, written, events } of rows) {
+        all += 1;
+        const got = come(say, lang, written);
+        if (!isRight(got, events)) wrong.push(`${lang} ${group}: ${say} => ${got}`);
+      }
+  expect(all).toBeGreaterThan(320);
+  // (one is known not to be: the hand said with "my right hand" where nothing was expected)
+  expect(wrong).toEqual([expect.stringContaining('my right hand glides')]);
+});
+
+test('every example of the help does something', () => {
+  for (const lang of ['pt', 'en'] as const) {
+    const { notes, marks, commands, say, octaves } = sayings(lang);
+    for (const one of [...notes, ...marks, ...commands, ...Object.values(say), ...octaves]) {
+      const got = come(one, lang, ['C4@4', 'D4@4', 'E4@4', 'F4@4']);
+      expect([one, got]).toEqual([one, expect.stringMatching(/\S/)]);
+      expect(got).not.toContain('@cannot');
+    }
+  }
+});
+
+test('a note goes in once it was said whole, and one that may be the beginning of another word waits', () => {
+  const about = { written: [], octave: 4, length: '4' };
+  const now = (text: string, before: string[] = [], since = 0): string[] => settled(follow(text, 'pt', about, [], false).notes, before, text, since);
+  expect(now('dó ré mi')).toEqual(['C_', 'D_']);
+  // ("mi" of "mínima": it was there before, or the sound went on for longer than a word)
+  expect(now('dó ré mi', ['C_', 'D_', 'E_'])).toEqual(['C_', 'D_', 'E_']);
+  expect(now('dó ré mi', [], 0.4)).toEqual(['C_', 'D_', 'E_']);
+  expect(now('dó ré mi e')).toEqual(['C_', 'D_', 'E_']);
+});
+
+test('while a request for the score is being said, the notes named in it are not written', () => {
+  const about = { written: [], octave: 4, length: '4' };
+  for (const [lang, said] of [['pt', 'a armadura é de sol maior'], ['pt', 'muda a tonalidade para mi bemol'], ['en', 'the key is G major'], ['en', 'time signature is five four']] as const) {
+    const words = said.split(' ');
+    for (let n = 1; n < words.length; n += 1) expect(follow(words.slice(0, n).join(' '), lang, about, [], false).notes).toEqual([]);
+  }
+});
+
+test('numbers in words, and the palette cells of a key and of a time', () => {
+  const pt = { 'cento e vinte': 120, noventa: 90, 'sessenta e seis': 66, cem: 100, 'duzentos e oito': 208, dezesseis: 16, 72: 72 };
+  const en = { 'one hundred and twenty': 120, 'one twenty': 120, 'ninety six': 96, 'sixty-six': 66, 'a hundred': 100, 'two hundred and eight': 208 };
+  for (const [said, number] of Object.entries(pt)) expect([said, numberIn(said, 'pt')]).toEqual([said, number]);
+  for (const [said, number] of Object.entries(en)) expect([said, numberIn(said, 'en')]).toEqual([said, number]);
+  expect([1, 7, -7, -1, 0].map(keyCell)).toEqual(['master 1 0 0', 'master 1 6 0', 'master 1 7 0', 'master 1 13 0', 'master 1 14 0']);
+  expect(timeCell('3/4')).toBe('master 2 1 0');
+  // (what is said never gets out of the script's text)
+  expect(tempoAt('Allegro"; bad()', 144, 0)).toContain('tempo.text = "Allegro\\"; bad()";');
+});

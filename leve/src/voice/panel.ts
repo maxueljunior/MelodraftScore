@@ -53,6 +53,8 @@ interface Said {
   /** Its notes in the score, and those last understood, which may still change. */
   mine: string[];
   before: string[];
+  /** The octave and the staff before it. */
+  from?: [octave: number, track: number | undefined];
   far: boolean;
   loud: number;
   /** When the voice ended. */
@@ -816,9 +818,9 @@ export class VoicePanel {
     // (of someone farther away, only what can be nothing but music)
     const far = turn.far && !turn.mine.length;
     const step = far ? { notes: [], then: understand(text, spoken), doubt: false, lost: false } : follow(text, spoken, turn.about, turn.mine, all);
-    const notes = all ? step.notes : settled(step.notes, turn.before, text, turn.tail);
+    const notes = all ? step.notes : settled(step.notes, turn.before, text, turn.tail, spoken);
     turn.before = step.notes;
-    const [before, track] = [writer.octave, writer.track];
+    const [before, track] = (turn.from ??= [writer.octave, writer.track]);
     const isNote = (event: string): boolean => !event.startsWith('@');
     // In pencil at once; in ink those that will not change
     let same = 0;
@@ -913,7 +915,16 @@ export class VoicePanel {
     else if (/^@(?:staff|part|voice):/.test(events[0])) this.announce(await this.pointed());
     else if (events[0].startsWith('@drop')) this.announce(texts.dropped);
     else if (events[0] === '@flip') this.announce(texts.flipped);
+    else if (/^@(?:key|time|tempo|dynamic|measures):/.test(events[0])) this.announce(this.ofScore(events[0]));
     else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
+  }
+
+  /** What was done to the score itself. */
+  private ofScore(event: string): string {
+    const { texts } = this;
+    const [, what, value] = event.split(/[@:]/);
+    const said = { key: texts.keyNow, time: texts.timeNow, tempo: texts.tempoNow, dynamic: texts.dynamicNow, measures: texts.measuresAdded }[what]!;
+    return filled(said, { what: what === 'key' ? texts.keySigns(Number(value)) : value });
   }
 
   /** Why what was asked for was not done, by the writer's event for it. */
@@ -922,6 +933,7 @@ export class VoicePanel {
     if (event.startsWith('@goto')) return texts.noMeasure;
     if (event.startsWith('@staff')) return texts.noHand;
     if (event === '@percussion') return texts.noNames;
+    if (event.startsWith('@cannot:')) return filled(texts.notYet, { what: texts.things[event.slice(8)] ?? '' });
     if (event.startsWith('@part')) return /[+-]$/.test(event) ? texts.noOther : texts.noInstrument;
     return texts.notDone;
   }

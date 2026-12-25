@@ -69,6 +69,15 @@ export interface VoiceTexts {
   noInstrument: string;
   noOther: string;
   noNames: string;
+  /** What was done to the score itself, or cannot be. In braces: {what}. */
+  measuresAdded: string;
+  keyNow: string;
+  keySigns: (fifths: number) => string;
+  timeNow: string;
+  tempoNow: string;
+  dynamicNow: string;
+  notYet: string;
+  things: Record<string, string>;
   /** Where the notes go. In braces: {name} (the instrument, its hand and its voice) and {measure}. */
   place: string;
   silence: string;
@@ -155,6 +164,14 @@ const pt: VoiceTexts = {
   noInstrument: 'Não achei esse instrumento na partitura.',
   noOther: 'Não há outro instrumento nessa direção.',
   noNames: 'Percussão não se escreve pelo nome das notas.',
+  measuresAdded: 'Compassos no fim da partitura: mais {what}.',
+  keyNow: 'Armadura: {what}.',
+  keySigns: (fifths) => (fifths ? `${Math.abs(fifths)} ${fifths > 0 ? (fifths > 1 ? 'sustenidos' : 'sustenido') : fifths < -1 ? 'bemóis' : 'bemol'}` : 'sem sustenidos nem bemóis'),
+  timeNow: 'Fórmula de compasso: {what}.',
+  tempoNow: 'Andamento: {what}.',
+  dynamicNow: 'Dinâmica: {what}.',
+  notYet: 'Ainda não sei fazer isso por voz: {what}. Use o menu ou as paletas.',
+  things: { key: 'armadura com mais de 7 acidentes', time: 'essa fórmula de compasso', tempo: 'andamento acima de 400', hairpin: 'crescendo e diminuendo', repeat: 'repetições', lyrics: 'letra', chords: 'cifras', title: 'título e autor', transpose: 'transpor', ornament: 'ornamentos', pedal: 'pedal', removeMeasure: 'apagar compassos', file: 'salvar, exportar e imprimir' },
   place: '{name}\u00a0· compasso {measure}',
   silence: 'Desligado depois de 20 segundos de silêncio.',
   playing: 'Volto a ouvir quando a partitura parar.',
@@ -241,6 +258,14 @@ const en: VoiceTexts = {
   noInstrument: 'I did not find that instrument in the score.',
   noOther: 'There is no other instrument that way.',
   noNames: 'Percussion is not written by the names of notes.',
+  measuresAdded: 'Measures at the end of the score: {what} more.',
+  keyNow: 'Key signature: {what}.',
+  keySigns: (fifths) => (fifths ? `${Math.abs(fifths)} ${fifths > 0 ? 'sharp' : 'flat'}${Math.abs(fifths) > 1 ? 's' : ''}` : 'no sharps or flats'),
+  timeNow: 'Time signature: {what}.',
+  tempoNow: 'Tempo: {what}.',
+  dynamicNow: 'Dynamic: {what}.',
+  notYet: 'I can’t do that by voice yet: {what}. Use the menu or the palettes.',
+  things: { key: 'a key signature with more than 7 accidentals', time: 'that time signature', tempo: 'a tempo over 400', hairpin: 'crescendo and diminuendo', repeat: 'repeats', lyrics: 'lyrics', chords: 'chord symbols', title: 'title and author', transpose: 'transposing', ornament: 'ornaments', pedal: 'pedal', removeMeasure: 'deleting measures', file: 'saving, exporting and printing' },
   place: '{name}\u00a0· measure {measure}',
   silence: 'Turned off after 20 seconds of silence.',
   playing: 'I listen again when the score stops.',

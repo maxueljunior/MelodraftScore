@@ -39,7 +39,7 @@ PORT = int(env('PORT', 8000))
 DATA = env('DATA', '/data')
 # How many phrases are heard at the same time, and the processors for each
 AT_ONCE = int(env('AT_ONCE', 4))
-THREADS = int(env('THREADS', 4))
+THREADS = int(env('THREADS', 2))
 # People speaking at the same moment; phrases an address may have open at once; and minutes of sound it may send in a day (a school shares one)
 PEOPLE = int(env('PEOPLE', 24))
 PEOPLE_PER_ADDRESS = int(env('PEOPLE_PER_ADDRESS', 8))
@@ -194,6 +194,8 @@ class Ear:
             options.intra_op_num_threads, options.inter_op_num_threads = threads, 1
             # (no thread waits by turning around: the computer has other things to do)
             options.add_session_config_entry('session.intra_op.allow_spinning', env('SPIN', '0'))
+            # (no memory is kept aside for the next time: a quarter less of it, and no slower)
+            options.enable_cpu_mem_arena = options.enable_mem_pattern = False
             return onnxruntime.InferenceSession(f'{DATA}/{lang}/{name}.int8.onnx', options, providers=['CPUExecutionProvider']).run
         self.encoder, self.predictor, self.joiner = run('encoder', THREADS), run('decoder', 1), run('joiner', 1)
         with open(f'{DATA}/{lang}/tokens.txt', encoding='utf-8') as f:

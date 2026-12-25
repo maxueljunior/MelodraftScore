@@ -2,8 +2,10 @@
 // written. Each line is "phrase | what is written already => events" (frases.mjs says how the events are written; here also @drop:2, the last two
 // notes; @set:3:A, the third note from the end becomes A; and an octave is MuseScore's: C_@5). Written notes are in the octave of the
 // middle C unless they say another. "//" parts answers that are as good.
+// `partitura` is what is asked of the score itself (score.ts), `conversa` what is said to someone else, and writes nothing.
 // `ajuste` (tuning) is what the interpreter was adjusted on. `guarda` was written by another model (livres-guarda.json) and only scored.
 import { existsSync, readFileSync } from 'node:fs';
+import { follow, settled } from '../../../leve/src/voice/free.ts';
 
 const parse = (text) =>
   text.trim().split('\n').map((line) => {
@@ -56,6 +58,43 @@ export const LIVRES = {
       agora na mão direita, um mi agudo => @staff:high E_@>
       depois disso vem um lá, um si e, deixa eu ver, um dó => A_ B_ C_ // A_ B_ C_@5
     `),
+    partitura: parse(`
+      põe mais quatro compassos | C4 D4 => @measures:4
+      adiciona mais um compasso | C4 D4 => @measures:1
+      preciso de mais oito compassos no final | C4 D4 => @measures:8
+      coloca uns compassos a mais | C4 D4 => @measures:4
+      A armadura é de sol maior. | C4 D4 => @key:1
+      quero em tom de ré menor | C4 D4 => @key:-1
+      a música está em lá bemol maior | C4 D4 => @key:-4
+      muda para mi menor | C4 D4 => @key:1:here
+      agora passa pra tonalidade de fá sustenido menor | C4 D4 => @key:3:here
+      armadura com dois bemóis | C4 D4 => @key:-2
+      sem armadura | C4 D4 => @key:0
+      compasso três por quatro | C4 D4 => @time:3/4
+      muda o compasso para seis por oito | C4 D4 => @time:6/8:here
+      a fórmula de compasso é 3/4 | C4 D4 => @time:3/4
+      É um compasso ternário. | C4 D4 => @time:3/4
+      três por quatro | C4 D4 => @time:3/4
+      andamento 120 | C4 D4 => @tempo:120
+      coloca o andamento em cento e vinte | C4 D4 => @tempo:120
+      noventa batidas por minuto | C4 D4 => @tempo:90
+      semínima igual a 72 | C4 D4 => @tempo:72
+      o andamento é allegro | C4 D4 => @tempo:Allegro
+      muda o tempo pra 90 bpm | C4 D4 => @tempo:90:here
+      põe um mezzo forte | C4 D4 => @dynamic:mf
+      começa em pianíssimo | C4 D4 => @dynamic:pp
+      dinâmica forte | C4 D4 => @dynamic:f
+      dó, ré, mi em fortíssimo | C4 D4 => C_ D_ E_ @dynamic:ff:first
+      coloca um crescendo aqui | C4 D4 => @cannot:hairpin
+      transpõe tudo um tom acima | C4 D4 => @cannot:transpose
+      apaga esse compasso | C4 D4 => @cannot:removeMeasure
+      um sol de dois tempos | C4 D4 => G2
+      vai para o compasso cinco | C4 D4 => @goto:5
+      acorde de sol maior | C4 D4 => G_+B+D
+      toca desde o começo | C4 D4 => @start
+      um dó que dura o compasso inteiro | C4 D4 => C1
+      vai para o piano | C4 D4 => @part:piano
+    `),
     conversa: parse(`
       amor, você viu onde eu deixei a chave do carro, tá em cima da mesa =>
       deixa eu ver aqui, só um minutinho que o telefone tá tocando =>
@@ -107,6 +146,29 @@ export const LIVRES = {
       after that comes an A, a B and, let me see, a C => A_ B_ C_ // A_ B_ C_@5
       D D E D G F sharp, that's happy birthday => D_ D_ E_ D_ G_ F#_
     `),
+    partitura: parse(`
+      add four more measures | C4 D4 => @measures:4
+      give me another bar | C4 D4 => @measures:1
+      I need eight more bars at the end | C4 D4 => @measures:8
+      the key is G major | C4 D4 => @key:1
+      it's in the key of B flat major | C4 D4 => @key:-2
+      change to E minor | C4 D4 => @key:1:here
+      key signature with three sharps | C4 D4 => @key:3
+      three four time | C4 D4 => @time:3/4
+      make it 6/8 time | C4 D4 => @time:6/8
+      time signature is five four | C4 D4 => @time:5/4
+      tempo one twenty | C4 D4 => @tempo:120
+      set the tempo to 96 | C4 D4 => @tempo:96
+      ninety beats per minute | C4 D4 => @tempo:90
+      make the tempo Allegro | C4 D4 => @tempo:Allegro
+      add a mezzo forte here | C4 D4 => @dynamic:mf
+      C, D, E in pianissimo | C4 D4 => C_ D_ E_ @dynamic:pp:first
+      put a crescendo there | C4 D4 => @cannot:hairpin
+      delete this measure | C4 D4 => @cannot:removeMeasure
+      a G major chord | C4 D4 => G_+B+D
+      go to measure five | C4 D4 => @goto:5
+      play it from the top | C4 D4 => @start
+    `),
     conversa: parse(`
       honey, have you seen my car keys, they were on the table =>
       hold on a second, my phone is ringing =>
@@ -125,5 +187,40 @@ for (const [group, file] of [['guarda', './livres-guarda.json'], ['guarda2', './
   const kept = new URL(file, import.meta.url);
   if (existsSync(kept)) for (const [lang, rows] of Object.entries(JSON.parse(readFileSync(kept, 'utf8')))) LIVRES[lang][group] = parse(rows.join('\n'));
 }
+
+/** A phrase as it is said: what it comes to, whether it was in doubt, and how many notes were written and taken out again. */
+export function live(heard, lang, about) {
+  const words = heard.split(' ');
+  let mine = [];
+  let before = [];
+  let back = 0;
+  const cut = (to) => {
+    let same = 0;
+    while (same < mine.length && mine[same] === to[same]) same += 1;
+    back += mine.slice(same).filter((one) => !one.startsWith('@')).length;
+    mine = to;
+  };
+  for (let n = 1; n < words.length; n += 1) {
+    const { notes } = follow(words.slice(0, n).join(' '), lang, about, mine, false);
+    if (notes !== mine) cut(settled(notes, before));
+    before = notes;
+  }
+  const whole = follow(heard, lang, about, mine, true);
+  cut(whole.notes);
+  return { ...whole, back };
+}
+/** Whether what came of a phrase is one of what should. */
+export const isRight = (got, events) => events.some((one) => plain(one) === plain(got));
+const plain = (text) => {
+  // (a note with no length said has that of the one before it, which is a quarter at first; and one over the octave worked in is the fifth)
+  let length = '4';
+  const events = text.split(' ').map((one) => {
+    if (one.startsWith('@')) return one;
+    length = /^(?:R|[A-G][#bn]*)(\d+\.?)/.exec(one)?.[1] ?? length;
+    return one.replace('_', length).replace('@>', '@5').replace('@<', '@3').replace(/([A-G])n/g, '$1');
+  });
+  if (events.at(-1) === '@duration:4' && events.length > 1) events.pop();
+  return events.join(' ');
+};
 
 if (process.argv[1] === new URL(import.meta.url).pathname) console.log(JSON.stringify(Object.values(LIVRES[process.argv[2]] ?? {}).length ? LIVRES[process.argv[2]][process.argv[3]].map((row) => row.say) : LIVRES));
