@@ -1,32 +1,47 @@
-// Item L39 of docs/LEVE.md: the support by Pix (leve/src/support.ts, supportPage.ts, supportAsk.ts): only with the app in
-// Portuguese (Brazil), the page with its QR read back from the screen, the strip that does not come back once closed, and
+// Items L39 and L39b of docs/LEVE.md: the support (leve/src/support.ts, supportPage.ts, supportAsk.ts): by Pix with the app in
+// Portuguese (Brazil), on Ko-fi in the other six languages, the page with its QR read back from the screen or its link, the strip that does not come back once closed, and
 // the ask after "Good" at the end of the line of questions, quiet for 90 days after "Not now". The conversion service is
 // answered here. The events are in leveConsent.spec.ts.
 import { existsSync } from 'node:fs';
 import jsqr from 'jsqr';
-import { chromium, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
+import { chromium, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
-import { PIX_CODE, PIX_KEY, SUPPORT } from '../../landing/src/support';
+import { KOFI_URL, PIX_CODE, PIX_KEY, SUPPORT } from '../../landing/src/support';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
-import { SUPPORT_HOME } from '../../leve/src/support';
+import { CODES, type Lang } from '../../leve/src/languages';
 import { test } from './leveCsp';
 
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const T = CONVERT_TEXTS.pt;
-const S = SUPPORT['pt-br']!;
+const S = SUPPORT['pt-br'];
+const SUPPORT_HOME = { link: S.link, title: S.spine, strip: S.heading, stripGo: 'Como apoiar', stripHide: 'Fechar este aviso' };
 const [GO, LATER, THANKS] = ['Apoiar com Pix', 'Agora não', 'Que bom que deu certo!'];
+/** The six other languages: the browser's, and the words of the ask after "Good" */
+const OTHERS: [Exclude<Lang, 'pt'>, string, string, string][] = [
+  ['en', 'en-US', 'Glad it worked!', 'Not now'],
+  ['es', 'es-ES', '¡Qué bien que haya funcionado!', 'Ahora no'],
+  ['fr', 'fr-FR', 'Tant mieux si ça a marché\u00a0!', 'Pas maintenant'],
+  ['de', 'de-DE', 'Schön, dass es geklappt hat!', 'Nicht jetzt'],
+  ['ja', 'ja-JP', 'うまくいってよかったです！', '今はしない'],
+  ['zh', 'zh-CN', '很高兴转换成功！', '暂不'],
+];
+/** Phones upright and on their side, and a tablet */
+const SCREENS = [[360, 740], [390, 844], [414, 896], [667, 375], [844, 390], [932, 430], [820, 1180]];
+const siteOf = (lang: Exclude<Lang, 'pt'>) => SUPPORT[CODES[lang][1].toLowerCase() as Exclude<keyof typeof SUPPORT, 'pt-br'>];
 const TEMPO = '<sound tempo="120"/>';
 const note = (step: string, sure: number, chord = true) => `<note>${chord ? '<chord/>' : ''}<pitch><step>${step}</step><octave>4</octave></pitch><duration>4</duration><type>whole</type><!-- sure: ${sure} --></note>`;
 /** A score as homr writes it: with a tempo or without one, and with a note to check or none. */
 const score = (tempo: boolean, doubt: boolean) =>
   `<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1"><measure number="1"><!-- imgpage: 0 0 0 0 0 --><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${tempo ? TEMPO : ''}${note('B', doubt ? 300 : 990, false)}${['G', 'E', 'C', 'D'].map((step) => note(step, 990)).join('')}</measure></part></score-partwise>`;
 
-test.describe('light version, the support by Pix', () => {
+test.describe('light version, the support by Pix and on Ko-fi', () => {
   test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
   let app: PreviewServer;
   let url = '';
   let browser: Browser;
   let errors: string[] = [];
+  /** Every address of Ko-fi's asked for */
+  let asked: string[] = [];
   /** What the next conversion gives */
   let result = score(true, false);
 
@@ -41,6 +56,7 @@ test.describe('light version, the support by Pix', () => {
   });
   test.beforeEach(() => {
     errors = [];
+    asked = [];
     result = score(true, false);
   });
   test.afterEach(() => expect(errors).toEqual([]));
@@ -60,6 +76,11 @@ test.describe('light version, the support by Pix', () => {
       if (pathname.startsWith('/jobs/')) return route.fulfill({ headers, json: { ...job, state: 'done', result: { name: 'a.musicxml', bytes: result.length } } });
       if (pathname === '/health') return route.fulfill({ headers, json: { ok: true, queued: 0, running: 0 } });
       return route.fulfill({ status: 404, headers, json: { error: 'not_found' } });
+    });
+    // (never the real page: Ko-fi's is a stand-in)
+    await context.route(/ko-fi\.com/, (route) => {
+      asked.push(route.request().url());
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Ko-fi</title>' });
     });
     context.setDefaultTimeout(30_000);
     const page = await context.newPage();
@@ -110,30 +131,144 @@ test.describe('light version, the support by Pix', () => {
     return jsqr(pixels, width, height)?.data;
   };
 
-  test('nothing of it in the other six languages, also after changing the language', async () => {
-    for (const locale of ['en-US', 'es-ES', 'fr-FR', 'de-DE', 'ja-JP', 'zh-CN']) {
+  /** The rail's items to touch, their names whole on one line, and nothing wider than the screen */
+  const fits = async (page: Page, size: string, width: number) => {
+    expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.getElementById('home')!.scrollWidth - document.getElementById('home')!.clientWidth]), size).toEqual([width, 0]);
+    for (const button of await rail(page).getByRole('button').all()) {
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height), size).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width, size).toBeLessThanOrEqual(width);
+      expect(await button.locator('span').evaluate((el) => [el.scrollWidth <= el.parentElement!.clientWidth, el.getClientRects().length]), size).toEqual([true, 1]);
+    }
+  };
+  const slipFits = async (page: Page, size: string, width: number) => {
+    for (const button of await slip(page).getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.height, box.width), size).toBeGreaterThanOrEqual(44);
+      expect(box.x, size).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, size).toBeLessThanOrEqual(width);
+      // (its word whole inside it)
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth), size).toBe(true);
+    }
+  };
+  /** Ko-fi's name on one line wherever it is written */
+  const unbroken = async (where: Locator, size: string) => {
+    for (const name of await where.locator('.nw').all()) if (await name.isVisible()) expect(await name.evaluate((el) => el.getClientRects().length), size).toBe(1);
+  };
+
+  for (const [lang, locale, thanks, later] of OTHERS) {
+    test(`in ${locale}: the strip, the page with the link to Ko-fi and the ask, nothing of the Pix nor of Ko-fi's own, on every screen`, async () => {
+      test.setTimeout(240_000);
+      const site = siteOf(lang);
+      const texts = CONVERT_TEXTS[lang];
       const { context, page } = await open({ locale });
+      const strip = page.getByRole('region', { name: site.heading, exact: true });
+      await expect(strip).toBeHidden();
       await openScore(page);
       await page.locator('.logo').click();
-      await expect(page.locator('#recent tbody tr')).toHaveCount(1);
-      await expect(rail(page).getByRole('button')).toHaveCount(3);
+      await expect(rail(page).getByRole('button')).toHaveCount(4);
+      await expect(rail(page).getByRole('button').last()).toHaveText(site.link);
+      await expect(strip).toContainText('Ko-fi');
+      // By keyboard: the strip opens the page, and the link is the next stop after its name
+      await strip.getByRole('button').first().focus();
+      await page.keyboard.press('Enter');
+      await expect(place(page).getByRole('heading', { level: 1, name: site.spine, exact: true })).toBeFocused();
+      const link = place(page).getByRole('link', { name: site.kofi.go, exact: true });
+      // (the page's own file is here)
+      await expect(link).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(link).toBeFocused();
+      expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+      expect(await link.evaluate((el) => ['href', 'target', 'rel'].map((name) => el.getAttribute(name)))).toEqual([KOFI_URL, '_blank', 'noopener']);
+      await expect(link).toHaveAccessibleDescription(site.kofi.opens);
+      for (const text of [site.lead, site.body, site.kofi.heading, site.kofi.how, site.kofi.opens, 'ko-fi.com/melodraft', ...site.costs.flatMap(({ title, detail }) => [title, detail])]) await expect(place(page).getByText(text, { exact: true })).toBeVisible();
+      await expect(place(page).locator('img, iframe, script, button, input, form, [role=img]')).toHaveCount(0);
       const html = await page.content();
-      for (const text of ['support-strip', 'data-home="support"', 'Pix', SUPPORT_HOME.link]) expect(html, locale).not.toContain(text);
-      if (locale === 'en-US') {
-        await convert(page, CONVERT_TEXTS.en);
-        await slip(page).getByRole('button', { name: CONVERT_TEXTS.en.good, exact: true }).click();
-        await expect(slip(page)).toHaveCount(0);
-        await expect(page.locator('#score')).toBeFocused();
-        // Portuguese chosen in Preferences comes with the page loaded again, and so does going back
-        for (const [code, items] of [['pt_BR', 4], ['en_US', 3]] as const) {
-          await page.evaluate((language) => localStorage.setItem('leve.prefs.app', JSON.stringify({ language })), code);
-          await start(page);
-          await expect(rail(page).getByRole('button')).toHaveCount(items);
-          await expect(page.locator('#support-strip')).toHaveCount(items - 3);
-        }
-      }
-      expect(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /supportPage/.test(r.name)))).toBe(false);
+      for (const text of ['br.gov.bcb', PIX_KEY, 'sup-qr', '\\bPix\\b']) expect(html).not.toMatch(new RegExp(text));
+      // Nothing of Ko-fi's until the link is pressed, and then only its page, in a tab that does not know this one
+      expect(asked).toEqual([]);
+      const opened = context.waitForEvent('page');
+      await page.keyboard.press('Enter');
+      const tab = await opened;
+      await expect(tab).toHaveTitle('Ko-fi');
+      expect(await tab.evaluate(() => window.opener === null)).toBe(true);
+      await tab.close();
+      expect(asked).toEqual([KOFI_URL]);
+      expect(await stored(page)).toBeNull();
       await context.close();
+
+      const phone = await open({ locale, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      await rail(phone.page).getByRole('button').last().tap();
+      const go = place(phone.page).getByRole('link');
+      await expect(go).toBeVisible();
+      for (const [width, height] of SCREENS) {
+        await phone.page.setViewportSize({ width, height });
+        const size = `${width}x${height}`;
+        await fits(phone.page, size, width);
+        await unbroken(place(phone.page), size);
+        expect((await go.boundingBox())!.height, size).toBeGreaterThanOrEqual(44);
+        expect(await go.evaluate((el) => el.scrollWidth <= el.clientWidth), size).toBe(true);
+        if (width < 932) expect((await go.boundingBox())!.y, size).toBeLessThan((await place(phone.page).locator('.sup-costs').boundingBox())!.y);
+      }
+      // After "Good"
+      await phone.page.setViewportSize({ width: 390, height: 844 });
+      await convert(phone.page, texts);
+      await slip(phone.page).getByRole('button', { name: texts.good as string, exact: true }).tap();
+      await expect(slip(phone.page).getByRole('heading')).toHaveText(thanks);
+      await expect(slip(phone.page).locator('p')).toContainText('Ko-fi');
+      await expect(slip(phone.page)).not.toContainText(/pix/i);
+      await expect(slip(phone.page).getByRole('status')).toContainText('Ko-fi');
+      for (const [width, height] of SCREENS) {
+        await phone.page.setViewportSize({ width, height });
+        await slipFits(phone.page, `${width}x${height}`, width);
+        await unbroken(slip(phone.page), `${width}x${height}`);
+        // (and the score's own rail, with the original's button, holds its names: "Eigenschaften")
+        expect(await phone.page.locator('.rail .rb:visible').evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent!.trim())), `${width}x${height}`).toEqual([]);
+      }
+      await slip(phone.page).getByRole('button', { name: later, exact: true }).tap();
+      await expect(slip(phone.page)).toHaveCount(0);
+      expect(await stored(phone.page)).toMatch(/^\{"notNow":"\d{4}-\d\d-\d\d"\}$/);
+      expect(asked).toEqual([KOFI_URL]);
+      await phone.context.close();
+    });
+  }
+
+  test('another language chosen: the Pix or Ko-fi with the page loaded again, and what was closed or put off stays so', async () => {
+    test.setTimeout(240_000);
+    const speak = async (page: Page, language: string) => {
+      await page.evaluate((code) => localStorage.setItem('leve.prefs.app', JSON.stringify({ language: code })), language);
+      await start(page);
+      await rail(page).getByRole('button').last().click();
+    };
+    const { context, page } = await open({ locale: 'en-US' });
+    await openScore(page);
+    await page.locator('.logo').click();
+    await rail(page).getByRole('button').last().click();
+    await expect(place(page).getByRole('link')).toHaveAttribute('href', KOFI_URL);
+    await speak(page, 'pt_BR');
+    await expect(place(page).getByRole('button', { name: S.pix.copy })).toBeVisible();
+    await expect(place(page).getByRole('link')).toHaveCount(0);
+    expect(await page.content()).not.toMatch(/ko-fi/i);
+    await speak(page, 'de');
+    await expect(place(page).getByRole('link')).toHaveAttribute('href', KOFI_URL);
+    await expect(place(page).getByRole('button')).toHaveCount(0);
+    expect(await page.content()).not.toMatch(/\bPix\b/);
+    // Closed in German: closed in Portuguese too
+    await rail(page).getByRole('button').first().click();
+    await page.locator('#support-strip button').last().click();
+    await speak(page, 'pt_BR');
+    await rail(page).getByRole('button').first().click();
+    await expect(page.locator('#recent tbody tr')).toHaveCount(1);
+    await expect(page.locator('#support-strip')).toBeHidden();
+    await context.close();
+    // Put off in Portuguese: quiet in English on the 90th day, back on the 91st
+    for (const [days, count] of [[90, 0], [91, 1]] as const) {
+      const other = await open({ locale: 'en-US', day: new Date(2026, 11, 24 + days, 12), kept: '{"notNow":"2026-12-24"}' });
+      await convert(other.page, CONVERT_TEXTS.en);
+      await slip(other.page).getByRole('button', { name: CONVERT_TEXTS.en.good as string, exact: true }).click();
+      await expect(slip(other.page)).toHaveCount(count);
+      await other.context.close();
     }
   });
 
@@ -191,18 +326,10 @@ test.describe('light version, the support by Pix', () => {
     await rail(page).getByRole('button', { name: SUPPORT_HOME.link }).tap();
     const [qr, copy, costs] = [place(page).locator('.sup-qr'), place(page).getByRole('button'), place(page).locator('.sup-costs')];
     await expect(copy).toBeVisible();
-    for (const [width, height] of [[360, 740], [390, 844], [414, 896], [667, 375], [844, 390], [932, 430], [820, 1180]]) {
+    for (const [width, height] of SCREENS) {
       await page.setViewportSize({ width, height });
       const size = `${width}x${height}`;
-      expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.getElementById('home')!.scrollWidth - document.getElementById('home')!.clientWidth]), size).toEqual([width, 0]);
-      for (const button of await rail(page).getByRole('button').all()) {
-        await button.scrollIntoViewIfNeeded();
-        const box = (await button.boundingBox())!;
-        expect(Math.min(box.width, box.height), size).toBeGreaterThanOrEqual(44);
-        expect(box.x + box.width, size).toBeLessThanOrEqual(width);
-        // (its name on one line, whole)
-        expect(await button.locator('span').evaluate((el) => [el.scrollWidth <= el.parentElement!.clientWidth, el.getClientRects().length]), size).toEqual([true, 1]);
-      }
+      await fits(page, size, width);
       const tablet = width === 820;
       await expect(qr).toBeVisible({ visible: tablet });
       await expect(place(page).getByText(tablet ? S.pix.scan : S.pix.paste)).toBeVisible();
@@ -341,12 +468,7 @@ test.describe('light version, the support by Pix', () => {
     await good(phone.page).tap();
     for (const [width, height] of [[360, 740], [390, 844], [667, 375], [844, 390], [820, 1180]]) {
       await phone.page.setViewportSize({ width, height });
-      for (const button of await slip(phone.page).getByRole('button').all()) {
-        const box = (await button.boundingBox())!;
-        expect(Math.min(box.height, box.width), `${width}x${height}`).toBeGreaterThanOrEqual(44);
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width, `${width}x${height}`).toBeLessThanOrEqual(width);
-      }
+      await slipFits(phone.page, `${width}x${height}`, width);
     }
     await phone.context.close();
   });

@@ -9,6 +9,7 @@ import { extname, join, normalize } from 'node:path';
 import { chromium, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { CONVERTER_ADDRESS } from '../../leve/src/addresses';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
+import { KOFI_URL } from '../../landing/src/support';
 import { CONSENT_COOKIE, CONSENT_SECONDS } from '../../leve/src/consentCookie';
 import { headersFor, readRules } from '../../tools/leve/pages-headers.mjs';
 import { headerComplaint } from './leveCsp';
@@ -59,7 +60,7 @@ async function visit(options: { converter?: (method: string, path: string) => { 
   await context.route('**/*', async (route) => {
     const request = route.request();
     const { origin, pathname } = new URL(request.url());
-    if (origin === SITE) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>site</title>' });
+    if (origin === SITE || request.url() === KOFI_URL) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>site</title>' });
     if (origin === CONVERTER_ADDRESS && options.converter) {
       const { status = 200, body } = options.converter(request.method(), pathname);
       return route.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': '*' }, contentType: 'application/json', body: typeof body === 'string' ? body : JSON.stringify(body) });
@@ -554,6 +555,43 @@ test('the events of the support by Pix: none before Accept nor after Decline, th
   await settle(page);
   expect(appEvents(out)).toEqual(expected);
   for (const line of out) expect(line).not.toMatch(/contato@|br\.gov\.bcb/);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+// Item L39b: in the other languages, the link to Ko-fi opened, each time, also with the middle button
+test('the events of the support on Ko-fi: none before Accept nor after Decline, then only the page opened and the link', async () => {
+  const { context, page, out, errors } = await visit();
+  await open(page);
+  const rail = page.locator('nav.rail.home-only').getByRole('button');
+  const link = page.locator('[data-home="support"]').getByRole('link');
+  const goThrough = async () => {
+    await rail.last().click();
+    const opened = context.waitForEvent('page');
+    await link.click();
+    const tab = await opened;
+    await expect(tab).toHaveURL(KOFI_URL);
+    await tab.close();
+    // The middle button opens it too, and the right one does not (only what the page hears of them: the test's browser
+    // stops at a real one)
+    await link.dispatchEvent('auxclick', { button: 1 });
+    await link.dispatchEvent('auxclick', { button: 2 });
+    await rail.first().click();
+  };
+  await goThrough();
+  await strip(page).getByRole('button', { name: 'Decline' }).click();
+  await goThrough();
+  await settle(page);
+  expect(out).toEqual([]);
+  await settings(page).click();
+  await strip(page).getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => collected(out).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await goThrough();
+  const expected = [['support_open', { onde: 'barra' }], ['support_kofi', {}], ['support_kofi', {}]];
+  await expect.poll(() => appEvents(out).length, { timeout: 15_000 }).toBe(expected.length);
+  await settle(page);
+  expect(appEvents(out)).toEqual(expected);
+  for (const line of out) expect(line).not.toMatch(/ko-fi\.com/);
   expect(errors).toEqual([]);
   await context.close();
 });

@@ -86,6 +86,16 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideStrip: 'Una guía de unos cinco minutos: crear, escribir notas, reproducir, guardar y exportar, en la pantalla de verdad.',
   guideOpen: 'Abrir la guía',
   guideHide: 'Ocultar (la guía sigue en Ayuda y en Aprender)',
+  // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  supportLink: 'Apoyar',
+  supportTitle: 'Apoya a Melodraft',
+  supportStrip: 'Ayuda a que Melodraft siga siendo gratis',
+  supportStripText: 'Una sola persona hace la aplicación y paga el servidor del conversor. Un apoyo en Ko-fi, desde 3\u00a0US$, ayuda.',
+  supportStripGo: 'Cómo apoyar',
+  supportStripHide: 'Cerrar este aviso',
+  supportThanks: '¡Qué bien que haya funcionado!',
+  supportAsk: 'El conversor es gratis para ti, pero su servidor cuesta dinero todos los meses. Si te ha ahorrado tiempo, un apoyo en Ko-fi ayuda a que siga así.',
+  supportGo: 'Apoyar',
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Foto, PDF o audio, convertidos en partitura',
   cvbText: 'Haz una foto de una partitura impresa, o elige un PDF o una grabación: Melodraft escribe las notas y abre la partitura en una pestaña nueva, lista para editar, reproducir y exportar. Sin cuenta.',

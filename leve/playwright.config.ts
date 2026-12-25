@@ -1,4 +1,4 @@
-// The light version's browser test (tests/e2e/leve.spec.ts, leveConvert.spec.ts for Convert file against its service, leveMoving.spec.ts for the move to the new address, leveConsent.spec.ts for Google Analytics, leveHeaders.spec.ts for the security headers, levePublish.spec.ts for the moment of a publishing, leveSupport.spec.ts for the support by Pix) alone: `npm run test:leve`.
+// The light version's browser test (tests/e2e/leve.spec.ts, leveConvert.spec.ts for Convert file against its service, leveMoving.spec.ts for the move to the new address, leveConsent.spec.ts for Google Analytics, leveHeaders.spec.ts for the security headers, levePublish.spec.ts for the moment of a publishing, leveSupport.spec.ts for the support by Pix and on Ko-fi) alone: `npm run test:leve`.
 // The test serves dist-leve/ itself and picks its browser, so neither is configured here.
 import { defineConfig } from '@playwright/test';
 

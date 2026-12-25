@@ -24,9 +24,11 @@ export interface AppEvents {
   convert_fail: { tipo: string; onde: ConvertPlace; motivo: ConvertFailure };
   /** item L23c: the answer to "How does your score look?" ("boa", "ruim"), with the kind converted */
   convert_rating: { nota: string; tipo: string };
-  /** item L39: the support page opened, and from where; the Pix code copied. Whether anyone paid, the app does not know */
+  /** item L39: the support page opened, and from where; the Pix code copied, or (item L39b) the
+   *  link to Ko-fi opened. Whether anyone paid, the app does not know */
   support_open: { onde: SupportFrom };
   support_copy: undefined;
+  support_kofi: undefined;
 }
 export type AppEvent = keyof AppEvents;
 export type ConvertPlace = 'servico' | 'navegador';

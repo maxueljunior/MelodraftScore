@@ -42,6 +42,7 @@ describe("the app's events", () => {
     appEvent('convert_rating', { nota: 'boa', tipo: 'pdf' });
     appEvent('support_open', { onde: 'boa' });
     appEvent('support_copy');
+    appEvent('support_kofi');
     expect(sent).toEqual([
       ['score_new', {}],
       ['score_open', { formato: 'musicxml' }],
@@ -56,6 +57,7 @@ describe("the app's events", () => {
       ['convert_rating', { nota: 'boa', tipo: 'pdf' }],
       ['support_open', { onde: 'boa' }],
       ['support_copy', {}],
+      ['support_kofi', {}],
     ]);
   });
 

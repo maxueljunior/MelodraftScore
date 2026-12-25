@@ -1,18 +1,33 @@
-// Item L39 of docs/LEVE.md: the support by Pix in the app. The code and its QR are the site's own (landing/src/support.ts),
-// and the texts say only what is true; what is kept is what the cookie page says. The page and the slip are in
+// Items L39 and L39b of docs/LEVE.md: the support in the app, by Pix in Portuguese (Brazil) and on Ko-fi in the other six
+// languages. The code, its QR and the address are the site's own (landing/src/support.ts), and the texts say only what is true; what is kept is what the cookie page says. The page and the slip are in
 // tests/e2e/leveSupport.spec.ts.
 import { readFileSync } from 'node:fs';
 import jsqr from 'jsqr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PIX_CODE, PIX_KEY, PIX_QR, SUPPORT } from '../../landing/src/support';
+import { KOFI_URL, PIX_CODE, PIX_KEY, PIX_QR, SUPPORT, type SupportText } from '../../landing/src/support';
+import { CODES, type Lang } from '../../leve/src/languages';
 
 const store = new Map<string, string>();
-vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) });
+const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) };
+vi.stubGlobal('localStorage', storage);
 beforeEach(() => {
   store.clear();
   vi.resetModules();
+  vi.unstubAllGlobals();
+  vi.stubGlobal('localStorage', storage);
 });
 const support = () => import('../../leve/src/support');
+/** The support's words of i18n.ts with the app in `lang` */
+const KEYS = ['supportLink', 'supportTitle', 'supportStrip', 'supportStripText', 'supportStripGo', 'supportStripHide', 'supportThanks', 'supportAsk', 'supportGo'] as const;
+async function wordsIn(lang: Lang): Promise<Record<(typeof KEYS)[number], string>> {
+  vi.resetModules();
+  vi.stubGlobal('navigator', { languages: [CODES[lang][1]], language: CODES[lang][1] });
+  const { localeReady, t } = await import('../../leve/src/i18n');
+  await localeReady;
+  return Object.fromEntries(KEYS.map((key) => [key, t(key)])) as Record<(typeof KEYS)[number], string>;
+}
+const LANGS = Object.keys(CODES) as Lang[];
+const siteOf = (lang: Lang): SupportText => SUPPORT[CODES[lang][1].toLowerCase() as keyof typeof SUPPORT];
 
 /** The checksum a Pix code ends with: CRC-16/CCITT-FALSE of all that comes before it. */
 function checksum(code: string): string {
@@ -49,17 +64,51 @@ describe('the Pix', () => {
 
   it('is written once, in the file the site and the app both read', () => {
     expect(readFileSync('leve/src/supportPage.ts', 'utf8')).toContain("from '../../landing/src/support'");
-    for (const file of ['support', 'supportPage', 'supportAsk']) expect(readFileSync(`leve/src/${file}.ts`, 'utf8')).not.toMatch(/br\.gov\.bcb|@/);
+    for (const file of ['support', 'supportPage', 'supportAsk', 'i18n', ...['es', 'fr', 'de', 'ja', 'zh'].map((l) => `locales/${l}`)]) expect(readFileSync(`leve/src/${file}.ts`, 'utf8'), file).not.toMatch(/br\.gov\.bcb|contato@|ko-fi\.com/);
   });
 });
 
 describe('the words', () => {
-  it('are the same on the site and in the app, and promise nothing for ever, nor say that someone paid', async () => {
-    const { SUPPORT_HOME } = await support();
-    const site = SUPPORT['pt-br']!;
-    expect([SUPPORT_HOME.link, SUPPORT_HOME.title, SUPPORT_HOME.strip]).toEqual([site.link, site.spine, site.heading]);
-    const texts = [...Object.values(SUPPORT_HOME), ...JSON.stringify(site).split('"'), ...readFileSync('leve/src/supportAsk.ts', 'utf8').split("'")];
-    for (const text of texts) expect(text).not.toMatch(/\bnunca\b|para sempre|obrigad[oa]/i);
+  it('are the same on the site and in the app, in the seven languages', async () => {
+    for (const lang of LANGS) {
+      const words = await wordsIn(lang);
+      const site = siteOf(lang);
+      expect([words.supportLink, words.supportTitle, words.supportStrip], lang).toEqual([site.link, site.spine, site.heading]);
+    }
+  });
+
+  it('name the Pix only in Portuguese and Ko-fi only in the others, never the two together', async () => {
+    for (const lang of LANGS) {
+      const words = await wordsIn(lang);
+      const [own, other] = lang === 'pt' ? [/\bPix\b/, /ko-fi/i] : [/\bKo-fi\b/, /pix/i];
+      expect(words.supportStripText, lang).toMatch(own);
+      expect(words.supportAsk, lang).toMatch(own);
+      const site = siteOf(lang);
+      expect([!!site.pix, !!site.kofi], lang).toEqual([lang === 'pt', lang !== 'pt']);
+      expect([...Object.values(words), JSON.stringify(site)].join('\n'), lang).not.toMatch(other);
+    }
+    expect(KOFI_URL).toBe('https://ko-fi.com/melodraft');
+  });
+
+  it('promise nothing for ever, thank nobody for paying, and in Portuguese are the ones approved', async () => {
+    const never = /\b(nunca|jamás|jamais|never|forever|niemals?|nie|immer)\b|para sempre|para siempre|pour toujours|für immer|永遠|ずっと|決して|永远|绝不|obrigad[oa]|gracias|merci|thank|danke|ありがとう|谢谢|感谢|MuseScore/i;
+    for (const lang of LANGS) for (const text of [...Object.values(await wordsIn(lang)), ...JSON.stringify(siteOf(lang)).split('"')]) expect(text, lang).not.toMatch(never);
+    expect(await wordsIn('pt')).toEqual({
+      supportLink: 'Apoiar',
+      supportTitle: 'Apoie o Melodraft',
+      supportStrip: 'Ajude a manter o Melodraft grátis',
+      supportStripText: 'Uma pessoa só faz o app e paga o servidor do conversor. Um Pix de qualquer valor ajuda.',
+      supportStripGo: 'Como apoiar',
+      supportStripHide: 'Fechar este aviso',
+      supportThanks: 'Que bom que deu certo!',
+      supportAsk: 'O conversor é grátis para você, mas o servidor dele custa dinheiro todo mês. Se poupou o seu tempo, um Pix ajuda a mantê-lo assim.',
+      supportGo: 'Apoiar com Pix',
+    });
+  });
+
+  it('never break Ko-fi at its hyphen', async () => {
+    const { whole } = await support();
+    expect(whole('Ab 3 US-Dollar auf Ko-fi')).toBe('Ab 3 <span class="nw">US-Dollar</span> auf <span class="nw">Ko-fi</span>');
   });
 });
 
