@@ -55,9 +55,9 @@ CLOSE = 6
 MUST = 12
 # While someone speaks: from what length only the last part is heard again, what is left of it at least, and what is heard before it to know
 # how it begins
-WINDOW = 2.8
-LEFT = 1.0
-BEFORE = 0.64
+WINDOW = float(env('WINDOW', 2.8))
+LEFT = float(env('LEFT', 1.0))
+BEFORE = float(env('BEFORE', 0.64))
 
 HUB = 'https://huggingface.co/'
 # Parakeet TDT 0.6B v3, by NVIDIA (CC BY 4.0), exported by the authors of sherpa-onnx; and the same adjusted to Brazilian Portuguese by
@@ -395,11 +395,12 @@ def quickly(phrase):
     said = phrase.sure + [word for word in words(phrase.lang, phrase.sound, int(start * RATE), QUICK) if word[1] >= phrase.seam]
     now = len(phrase.sound) / RATE
     if now - start > WINDOW:
-        # The widest space between two words, not among the last ones, which may still change
-        fits = [(b[1] - a[2], b[1], i) for i, (a, b) in enumerate(zip(said, said[1:]), 1) if a[2] >= phrase.seam and b[1] < now - LEFT]
+        # The middle of the widest space between two words, not among the last ones, which may still change (the time of a word changes a
+        # little each time it is heard: with the seam next to it, it could be left out of both sides)
+        fits = [(b[1] - a[2], (a[2] + b[1]) / 2, i) for i, (a, b) in enumerate(zip(said, said[1:]), 1) if a[2] >= phrase.seam and b[1] < now - LEFT]
         if fits:
             _, seam, many = max(fits)
-            phrase.sure, phrase.seam = said[:many], seam - STEP
+            phrase.sure, phrase.seam = said[:many], seam
     phrase.quick = said
     return said
 

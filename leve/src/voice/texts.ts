@@ -99,11 +99,14 @@ export interface VoiceTexts {
   helpNotes: string;
   helpMarks: string;
   helpCommands: string;
+  helpScore: string;
   helpPen: string;
   close: string;
   notes: string[];
   marks: string[];
   commands: string[];
+  /** What is asked of the score itself. */
+  score: string[];
   /** What the staff shows by itself before the first use. */
   demo: [word: string, step: number, duration: number, accidental: '' | '#' | 'b'][][];
 }
@@ -191,11 +194,13 @@ const pt: VoiceTexts = {
   helpNotes: 'Notas',
   helpMarks: 'Sinais e ligaduras',
   helpCommands: 'Pedidos',
+  helpScore: 'A partitura',
   helpPen: 'Com o microfone ligado, clicar ou tocar na partitura leva a caneta para lá, sem escrever nota.',
   close: 'Fechar',
   notes: ['começa com um dó, aí sobe pro mi', 'uma escadinha de dó até sol em colcheia', 'um sol mais longo, de dois tempos', 'si uma oitava acima', 'uma pausa de um tempo', 'um acorde de lá menor', 'três notinhas em tercina: dó, ré, mi'],
   marks: ['dó, ré, mi em staccato', 'um sol com acento', 'dó, ré, mi, fá ligadas', 'dó mínima ligada com uma semínima', 'um fá bequadro'],
   commands: ['troca a última nota por um lá', 'não, era fá sustenido', 'apaga as duas últimas', 'apaga isso', 'repete essas quatro notas', 'daqui pra frente é tudo colcheia', 'oitava quatro', 'mão esquerda', 'vai para o violino', 'vai para o compasso cinco', 'toca a partitura'],
+  score: ['põe mais quatro compassos', 'a armadura é de sol maior', 'compasso três por quatro', 'o andamento é allegro', 'andamento em noventa', 'começa em pianíssimo'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -285,11 +290,13 @@ const en: VoiceTexts = {
   helpNotes: 'Notes',
   helpMarks: 'Marks and slurs',
   helpCommands: 'Requests',
+  helpScore: 'The score',
   helpPen: 'With the microphone on, a click or a tap on the score takes the pen there and writes no note.',
   close: 'Close',
   notes: ['start with a C, then up to E', 'a little run from C up to G in eighth notes', 'a longer G, for two beats', 'B an octave up', 'a rest for one beat', 'an A minor chord', 'a triplet: C, D, E'],
   marks: ['C, D, E staccato', 'a G with an accent', 'C, D, E, F slurred', 'half note C tied to a quarter note', 'an F natural'],
   commands: ['change the last note to an A', 'no, it was F sharp', 'delete the last two notes', 'undo that', 'repeat those four notes', 'from now on it is all eighth notes', 'octave five', 'left hand', 'go to the violin', 'go to measure five', 'play the score'],
+  score: ['add four more measures', 'the key is G major', 'three four time', 'the tempo is allegro', 'tempo at ninety', 'start pianissimo'],
   demo: [
     [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
     [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],
@@ -299,5 +306,5 @@ const en: VoiceTexts = {
 /** The band's own texts, in the app's language. */
 export const voiceTexts = (): VoiceTexts => (lang === 'pt' ? pt : en);
 /** What can be said, in the language that is spoken. */
-export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'marks' | 'commands' | 'demo' | 'say' | 'octaves'> => (spoken === 'pt' ? pt : en);
+export const sayings = (spoken: 'pt' | 'en'): Pick<VoiceTexts, 'notes' | 'marks' | 'commands' | 'score' | 'demo' | 'say' | 'octaves'> => (spoken === 'pt' ? pt : en);
 export const filled = (text: string, values: Record<string, string | number>): string => text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));

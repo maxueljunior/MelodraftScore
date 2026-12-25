@@ -357,7 +357,7 @@ export class VoicePanel {
     const { texts } = this;
     const said = sayings(spoken);
     const list = (title: string, items: string[]): string => `<div><h3>${title}</h3><ul lang="${spoken}">${items.map((item) => `<li>${item}</li>`).join('')}</ul></div>`;
-    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2><p>${texts.helpFree}</p><div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}</div><p>${texts.helpPen}</p>`;
+    this.find('.speech-help').innerHTML = `<h2>${texts.help}</h2><p>${texts.helpFree}</p><div class="speech-says">${list(texts.helpNotes, said.notes)}${list(texts.helpMarks, said.marks)}${list(texts.helpCommands, said.commands)}${list(texts.helpScore, said.score)}</div><p>${texts.helpPen}</p>`;
     this.find('.speech-heard').lang = spoken;
     // (each language has its own number for it)
     this.octave();

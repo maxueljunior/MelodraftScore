@@ -467,11 +467,11 @@
   gap: 24px;
   margin-top: 14px;
 }
-/* (the commands, the longest list, take the two columns) */
-.speech-says > :last-child {
+/* (what is asked, the longest lists, take the two columns) */
+.speech-says > :nth-child(n + 3) {
   grid-column: 1 / -1;
 }
-.speech-says > :last-child ul {
+.speech-says > :nth-child(n + 3) ul {
   columns: 2;
   column-gap: 24px;
 }

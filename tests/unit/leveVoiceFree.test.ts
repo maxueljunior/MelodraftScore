@@ -31,8 +31,8 @@ test('what is said freely gives its notes and requests, and what is said to some
 
 test('every example of the help does something', () => {
   for (const lang of ['pt', 'en'] as const) {
-    const { notes, marks, commands, say, octaves } = sayings(lang);
-    for (const one of [...notes, ...marks, ...commands, ...Object.values(say), ...octaves]) {
+    const { notes, marks, commands, score, say, octaves } = sayings(lang);
+    for (const one of [...notes, ...marks, ...commands, ...score, ...Object.values(say), ...octaves]) {
       const got = come(one, lang, ['C4@4', 'D4@4', 'E4@4', 'F4@4']);
       expect([one, got]).toEqual([one, expect.stringMatching(/\S/)]);
       expect(got).not.toContain('@cannot');
@@ -48,6 +48,21 @@ test('a note goes in once it was said whole, and one that may be the beginning o
   expect(now('dó ré mi', ['C_', 'D_', 'E_'])).toEqual(['C_', 'D_', 'E_']);
   expect(now('dó ré mi', [], 0.4)).toEqual(['C_', 'D_', 'E_']);
   expect(now('dó ré mi e')).toEqual(['C_', 'D_', 'E_']);
+});
+
+test('an accidental said alone goes to the last note, or to the one named; with its note, it is a new one', () => {
+  const written = ['F4', 'G4'];
+  const is = { pt: { 'sustenido.': '@fix:G#', 'é bemol': '@fix:Gb', 'esse sol é bemol': '@fix:Gb', 'o fá é sustenido': '@set:2:F#', 'sol bemol': 'Gb_', 'esse lá é bemol': 'Ab_' }, en: { 'sharp.': '@fix:G#', 'make it flat': '@fix:Gb', 'that F is sharp': '@set:2:F#', 'A flat': 'Ab_', 'it’s flat': '@fix:Gb' } };
+  for (const lang of ['pt', 'en'] as const) for (const [say, event] of Object.entries(is[lang])) expect([say, come(say, lang, written)]).toEqual([say, event]);
+  // (with nothing written there is nothing to put right)
+  expect(come('sustenido', 'pt')).toBe('');
+});
+
+test('a note repeated by its name goes in while it is said', () => {
+  const about = { written: ['F4'], octave: 4, length: '4' };
+  expect(follow('um mi bemol e aí repete o mi bemol', 'pt', about, [], false).notes).toEqual(['Eb_', 'Eb_']);
+  expect(follow('an E flat then repeat the E flat', 'en', about, [], false).notes).toEqual(['Eb_', 'Eb_']);
+  expect(follow('dó e repete', 'pt', about, ['C_'], false).notes).toEqual(['C_']);
 });
 
 test('while a request for the score is being said, the notes named in it are not written', () => {

@@ -266,6 +266,20 @@ function noteIn(line: string, lang: VoiceLang, first = false): string {
   return at < 0 ? '' : found[at].letter + (ACC[lang][all[at + 1]?.w] ?? '');
 }
 
+/** Nothing but the accidental that a note written should have: whoever stops in the middle of "dó… sustenido" ends the phrase there, and goes
+ *  on in the next one. "Esse sol é bemol" and "that G is flat" name the note. */
+const SIGN: Record<VoiceLang, RegExp> = {
+  pt: /^(?:(?:e|ah|ai|aí|ih|opa|então|não|na verdade|aliás|quer dizer|digo|só que|mas|desculpa)[\s,.]+)*(?:(?:[ao]|ess[ae]|aquel[ae]|est[ae])\s+(?:últim[ao]\s+)?(?:nota\s+)?(?:(d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)\s+)?(?:(?:aí|aqui|ali)[\s,]+)*)?(?:(?:na verdade|só que)[\s,]+)*((?:é|era|fica|ficou|vai ser|tem que ser|com)\s+)?(?:um\s+)?(sustenido|bemol|bequadro|natural)(?:[\s,]+(?:tá|viu|sabe|né|por favor|aí))*[\s.!?…]*$/iu,
+  en: /^(?:(?:and|oh|ah|no|wait|sorry|actually|i mean|but|oops)[\s,.]+)*(?:(?:the|that|this)\s+(?:last\s+)?(?:(?:one|note)\s+)?(?:([a-g])\s+)?)?(?:actually[\s,]+)?((?:is|was|should be|has to be|it's|that's|it is|it was|it should be|make (?:it|that))\s+)?(sharp|flat|natural)(?:[\s,]+(?:please|okay|though))*[\s.!?…]*$/iu,
+};
+function signed(line: string, lang: VoiceLang, written: string[]): string {
+  const [, letter = '', is, sign] = SIGN[lang].exec(line) ?? [];
+  if (!sign || (letter && !is)) return '';
+  const named = letter && noteIn(lang === 'pt' ? `um ${letter}` : letter.toUpperCase(), lang)[0];
+  const at = written.findLastIndex((one) => nameOf(one) && (!letter || nameOf(one)[0] === named));
+  return at < 0 ? '' : set(written.length - at, nameOf(written[at])[0] + ACC[lang][sign.toLowerCase()]);
+}
+
 /** Taking away, putting right, repeating, going somewhere, hearing it, and how the next notes are. */
 function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   const { written } = about;
@@ -953,7 +967,7 @@ const FREE: Record<VoiceLang, string> = {
 
 /** What a phrase means, as events; [] when it is not about the score. */
 export function meant(text: string, lang: VoiceLang, about: About): string[] {
-  let line = text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  let line = text.normalize('NFC').replace(/’/g, "'").replace(/\s+/g, ' ').trim();
   for (const [from, to] of MEND[lang]) line = line.replace(from, to);
   const score = ofScore(line, lang);
   if (score) return score;
@@ -963,6 +977,8 @@ export function meant(text: string, lang: VoiceLang, about: About): string[] {
     const with_ = loud.rest ? meant(loud.rest, lang, about) : [];
     return with_.some((one) => !one.startsWith('@')) ? [...with_, `@dynamic:${loud.dynamic}:first`] : [`@dynamic:${loud.dynamic}`, ...with_];
   }
+  const only = signed(line, lang, about.written);
+  if (only) return [only];
   const strict = understand(line, lang);
   if (strict.length && (!has(line, FREE[lang]) || (strict[0].startsWith('@fix') && about.written.length))) return strict;
   const { events: places, rest } = placed(line, lang);
@@ -983,8 +999,8 @@ export function meant(text: string, lang: VoiceLang, about: About): string[] {
 
 /** Words of a request about what is written, or about the score: nothing after one of them is a note to write before the phrase is over. */
 const WAIT: Record<VoiceLang, string> = {
-  pt: 'troc\\p{L}*|mud[aeo]\\p{L}*|mex[ae]\\p{L}*|alter\\p{L}*|substitu\\p{L}*|tir[aeo]\\p{L}*|apag\\p{L}*|remov\\p{L}*|delet\\p{L}*|exclu\\p{L}*|cort[ae]\\p{L}*|elimin\\p{L}*|arranc\\p{L}*|risc[ae]\\p{L}*|limp[ae]|desfa\\p{L}*|cancel\\p{L}*|esquec\\p{L}*|corrig\\p{L}*|ajust\\p{L}*|era|eram|errad[oa]|errei|últim\\p{L}*|penúltim\\p{L}*|antepenúltim\\p{L}*|(?:[oa]|d[oa]|n[oa]) (?:primeir|segund|terceir|quart|quint|sext)[oa]|ess[ae]s?|iss[oe]|aquel\\p{L}*|repet\\p{L}*|reit\\p{L}*|copi\\p{L}*|duplic\\p{L}*|de novo|outra vez|ouvir|escutar|play|toca(?! um)|reproduz\\p{L}*|compassos?|começo|início|daqui|de agora|frente|próxim\\p{L}*|seguintes?|oitava de (?:cima|baixo)',
-  en: "chang\\w*|switch|swap|turn|make (?:it|that|the)|delete|erase|remove|get rid|scratch|scrap|scrub|cross|undo|take (?:that|it|those|the|out|back|us|me)|never ?mind|forget|was|were|should|supposed|wrong|last|(?:the|that|my) (?:first|second|third|fourth|fifth|sixth|middle)|previous|repeat|again|same|copy|duplicate|hear|listen|play (?:it|that|this|from|back|the|me)|measures?|bars?|next|now on|this point|on out|after this|instead|meant|that|those|this|oops|whoops|beginning|top",
+  pt: 'troc\\p{L}*|mud[aeo]\\p{L}*|mex[ae]\\p{L}*|alter\\p{L}*|substitu\\p{L}*|tir[aeo]\\p{L}*|apag\\p{L}*|remov\\p{L}*|delet\\p{L}*|exclu\\p{L}*|cort[ae]\\p{L}*|elimin\\p{L}*|arranc\\p{L}*|risc[ae]\\p{L}*|limp[ae]|desfa\\p{L}*|cancel\\p{L}*|esquec\\p{L}*|corrig\\p{L}*|ajust\\p{L}*|era|eram|errad[oa]|errei|últim\\p{L}*|penúltim\\p{L}*|antepenúltim\\p{L}*|(?:[oa]|d[oa]|n[oa]) (?:primeir|segund|terceir|quart|quint|sext)[oa]|ess[ae]s?|iss[oe]|aquel\\p{L}*|repet\\p{L}*(?! (?:o|um|mais um|a nota) (?:dó|do|ré|re|mi|fá|fa|sol|lá|la|si)(?!\\p{L}))|reit\\p{L}*|copi\\p{L}*|duplic\\p{L}*|de novo|outra vez|ouvir|escutar|play|toca(?! um)|reproduz\\p{L}*|compassos?|começo|início|daqui|de agora|frente|próxim\\p{L}*|seguintes?|oitava de (?:cima|baixo)',
+  en: "chang\\w*|switch|swap|turn|make (?:it|that|the)|delete|erase|remove|get rid|scratch|scrap|scrub|cross|undo|take (?:that|it|those|the|out|back|us|me)|never ?mind|forget|was|were|should|supposed|wrong|last|(?:the|that|my) (?:first|second|third|fourth|fifth|sixth|middle)|previous|repeat(?! (?:the|an?|that) [a-g]\\b)|again|same|copy|duplicate|hear|listen|play (?:it|that|this|from|back|the|me)|measures?|bars?|next|now on|this point|on out|after this|instead|meant|that|those|this|oops|whoops|beginning|top",
 };
 /** "A primeira nota é um lá, a segunda é…", "as três primeiras são semínimas e a última é mínima, sol…": the notes to come in their order, or how
  *  they are, and not one already written; the order's own words are then no request. */
@@ -1038,7 +1054,7 @@ export interface Step {
  *  @param about before the phrase
  *  @param mine its notes already in the score, as `notes` gave them */
 export function follow(text: string, lang: VoiceLang, about: About, mine: string[], over: boolean): Step {
-  const line = text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const line = text.normalize('NFC').replace(/’/g, "'").replace(/\s+/g, ' ').trim();
   const wait = has(line, `${WAIT[lang]}|${AWAY[lang]}`);
   const none = { then: [], doubt: false, lost: false };
   // "Essa última ficou errada…", "…um fá sustenido"
