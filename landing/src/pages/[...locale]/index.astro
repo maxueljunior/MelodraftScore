@@ -11,7 +11,6 @@ import Supporters from '../../components/Supporters.astro';
 import Convert from '../../components/Convert.astro';
 import Support from '../../components/Support.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
-import { SUPPORT } from '../../support';
 import { GUIDE_KEYS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
 import appScore from '../../assets/proof/app-score.png';
 import playbackPoster from '../../assets/proof/app-playback-poster.png';
@@ -34,7 +33,6 @@ interface Props {
 const { locale } = Astro.props;
 const dict = t(locale);
 const home = dict.home;
-const support = SUPPORT[locale];
 
 // The app's own engraving of the first bars, printed huge on the cover in the darker cobalt.
 const engraving = engravingRaw.replace(/<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->\s*/g, '');
@@ -222,8 +220,8 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     </a>
   </Convert>
 
-  {/* The support by Pix (task L67): an insert only the Portuguese (Brazil) page has. */}
-  {support && <Support text={support} />}
+  {/* The support: a Pix in Portuguese (Brazil), Ko-fi in the other languages (tasks L67 and L68). */}
+  <Support locale={locale} />
 
   {/* The back of the jacket: a card of its own, with a spine, a catalogue block, the two sides, the liner
       notes, and the sticker stamped again across its bottom edge. */}
@@ -501,12 +499,21 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     container: sleeve-nav / inline-size;
   }
 
-  /* The spacing between the links follows the paper, not the window, so the room the full menu needs is a
-     function of the paper's width alone and the queries below can name it. */
+  /* The gaps between the menu's links are what its paper leaves, 18px at least and 34px at most: --links is the width of the
+     links themselves (Archivo, served by the page, plus 3px; Japanese and Chinese are set in the system's font, so they get
+     4% more). The support is the fourth link in every language (tasks L67 and L68). */
   .sleeve__nav :global(.site-nav__list) {
-    gap: clamp(18px, 6.5cqi, 34px);
+    --links: 399px;
+    gap: clamp(18px, (100cqi - var(--links)) / 4, 34px);
     white-space: nowrap;
   }
+
+  .sleeve__nav :global(.site-nav__list:lang(pt)) { --links: 435px; }
+  .sleeve__nav :global(.site-nav__list:lang(es)) { --links: 394px; }
+  .sleeve__nav :global(.site-nav__list:lang(fr)) { --links: 433px; }
+  .sleeve__nav :global(.site-nav__list:lang(de)) { --links: 461px; }
+  .sleeve__nav :global(.site-nav__list:lang(ja)) { --links: 438px; }
+  .sleeve__nav :global(.site-nav__list:lang(zh)) { --links: 257px; }
 
   .sleeve__full {
     flex: none;
@@ -518,52 +525,68 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
     margin-top: calc(25 * var(--u) - 20px);
   }
 
-  /* Too little paper for the full menu (an iPad on its side, a small laptop, a Chromebook zoomed in): the Menu
-     control instead, on the paper, so nothing prints over the jacket's cobalt. The room each language needs is its
-     links' own width (Archivo, served by the page) divided by 1 - 3 x 6.5% for the three gaps, plus 3px; Japanese
-     and Chinese are set in the system's font, so they get 4% more. German and French run longest. Measured in
-     L14; shots-i18n.mjs (inspect-page.mjs) fails if a longer translation ever reaches the jacket. */
-  @container sleeve-nav (width < 240px) {
+  /* Where the four links do not fit with 18px between them, their type comes down a pixel (a 1366px laptop keeps the full
+     menu in every language): under --links at 16px plus 72px. Chinese never needs it. */
+  @container sleeve-nav (width < 471px) {
+    .sleeve__nav :global(.site-nav__list:lang(en)) { --links: 376px; font-size: 15px; }
+  }
+
+  @container sleeve-nav (width < 508px) {
+    .sleeve__nav :global(.site-nav__list:lang(pt)) { --links: 409px; font-size: 15px; }
+  }
+
+  @container sleeve-nav (width < 466px) {
+    .sleeve__nav :global(.site-nav__list:lang(es)) { --links: 371px; font-size: 15px; }
+  }
+
+  @container sleeve-nav (width < 505px) {
+    .sleeve__nav :global(.site-nav__list:lang(fr)) { --links: 407px; font-size: 15px; }
+  }
+
+  @container sleeve-nav (width < 533px) {
+    .sleeve__nav :global(.site-nav__list:lang(de)) { --links: 434px; font-size: 15px; }
+  }
+
+  @container sleeve-nav (width < 510px) {
+    .sleeve__nav :global(.site-nav__list:lang(ja)) { --links: 413px; font-size: 15px; }
+  }
+
+  /* Too little paper even so (an iPad on its side, a Chromebook zoomed in): the Menu control instead, on the paper, so
+     nothing prints over the jacket's cobalt. Measured in L14 and again in L68 with the fourth link; shots-i18n.mjs
+     (inspect-page.mjs) fails if a longer translation ever reaches the jacket. */
+  @container sleeve-nav (width < 329px) {
     .sleeve__full:lang(zh) { display: none; }
     .sleeve__compact:lang(zh) { display: block; }
   }
 
-  @container sleeve-nav (width < 396px) {
-    .sleeve__full:lang(en) { display: none; }
-    .sleeve__compact:lang(en) { display: block; }
-  }
-
-  @container sleeve-nav (width < 423px) {
+  @container sleeve-nav (width < 443px) {
     .sleeve__full:lang(es) { display: none; }
     .sleeve__compact:lang(es) { display: block; }
   }
 
-  @container sleeve-nav (width < 455px) {
-    .sleeve__full:lang(de) { display: none; }
-    .sleeve__compact:lang(de) { display: block; }
+  @container sleeve-nav (width < 448px) {
+    .sleeve__full:lang(en) { display: none; }
+    .sleeve__compact:lang(en) { display: block; }
   }
 
-  @container sleeve-nav (width < 459px) {
-    .sleeve__full:is(:lang(fr), :lang(ja)) { display: none; }
-    .sleeve__compact:is(:lang(fr), :lang(ja)) { display: block; }
-  }
-
-  /* Portuguese has a fourth link, the support by Pix (task L67): the gaps are what its paper leaves, 18px at least, and
-     under 508px its type comes down a pixel, so 1366 x 768 keeps the full menu. */
-  .sleeve__nav :global(.site-nav__list:lang(pt)) {
-    gap: clamp(18px, (100cqi - 435px) / 4, 34px);
-  }
-
-  @container sleeve-nav (width < 508px) {
-    .sleeve__nav :global(.site-nav__list:lang(pt)) {
-      gap: clamp(18px, (100cqi - 409px) / 4, 34px);
-      font-size: 15px;
-    }
+  @container sleeve-nav (width < 479px) {
+    .sleeve__full:lang(fr) { display: none; }
+    .sleeve__compact:lang(fr) { display: block; }
   }
 
   @container sleeve-nav (width < 482px) {
     .sleeve__full:lang(pt) { display: none; }
     .sleeve__compact:lang(pt) { display: block; }
+  }
+
+  @container sleeve-nav (width < 485px) {
+    .sleeve__full:lang(ja) { display: none; }
+    .sleeve__compact:lang(ja) { display: block; }
+  }
+
+  @container sleeve-nav (width < 506px) {
+    .sleeve__full:lang(de) { display: none; }
+    .sleeve__compact:lang(de) { display: block; }
   }
 
   /* The record: the real app in three windows (a computer's fills it, a tablet's and a phone's lie on it, at the right,

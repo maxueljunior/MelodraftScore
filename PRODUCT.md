@@ -51,7 +51,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 - O código-fonte completo é oferecido no repositório do projeto no GitHub (decisão do usuário em 2026-12-15). O endereço é https://github.com/maxueljunior/MelodraftScore (até 2026-12-16 chamava-se NotaviaScore, e esse endereço leva ao novo).
 - Perfis do projeto: @melodraftapp no Instagram, no TikTok e no YouTube (2026-12-17).
 - Idiomas da landing: inglês (padrão), português (Brasil), espanhol, francês, alemão, japonês e chinês simplificado.
-- Apoio por Pix (decisão do usuário em 2026-12-24): voluntário, de qualquer valor, pedido só em português do Brasil, na landing e no app. O texto diz por quê (o servidor do conversor, o domínio e as ferramentas, as horas de trabalho) e não promete "nunca" sobre plano pago nem anúncio: só o que vale hoje.
+- Apoio por Pix (decisão do usuário em 2026-12-24): voluntário, de qualquer valor, pedido só em português do Brasil, na landing e no app. Nos outros seis idiomas o apoio é pelo Ko-fi (https://ko-fi.com/melodraft, a partir de US$ 3), só com um link comum; nunca os dois juntos. O texto diz por quê (o servidor do conversor, o domínio e as ferramentas, as horas de trabalho) e não promete "nunca" sobre plano pago nem anúncio: só o que vale hoje.
 - Google Analytics só depois de o visitante aceitar os cookies, com uma resposta só para a landing e o app, e nunca com nada da partitura.
 
 ## Evidence on Hand

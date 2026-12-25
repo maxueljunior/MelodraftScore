@@ -10,6 +10,7 @@
 // line (a plain space before it lets it wrap), measured on every French page from 320 to 1440 px in 8 px steps.
 // And (task L41): no heading breaks inside a word ("Notensatzprogr / amm"), which a word wider than its column does with
 // no error; a long one carries a soft hyphen where it may break.
+// And (task L68): "Ko-fi" and the German "US-Dollar" stay whole ("Ko- / fi").
 // Expects `npm run preview` (port 4321) running in landing/. Run from the repository root:
 //   node landing/scripts/check-nobreak.mjs [base url] [locale,locale,...]
 // Every language's five pages and its guides (the 404 at its built path, `404/`, since `astro preview` does not serve it at a missing
@@ -51,7 +52,7 @@ const openAnswers = () =>
 const lines = () => {
   // The download note's approximations in the seven languages: about, cerca de / uns, unos, environ, etwa, 約, 约.
   const NAMES =
-    /GPL-3\.0|MuseScore Studio 4\.7\.6|MuseScore Limited|Muse Group|[Ss]ign-up|[Cc]ódigo-fonte|THIRD-PARTY-NOTICES\.txt|(?:\b(?:about|cerca\sde|uns|unos|environ|etwa)|[約约])\s\d+/g;
+    /GPL-3\.0|MuseScore Studio 4\.7\.6|MuseScore Limited|Muse Group|[Ss]ign-up|[Cc]ódigo-fonte|THIRD-PARTY-NOTICES\.txt|Ko-fi|US-Dollar|(?:\b(?:about|cerca\sde|uns|unos|environ|etwa)|[約约])\s\d+/g;
   const found = [];
   let count = 0;
   let sizes = 0;

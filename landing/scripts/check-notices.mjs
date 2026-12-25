@@ -7,8 +7,9 @@
 // The home page and the open-source page must carry all five; the footer of every page too. Both also carry the
 // line on what the browser leaves out (Muse Sounds, VST, Muse Hub, the accounts: user decision of 2026-11-15).
 // The guide pages (task L40) carry them in the footer, link the app, and name MuseScore in no title, heading or address.
-// The support by Pix (task L67) is on the Portuguese (Brazil) page only: its code there is the one of src/support.ts, with a
-// right checksum, and the QR printed beside it reads back as that code; the other languages have none of it.
+// The support (tasks L67 and L68) is a Pix on the Portuguese (Brazil) page, its code the one of src/support.ts, with a right
+// checksum, and the QR printed beside it reading back as that code; in the other six it is Ko-fi, a plain link in a new tab
+// with nothing loaded from there. Never the two together: a page with the other's way fails.
 // Run after `npm run build`, with the same PUBLIC_APP_URL and PUBLIC_SOURCE_URL: `npm run check:notices`.
 // With --online it also asks for the source address and the license page and expects 200.
 import { readFileSync, existsSync } from 'node:fs';
@@ -35,7 +36,7 @@ const GPL_URL = 'https://www.gnu.org/licenses/gpl-3.0.html';
 const { CONTACT_NAME, CONTACT_EMAIL } = await import('../src/contact.ts');
 const { COOKIES_UPDATED, PRIVACY_UPDATED } = await import('../src/cookies.ts');
 
-const { PIX_CODE, PIX_KEY, PIX_QR, SUPPORT, SUPPORT_ID } = await import('../src/support.ts');
+const { KOFI_URL, PIX_CODE, PIX_KEY, PIX_QR, SUPPORT, supportId } = await import('../src/support.ts');
 
 // The option of the app that sends the file after "Bad", as the app writes it: the privacy page names it (task L66).
 const { CONVERT_TEXTS } = await import('../../leve/src/convertTexts.ts');
@@ -107,7 +108,7 @@ function readQr(path) {
   return (jsqr.default ?? jsqr)(pixels, side, side)?.data;
 }
 
-const seen = { support: 0, home: 0, openSource: 0, guides: 0, footer: 0 };
+const seen = { pix: 0, kofi: 0, home: 0, openSource: 0, guides: 0, footer: 0 };
 for (const locale of LOCALES) {
   const d = t(locale);
   const footer = (where, page) => {
@@ -141,18 +142,32 @@ for (const locale of LOCALES) {
     seen.home++;
 
     const support = SUPPORT[locale];
-    const link = `${where}#${SUPPORT_ID}`;
-    if (support) {
-      expect(where, 'support', page, [support.heading, support.lead, support.body, support.pix.payee, PIX_KEY, PIX_CODE], [link]);
-      for (const cost of support.costs) expect(where, 'support', page, [cost.title, cost.detail]);
+    const link = `${where}#${supportId(locale)}`;
+    const pix = locale === 'pt-br';
+    expect(where, 'support', page, [support.heading, support.lead, support.body], [link]);
+    for (const cost of support.costs) expect(where, 'support', page, [cost.title, cost.detail]);
+    if (!page.html.includes(`id="${supportId(locale)}"`)) problems.push(`${where}, support: nothing at #${supportId(locale)}`);
+    for (const other of ['openSource', 'privacy', 'cookies'])
+      if (!load(localePath(locale, other)).hrefs.includes(link)) problems.push(`${localePath(locale, other)}: no link to ${link}`);
+    // What the reasons may not say, in any language: that something will never come, or lasts for ever.
+    const always = JSON.stringify(support).match(/\bnunca\b|para sempre|para siempre|\bnever\b|\bforever\b|jamais|\bnie(mals)?\b|für immer|toujours|永遠|永远|永久|ずっと|決して|绝不/i);
+    if (always) problems.push(`${where}, support: it promises "${always[0]}"`);
+    if (pix) {
+      expect(where, 'support', page, [support.pix.payee, PIX_KEY, PIX_CODE]);
       if (pixChecksum(PIX_CODE) !== PIX_CODE.slice(-4)) problems.push(`${where}, support: the Pix code's checksum is ${pixChecksum(PIX_CODE)}`);
       const read = readQr(page.html.match(/<svg class="pix__qr[\s\S]*?\bd="([^"]+)"/)?.[1] ?? '');
       if (read !== PIX_CODE) problems.push(`${where}, support: the QR reads "${read}"`);
-      for (const other of ['openSource', 'privacy', 'cookies'])
-        if (!load(localePath(locale, other)).hrefs.includes(link)) problems.push(`${localePath(locale, other)}: no link to ${link}`);
-      seen.support++;
-    } else if (page.html.includes('data-pix') || page.html.includes(PIX_CODE) || page.hrefs.some((href) => href.endsWith(`#${SUPPORT_ID}`)))
-      problems.push(`${where}: the support by Pix, which this language does not have`);
+      if (/ko-?fi/i.test(page.html)) problems.push(`${where}: Ko-fi, which Portuguese (Brazil) does not have`);
+      seen.pix++;
+    } else {
+      expect(where, 'support', page, Object.values(support.kofi), [KOFI_URL]);
+      const anchors = [...page.html.matchAll(/<a\b[^>]*ko-fi\.com[^>]*>/gi)].map((m) => m[0]);
+      if (anchors.length !== 1 || !/target="_blank"/.test(anchors[0]) || !/rel="noopener"/.test(anchors[0]))
+        problems.push(`${where}, support: expected one link to Ko-fi, in a new tab with rel="noopener", found ${anchors.length}: ${anchors.join(' ')}`);
+      if (/(?:src|srcset|action|data)="[^"]*ko-?fi|url\([^)]*ko-?fi/i.test(page.html)) problems.push(`${where}: something loaded from Ko-fi`);
+      if (/data-pix|class="pix|\bPix\b/.test(page.html) || page.html.includes(PIX_CODE)) problems.push(`${where}: the Pix, which only Portuguese (Brazil) has`);
+      seen.kofi++;
+    }
   }
 
   // The open-source page: one entry per point.
@@ -180,7 +195,9 @@ for (const locale of LOCALES) {
     footer(where, page);
     expect(where + ' contact', '-', page, [d.privacy.contact.body, CONTACT_NAME, CONTACT_EMAIL], [`mailto:${CONTACT_EMAIL}`]);
     expect(where + ' convert', '-', page, [...d.privacy.convert.body, SEND_FILE_TOO[locale]]);
-    expect(where + ' support', '-', page, [d.privacy.support.heading, ...d.privacy.support.body]);
+    expect(where + ' support', '-', page, [d.privacy.support.heading, ...d.privacy.support.body, d.privacy.support.kofi]);
+    // The app's events about the support (docs/LEVE-REGISTRO.md, L39 and L39b), printed in a build with Analytics.
+    for (const event of ['support_open', 'support_copy', 'support_kofi']) if (!d.privacy.analytics.body.join(' ').includes(event)) problems.push(`${where}, support: the event ${event} is not told`);
     if (!page.html.includes(`<time datetime="${PRIVACY_UPDATED}"`)) problems.push(`${where}: no date of the last update`);
   }
 
@@ -244,5 +261,5 @@ if (problems.length) {
 }
 console.log(
   `notices OK: the five points on ${seen.home} home pages and ${seen.openSource} open-source pages, ${seen.guides} guide pages, ` +
-    `and in the footer of ${seen.footer} pages; the support by Pix on ${seen.support} home page, its QR read back (source link: ${SOURCE_URL})`,
+    `and in the footer of ${seen.footer} pages; the support by Pix on ${seen.pix} home page, its QR read back, and on Ko-fi on ${seen.kofi} (source link: ${SOURCE_URL})`,
 );

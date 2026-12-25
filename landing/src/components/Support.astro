@@ -1,22 +1,26 @@
 ---
-// The support by Pix (task L67, mockups approved on 2026-12-24): an insert of card stock with its cobalt spine, between the
-// Convert file insert and the obi, only in the languages src/support.ts has (Portuguese, Brazil). Left, why and what the
-// money pays; right, a slip with the QR and the button that copies the code (scripts/pix.ts). The button is ink: tangerine
-// is only for opening the app. The code and its QR are ready-made: no library, no request, no amount.
-import { PIX_CODE, PIX_KEY, PIX_QR, SUPPORT_ID, type SupportText } from '../support';
+// The support (tasks L67 and L68, mockups approved on 2026-12-24): an insert of card stock with its cobalt spine, between the
+// Convert file insert and the obi. Left, why and what the money pays; right, a slip with the way to give. In Portuguese
+// (Brazil), a Pix: the QR and the button that copies the code (scripts/pix.ts), ready-made: no library, no request, no
+// amount. In the other languages, a plain link to Ko-fi, in a new tab: nothing of Ko-fi's is loaded. Button and link are
+// ink: tangerine is only for opening the app.
+import NoBreak from './NoBreak.astro';
+import type { Locale } from '../i18n';
+import { KOFI_URL, PIX_CODE, PIX_KEY, PIX_QR, SUPPORT, supportId, type SupportText } from '../support';
 
 interface Props {
-  text: SupportText;
+  locale: Locale;
 }
 
-const { text } = Astro.props;
+const { locale } = Astro.props;
+const text: SupportText = SUPPORT[locale];
 ---
 
-<section class="support" id={SUPPORT_ID} aria-labelledby="support-heading">
+<section class="support" id={supportId(locale)} aria-labelledby="support-heading">
   <div class="support__card">
     <p class="support__spine" aria-hidden="true">
       <span>{text.spine}</span>
-      <span>Pix</span>
+      <span>{text.pix ? 'Pix' : 'Ko-fi'}</span>
     </p>
 
     <div class="support__inner">
@@ -34,40 +38,62 @@ const { text } = Astro.props;
         </ul>
       </div>
 
-      <div
-        class="pix"
-        data-pix
-        data-copy={text.pix.copy}
-        data-copied={text.pix.copied}
-        data-next={text.pix.next}
-        data-failed={text.pix.failed}
-      >
-        <h3 class="pix__heading">{text.pix.heading}</h3>
-        <p class="pix__how pix__how--scan">{text.pix.scan}</p>
-        <p class="pix__how pix__how--paste">{text.pix.paste}</p>
-        <svg class="pix__qr" viewBox={`0 0 ${PIX_QR.size} ${PIX_QR.size}`} shape-rendering="crispEdges" role="img" aria-label={text.pix.qrAlt}>
-          <path d={PIX_QR.path} />
-        </svg>
-        <div class="pix__do">
-          <button class="pix__copy" type="button" data-pix-copy>
-            <svg class="pix__check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-              <path d="M2.5 8.6 6.2 12.2 13.5 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
-            </svg>
-            <span data-pix-label>{text.pix.copy}</span>
-          </button>
-          <p class="pix__status" role="status" data-pix-status />
-          <p class="pix__code" data-pix-code>{PIX_CODE}</p>
-          <p class="pix__key">{PIX_KEY}</p>
-          <p class="pix__payee">{text.pix.payee}</p>
+      {text.kofi && (
+        <div class="slip-pay slip-pay--link">
+          <h3 class="slip-pay__heading"><NoBreak text={text.kofi.heading} /></h3>
+          <p class="slip-pay__how"><NoBreak text={text.kofi.how} /></p>
+          <div class="slip-pay__do">
+            <a class="slip-pay__button" href={KOFI_URL} target="_blank" rel="noopener">
+              <span><NoBreak text={text.kofi.go} /></span>
+              <svg class="slip-pay__out" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M4 12 12 4M5.5 4H12v6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
+              </svg>
+            </a>
+            <p class="slip-pay__key">{KOFI_URL.replace('https://', '')}</p>
+            <p class="slip-pay__note">{text.kofi.opens}</p>
+          </div>
         </div>
-      </div>
+      )}
+      {text.pix && (
+        <div
+          class="slip-pay pix"
+          data-pix
+          data-copy={text.pix.copy}
+          data-copied={text.pix.copied}
+          data-next={text.pix.next}
+          data-failed={text.pix.failed}
+        >
+          <h3 class="slip-pay__heading">{text.pix.heading}</h3>
+          <p class="slip-pay__how pix__how--scan">{text.pix.scan}</p>
+          <p class="slip-pay__how pix__how--paste">{text.pix.paste}</p>
+          <svg class="pix__qr" viewBox={`0 0 ${PIX_QR.size} ${PIX_QR.size}`} shape-rendering="crispEdges" role="img" aria-label={text.pix.qrAlt}>
+            <path d={PIX_QR.path} />
+          </svg>
+          <div class="slip-pay__do">
+            <button class="slip-pay__button" type="button" data-pix-copy>
+              <svg class="pix__check" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M2.5 8.6 6.2 12.2 13.5 4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
+              </svg>
+              <span data-pix-label>{text.pix.copy}</span>
+            </button>
+            <p class="pix__status" role="status" data-pix-status />
+            <p class="pix__code" data-pix-code>{PIX_CODE}</p>
+            <p class="slip-pay__key">{PIX_KEY}</p>
+            <p class="slip-pay__note">{text.pix.payee}</p>
+          </div>
+        </div>
+      )}
     </div>
   </div>
 </section>
 
-<script>
-  import '../scripts/pix';
-</script>
+{
+  text.pix && (
+    <script>
+      import '../scripts/pix';
+    </script>
+  )
+}
 
 <style>
   .support {
@@ -139,6 +165,11 @@ const { text } = Astro.props;
     text-wrap: balance;
   }
 
+  /* The face draws "P K" so close that "Help keep" read as one word. */
+  .support__heading:lang(en) {
+    word-spacing: 0.08em;
+  }
+
   .support__lead {
     margin-top: clamp(18px, 2vw, 24px);
     max-width: 34ch;
@@ -182,13 +213,13 @@ const { text } = Astro.props;
   }
 
   /* ---------- The slip: white, as the QR needs, lying on the card ---------- */
-  .pix {
+  .slip-pay {
     padding: 24px;
     background: #fff;
     box-shadow: 0 14px 28px rgb(13 17 32 / 0.22);
   }
 
-  .pix__heading {
+  .slip-pay__heading {
     font-size: 28px;
     line-height: 1;
     font-weight: 900;
@@ -196,7 +227,7 @@ const { text } = Astro.props;
     text-transform: uppercase;
   }
 
-  .pix__how {
+  .slip-pay__how {
     margin-top: 8px;
     font-size: 15px;
     line-height: 1.45;
@@ -214,7 +245,7 @@ const { text } = Astro.props;
     stroke: var(--ink);
   }
 
-  .pix__copy {
+  .slip-pay__button {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -226,6 +257,8 @@ const { text } = Astro.props;
     background: var(--ink);
     color: #fff;
     font: inherit;
+    text-align: center;
+    text-decoration: none;
     font-size: 17px;
     line-height: 1.2;
     font-weight: 800;
@@ -235,13 +268,55 @@ const { text } = Astro.props;
   }
 
   @media (hover: hover) {
-    .pix__copy:hover {
+    .slip-pay__button:hover {
       background: var(--jacket-deep);
     }
   }
 
-  .pix__copy:active {
+  .slip-pay__button:active {
     background: var(--jacket);
+  }
+
+  /* Ko-fi: the words and the link alone. With no QR to fill the slip, they are printed larger beside the reasons. */
+  .slip-pay--link .slip-pay__heading {
+    text-wrap: balance;
+  }
+
+  .slip-pay--link .slip-pay__do {
+    margin-top: 28px;
+  }
+
+  @media (min-width: 861px) {
+    .slip-pay--link {
+      padding: clamp(24px, 2.4vw, 34px);
+    }
+
+    .slip-pay--link .slip-pay__heading {
+      font-size: clamp(34px, 3.2vw, 46px);
+    }
+
+    .slip-pay--link .slip-pay__heading:is(:lang(ja), :lang(zh)) {
+      font-size: clamp(26px, 2.4vw, 34px);
+    }
+
+    .slip-pay--link .slip-pay__how {
+      margin-top: 14px;
+      font-size: 17px;
+    }
+
+    .slip-pay--link .slip-pay__button {
+      min-height: 60px;
+      font-size: clamp(17px, 1.6vw, 20px);
+    }
+
+    .slip-pay--link .slip-pay__key {
+      margin-top: 18px;
+      font-size: 17px;
+    }
+  }
+
+  .slip-pay__out {
+    flex: none;
   }
 
   .pix__check {
@@ -287,19 +362,19 @@ const { text } = Astro.props;
       display: block;
     }
 
-    .pix__copy {
+    .slip-pay__button {
       display: none;
     }
   }
 
-  .pix__key {
+  .slip-pay__key {
     margin-top: 14px;
     font-size: 15px;
     font-weight: 700;
     overflow-wrap: anywhere;
   }
 
-  .pix__payee {
+  .slip-pay__note {
     margin-top: 2px;
     font-size: 15px;
     line-height: 1.45;
@@ -309,6 +384,20 @@ const { text } = Astro.props;
   @media (max-width: 860px) {
     .support__inner {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Ko-fi's words and its link side by side. */
+    .slip-pay--link {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      column-gap: 32px;
+    }
+
+    .slip-pay--link .slip-pay__do {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      margin-top: 0;
     }
 
     .pix {
@@ -324,13 +413,13 @@ const { text } = Astro.props;
       margin: 0;
     }
 
-    .pix__heading,
-    .pix__how,
-    .pix__do {
+    .slip-pay__heading,
+    .slip-pay__how,
+    .pix .slip-pay__do {
       grid-column: 1;
     }
 
-    .pix__do {
+    .pix .slip-pay__do {
       margin-top: 18px;
     }
   }
@@ -359,8 +448,12 @@ const { text } = Astro.props;
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .pix {
+    .slip-pay {
       display: block;
+    }
+
+    .slip-pay--link .slip-pay__do {
+      margin-top: 18px;
     }
 
     .pix__qr,
@@ -373,9 +466,45 @@ const { text } = Astro.props;
     }
   }
 
+  /* The German line across the top, on the narrowest phones. */
+  @media (max-width: 380px) {
+    .support__spine:lang(de) {
+      letter-spacing: 0.1em;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .pix__copy {
+    .slip-pay__button {
       transition: none;
     }
+  }
+
+  /* Japanese and Chinese: each glyph is a full em wide; the display sizes come down, as on the insert above. */
+  .support__heading:is(:lang(ja), :lang(zh)) {
+    font-size: clamp(40px, 4.4vw, 64px);
+    line-height: 1.1;
+  }
+
+  .slip-pay__heading:is(:lang(ja), :lang(zh)) {
+    font-size: 24px;
+    line-height: 1.2;
+  }
+
+  /* Breaks only at its comma. */
+  .slip-pay__heading:lang(zh) {
+    word-break: keep-all;
+  }
+
+  .support__spine:is(:lang(ja), :lang(zh)) {
+    letter-spacing: 0;
+  }
+
+  :is(:lang(ja), :lang(zh)) :is(.support__lead, .support__cost, .slip-pay__heading) {
+    font-feature-settings: 'palt';
+  }
+
+  :lang(ja) :is(.support__lead, .support__body, .support__cost, .support__detail, .slip-pay__how, .slip-pay__note) {
+    word-break: auto-phrase;
+    overflow-wrap: break-word;
   }
 </style>
