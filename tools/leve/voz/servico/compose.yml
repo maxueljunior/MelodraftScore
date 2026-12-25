@@ -9,7 +9,7 @@ services:
       DATA: /data
       PYTHONPATH: /data/lib
       # The code, from the repository at one commit, and what it has to be: a new version changes both
-      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/4ff81ae956730a52fab2e07c183aff8f6305bba1/tools/leve/voz/servico/ear.py
+      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/47f37949c9695298b66ff26f51f5992945866f6c/tools/leve/voz/servico/ear.py
       SHA: 5becd4480417edc2708a4106c30924db652f3fc4b280bb555a87b6d4fc019e73
       AT_ONCE: '${AT_ONCE:-4}'
       THREADS: '${THREADS:-4}'
