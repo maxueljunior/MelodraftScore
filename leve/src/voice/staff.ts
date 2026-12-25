@@ -243,9 +243,10 @@ export class LivingStaff {
     this.wake();
   }
 
-  /** The last note written changes for another in its place. */
-  fix(note: Partial<StaffNote>): number | null {
-    const last = this.notes.findLast((one) => !one.left && one.steps.length);
+  /** A note written changes for another in its place: the last one, or the one so many from it. */
+  fix(note: Partial<StaffNote>, many = 1): number | null {
+    const there = this.notes.filter((one) => !one.left);
+    const last = many > 1 ? there.at(-many) : there.findLast((one) => one.steps.length);
     if (!last) return null;
     Object.assign(last, note);
     if (last.drawn.length !== last.steps.length) last.drawn = last.steps.map((one) => one.step);
@@ -259,7 +260,9 @@ export class LivingStaff {
   /** Takes the last `many` notes back, to the wave they came from. */
   undo(many: number): void {
     const now = performance.now();
-    const going = this.notes.filter((one) => !one.left).slice(-many);
+    // (the ones the pen has not come to yet go first)
+    const drawn = many - this.queue.splice(Math.max(0, this.queue.length - many)).length;
+    const going = drawn ? this.notes.filter((one) => !one.left).slice(-drawn) : [];
     going.reverse().forEach((one, i) => (one.left = now + i * 60));
     this.count -= going.length;
     this.wake();

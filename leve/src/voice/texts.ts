@@ -4,25 +4,35 @@ import { lang } from '../i18n';
 export interface VoiceTexts {
   name: string;
   introTitle: string;
-  /** In braces: {size}, in MB. */
   introText: string;
-  /** The recognizer was used here before, or part of it came. In braces: {size}, what is still to come, in MB. */
-  moreText: string;
   start: string;
-  startSmall: string;
-  startFull: string;
-  smallNote: string;
-  loading: string;
-  /** In braces: {done} and {size}, in MB. */
-  loaded: string;
-  opening: string;
+  /** The recognizer has no room, or does not answer: the browser's own can be used instead. */
+  fullTitle: string;
+  awayTitle: string;
+  reserveText: string;
+  laterText: string;
+  useBrowser: string;
+  again: string;
+  /** While the browser's own hears. */
+  browserHint: string;
   micOn: string;
   micOff: string;
   off: string;
   offHint: string;
   listening: string;
   listeningHint: string;
+  /** What was said is being understood; its notes are going in the score; it is done; it was done, and may not be what was meant; it was
+   *  about music, and nothing came of it; it was understood, and cannot be done. */
   thinking: string;
+  writing: string;
+  done: string;
+  doubt: string;
+  /** In braces: {notes}. */
+  doubtHint: string;
+  unsure: string;
+  unsureHint: string;
+  cannot: string;
+  undo: string;
   wrote: string;
   fixed: string;
   undone: string;
@@ -72,22 +82,15 @@ export interface VoiceTexts {
   unsupported: string;
   unsupportedHint: string;
   lost: string;
-  failed: string;
-  failedHint: string;
-  offlineHint: string;
-  again: string;
   language: string;
-  /** English hears a little under what was agreed (tools/leve/voz/RESULTADO-GRAMATICA.md): the band says so. */
   englishName: string;
-  trying: string;
   help: string;
+  /** That these are only examples. */
+  helpFree: string;
   helpNotes: string;
   helpMarks: string;
   helpCommands: string;
   helpPen: string;
-  /** In braces: {size}, in MB. */
-  forget: string;
-  forgotten: string;
   close: string;
   notes: string[];
   marks: string[];
@@ -98,23 +101,31 @@ export interface VoiceTexts {
 
 const pt: VoiceTexts = {
   name: 'Ditar notas',
-  introTitle: 'Diga as notas. O\u00a0Melodraft\u00a0escreve.',
-  introText: 'Sua voz não sai deste aparelho. Para isso, o reconhecedor é baixado uma vez: {size} MB.',
-  moreText: 'Falta baixar {size} MB do reconhecedor. Sua voz não sai deste aparelho.',
-  start: 'Baixar e começar',
-  startSmall: 'Baixar o leve',
-  startFull: 'Baixar o completo',
-  smallNote: 'O leve tem {size} MB e erra mais.',
-  loading: 'Baixando',
-  loaded: '{done} de {size} MB',
-  opening: 'Quase lá',
+  introTitle: 'Fale. O\u00a0Melodraft\u00a0escreve.',
+  introText: 'Fale do seu jeito, como falaria a alguém que escreve para você. Sua voz vai ao servidor do Melodraft só para virar texto. Ela não é guardada.',
+  start: 'Ligar o microfone',
+  fullTitle: 'Muita gente falando agora',
+  awayTitle: 'O reconhecedor não respondeu',
+  reserveText: 'O deste navegador pode ouvir no lugar. Nesse caso, sua voz vai para a empresa que faz o navegador, como Google ou Apple.',
+  laterText: 'O que você já escreveu está na partitura. Tente de novo daqui a pouco.',
+  useBrowser: 'Usar o do navegador',
+  again: 'Tentar de novo',
+  browserHint: 'Quem ouve agora é o navegador.',
   micOn: 'Ligar o microfone',
   micOff: 'Desligar o microfone',
   off: 'Desligado',
   offHint: 'Ligue o microfone, ou segure-o para falar.',
   listening: 'Ouvindo',
-  listeningHint: 'Diga as notas e faça uma pausa.',
-  thinking: 'Escrevendo',
+  listeningHint: 'Fale do seu jeito: “começa com um dó e sobe pro mi”.',
+  thinking: 'Entendendo',
+  writing: 'Escrevendo',
+  done: 'Feito',
+  doubt: 'Em dúvida',
+  doubtHint: 'Escrevi {notes}. Era isso?',
+  unsure: 'Não entendi',
+  unsureHint: 'Nada foi escrito. Tente de outro jeito.',
+  cannot: 'Não deu',
+  undo: 'Desfazer',
   wrote: 'Escrito: {notes}',
   fixed: 'Corrigido: {notes}',
   undone: 'Frase desfeita',
@@ -133,7 +144,7 @@ const pt: VoiceTexts = {
   lengths: { 1: 'semibreve', 2: 'mínima', 4: 'semínima', 8: 'colcheia', 16: 'semicolcheia', 32: 'fusa', 64: 'semifusa' },
   dotted: '{length} pontuada',
   lengthNow: 'Próximas notas: {length}.',
-  nothing: 'Não ouvi notas nessa frase.',
+  nothing: 'Não achei notas nessa frase.',
   noisy: 'Muito barulho. Segure o microfone para falar.',
   tips: ['Errou? Diga “{undo}”.', 'Outra oitava? Diga “{octave}”.', 'Para trocar a última nota, diga “{fix}”.', 'Outra figura? Diga “{length}”.'],
   say: { undo: 'apaga isso', fix: 'não, era fá', length: 'semicolcheia', octave: 'oitava quatro' },
@@ -156,24 +167,18 @@ const pt: VoiceTexts = {
   unsupported: 'Sem suporte',
   unsupportedHint: 'Tente no Chrome, no Edge ou no Safari.',
   lost: 'O microfone foi desconectado.',
-  failed: 'Não carregou',
-  failedHint: 'O que já baixou fica guardado. Tente de novo para continuar.',
-  offlineHint: 'Sem internet. O que já baixou fica guardado.',
-  again: 'Tentar de novo',
   language: 'Idioma da fala',
-  englishName: 'Inglês (em teste)',
-  trying: 'O inglês está em teste: confira as notas.',
+  englishName: 'Inglês',
   help: 'O que posso dizer',
+  helpFree: 'Fale do seu jeito. Estes são só exemplos.',
   helpNotes: 'Notas',
   helpMarks: 'Sinais e ligaduras',
-  helpCommands: 'Comandos',
+  helpCommands: 'Pedidos',
   helpPen: 'Com o microfone ligado, clicar ou tocar na partitura leva a caneta para lá, sem escrever nota.',
-  forget: 'Apagar o reconhecedor ({size} MB)',
-  forgotten: 'Reconhecedor apagado.',
   close: 'Fechar',
-  notes: ['dó ré mi fá sol', 'sol lá si colcheias', 'si uma oitava acima', 'lá, si, dó quatro', 'dó mínima pontuada', 'pausa de semínima', 'acorde dó mi sol', 'tercina dó ré mi'],
-  marks: ['dó ré mi em staccato', 'sol com acento', 'dó ré mi fá ligadas', 'dó mínima ligada com uma semínima', 'fá bequadro', 'quintina dó ré mi fá sol', 'acorde de ré maior'],
-  commands: ['semicolcheia', 'oitava quatro', 'mão esquerda', 'vai para o violino', 'próximo instrumento', 'voz dois', 'não, era fá sustenido', 'não, era colcheia', 'apaga isso', 'apaga a última nota', 'próximo compasso', 'toca a partitura'],
+  notes: ['começa com um dó, aí sobe pro mi', 'uma escadinha de dó até sol em colcheia', 'um sol mais longo, de dois tempos', 'si uma oitava acima', 'uma pausa de um tempo', 'um acorde de lá menor', 'três notinhas em tercina: dó, ré, mi'],
+  marks: ['dó, ré, mi em staccato', 'um sol com acento', 'dó, ré, mi, fá ligadas', 'dó mínima ligada com uma semínima', 'um fá bequadro'],
+  commands: ['troca a última nota por um lá', 'não, era fá sustenido', 'apaga as duas últimas', 'apaga isso', 'repete essas quatro notas', 'daqui pra frente é tudo colcheia', 'oitava quatro', 'mão esquerda', 'vai para o violino', 'vai para o compasso cinco', 'toca a partitura'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -182,23 +187,31 @@ const pt: VoiceTexts = {
 
 const en: VoiceTexts = {
   name: 'Dictate notes',
-  introTitle: 'Say the notes. Melodraft\u00a0writes\u00a0them.',
-  introText: 'Your voice never leaves this device. For that, the recognizer is downloaded once: {size} MB.',
-  moreText: 'There are {size} MB of the recognizer still to download. Your voice never leaves this device.',
-  start: 'Download and start',
-  startSmall: 'Download the light one',
-  startFull: 'Download the full one',
-  smallNote: 'The light one is {size} MB and makes more mistakes.',
-  loading: 'Downloading',
-  loaded: '{done} of {size} MB',
-  opening: 'Almost there',
+  introTitle: 'Speak. Melodraft\u00a0writes.',
+  introText: 'Speak your own way, as you would to someone writing it down for you. Your voice goes to the Melodraft server only to become text. It is not kept.',
+  start: 'Turn on the microphone',
+  fullTitle: 'Many people are speaking now',
+  awayTitle: 'The recognizer did not answer',
+  reserveText: 'This browser can listen instead. Then your voice goes to the company that makes the browser, such as Google or Apple.',
+  laterText: 'What you wrote is in the score. Try again in a while.',
+  useBrowser: 'Use the browser’s',
+  again: 'Try again',
+  browserHint: 'The browser is listening now.',
   micOn: 'Turn the microphone on',
   micOff: 'Turn the microphone off',
   off: 'Off',
   offHint: 'Turn the microphone on, or hold it to speak.',
   listening: 'Listening',
-  listeningHint: 'Say the notes, then pause.',
-  thinking: 'Writing',
+  listeningHint: 'Speak your own way: “start with a C, then up to E”.',
+  thinking: 'Understanding',
+  writing: 'Writing',
+  done: 'Done',
+  doubt: 'In doubt',
+  doubtHint: 'I wrote {notes}. Is that right?',
+  unsure: 'Not understood',
+  unsureHint: 'Nothing was written. Try another way.',
+  cannot: 'Not possible',
+  undo: 'Undo',
   wrote: 'Written: {notes}',
   fixed: 'Corrected: {notes}',
   undone: 'Phrase taken back',
@@ -217,7 +230,7 @@ const en: VoiceTexts = {
   lengths: { 1: 'whole', 2: 'half', 4: 'quarter', 8: 'eighth', 16: 'sixteenth', 32: 'thirty-second', 64: 'sixty-fourth' },
   dotted: 'dotted {length}',
   lengthNow: 'Next notes: {length}.',
-  nothing: 'I heard no notes in that.',
+  nothing: 'I found no notes in that.',
   noisy: 'It is loud here. Hold the microphone to speak.',
   tips: ['Wrong? Say “{undo}”.', 'Another octave? Say “{octave}”.', 'To change the last note, say “{fix}”.', 'Another length? Say “{length}”.'],
   say: { undo: 'undo that', fix: 'no, it was F', length: 'sixteenth notes', octave: 'octave five' },
@@ -240,24 +253,18 @@ const en: VoiceTexts = {
   unsupported: 'Not supported',
   unsupportedHint: 'Try Chrome, Edge or Safari.',
   lost: 'The microphone was disconnected.',
-  failed: 'It did not load',
-  failedHint: 'What was downloaded is kept. Try again to go on.',
-  offlineHint: 'You are offline. What was downloaded is kept.',
-  again: 'Try again',
   language: 'Spoken language',
-  englishName: 'English (in testing)',
-  trying: 'English is in testing: check the notes.',
+  englishName: 'English',
   help: 'What can I say',
+  helpFree: 'Speak your own way. These are only examples.',
   helpNotes: 'Notes',
   helpMarks: 'Marks and slurs',
-  helpCommands: 'Commands',
+  helpCommands: 'Requests',
   helpPen: 'With the microphone on, a click or a tap on the score takes the pen there and writes no note.',
-  forget: 'Delete the recognizer ({size} MB)',
-  forgotten: 'Recognizer deleted.',
   close: 'Close',
-  notes: ['C D E F G', 'G A B eighth notes', 'F sharp', 'B an octave up', 'A, B, C five', 'quarter rest', 'chord C E G', 'triplet C D E'],
-  marks: ['C D E staccato', 'G with an accent', 'C D E F slurred', 'half note C tied to a quarter note', 'F natural', 'quintuplet C D E F G', 'a D major chord'],
-  commands: ['sixteenth notes', 'octave five', 'left hand', 'go to the violin', 'next instrument', 'voice two', 'no, it was F sharp', 'no, it was an eighth', 'undo that', 'delete the last note', 'next measure', 'play the score'],
+  notes: ['start with a C, then up to E', 'a little run from C up to G in eighth notes', 'a longer G, for two beats', 'B an octave up', 'a rest for one beat', 'an A minor chord', 'a triplet: C, D, E'],
+  marks: ['C, D, E staccato', 'a G with an accent', 'C, D, E, F slurred', 'half note C tied to a quarter note', 'an F natural'],
+  commands: ['change the last note to an A', 'no, it was F sharp', 'delete the last two notes', 'undo that', 'repeat those four notes', 'from now on it is all eighth notes', 'octave five', 'left hand', 'go to the violin', 'go to measure five', 'play the score'],
   demo: [
     [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
     [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],

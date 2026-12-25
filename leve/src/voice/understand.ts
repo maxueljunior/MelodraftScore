@@ -3,8 +3,7 @@
 // out the filler, and answers [] for what is not music: a phrase is written only when nearly all of it is music.
 //
 // Also imported by the Node tools in tools/leve/voz/, which measure this very code: only erasable TypeScript here.
-import type { VoiceLang } from './grammar.ts';
-import { INSTRUMENTS } from './instruments.ts';
+import { INSTRUMENTS, type VoiceLang } from './instruments.ts';
 
 type Table<T> = Record<VoiceLang, Record<string, T>>;
 type Words = Record<VoiceLang, Set<string>>;

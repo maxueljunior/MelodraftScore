@@ -42,7 +42,7 @@ describe("the app's security headers", () => {
       expect(headersFor(rules, '/')['permissions-policy']).not.toContain(used);
     }
   });
-  it('let nothing inline run, and only Analytics and the conversion service come from another address', () => {
+  it('let nothing inline run, and only Analytics and the services come from another address', () => {
     for (const path of paths) for (const sources of Object.values(policy(path))) expect(sources).not.toContain("'unsafe-inline'");
     // (item L29: but the page's own first script, whose hash the build puts there)
     expect(policy('/')['script-src']).toEqual(["'self'", "'sha256-guard'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
@@ -52,6 +52,8 @@ describe("the app's security headers", () => {
       'https://www.google.com/g/collect',
       'https://convert.melodraft.com',
       'https://converter.melodraft.com',
+      // (item L26h: the voice band's ear)
+      'https://voice.melodraft.com',
     ]);
     expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
     // (item L23a4: the app frames only its own page, the converter's)
@@ -74,12 +76,10 @@ describe("the app's security headers", () => {
     expect(policy('/assets/homr.worker-x.js')['connect-src']).toEqual(["'self'"]);
     expect(policy('/assets/homr.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
     expect(headersFor(rules, '/homr/ort/ort-wasm-simd-threaded.mjs')['cross-origin-embedder-policy']).toBe('require-corp');
-    // nothing else of the app gets them; its own isolation (item L26b: the threads of the voice's recognizer) is the one that
-    // leaves the images of other sites, and the link between the two windows of the move
+    // nothing else of the app gets them
     for (const path of ['/', '/index.html', '/assets/main-x.js', '/assets/engineStart.worker-x.js']) {
       expect(headersFor(rules, path)['cross-origin-embedder-policy'], path).toBeUndefined();
-      expect(headersFor(rules, path)['cross-origin-opener-policy'], path).toBeUndefined();
-      expect(headersFor(rules, path)['document-isolation-policy'], path).toBe('isolate-and-credentialless');
+      expect(headersFor(rules, path)['document-isolation-policy'], path).toBeUndefined();
     }
   });
   it('fit the pages, which have no inline script, style or event of their own', () => {

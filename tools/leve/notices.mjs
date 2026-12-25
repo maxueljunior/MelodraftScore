@@ -39,9 +39,7 @@ const LIGHT = [
   { name: 'zlib 1.3', license: 'Zlib', note: 'Copyright (C) 1995-2023 Jean-loup Gailly and Mark Adler.', files: [] },
   // (Item L23h2: Basic Pitch, which converted audio that is not piano on the device from L23e, is no longer downloaded:
   // that audio goes to the service's MT3, below.)
-  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert a PDF or images on a computer, or to dictate notes.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
-  // Item L26b: the voice dictation, downloaded only when it is first used
-  { name: 'Whisper small and base, the speech models of OpenAI, as onnx-community converted them to ONNX', license: 'MIT', note: 'https://github.com/openai/whisper. The graphs and the table of pieces were changed by this project (tools/leve/voz/montar_modelo.py). Downloaded only to dictate notes.', files: ['leve/src/models/whisper-LICENSE.txt'] },
+  { name: 'ONNX Runtime Web 1.31.1 (onnxruntime-web), with the libraries built into its WebAssembly', license: 'MIT', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['leve/src/models/onnxruntime-LICENSE.txt', 'leve/src/models/onnxruntime-ThirdPartyNotices.txt'] },
   // Item L23a4: File > Convert file…, a PDF or images converted on a computer, by homr in the browser; downloaded only
   // then (tools/leve/homr-files.mjs). The texts come from the wheels and packages it downloads (tools/leve/homr-licenses/),
   // the weights' licence and CPython's from their repositories at the versions used, the MPL from mozilla.org.
@@ -61,8 +59,8 @@ const LIGHT = [
   { name: 'pyclipper 1.4.0 (Pyodide\'s build), with Clipper 6.4.2', license: 'MIT (pyclipper); BSL-1.0 (Clipper)', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/pyclipper-LICENSE.txt'] },
   { name: 'PDFium (@embedpdf/pdfium 2.15.1, its WebAssembly build)', license: 'BSD-3-Clause and Apache-2.0 (PDFium); MIT (@embedpdf/pdfium)', note: 'Downloaded only to convert a PDF on a computer.', files: ['node_modules/@embedpdf/pdfium/LICENSE.pdfium', 'node_modules/@embedpdf/pdfium/LICENSE'] },
 ];
-/** Item L23h2: what converts the files sent to Melodraft's conversion service (tools/leve/conversao/servico/), which
- *  runs there and is not downloaded; its source is in this project's repository. */
+/** Item L23h2: what converts the files sent to Melodraft's conversion service (tools/leve/conversao/servico/), and what hears
+ *  the voice band (item L26h), which run there and are not downloaded; its source is in this project's repository. */
 const SERVICE = [
   { name: 'homr 1.0.0', license: 'AGPL-3.0-only, with the homr app permission', note: 'PDFs and images. Its text is above (homr in section 2).', files: [] },
   { name: 'Audiveris 5.11.0', license: 'AGPL-3.0-only', note: 'PDFs with more pages than homr takes. https://github.com/Audiveris/audiveris', files: [] },
@@ -71,6 +69,9 @@ const SERVICE = [
   { name: 'MR-MT3 (commit 826ea84)', license: 'MIT (its code taken from MT3: Apache-2.0)', note: 'The code that runs MT3, https://github.com/gudgud96/MR-MT3.', files: ['tools/leve/mt3-licenses/MR-MT3-LICENSE'] },
   // Item L23k2: a solo voice goes to Basic Pitch on the service (MT3 was not trained on voices).
   { name: 'Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)', license: 'Apache-2.0', note: 'Audio of a solo voice. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
+  // Item L26h: the ear of the voice band (tools/leve/voz/servico/)
+  { name: 'Parakeet TDT 0.6B v3, a speech model of NVIDIA, in 8 bits (converted to ONNX by joaorura, for Brazilian Portuguese, and by csukuangfj)', license: 'CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/legalcode)', note: 'Hears what is dictated. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3.', files: [] },
+  { name: 'sherpa-onnx 2.0.4, with ONNX Runtime (MIT)', license: 'Apache-2.0', note: 'The code that runs Parakeet. https://github.com/k2-fsa/sherpa-onnx.', files: [] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];
@@ -115,7 +116,7 @@ function build() {
   out.push(rule(), '3. The Emscripten runtime compiled into the program', rule(), '');
   for (const e of EMSCRIPTEN) out.push(`* ${e.name}`, `  Version: ${e.version}`, `  Licence: ${e.license}`, '');
 
-  out.push(rule(), '4. On Melodraft\'s conversion service, for File > Convert file… (it runs there: nothing of it is downloaded)', rule(), '');
+  out.push(rule(), '4. On Melodraft\'s services, for File > Convert file… and for dictating notes (they run there: nothing of them is downloaded)', rule(), '');
   for (const c of SERVICE) out.push(`* ${c.name}`, `  Licence: ${c.license}`, `  ${c.note}`, '');
   out.push(rule(), '5. Licence texts and copyright notices', rule(), '');
   const section = (title, text) => {

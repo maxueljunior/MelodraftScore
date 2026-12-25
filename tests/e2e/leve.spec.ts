@@ -1515,7 +1515,7 @@ test.describe('light version', () => {
     await expect.poll(() => page.frames().some((f) => f.url().endsWith('/homr.html'))).toBe(true);
     const frame = page.frames().find((f) => f.url().endsWith('/homr.html'))!;
     await expect.poll(() => frame.evaluate(() => crossOriginIsolated)).toBe(true);
-    expect(await page.evaluate(() => crossOriginIsolated)).toBe(true); // (item L26b: the app too, by its own policy)
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
     // Then page after page, with the time a page takes here; a blank page has no music
     await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
     await expect(dialog.locator('.cvp-steps li[data-state=done]')).toHaveText([/^Baixar o conversor/, /^Abrir o conversor/]);

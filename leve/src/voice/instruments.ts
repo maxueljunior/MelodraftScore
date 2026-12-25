@@ -2,7 +2,9 @@
 // the score they are. MuseScore's id of an instrument (share/instruments/instruments.xml) is the same in every language.
 //
 // Also imported by the Node tools in tools/leve/voz/: only erasable TypeScript here.
-import type { VoiceLang } from './grammar.ts';
+
+/** The languages one can speak. */
+export type VoiceLang = 'pt' | 'en';
 
 /** What is known of a staff's instrument. */
 interface Played {
@@ -83,12 +85,6 @@ export function ofKind<T extends Played>(kind: string, staves: T[]): T[] {
   const names = Object.values(INSTRUMENTS).flatMap((all) => Object.keys(all).filter((name) => all[name] === kind));
   return staves.filter((one) => one.name.toLowerCase().split(/[^\p{L}]+/u).some((word) => names.includes(word)));
 }
-
-/** The names a score's instruments may be asked for by. */
-export const namesIn = (staves: Played[], lang: VoiceLang): string[] => {
-  const kinds = new Set(Object.values(INSTRUMENTS[lang]).filter((kind) => ofKind(kind, staves).length));
-  return Object.keys(INSTRUMENTS[lang]).filter((name) => kinds.has(INSTRUMENTS[lang][name]));
-};
 
 /** Whether an instrument is written in the bass clef. */
 export const isLow = ({ instrument }: Played): boolean =>

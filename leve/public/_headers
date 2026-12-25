@@ -16,10 +16,6 @@
   # so no includeSubDomains and no preload.
   Strict-Transport-Security: max-age=31536000
   X-Frame-Options: DENY
-  # Item L26b: the page apart from the others, which is what lets the recognizer of the voice (src/voice/whisper.worker.ts) work in
-  # several threads; where the browser does not know it (Safari, Firefox) it works in one. Unlike
-  # the opener's policy, it does not cut the link between the two windows of the move.
-  Document-Isolation-Policy: isolate-and-credentialless
   # What the app never asks for. Not here, because it uses them: midi, microphone (only with its permission does the browser
   # name the sound outputs: src/audioOutputs.ts), speaker-selection, clipboard-read, clipboard-write, autoplay, fullscreen.
   # display-capture only for the app itself (self, never a frame): File > Convert file… records the sound of a tab
@@ -35,11 +31,12 @@
   # - Google's three addresses are the ones Analytics asked for (item L17, and L56 of docs/LANDING.md): only after Accept.
   # - connect-src https://convert.melodraft.com is the conversion service of File > Convert file… (item L23c): the files
   #   sent, the line and the score given back (src/convertFile.ts); https://converter.melodraft.com, the one in reserve (L28).
+  #   https://voice.melodraft.com hears what is dictated (item L26h: src/voice/remote.ts), only while its microphone is on.
   # - frame-src 'self' is the hidden page in which File > Convert file… converts on a computer (homr.html, item L23a4).
   # - media-src blob: is the audio file chosen in File > Convert file…, whose length the browser reads from its header to
   #   say how long the conversion should take (item L23h2); it is not played.
   # This computer's servers and the tests read this same file (tools/leve/pages-headers.mjs).
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-guard' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect https://convert.melodraft.com https://converter.melodraft.com; frame-src 'self'; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'sha256-guard' blob: 'unsafe-eval' https://www.googletagmanager.com/gtag/js; worker-src 'self'; style-src 'self'; img-src 'self' blob: data: https:; font-src 'self'; connect-src 'self' https://*.google-analytics.com https://www.google.com/g/collect https://convert.melodraft.com https://converter.melodraft.com https://voice.melodraft.com; frame-src 'self'; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /
   Cache-Control: no-cache
@@ -74,7 +71,6 @@
   Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
-  ! Document-Isolation-Policy
   Document-Isolation-Policy: isolate-and-require-corp
 
 # The same page by the address Cloudflare Pages sends the browser on to (308, without .html): the rules go by the address,
@@ -87,7 +83,6 @@
   Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
-  ! Document-Isolation-Policy
   Document-Isolation-Policy: isolate-and-require-corp
 
 /assets/homr.worker-*
@@ -113,19 +108,3 @@
 # compressed with Brotli (88.3 MiB). The page reads them with fetch and never looks at the type.
 /homr/models/*
   Content-Type: text/plain
-
-# (the parts of the recognizer, asked for with their version; index.json says which)
-/voice/*
-  Cache-Control: public, max-age=31536000, immutable
-
-/voice/small/index.json
-  ! Cache-Control
-  Cache-Control: no-cache
-
-/voice/base/index.json
-  ! Cache-Control
-  Cache-Control: no-cache
-
-/voice/ort/index.json
-  ! Cache-Control
-  Cache-Control: no-cache

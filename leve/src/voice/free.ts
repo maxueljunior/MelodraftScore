@@ -5,7 +5,7 @@
 //
 // Also imported by the Node tools in tools/leve/voz/, which measure this very code: only erasable TypeScript here.
 import { ACC, DUR, INSTRUMENT, instrumentOf, measureOf, NUM, octaveMeant, ORD, QUALITY, triad, TUPLET, understand } from './understand.ts';
-import type { VoiceLang } from './grammar.ts';
+import type { VoiceLang } from './instruments.ts';
 
 /** What the phrase may be about: the last notes written, as events ("C4", "Eb8@5"), the last at the end; the octave and the length the next
  *  ones have. */
@@ -547,6 +547,8 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
     const number = NUM[lang][w(i - (/^(?:fast|quick|little|short|long)$/.test(w(i - 1)) ? 2 : 1))] ?? 0;
     if (found[at]?.letter && !(close && linked && !number && w(i + size) !== '' && w(i + size) === ',')) next = { length: to, many: number > 1 ? number : plural ? 99 : 1 };
     else if (mine && plural && number < 2) for (const one of put) one.length ??= to;
+    // ("uma escadinha de dó até sol em colcheia", "dó, ré, mi e fá em colcheia")
+    else if (mine && pt && w(i - 1) === 'em' && number < 2 && (mine.run || (put.length > 2 && put.every((one) => one.length === undefined && !one.relative && one.names.length)))) for (const one of put) one.length ??= to;
     else if (mine) Object.assign(mine, { length: to, relative: false });
     else next = { length: to, many: plural ? 99 : 1 };
   };
@@ -934,7 +936,7 @@ function placed(line: string, lang: VoiceLang): { events: string[]; rest: string
 
 /** What only free speech has: understand.ts would leave it out and write the rest. */
 const FREE: Record<VoiceLang, string> = {
-  pt: 'acorde|sub[ie]\\p{L}*|desc[ei]\\p{L}*|até|escad\\p{L}*|escala|subindo|descendo|mais long\\p{L}*|comprid\\p{L}*|curtinh\\p{L}*|juntos|junto|ao mesmo tempo|vezes|primeir[oa]s?|últim[oa]s?|tudo|igual\\p{L}*|segund[oa]|terceir[oa]|verdade|mesm[oa]s?|inteiro|quer dizer|lá em cima|tempão|troca|tira|não|frente|agud[oa]|grave|rapidinh[oa]|pequeninh[oa]',
+  pt: 'acorde|em (?:semi)?(?:colcheia|mínima|fusa)|sub[ie]\\p{L}*|desc[ei]\\p{L}*|até|escad\\p{L}*|escala|subindo|descendo|mais long\\p{L}*|comprid\\p{L}*|curtinh\\p{L}*|juntos|junto|ao mesmo tempo|vezes|primeir[oa]s?|últim[oa]s?|tudo|igual\\p{L}*|segund[oa]|terceir[oa]|verdade|mesm[oa]s?|inteiro|quer dizer|lá em cima|tempão|troca|tira|não|frente|agud[oa]|grave|rapidinh[oa]|pequeninh[oa]',
   en: 'from|up to|down to|longer|long|short|quick|fast|together|times|in a row|first|last|all|same|second|third|actually|instead|whole bar|full bar|stack|high|low|change|get rid|take|not|no|everything|empty|quiet|next|chord',
 };
 
@@ -943,7 +945,7 @@ export function meant(text: string, lang: VoiceLang, about: About): string[] {
   let line = text.normalize('NFC').replace(/\s+/g, ' ').trim();
   for (const [from, to] of MEND[lang]) line = line.replace(from, to);
   const strict = understand(line, lang);
-  if (strict.length && !has(line, FREE[lang])) return strict;
+  if (strict.length && (!has(line, FREE[lang]) || (strict[0].startsWith('@fix') && about.written.length))) return strict;
   const { events: places, rest } = placed(line, lang);
   const asks = asked(rest, lang, about);
   if (asks) {
@@ -956,4 +958,92 @@ export function meant(text: string, lang: VoiceLang, about: About): string[] {
   if (free.length) return [...places, ...free];
   if (places.length) return strict.length ? strict : places;
   return strict;
+}
+
+// ---- While it is being said
+
+/** Words of a request about what is written, or about the score: nothing after one of them is a note to write before the phrase is over. */
+const WAIT: Record<VoiceLang, string> = {
+  pt: 'troc\\p{L}*|mud[aeo]\\p{L}*|mex[ae]\\p{L}*|alter\\p{L}*|substitu\\p{L}*|tir[aeo]\\p{L}*|apag\\p{L}*|remov\\p{L}*|delet\\p{L}*|exclu\\p{L}*|cort[ae]\\p{L}*|elimin\\p{L}*|arranc\\p{L}*|risc[ae]\\p{L}*|limp[ae]|desfa\\p{L}*|cancel\\p{L}*|esquec\\p{L}*|corrig\\p{L}*|ajust\\p{L}*|era|eram|errad[oa]|errei|últim\\p{L}*|penúltim\\p{L}*|antepenúltim\\p{L}*|(?:[oa]|d[oa]|n[oa]) (?:primeir|segund|terceir|quart|quint|sext)[oa]|ess[ae]s?|iss[oe]|aquel\\p{L}*|repet\\p{L}*|reit\\p{L}*|copi\\p{L}*|duplic\\p{L}*|de novo|outra vez|ouvir|escutar|play|toca(?! um)|reproduz\\p{L}*|compassos?|começo|início|daqui|de agora|frente|próxim\\p{L}*|seguintes?|oitava de (?:cima|baixo)',
+  en: "chang\\w*|switch|swap|turn|make (?:it|that|the)|delete|erase|remove|get rid|scratch|scrap|scrub|cross|undo|take (?:that|it|those|the|out|back|us|me)|never ?mind|forget|was|were|should|supposed|wrong|last|(?:the|that|my) (?:first|second|third|fourth|fifth|sixth|middle)|previous|repeat|again|same|copy|duplicate|hear|listen|play (?:it|that|this|from|back|the|me)|measures?|bars?|next|now on|this point|on out|after this|instead|meant|that|those|this|oops|whoops|beginning|top",
+};
+/** Of those, the ones that leave no doubt that something was asked for. */
+const ASKED: Record<VoiceLang, string> = {
+  pt: `${AWAY.pt}|troc\\p{L}*|substitu\\p{L}*|desfa\\p{L}*|errad[oa]|errei|era pra ser|corrig\\p{L}*|penúltim\\p{L}*|copi\\p{L}*|duplic\\p{L}*`,
+  en: `${AWAY.en}|undo|wrong|supposed|should have|switch the|swap|second to last|duplicate|copy`,
+};
+/** Where a request may begin, before the word that shows it is one. */
+const TURNS: Record<VoiceLang, RegExp> = { pt: /[,.;:!?…]\s*|\s(?=(?:e|aí|então|depois|mas|agora|não|ah|opa|ops|só que)\s)/giu, en: /[,.;:!?…]\s*|\s(?=(?:and|then|but|now|no|wait|oh|oops)\s)/gi };
+/** What says something of the notes to come, or of where they go; anything else beginning with "@" is a request. */
+const OF_NOTES = /^@(?:octave|duration|staff|part|voice):/;
+export const isRequest = (event: string): boolean => event.startsWith('@') && !OF_NOTES.test(event);
+/** A note, with the octave and the length that go for it said in full: what `About` has. */
+export function inFull(events: string[], octave: number, length: string): string[] {
+  let now = length;
+  const all: string[] = [];
+  for (const event of events) {
+    if (event.startsWith('@octave:')) octave = Number(event.slice(8));
+    if (event.startsWith('@duration:')) now = event.slice(10);
+    if (event.startsWith('@')) continue;
+    const said = /^(?:R|[A-G](?:##|bb|[#bn])?)(\d+\.?|_)/.exec(event)!;
+    if (said[1] !== '_') now = said[1];
+    const at = /@([<>\d])/.exec(event)?.[1];
+    const own = !at ? octave : at === '>' ? octave + 1 : at === '<' ? octave - 1 : Number(at);
+    const name = event.replace(/@.*|~.*/g, '').replace(/(?<=^(?:R|[A-G](?:##|bb|[#bn])?))_/, now);
+    all.push(event.startsWith('R') ? name : `${name}@${own}`);
+  }
+  return all;
+}
+
+export interface Step {
+  /** The phrase's own notes, all of them, as they are to stand now. */
+  notes: string[];
+  /** What is asked for besides them, once the phrase is over. */
+  then: string[];
+  /** Over, and part of it was not understood. */
+  doubt: boolean;
+  /** Over, and it was about music, though nothing came of it. */
+  lost: boolean;
+}
+
+/** What to do of a phrase as it stands: its notes go in while it is said, what it asks for waits for its end.
+ *  @param about before the phrase
+ *  @param mine its notes already in the score, as `notes` gave them */
+export function follow(text: string, lang: VoiceLang, about: About, mine: string[], over: boolean): Step {
+  const line = text.normalize('NFC').replace(/\s+/g, ' ').trim();
+  const wait = has(line, `${WAIT[lang]}|${AWAY[lang]}`);
+  const none = { then: [], doubt: false, lost: false };
+  if (wait && !over) return { ...none, notes: mine };
+  // "Dó, ré, mi, a última era fá": the notes, and what is asked of them
+  if (wait) {
+    let at = 0;
+    for (const turn of line.slice(0, wait.index).matchAll(TURNS[lang])) at = turn.index + turn[0].length;
+    const head = at ? meant(line.slice(0, at), lang, about) : [];
+    if (head.some((one) => !one.startsWith('@')) && !head.some(isRequest)) {
+      const asks = meant(line.slice(at), lang, { ...about, written: [...about.written, ...inFull(head, about.octave, about.length)] });
+      if (asks.some(isRequest)) return { ...none, notes: head, then: asks };
+    }
+  }
+  const events = meant(line, lang, about);
+  const asks = events.some(isRequest);
+  if (!over) return { ...none, notes: asks ? mine : events };
+  const all = tokens(line, lang);
+  const named = notes(all, lang).filter(({ sure }) => sure);
+  // (what is said to someone else is longer, and hardly names a note)
+  if (!events.length) return { ...none, notes: [], lost: (named.length > 0 && all.length < 25) || (all.length < 9 && (!!wait || all.some(({ w }) => !!DUR[lang][w]))) };
+  // (a request with nothing done of it, or a note named that is not among those written)
+  const names = events.filter((one) => !one.startsWith('@')).join('+');
+  const left = !!names && named.some(({ letter }) => !names.includes(letter));
+  return { ...none, notes: asks ? [] : events, then: asks ? events : [], doubt: !asks && (!!has(line, ASKED[lang]) || left) };
+}
+
+/** Of a phrase still being said, the notes that can go in the score: all but the last, which may be the beginning of another word ("mi"
+ *  of "mínima"), unless the update before had it too. */
+export function settled(now: string[], before: string[]): string[] {
+  const last = now.findLastIndex((one) => !one.startsWith('@'));
+  // ("mão esquerda", and nothing more: the same)
+  if (last < 0) return now.length && now.join(' ') === before.join(' ') && !now.some((one) => one.startsWith('@part:')) ? now : [];
+  if (before[last] && now[last].split(/[\d_]/)[0] === before[last].split(/[\d_]/)[0]) return now;
+  const most = now.slice(0, last);
+  return most.some((one) => !one.startsWith('@')) ? most : [];
 }

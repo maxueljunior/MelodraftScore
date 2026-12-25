@@ -1,6 +1,5 @@
 // Item L26b of docs/LEVE.md: what a dictated phrase means (leve/src/voice/understand.ts), against every phrase of tools/leve/voz/frases.mjs.
 import { expect, test } from 'vitest';
-import { namesIn } from '../../leve/src/voice/instruments';
 import { understand } from '../../leve/src/voice/understand';
 // @ts-expect-error (a Node tool, with no types)
 import { FRASES } from '../../tools/leve/voz/frases.mjs';
@@ -111,13 +110,6 @@ test('a measure is gone to by any number', () => {
   expect(['três', 'doze', 'dezesseis', '16', 'vinte', 'vinte e um', '120'].map((one) => pt(`vai para o compasso ${one}`))).toEqual([3, 12, 16, 16, 20, 21, 120].map((one) => `@goto:${one}`));
   expect(['three', 'sixteen', 'twenty', 'twenty one', '32'].map((one) => en(`go to measure ${one}`))).toEqual([3, 16, 20, 21, 32].map((one) => `@goto:${one}`));
   expect(pt('compasso vinte e três dó ré')).toBe('@goto:23 C_ D_');
-});
-
-test('the names of the instruments of a score, for the recognizer to prefer them', () => {
-  const score = [['flute', 'Flauta'], ['bb-clarinet', 'Clarinete em Sib'], ['piano', 'Piano'], ['piano', 'Piano'], ['drumset', 'Bateria'], ['', 'Oboé 1']].map(([instrument, name]) => ({ instrument, name }));
-  expect(namesIn(score, 'pt')).toEqual(['flauta', 'flautas', 'oboé', 'clarinete', 'clarinetes', 'piano', 'teclado', 'bateria']);
-  expect(namesIn(score, 'en')).toEqual(['flute', 'flutes', 'oboe', 'clarinet', 'clarinets', 'piano', 'keyboard', 'drums']);
-  expect(namesIn([], 'pt')).toEqual([]);
 });
 
 test('an instrument is asked for by its name, its number, or as the next one', () => {

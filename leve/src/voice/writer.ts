@@ -55,7 +55,8 @@ export interface ScoreHands {
 export interface WriterEars {
   /** `spots`: where each head was drawn, a chord's from its first. */
   wrote(note: StaffNote, spots: (Spot | null)[]): void;
-  fixed(note: StaffNote, spots: (Spot | null)[]): void;
+  /** `many`: which note, from the last one, which is 1. */
+  fixed(note: StaffNote, spots: (Spot | null)[], many: number): void;
   tookBack(notes: number): void;
   /** The last note went up or down, by this many lines and spaces. */
   moved(steps: number): void;
@@ -116,16 +117,26 @@ interface Said {
   octave: string;
 }
 
+/** A note in the score: the steps Undo had with it written, its octave, where it was put, and what it is, with its length and its octave
+ *  said in full ("Eb8@4", "C2+E+G@5", "R4"). */
+interface Put {
+  place: number;
+  at: number;
+  in: Place | null;
+  is: string;
+}
+
 /** One phrase written: how to take it back. */
 interface Written {
   /** The steps Undo had before it. */
   from: number;
   notes: number;
-  /** Of each note: the steps Undo had with it written, its octave, and where it was put. */
-  put: { place: number; at: number; in: Place | null }[];
+  put: Put[];
   events: string[];
   /** Of "uma oitava acima": how far the last note went. */
   moved?: number;
+  /** Of "a penúltima era um lá": the note put right, of which phrase, and what it was. */
+  set?: { one: Put; of: Written; was: string; event: string; name: string };
   /** Of "oitava cinco": where the notes went before, and where they go since. */
   octaves?: [number, number];
   /** How long the notes were before it, and since. */
@@ -157,6 +168,10 @@ const CHANGES = /^@(?:octave|duration|voice|staff|part):/;
 
 const lengthOf = (said: string): Length => ({ duration: parseInt(said, 10), dots: said.endsWith('.') ? 1 : 0 });
 
+const event = ({ duration, dots }: Length): string => `${duration}${dots ? '.' : ''}`;
+/** The same note some octaves higher. */
+const higher = (is: string, by: number): string => is.replace(/@(\d)$/, (_, octave: string) => `@${Number(octave) + by}`);
+
 /** What an event says of its note's name and length, for them to be changed: "F#8.", "C_". */
 const NAME = /^[A-G](?:##|bb|[#bn])?/;
 const HOW_LONG = /(?<=^[A-GR](?:##|bb|[#bn])?)(?:\d+|_)\.?/;
@@ -183,7 +198,7 @@ export class Writer {
   /** The octave of the last note written, of a chord its first. */
   at = OCTAVES.usual;
   /** The notes of the phrase being written. */
-  private put: Written['put'] = [];
+  private put: Put[] = [];
   /** The articulations that were turned on for the notes being written. */
   private on = new Set<string>();
   /** Where the notes go on in the other staves (`Places`). */
@@ -200,6 +215,8 @@ export class Writer {
   /** The score's changes as the last phrase left them: others since, and what was written is not ours to take back. */
   private seen = -1;
   lang: 'pt' | 'en' = 'pt';
+  /** The phrase being said: its number, its notes as they were last told, and what is written of it. */
+  private now: { id: number; events: string[]; phrase: Written | null } | null = null;
 
   constructor(hands: ScoreHands, told: WriterEars) {
     this.hands = hands;
@@ -423,12 +440,108 @@ export class Writer {
   async write(events: string[]): Promise<boolean> {
     const { hands } = this;
     this.refused = '';
-    if (this.seen !== hands.edits()) {
+    await this.catchUp();
+    const did = await this.perform(events);
+    this.seen = hands.edits();
+    this.left = hands.input() ?? this.left;
+    return did;
+  }
+
+  /** What was done to the score by hand since the last phrase. */
+  private async catchUp(): Promise<void> {
+    if (this.seen !== this.hands.edits()) {
       this.undone();
       this.phrases = [];
     }
     await this.follow();
-    const did = await this.perform(events);
+  }
+
+  /** Whether there is something to take back. */
+  get canUndo(): boolean {
+    return this.phrases.length > 0;
+  }
+
+  /** The last notes written, the last at the end, as `Put.is` has them: what someone may ask to be changed. */
+  written(): string[] {
+    if (this.seen !== this.hands.edits()) return [];
+    return this.phrases.flatMap(({ put }) => put.map(({ is }) => is)).slice(-16);
+  }
+
+  /** The notes of a phrase that is still being said, all of them, as they are understood now: what is in the score of it is changed only
+   *  from where it is no longer the same. However many times this is called, it is one phrase to take back.
+   *  @returns whether all of them are in the score */
+  async live(id: number, told: string[]): Promise<boolean> {
+    const { hands } = this;
+    this.refused = '';
+    if (this.now?.id !== id) this.now = { id, events: [], phrase: null };
+    const { now } = this;
+    if (!told.length && !now.events.length) return true;
+    if (told.some((one) => CHANGES.test(one)) || !hands.input()) if (!(await this.start())) return false;
+    await this.catchUp();
+    // (a hand or an instrument the score does not have: whoever speaks still wants the notes)
+    const events: string[] = [];
+    let missing = '';
+    for (const one of told) {
+      if (/^@(?:staff|part):/.test(one) && (await this.trackOf(one)) === null) missing = one === '@staff:high' ? missing : one;
+      else events.push(one);
+    }
+    const old = now.events;
+    // (changed by hand meanwhile: what is there stays)
+    if (now.phrase && !this.phrases.includes(now.phrase)) Object.assign(now, { phrase: null });
+    let same = 0;
+    while (same < old.length && same < events.length && old[same] === events[same]) same += 1;
+    // A triplet is written from its first note; a slur, or another place, from the phrase's
+    let run = 0;
+    while (run < same && parseNote(old[same - 1 - run])?.tuplet) run += 1;
+    const each = run ? parseNote(old[same - 1])!.tuplet : 1;
+    if (run % each && (same < old.length || parseNote(events[same] ?? '')?.tuplet)) same -= run % each;
+    if (same < old.length && now.phrase) {
+      const isNote = (one: string): boolean => !one.startsWith('@');
+      if ([...old, ...events].some((one) => /~[()]/.test(one)) || old.slice(same).some((one) => CHANGES.test(one) && !one.startsWith('@duration'))) same = 0;
+      const many = old.slice(same).filter(isNote).length;
+      const { phrase } = now;
+      if (!old.slice(0, same).some(isNote)) {
+        await this.undo();
+        same = 0;
+        now.phrase = null;
+      } else if (many) {
+        for (let i = 0; i < many && phrase.put.length; i += 1) await this.withoutLast(phrase);
+        phrase.notes = phrase.put.length;
+        this.told.tookBack(many);
+      }
+      if (now.phrase) {
+        phrase.events = old.slice(0, same);
+        phrase.to = hands.input();
+        this.readDuration();
+        let [length] = phrase.lengths;
+        for (const one of phrase.events) {
+          const said = one.startsWith('@duration:') ? one.slice(10) : /^(?:R|[A-G](?:##|bb|[#bn])?)(\d+\.?)/.exec(one)?.[1];
+          if (said) length = lengthOf(said);
+        }
+        await this.setDuration(length.duration, length.dots);
+        phrase.lengths = [phrase.lengths[0], this.length];
+      }
+    }
+    now.events = events;
+    const more = events.slice(same);
+    let did = true;
+    if (more.length) {
+      const from = this.phrases.length;
+      did = await this.perform(more);
+      for (const one of this.phrases.splice(from)) {
+        const { phrase } = now;
+        if (!phrase) this.phrases.push((now.phrase = one));
+        else {
+          phrase.notes += one.notes;
+          phrase.put.push(...one.put);
+          phrase.events = [...phrase.events, ...one.events];
+          if (one.octaves) phrase.octaves = [phrase.octaves?.[0] ?? one.octaves[0], one.octaves[1]];
+          phrase.lengths = [phrase.lengths[0], one.lengths[1]];
+          phrase.to = one.to;
+        }
+      }
+    }
+    this.refused ||= missing;
     this.seen = hands.edits();
     this.left = hands.input() ?? this.left;
     return did;
@@ -483,7 +596,8 @@ export class Writer {
       return true;
     }
     if (first === '@flip') return this.flip();
-    if (first === '@drop') return this.there(() => this.drop());
+    if (first.startsWith('@drop')) return this.there(() => this.drop(Number(first.slice(6)) || 1));
+    if (first.startsWith('@set:')) return this.set(Number(first.split(':')[1]), first.split(':')[2]);
     if (/^@marks?:/.test(first)) return this.there(() => this.mark(first.slice(first.indexOf(':') + 1), first.startsWith('@marks')));
     if (first === '@up' || first === '@down') return this.move(first);
     if (first.startsWith('@fix:')) return this.there(() => this.fix(first.slice(5)));
@@ -613,7 +727,11 @@ export class Writer {
     await this.room();
     const put = hands.input();
     const from = hands.place();
-    const written = (): void => void this.put.push({ place: hands.place(), at: this.at, in: put });
+    const written = (): void => {
+      const [name = 'R', ...others] = one.names.map(({ letter, accidental }) => letter + accidental);
+      const tuplet = one.tuplet ? `t${one.tuplet === 3 ? '' : one.tuplet}` : '';
+      this.put.push({ place: hands.place(), at: this.at, in: put, is: [name + event(this.length) + tuplet, ...others].join('+') + (name === 'R' ? '' : `@${this.at}`) });
+    };
     await this.articulate(one.marks);
     if (!one.names.length) {
       if (!(await hands.act('rest'))) return null;
@@ -716,8 +834,15 @@ export class Writer {
     const moved = way === '@up' ? 7 : -7;
     this.at += moved / 7;
     this.told.moved(moved);
+    this.shift(moved / 7);
     this.phrases.push({ from, notes: 0, put: [], events: [way], moved, lengths: [this.length, this.length], before, to: before.here });
     return true;
+  }
+
+  /** The last note is some octaves higher than it was. */
+  private shift(by: number): void {
+    const one = this.phrases.findLast(({ notes }) => notes)?.put.at(-1);
+    if (one) one.is = higher(one.is, by);
   }
 
   private async undoTo(place: number): Promise<void> {
@@ -754,7 +879,9 @@ export class Writer {
     if (last?.moved) {
       this.at -= last.moved / 7;
       this.told.moved(-last.moved);
-    } else if (last?.notes) this.told.tookBack(last.notes);
+      this.shift(-last.moved / 7);
+    } else if (last?.set) this.unset(last.set);
+    else if (last?.notes) this.told.tookBack(last.notes);
     return true;
   }
 
@@ -769,7 +896,7 @@ export class Writer {
     // (a note of a triplet has the length of the others, and a tied one the name of the one before)
     if (!last || !old || (name ? old.names.length !== 1 || old.marks.includes('=') : old.tuplet)) return false;
     // (what moved it since goes too)
-    this.phrases.length = this.phrases.indexOf(last) + 1;
+    const sets = this.backTo(last);
     const was = await this.withoutLast(last);
     this.readDuration();
     const now = length ? lengthOf(length) : null;
@@ -779,13 +906,70 @@ export class Writer {
     const spots = await this.place(one, octave ? this.octaveOf(octave) : was.at);
     await this.articulate('');
     if (!spots) return false;
-    this.told.fixed(this.staffNote(one), spots);
+    this.told.fixed(this.staffNote(one), spots, 1);
     last.events = last.events.map((event, i) => {
       if (i !== which) return event;
       const renamed = name ? event.replace(NAME, name) : event;
       return (length ? renamed.replace(HOW_LONG, length) : renamed).replace(/(@.)?(~.*)?$/, (_, at = '', marks = '') => (octave ? `@${octave}` : at) + marks);
     });
+    for (const { one: put, name: to } of sets) await this.right(put, to);
     return true;
+  }
+
+  /** "a penúltima era um lá": the note so many from the last one takes another name, with its length and its octave. */
+  private async set(many: number, name: string): Promise<boolean> {
+    if (many === 1) return this.fix(name);
+    const one = this.phrases.flatMap(({ put }) => put).at(-many);
+    return !!one && this.right(one, name, many);
+  }
+
+  /** Writes another note in the place of one already written, and goes back to where the notes were going.
+   *  @param many which one it is, for the staff to show it; 0: it shows it already */
+  private async right(one: Put, name: string, many = 0): Promise<boolean> {
+    const { hands, length, at } = this;
+    const here = hands.input();
+    const of = this.phrases.find(({ put }) => put.includes(one));
+    const old = parseNote(one.is);
+    if (!here || !of || !one.in || !old || old.names.length !== 1) return false;
+    const from = hands.place();
+    const before = this.places();
+    if (!(await hands.go(one.in))) return false;
+    await this.setDuration(old.duration, old.dots);
+    const kept = this.put;
+    this.put = [];
+    const said: Said = { ...old, names: [{ letter: name[0], accidental: name.slice(1) as Accidental }] };
+    const spots = await this.place(said, Number(old.octave) || this.octave);
+    const [put] = this.put;
+    const note = this.staffNote(said);
+    this.put = kept;
+    this.full = new Map(before.full);
+    this.at = at;
+    await hands.go(here);
+    await this.setDuration(length.duration, length.dots);
+    if (!spots || !put) return false;
+    // (its phrase said again says it right)
+    const which = of.events.map((said, i) => (said.startsWith('@') ? -1 : i)).filter((i) => i >= 0)[of.put.indexOf(one)];
+    const event = of.events[which] ?? '';
+    this.phrases.push({ from, notes: 0, put: [], events: [`@set:${many}:${name}`], lengths: [length, length], before, to: before.here, set: { one, of, was: one.is, event, name } });
+    one.is = put.is;
+    if (event) of.events[which] = event.replace(NAME, name);
+    if (many) this.told.fixed(note, spots, many);
+    return true;
+  }
+
+  /** The note put right is as it was. */
+  private unset({ one, of, was, event }: NonNullable<Written['set']>): void {
+    const which = of.events.map((said, i) => (said.startsWith('@') ? -1 : i)).filter((i) => i >= 0)[of.put.indexOf(one)];
+    if (event && which !== undefined) of.events[which] = event;
+    one.is = was;
+  }
+
+  /** A phrase is the last one again, to have its last note changed.
+   *  @returns what was put right since in the notes before that one, which goes with it and is to be done again */
+  private backTo(last: Written): NonNullable<Written['set']>[] {
+    const gone = this.phrases.splice(this.phrases.indexOf(last) + 1).flatMap(({ set }) => set ?? []);
+    gone.toReversed().forEach((set) => this.unset(set));
+    return gone.filter(({ one }) => one !== last.put.at(-1));
   }
 
   /** "não, eram colcheias": all the notes of the last phrase, put right. */
@@ -813,17 +997,23 @@ export class Writer {
     return last;
   }
 
-  /** "apaga a última nota". */
-  private async drop(): Promise<boolean> {
+  /** "apaga a última nota", "apaga as duas últimas". */
+  private async drop(many = 1): Promise<boolean> {
+    if (many > 1) {
+      let did = false;
+      for (let i = 0; i < many && this.phrases.some((one) => one.notes); i += 1) did = (await this.drop()) || did;
+      return did;
+    }
     const last = this.phrases.findLast((one) => one.notes);
     if (!last || (last.notes < 2 && last === this.phrases.at(-1))) return this.undo();
-    this.phrases.length = this.phrases.indexOf(last) + 1;
+    const sets = this.backTo(last);
     await this.withoutLast(last);
     last.notes -= 1;
     const which = lastNote(last);
     last.events = last.events.filter((_, i) => i !== which);
     if (!last.notes) this.phrases.pop();
     this.told.tookBack(1);
+    for (const { one, name } of sets) await this.right(one, name);
     return true;
   }
 

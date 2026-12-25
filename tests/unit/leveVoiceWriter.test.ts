@@ -1,5 +1,5 @@
 // Item L26c of docs/LEVE.md: the octave one dictates in (leve/src/voice/writer.ts), with a score that only keeps its notes.
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { understand } from '../../leve/src/voice/understand';
 import { Writer } from '../../leve/src/voice/writer';
 
@@ -604,4 +604,113 @@ test('at the end of the score a measure more is made, and no note is written ove
   await say('flauta si');
   await say('não era dó');
   expect([staff(0), staff(1)]).toEqual(['C4 D4 E4 F4 G4 A4 B4 C4 D4 E4 F4 G4 C4', '. . . . C4 D4 E4 F4 G4 A4 B4 C4 B4']);
+});
+
+// Item L26h: the notes go in the score while the phrase is being said
+describe('a phrase still being said', () => {
+  const told = (events: string): string[] => events.split(' ').filter(Boolean);
+
+  test('its notes go in as they come, and only what changed of them is written again', async () => {
+    const { writer, score, say } = whole();
+    await writer.live(1, told('C_'));
+    await writer.live(1, told('C_ E_'));
+    expect(score()).toBe('C4:4 E4:4');
+    await writer.live(1, told('C_ E_ G_'));
+    // ("... num sol mais longo")
+    await writer.live(1, told('C_ E_ G2 @duration:4'));
+    expect([score(), writer.length]).toEqual(['C4:4 E4:4 G4:2', { duration: 4, dots: 0 }]);
+    expect(writer.written()).toEqual(['C4@4', 'E4@4', 'G2@4']);
+    // ("... tudo em colcheia")
+    await writer.live(1, told('C8 E8 G8'));
+    expect([score(), writer.written().join(' ')]).toEqual(['C4:8 E4:8 G4:8', 'C8@4 E8@4 G8@4']);
+    await writer.live(2, told('A_'));
+    expect(score()).toBe('C4:8 E4:8 G4:8 A4:8');
+    // One phrase, however many times it changed
+    await say('apaga isso');
+    await say('apaga isso');
+    expect([score(), writer.length.duration]).toEqual(['', 4]);
+  });
+
+  test('its last note can go, or all of them, and the length is what it was', async () => {
+    const { writer, score } = whole();
+    await writer.live(1, told('C2 D_ E8'));
+    await writer.live(1, told('C2 D_'));
+    expect([score(), writer.length.duration]).toEqual(['C4:2 D4:2', 2]);
+    await writer.live(1, told(''));
+    expect([score(), writer.length.duration, writer.written()]).toEqual(['', 4, []]);
+    await writer.live(1, told('G_'));
+    expect(score()).toBe('G4:4');
+  });
+
+  test('a triplet, a slur and a chord change whole', async () => {
+    const { writer, score } = whole();
+    await writer.live(1, told('C8t D8t'));
+    await writer.live(1, told('C8t D8t E8t'));
+    expect(score()).toBe('[3:4 C4:8 D4:8 E4:8');
+    await writer.live(2, told('C_+E'));
+    await writer.live(2, told('C_+E+G'));
+    expect([score(), writer.written().at(-1)]).toEqual(['[3:4 C4:8 D4:8 E4:8 C4:8+E+G', 'C8+E+G@4']);
+    await writer.live(3, told('C_ D_'));
+    await writer.live(3, told('C_~( D_~)'));
+    expect(score()).toBe('[3:4 C4:8 D4:8 E4:8 C4:8+E+G C4:8( D4:8)');
+  });
+
+  test('the octave said in it is taken back with it', async () => {
+    const { writer, score } = whole();
+    await writer.live(1, told('@octave:5 C_ D_'));
+    expect([score(), writer.octave]).toEqual(['C5:4 D5:4', 5]);
+    await writer.live(1, told('@octave:3 C_ D_'));
+    expect([score(), writer.octave]).toEqual(['C3:4 D3:4', 3]);
+    await writer.live(1, told(''));
+    expect([score(), writer.octave]).toEqual(['', 4]);
+  });
+
+  test('a hand the score does not have stops nothing', async () => {
+    const { writer, staff } = staves('duo');
+    expect(await writer.live(1, told('@staff:high C_ D_'))).toBe(true);
+    expect(writer.refused).toBe('');
+    expect(await writer.live(2, told('@part:harmonica E_'))).toBe(true);
+    expect([staff(0), writer.refused]).toEqual(['C4 D4 E4', '@part:harmonica']);
+    await writer.live(3, told('F_'));
+    await writer.live(3, told('@part:oboe F_'));
+    expect([staff(0), staff(1)]).toEqual(['C4 D4 E4', 'F4']);
+  });
+
+  test('what was changed by hand meanwhile stays', async () => {
+    const { writer, staff, undo } = staves('duo');
+    await writer.live(1, told('C_ D_'));
+    undo();
+    await writer.live(1, told('C_ D_ E_'));
+    expect(staff(0)).toBe('C4 E4');
+    expect(writer.written()).toEqual(['E4@4']);
+  });
+});
+
+test('several notes are deleted, and one before the last is put right', async () => {
+  const { writer, staff } = staves('duo');
+  await writer.write(['C_', 'D_', 'E_']);
+  await writer.write(['F_', 'G_']);
+  await writer.write(['@set:3:A']);
+  expect([staff(0), writer.written().join(' ')]).toEqual(['C4 D4 A4 F4 G4', 'C4@4 D4@4 A4@4 F4@4 G4@4']);
+  // (the notes go on where they were going)
+  await writer.write(['B_']);
+  expect(staff(0)).toBe('C4 D4 A4 F4 G4 B4');
+  await writer.write(['@drop:2']);
+  expect(staff(0)).toBe('C4 D4 A4 F4');
+  await writer.write(['@set:1:Bb']);
+  expect(writer.written().at(-1)).toBe('Bb4@4');
+  expect(await writer.write(['@set:9:C'])).toBe(false);
+});
+
+test('a note put right is as it was when that is taken back', async () => {
+  const { writer, staff } = staves('duo');
+  await writer.write(['C_', 'D_', 'E_']);
+  await writer.write(['@set:3:G']);
+  expect(staff(0)).toBe('G4 D4 E4');
+  await writer.write(['@undo']);
+  expect([staff(0), writer.written().join(' ')]).toEqual(['C4 D4 E4', 'C4@4 D4@4 E4@4']);
+  // (and what is put right after it keeps it)
+  await writer.write(['@set:3:G']);
+  await writer.write(['@set:1:F']);
+  expect([staff(0), writer.written().join(' ')]).toEqual(['G4 D4 F4', 'G4@4 D4@4 F4@4']);
 });

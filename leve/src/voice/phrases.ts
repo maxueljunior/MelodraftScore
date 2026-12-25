@@ -4,33 +4,37 @@
 //
 // Also imported by the Node tools and the tests: only erasable TypeScript here.
 
-/** What a piece of sound brought: `start` a phrase began; `more` it goes on, and this is what was said so far; `pause` it may have ended (the sound so far comes along, so that it can
- *  be worked on already); `resume` it had not; `end` it had, `sound` is the phrase and `loud` how loud the voice was; `drop` what
- *  began was no phrase (a knock). `far`: much quieter than the last phrases of the one who dictates, so probably someone else. */
+/** All of a phrase so far. `cut`: how many times its beginning was found to be further on; with the same `cut`, a phrase only grows. */
+interface SoFar {
+  sound: Float32Array;
+  cut: number;
+  far: boolean;
+}
+/** What a piece of sound brought: `start` a phrase began; `more` it goes on; `pause` it may have ended (`silent`: the seconds since the
+ *  voice did); `resume` it had not; `end` it had, and `loud` is how loud the voice was; `drop` what began was no phrase (a knock).
+ *  `far`: much quieter than the last phrases of the one who dictates, so probably someone else. */
 export type PhraseEvent =
   | { type: 'start' }
   | { type: 'resume' }
   | { type: 'drop' }
-  | { type: 'more'; sound: Float32Array; far: boolean }
-  /** (`silent`: the seconds since the voice ended) */
-  | { type: 'pause'; sound: Float32Array; far: boolean; silent: number }
-  | { type: 'end'; sound: Float32Array; loud: number; far: boolean };
+  | ({ type: 'more' } & SoFar)
+  | ({ type: 'pause'; silent: number } & SoFar)
+  | ({ type: 'end'; loud: number } & SoFar);
 
 const FRAME = 0.02;
 const frames = (seconds: number): number => Math.round(seconds / FRAME);
 /** Of sound over the noise for a phrase to begin; of quiet for a pause (each time the voice comes back, `MORE` for the next one: who
- *  hesitates once does it again), and for the end; kept from before the beginning and after the end; the least a phrase has; the most
- *  (Whisper hears 30 s). */
+ *  hesitates once does it again), and for the end; kept from before the beginning and after the end; the least a phrase has; the most. */
 const BEGIN = frames(0.06);
 const PAUSE = frames(0.24);
 const MORE = frames(0.1);
-const END = frames(0.64);
+const END = frames(0.7);
 const BEFORE = frames(0.3);
 const AFTER = frames(0.24);
 const LEAST = frames(0.14);
 const MOST = frames(20);
 /** How often what was said so far is told. */
-const SO_FAR = frames(0.6);
+const SO_FAR = frames(0.24);
 /** A frame is as loud as the middle one of so many: a knock is shorter than that, a word is not. */
 const WIDE = 5;
 /** The steady noise is the quietest moment of the last seconds. How many times louder than it a voice is, to begin and to go on, and the
@@ -106,6 +110,7 @@ export class Phrases {
   /** How loud the phrases that were music were, lately. */
   private near = 0;
   private count = 0;
+  private cut = 0;
 
   constructor(rate: number) {
     this.rate = rate;
@@ -209,8 +214,8 @@ export class Phrases {
     if (this.run >= END || this.frames.length >= MOST) this.close(events);
     else if (!this.paused && this.run >= Math.min(END - 5, PAUSE + this.pauses * MORE) && this.voiced.length >= LEAST) {
       this.paused = true;
-      events.push({ type: 'pause', sound: this.sound(), far: this.far, silent: this.run * FRAME });
-    } else if (!this.paused && this.lead.length % SO_FAR === 0 && this.voiced.length >= LEAST) events.push({ type: 'more', sound: this.sound(), far: this.far });
+      events.push({ type: 'pause', ...this.soFar(), silent: this.run * FRAME });
+    } else if (!this.paused && this.lead.length % SO_FAR === 0 && this.voiced.length >= LEAST) events.push({ type: 'more', ...this.soFar() });
   }
 
   /** Someone else was heard first, farther away, and the voice came over it: what it began with tells how loud the room is. */
@@ -224,10 +229,11 @@ export class Phrases {
     if (far < FARS || this.paused) return;
     this.frames.splice(0, far);
     this.lead.splice(0, far);
+    this.cut += 1;
   }
 
   private close(events: PhraseEvent[]): void {
-    events.push(this.voiced.length >= LEAST ? { type: 'end', sound: this.sound(), loud: part(this.voiced, 0.8), far: this.far } : { type: 'drop' });
+    events.push(this.voiced.length >= LEAST ? { type: 'end', ...this.soFar(), loud: part(this.voiced, 0.8) } : { type: 'drop' });
     this.speaking = false;
     this.paused = false;
     this.run = 0;
@@ -236,6 +242,10 @@ export class Phrases {
 
   private get far(): boolean {
     return part(this.voiced, 0.8) < this.near * FARTHER;
+  }
+
+  private soFar(): SoFar {
+    return { sound: this.sound(), cut: this.cut, far: this.far };
   }
 
   /** The phrase up to its last loud frame and a little more: a pause and the end that follows give the same sound. */

@@ -1,7 +1,7 @@
 // Item L26b: the microphone, only while it is on: how loud each band is now (the living staff's strings), and the phrases
-// (phrases.ts) at Whisper's 16,000 samples a second. The sound stays in this page and its worker.
-import { RATE } from './mel';
+// (phrases.ts) at the recognizer's samples a second.
 import { Phrases, type PhraseEvent } from './phrases';
+import { RATE, Resampler } from './resample';
 import recorderUrl from './recorder.worklet.js?url&no-inline';
 
 /** Why the microphone could not be used. */
@@ -12,21 +12,7 @@ const EDGES = [80, 220, 450, 950, 2100, 4800];
 /** What makes each band's usual level about the same. */
 const GAINS = [1, 1.05, 1.25, 1.6, 2.1];
 
-/** A phrase's sound, from the device's samples a second to Whisper's, by the browser's own resampler. */
-async function resampled(sound: Float32Array, rate: number): Promise<Float32Array> {
-  if (rate === RATE) return sound;
-  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil((sound.length * RATE) / rate)), RATE);
-  const buffer = offline.createBuffer(1, sound.length, rate);
-  buffer.copyToChannel(sound as Float32Array<ArrayBuffer>, 0);
-  const source = offline.createBufferSource();
-  source.buffer = buffer;
-  source.connect(offline.destination);
-  source.start();
-  return (await offline.startRendering()).getChannelData(0);
-}
-
 export interface EarsHost {
-  /** What happened in the sound; `sound`, where there is one, is at 16,000 samples a second. */
   heard(event: PhraseEvent): void;
   /** The microphone went away (unplugged, or taken back by the person or the system). */
   lost(): void;
@@ -43,7 +29,6 @@ export class Ears {
   private phrases: Phrases | null = null;
   /** Counts the times it was opened: what comes from an earlier one is left out. */
   private turn = 0;
-  private order: Promise<void> = Promise.resolve();
 
   constructor(host: EarsHost) {
     this.host = host;
@@ -85,9 +70,11 @@ export class Ears {
       const recorder = new AudioWorkletNode(context, 'melodraft-voice', { numberOfOutputs: 0 });
       source.connect(analyser);
       source.connect(recorder);
-      this.phrases = new Phrases(context.sampleRate);
+      const phrases = new Phrases(RATE);
+      const resampler = new Resampler(context.sampleRate);
+      this.phrases = phrases;
       recorder.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-        if (turn === this.turn && this.phrases) this.tell(this.phrases.push(data), turn);
+        if (turn === this.turn) phrases.push(resampler.push(data)).forEach((event) => this.host.heard(event));
       };
       this.bins = new Float32Array(analyser.frequencyBinCount);
       this.analyser = analyser;
@@ -107,7 +94,6 @@ export class Ears {
   /** The microphone off, and its light. What was being said until now is a phrase. */
   stop(): void {
     const events = this.phrases?.finish() ?? [];
-    this.tell(events, this.turn);
     this.turn += 1;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
@@ -115,6 +101,7 @@ export class Ears {
     this.analyser = null;
     this.phrases = null;
     void this.context?.suspend();
+    for (const event of events) this.host.heard(event);
   }
 
   /** What a phrase was, once it is understood: so it learns how loud the one who dictates is, and how loud the others. */
@@ -142,16 +129,5 @@ export class Ears {
     });
     this.top = Math.max(this.top, ...levels);
     return levels.map((level, i) => Math.min(1, Math.max(0, (level - this.top + 42) / 42) ** 1.8 * GAINS[i]));
-  }
-
-  private tell(events: PhraseEvent[], turn: number): void {
-    const rate = this.context?.sampleRate ?? RATE;
-    for (const event of events) {
-      // (in the order they came: the resampler takes its time)
-      this.order = this.order.then(async () => {
-        const ready = 'sound' in event ? { ...event, sound: await resampled(event.sound, rate) } : event;
-        if (turn === this.turn || event.type === 'end') this.host.heard(ready);
-      });
-    }
   }
 }

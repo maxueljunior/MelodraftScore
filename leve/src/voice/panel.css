@@ -5,6 +5,8 @@
   /* The staff: its height, the part of it where the middle line goes, the part of the lines where the pen stands, and how far
      from the right edge the microphone's middle is */
   --staff-h: 208px;
+  /* The line under it: what was heard, and what came of it */
+  --foot: 44px;
   --middle: 0.52;
   --pen: 0.58;
   --mic: 84px;
@@ -16,7 +18,7 @@
   --level: 0;
   grid-area: piano;
   position: relative;
-  min-height: var(--staff-h);
+  min-height: calc(var(--staff-h) + var(--foot));
   min-width: 0;
   overflow: hidden;
   background: var(--jacket);
@@ -203,32 +205,132 @@
 .speech[data-state='on'] .speech-use::before {
   opacity: 0.28;
 }
-/* One line of words along the foot: the notes' (staff.ts), what can be said, and what the microphone is doing */
-.speech-state,
-.speech-hint {
-  position: absolute;
-  bottom: 11px;
-  line-height: 1.3;
-  pointer-events: none;
-}
+/* The words along the staff's foot: the notes' (staff.ts), and what the microphone is doing */
 .speech-state {
+  position: absolute;
   right: 0;
-  bottom: 9px;
+  bottom: calc(var(--foot) + 9px);
   width: calc(var(--mic-at) * 2);
   padding: 0 6px;
   font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
+  line-height: 1.3;
   text-align: center;
+  pointer-events: none;
+}
+/* What was heard, word by word, with the sign of what came of it, and the way back */
+.speech-foot {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--foot);
+  padding: 0 6px 0 16px;
+  border-top: 1px solid color-mix(in srgb, var(--on-jacket) 26%, transparent);
+  line-height: 1.3;
+}
+.speech-heard {
+  display: none;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(17px * var(--ui-scale, 1));
+  white-space: pre;
+}
+/* (its end is what counts: a long one runs out at the left) */
+.speech-heard span {
+  flex: none;
+  margin-right: auto;
+}
+.speech-heard.is-long {
+  mask-image: linear-gradient(to right, transparent, #000 56px);
+}
+.speech-heard b {
+  font-weight: 800;
+}
+.speech.has-heard .speech-heard {
+  display: flex;
 }
 .speech-hint {
-  /* (from the pen to the word under the microphone) */
-  right: calc(var(--mic-at) * 1.75);
-  left: calc(var(--side) + (100% - var(--side) - var(--mic-at)) * var(--pen) + 6px);
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--on-jacket-soft);
   font-size: calc(14px * var(--ui-scale, 1));
-  text-align: center;
-  text-wrap: balance;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.speech-undo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: min(var(--hit), 40px);
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--on-jacket);
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.speech-undo[hidden] {
+  display: none;
+}
+.speech-undo .i {
+  width: 18px;
+  height: 18px;
+}
+/* Done, in doubt, or nothing came of it */
+.speech-sign {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--on-jacket);
+  color: var(--jacket);
+}
+.speech-sign svg {
+  display: none;
+  width: 16px;
+  height: 16px;
+}
+.speech:is([data-mood='done'], [data-mood='doubt'], [data-mood='unsure'], [data-mood='cannot']).has-heard .speech-sign {
+  display: grid;
+  animation: speech-sign 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.speech[data-mood='done'] .speech-sign svg:nth-child(1),
+.speech[data-mood='doubt'] .speech-sign svg:nth-child(2),
+.speech:is([data-mood='unsure'], [data-mood='cannot']) .speech-sign svg:nth-child(3) {
+  display: block;
+}
+.speech:is([data-mood='unsure'], [data-mood='cannot']) .speech-sign {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--on-jacket);
+  color: var(--on-jacket);
+}
+/* (there is something to look at: the way back stands out) */
+.speech[data-mood='doubt'] .speech-undo {
+  background: var(--on-jacket);
+  color: var(--jacket);
+}
+@keyframes speech-sign {
+  0% {
+    clip-path: circle(0);
+    transform: scale(0.6);
+  }
+  100% {
+    clip-path: circle(75%);
+    transform: none;
+  }
 }
 .speech-said {
   position: absolute;
@@ -239,9 +341,8 @@
   white-space: nowrap;
 }
 
-/* The first use, and the download: under the bar, and the band grows with them (a finger's buttons, or larger letters) */
-.speech-first,
-.speech-load {
+/* The first use, and the browser's recognizer in reserve: under the bar, and the band grows with them (a finger's buttons, or larger letters) */
+.speech-first {
   position: relative;
   display: none;
   align-content: center;
@@ -255,8 +356,7 @@
   margin: 0;
   text-wrap: balance;
 }
-.speech-first h2,
-.speech-load h2 {
+.speech-first h2 {
   /* (its longest line fits beside the staff with the largest letters too) */
   font-size: min(calc(28px * var(--ui-scale, 1)), 36px);
   font-weight: 900;
@@ -264,12 +364,12 @@
   line-height: 1;
   text-transform: uppercase;
 }
-.speech-size,
-.speech-count {
+.speech-first p {
+  max-width: 60ch;
   color: var(--on-jacket-soft);
   font-size: calc(14px * var(--ui-scale, 1));
   line-height: 1.4;
-  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
 }
 .speech-buttons {
   display: flex;
@@ -293,6 +393,9 @@
   background: var(--on-jacket);
   color: var(--jacket);
 }
+.speech-buttons [hidden] {
+  display: none;
+}
 .speech-main:active,
 .speech-second:active {
   translate: 0 1px;
@@ -300,6 +403,7 @@
 @media (hover: hover) {
   .speech-lang button:hover,
   .speech-tool:not([aria-disabled='true']):hover,
+  .speech-undo:hover,
   .speech-second:hover {
     background: var(--on-jacket);
     color: var(--jacket);
@@ -312,35 +416,18 @@
     scale: 1.04;
   }
 }
-.speech-meter {
-  width: 100%;
-  height: 4px;
-  margin-top: 4px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--on-jacket) 24%, transparent);
-}
-.speech-meter i {
-  display: block;
-  height: 100%;
-  background: var(--on-jacket);
-  transform: scaleX(0);
-  transform-origin: left;
-}
-.speech[data-state='intro'] .speech-first,
-.speech[data-state='loading'] .speech-load,
-.speech[data-state='failed'] .speech-load {
+.speech:is([data-state='intro'], [data-state='reserve']) .speech-first {
   display: grid;
 }
-.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) :is(.speech-use, .speech-hint, .speech-set),
-.speech[data-state='loading'] [data-do='again'],
-.speech[data-state='failed'] .speech-meter,
-.speech:is([data-state='loading'], [data-state='failed']) [data-do='help'] {
+.speech:is([data-state='intro'], [data-state='reserve']) :is(.speech-use, .speech-foot, .speech-set),
+.speech[data-state='reserve'] [data-do='help'] {
   display: none;
 }
-.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) {
+.speech:is([data-state='intro'], [data-state='reserve']) {
   --side: 0px;
+  --foot: 0px;
 }
-.speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
+.speech:is([data-state='intro'], [data-state='reserve']) .speech-bar {
   left: calc(100% - var(--beside) + 24px);
 }
 /* (the keys' way to write a note is not what one needs here, and its line would push the score down at the first word) */
@@ -492,6 +579,7 @@
   }
   .speech {
     --staff-h: 200px;
+    --foot: 72px;
     --middle: 0.53;
     --pen: 0.64;
     --mic: 72px;
@@ -531,9 +619,6 @@
   .speech-octave b {
     font-size: calc(16px * var(--ui-scale, 1));
   }
-  .speech:is([data-state='on'], [data-state='off'], [data-state='problem']) {
-    min-height: calc(var(--staff-h) + 26px);
-  }
   .speech-bar {
     left: 6px;
   }
@@ -544,35 +629,47 @@
   .speech-tool[data-do='help'] {
     margin-left: auto;
   }
-  /* What can be said has a line of its own, under the notes' words */
   .speech-state {
-    bottom: 36px;
     font-size: calc(14px * var(--ui-scale, 1));
   }
+  /* Two lines: what was heard, and what came of it with the way back */
+  .speech-foot {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 28px 1fr;
+    column-gap: 8px;
+    padding: 4px 4px 0 12px;
+  }
+  .speech-heard {
+    grid-row: 1;
+    grid-column: 2 / -1;
+    margin-right: 8px;
+    font-size: calc(16px * var(--ui-scale, 1));
+  }
+  .speech-sign {
+    grid-row: 1;
+    grid-column: 1;
+  }
   .speech-hint {
-    right: 12px;
-    bottom: 10px;
-    left: 12px;
-    width: auto;
-    min-width: 0;
-    overflow: hidden;
+    grid-row: 2;
+    grid-column: 1 / 3;
     /* (one line, with the largest letters too) */
     font-size: min(calc(14px * var(--ui-scale, 1)), 3.9vw);
-    text-align: left;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) {
+  .speech-undo {
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .speech:is([data-state='intro'], [data-state='reserve']) {
     --staff-h: 182px;
     --middle: 0.565;
     --beside: 0px;
     padding-top: var(--staff-h);
   }
-  .speech:is([data-state='intro'], [data-state='loading'], [data-state='failed']) .speech-bar {
+  .speech:is([data-state='intro'], [data-state='reserve']) .speech-bar {
     left: 6px;
   }
-  .speech-first,
-  .speech-load {
+  .speech-first {
     min-height: 0;
     margin-left: 0;
     padding: 4px 16px 16px;
@@ -585,6 +682,7 @@
   }
   .speech {
     --staff-h: 118px;
+    --foot: 34px;
     --middle: 0.44;
     --mic: 60px;
     --mic-at: 238px;
@@ -618,24 +716,17 @@
     left: calc(100% - 190px);
   }
   .speech-state {
-    bottom: 8px;
+    bottom: calc(var(--foot) + 8px);
     font-size: calc(14px * var(--ui-scale, 1));
   }
-  .speech-hint {
-    top: calc(var(--hit) + 10px);
-    right: 14px;
-    bottom: auto;
-    left: auto;
-    width: 172px;
-    text-align: left;
+  .speech-undo {
+    min-height: 32px;
   }
-  .speech-first,
-  .speech-load {
+  .speech-first {
     gap: 6px;
     padding-bottom: 10px;
   }
-  .speech-first h2,
-  .speech-load h2 {
+  .speech-first h2 {
     font-size: calc(22px * var(--ui-scale, 1));
   }
   .speech-help {
@@ -667,6 +758,9 @@
 @media (prefers-reduced-motion: reduce) {
   .speech-length.is-new i {
     animation-name: speech-length-still;
+  }
+  .speech-sign {
+    animation: none !important;
   }
   .speech *,
   .speech-pen-label,

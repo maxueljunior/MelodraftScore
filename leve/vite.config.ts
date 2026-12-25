@@ -11,7 +11,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, type Plugin, type Rollup } from 'vite';
-import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hashOf, hbDir, resDir, soundDir, videoDir, voiceDir } from '../tools/leve/manifest.mjs';
+import { AUDIO_FILES, HB_FILES, VIDEO_FILES, buildBrailleIndex, buildManifest, engineDir, engineFiles, hashOf, hbDir, resDir, soundDir, videoDir } from '../tools/leve/manifest.mjs';
 import { homrDir } from '../tools/leve/homr-files.mjs';
 import { localHeaders } from '../tools/leve/pages-headers.mjs';
 import type { ResManifest } from './src/protocol.ts';
@@ -76,8 +76,6 @@ function leveEngine(): Plugin {
           ['/export/', hbDir],
           // The video encoder and its resources for exporting an MP4 video.
           ['/video/', videoDir],
-          // The model that hears what is dictated.
-          ['/voice/', voiceDir],
           // homr in the browser, for File > Convert file… on a computer (item L23a4; tools/leve/homr-files.mjs).
           ['/homr/', homrDir],
         ];
@@ -115,7 +113,6 @@ function leveEngine(): Plugin {
         cpSync(soundDir, join(out, 'sound'), { recursive: true, filter: (from) => !from.endsWith('index.json') });
         cpSync(join(soundDir, index.slice('sound/'.length)), place(hash, index));
       }
-      if (existsSync(voiceDir)) cpSync(voiceDir, join(out, 'voice'), { recursive: true });
       // homr in the browser (item L23a4): without it, File > Convert file… sends every PDF and image to the service.
       if (existsSync(join(homrDir, 'files.json'))) cpSync(homrDir, join(out, 'homr'), { recursive: true });
       else if (process.env.CI) throw new Error('no .cache/leve/homr: run node tools/leve/homr-files.mjs');
@@ -272,8 +269,7 @@ export default defineConfig({
   base: './',
   plugins: [pieces(), leveEngine(), preloadApp(), pageGuard(), publishedHeaders()],
   worker: { format: 'es', plugins: () => [workerPieces()] },
-  // (the same as in _headers: the recognizer of the voice works in several threads only in a page kept apart)
-  server: { port: 5174, headers: { 'Document-Isolation-Policy': 'isolate-and-credentialless' } },
+  server: { port: 5174 },
   preview: { port: 4174 },
   build: {
     // (LEVE_OUT: another folder to build and test in, while dist-leve/ is served to someone)

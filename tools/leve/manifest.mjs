@@ -29,8 +29,6 @@ export const HB_FILES = ['leve_hb.mjs', 'leve_hb.wasm', 'leve_ft.mjs', 'leve_ft.
 /** The video encoder (tools/leve/video/levevideo.cpp) and the video writer's two resources, which File > Export downloads
  *  only to write an MP4 video (item L6g): the site serves this folder as video/. */
 export const videoDir = join(cacheDir, 'video');
-/** The model that hears what is dictated (item L26b), in parts: tools/leve/voz/cortar_modelo.mjs. */
-export const voiceDir = join(cacheDir, 'voice');
 export const VIDEO_FILES = ['leve_video.mjs', 'leve_video.wasm', 'MuseSans-Medium.ttf', 'video_made_with.mp4'];
 
 const here = dirname(fileURLToPath(import.meta.url));
