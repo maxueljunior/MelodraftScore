@@ -772,7 +772,7 @@ test('what is asked for in words of one’s own is done when the server knows wh
   await expect(page.locator('#speech')).not.toHaveAttribute('data-mood', 'doubt');
   // (the last note: a quarter becomes a half)
   ear.asks = ['longer', 0.5];
-  await dictate('esse aí merecia respirar mais', 'Figura: mínima. Era isso?');
+  await dictate('esse aí merecia respirar mais', 'Escrevi mi (mínima). Era isso?');
   await expect(page.locator('#speech')).toHaveAttribute('data-mood', 'doubt');
   await expect(status(page)).toContainText('Altura: E4; Duração: Mínima; Voz: 1; Compasso: 1; Batida: 3');
   // (it knows what is wanted, and not of which note)

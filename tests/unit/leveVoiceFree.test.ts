@@ -84,3 +84,27 @@ test('numbers in words, and the palette cells of a key and of a time', () => {
   expect(tempoAt('Allegro"; bad()', 144, 0)).toContain('tempo.text = "Allegro\\"; bad()";');
   expect(tempoAt('+', 0, 480)).toContain('cursor.rewindToTick(480);\nconst quarters = Math.min(400, Math.max(20, Math.round((cursor.tempo || 2) * 60 * 1.15)))');
 });
+
+test('a note told only as a place is not written, a sign said of a note is no note, and what is said of all of them goes to each', () => {
+  const said: [Lang, string, string[], string][] = [
+    ['pt', 'Põe um si bemol logo depois do lá.', ['A4'], 'Bb_'],
+    ['en', 'Give me an eighth rest right after the F.', ['D4', 'F4'], 'R8'],
+    ['en', 'That second one is a sharp, my bad.', ['C4', 'D4', 'E4'], '@set:2:D#'],
+    ['en', 'that last bit needs to be a flat, actually', ['B4'], '@fix:Bb'],
+    ['en', 'No, it should be A flat.', ['B4'], 'Ab_'],
+    ['pt', 'a do meio era bemol', ['C4', 'D4', 'E4'], '@set:2:Db'],
+    ['pt', 'deleta a última nota e troca por um mi', ['A4'], '@fix:E'],
+    ['pt', 'Coloca um lá, si e dó, todos pontuados.', [], 'A4. B4. C4.'],
+    ['pt', 'três semínimas pontuadas, dó, ré e mi', [], 'C4. D4. E4.'],
+    ['en', 'Just put a quick C, D, E, F right here.', [], 'C8 D8 E8 F8 @duration:4'],
+    ['pt', 'Coloca um ré, depois fá, lá, um acorde cheio.', [], 'D_+F+A'],
+    ['pt', 'Começa com um dó, aí faz uma escala subindo até o sol.', [], 'C_ D_ E_ F_ G_'],
+  ];
+  for (const [lang, say, written, events] of said) expect([say, come(say, lang, written)]).toEqual([say, events]);
+});
+
+test('a measure of rest is a rest, and one asked for with nothing in it is a measure', () => {
+  const is = { 'põe um compasso de espera': 'R1', 'dois compassos de pausa': 'R1 R1', 'põe um compasso': '@measures:1', 'põe mais dois compassos': '@measures:2' };
+  for (const [say, events] of Object.entries(is)) expect([say, come(say, 'pt')]).toEqual([say, events]);
+  expect(come('two bars of rest', 'en')).toBe('R1 R1');
+});

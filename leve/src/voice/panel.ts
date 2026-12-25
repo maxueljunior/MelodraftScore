@@ -891,7 +891,9 @@ export class VoicePanel {
     this.feel(step.doubt ? 'doubt' : 'done');
     // ("Tempo: a little faster. Is that right?")
     const announce = (line: string): void => this.announce(step.doubt ? `${line} ${texts.isIt}` : line);
-    if (step.doubt && wrote.length) this.announce(filled(texts.doubtHint, { notes: wrote.join(', ') }));
+    // ("I wrote E (half). Is that right?": the note was there, and it is its length that changed)
+    const length = texts.lengths[Number(/^@fix:(\d+)/.exec(step.then[0] ?? '')?.[1])];
+    if (step.doubt && wrote.length) this.announce(filled(texts.doubtHint, { notes: wrote.join(', ') + (length ? ` (${length})` : '') }));
     else if (wrote.length) {
       // (the words are under the notes already: the line teaches what to say next, the first times)
       this.tell(filled(/^@(?:fix|set|mark)/.test(step.then[0] ?? '') ? texts.fixed : texts.wrote, { notes: wrote.join(', ') }));

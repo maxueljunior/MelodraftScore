@@ -283,6 +283,9 @@ class Ear:
             _, pieces, when, *_ = max(ends, key=lambda one: one[0] + helped.whole(one[5]) - helped.given[one[5]])
             for piece, step in zip(pieces, when):
                 piece = self.pieces[piece]
+                # (a sign it has no name for)
+                if piece == '<unk>':
+                    continue
                 if piece.startswith('\u2581') or not words:
                     words.append([piece.lstrip('\u2581'), step * STEP, step * STEP])
                 else:

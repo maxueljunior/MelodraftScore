@@ -201,11 +201,11 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
   const called = has(line, `alegro|${Object.keys(TEMPOS).filter((one) => !['Grave', 'Largo', 'Lento'].includes(one)).join('|')}`)
     ?? (has(line, pt ? 'andamento|tempo' : 'tempo') ? has(line, 'grave|largo|lento') : null);
   const name = called && (/^alegro$/i.test(called[0]) ? 'Allegro' : called[0][0].toUpperCase() + called[0].slice(1).toLowerCase());
-  if (called && (all < 10 || (all < 24 && (pace || has(line, pt ? 'escrev\\p{L}*|marc\\p{L}*|põe|bota|coloca' : 'mark\\w*|write|call it|make it|put'))))) return [`@tempo:${name}${here}`];
+  if (called && (all < 10 || (all < 24 && (pace || has(line, pt ? 'tempo|escrev\\p{L}*|marc\\p{L}*|põe|bota|coloca' : 'mark\\w*|write|call it|make it|put'))))) return [`@tempo:${name}${here}`];
 
   // ("acelera um pouco", "bump up the tempo a bit": from the one there is)
   const quicker = has(line, pt
-    ? 'aceler\\p{L}*|(?:aument|sob|sub)\\p{L}* (?:um pou\\p{L}* |mais )?(?:o |esse |a |essa )?(?:andamento|velocidade|tempo)|(?:andamento|velocidade|tempo|ritmo|levada)(?: \\p{L}+){0,3}? (?:(?:mais|bem|muito|super) (?:rápid[oa]|ligeir[oa]|acelerad[oa]|animad[oa])|rapidão|correndo)|(?:toca|tocar|música|tudo|isso)(?: \\p{L}+){0,3}? mais rápido|^(?:um pou\\p{L}* |bem )?mais (?:rápido|depressa|ligeiro)(?: um pou\\p{L}*| aí| por favor)*$'
+    ? 'aceler\\p{L}*|(?:aument|sob|sub)\\p{L}* (?:um pou\\p{L}* |mais )?(?:o |esse |a |essa )?(?:andamento|velocidade|tempo)|(?:andamento|velocidade|tempo|ritmo|levada)(?: \\p{L}+){0,3}? (?:(?:mais|bem|muito|super) (?:rápid[oa]|ligeir[oa]|acelerad[oa]|animad[oa]|agitad[oa])|rapidão|correndo)|(?:toca|tocar|música|tudo|isso)(?: \\p{L}+){0,3}? mais rápido|^(?:um pou\\p{L}* |bem )?mais (?:rápido|depressa|ligeiro)(?: um pou\\p{L}*| aí| por favor)*$'
     : 'speed (?:it|this|that|things|the \\w+)? ?up|(?:brisk|lively|fast|quick|upbeat|snappy|faster|quicker) (?:pace|tempo|speed)|(?:bump|raise|increase|push|crank|pick)(?: up)? the (?:tempo|speed|pace)(?: up)?|(?:tempo|speed|pace)(?: \\w+){0,3}? (?:faster|quicker|up)|faster tempo|(?:play|make|take) (?:it|this|that|the \\w+)(?: \\w+){0,2}? faster|^(?:(?:a (?:bit|little)|much|go|even) )?(?:faster|quicker)(?: please)?$');
   const slower = has(line, pt
     ? 'desaceler\\p{L}*|(?:diminu|abaix|reduz|baix)\\p{L}* (?:um pou\\p{L}* |mais )?(?:o |esse |a |essa )?(?:andamento|velocidade|tempo)|(?:andamento|velocidade|tempo|ritmo|levada)(?: \\p{L}+){0,3}? (?:(?:mais|bem|muito|super) (?:lent[oa]|devagar|calm[oa]|arrastad[oa]|tranquil[oa])|devagarzinho|calminh[oa])|(?:toca|tocar|música|tudo|isso)(?: \\p{L}+){0,3}? mais (?:devagar|lento)|^(?:um pou\\p{L}* |bem )?mais (?:devagar|lento|calmo)(?: um pou\\p{L}*| aí| por favor)*$'
@@ -214,8 +214,8 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
 
   // More measures, at the end of the score
   const more = has(line, pt
-    ? `(?:${ADD.pt}|abr[ae]|deix[ae]|separa|reserva)(?: (?:mais|aí|a|pra mim|para mim|outros?|uns))* (?:(${n}) )?(?:outros? |novos? )?compassos?(?! (?:${n}|inteir|todo|composto|simples|de (?:pausa|silêncio)|seguinte|anterior|número)(?!\\p{L}))`
-    : `(?:${ADD.en})(?: (?:me|more|another|some))* (?:(${n}) )?(?:more |new |empty |extra |blank )*(?:measures?|bars?)(?! (?:${n}|rest|number|of rest))`);
+    ? `(?:${ADD.pt}|abr[ae]|deix[ae]|separa|reserva)(?: (?:mais|aí|a|pra mim|para mim|outros?|uns))* (?:(${n}) )?(?:outros? |novos? )?compassos?(?! (?:${n}|inteir|todo|composto|simples|(?:de|em) (?:pausa|silêncio|espera|descanso)|seguinte|anterior|número)(?!\\p{L}))`
+    : `(?:${ADD.en})(?: (?:me|more|another|some))* (?:(${n}) )?(?:more |new |empty |extra |blank )*(?:measures?|bars?)(?! (?:${n}|rest|number|of (?:rest|silence)))`);
   if (more && !has(line, pt ? 'próximo|últim[oa]|primeiro|es[st]e|naquele|no compasso|do compasso|ao compasso|compasso inteiro' : '(?:next|last|first|this|that) (?:\\w+ )?(?:measures?|bars?)|in (?:measure|bar)|whole|full')) {
     const many = more[1] ? numberIn(more[1], lang) : /s$/i.test(more[0]) ? 4 : 1;
     if (many >= 1 && many <= 200) return [`@measures:${many}`];
@@ -309,7 +309,8 @@ export function loudness(line: string, lang: VoiceLang): string | null {
   const where = has(line, pt ? 'aqui|trecho|parte|seção|passagem|frase|compasso|refrão|final|começo|toc\\p{L}*|dinâmica|volume' : 'here|section|part|passage|phrase|bars?|measures?|chorus|ending|intro|verse|bit|dynamics?|volume|play\\w*|sing');
   if (!where) return null;
   if (has(line, pt ? 'piano' : 'piano') && has(line, pt ? 'suave|suavemente|baixinho|fraquinho|delicad[oa]|macio' : 'soft|softly|quiet|quietly|gentle|gently')) return 'p';
-  const very = has(line, pt ? 'muito|super|bem|bastante|o mais' : 'very|super|really|extra|as \\w+ as');
+  // ("it should really be a bit louder")
+  const very = !has(line, pt ? 'um pou\\p{L}*' : '(?:a|just a) (?:bit|little|touch|tad)') && has(line, pt ? 'muito|super|bem|bastante|o mais' : 'very|super|really|extra|as \\w+ as');
   const half = has(line, pt ? 'meio|mais ou menos|médio|moderadamente' : 'medium|moderately|fairly|kind of|kinda|sort of');
   if (has(line, pt ? 'suave|suavemente|baixinho|fraquinho|delicad[oa]|delicadamente' : 'soft|softly|softer|quiet|quietly|quieter|gentle|gently|gentler')) return half ? 'mp' : very ? 'pp' : 'p';
   if (has(line, pt ? 'com força|bem forte|mais volume|volume mais alto|(?:toc\\p{L}*|parte|trecho|aqui|frase|refrão)(?: \\p{L}+){0,3}? forte' : 'loud|loudly|louder|strong|stronger|powerful')) return half ? 'mf' : very ? 'ff' : 'f';

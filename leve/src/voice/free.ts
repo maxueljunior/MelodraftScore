@@ -33,6 +33,7 @@ const MEND: Rules<string> = {
   pt: [
     [word('sem[ií](?:c[oôó]l?|com|cor)?[ -]?(?:c[oôó]l?)?ch[eê]i?a(s?)'), 'semicolcheia$1'],
     [word('(?:com|cor|cou|c[oôó]l?|coxa|couche)[ -]?ch[eê]i?a(s?)|cocheia(s?)|colch[eê]'), 'colcheia$1$2'],
+    [word('coxias|coxeias|coche[iy]as?|coxeis'), 'colcheias'], [word('(?:com )?(?:[oa] )?coche[iy]'), 'colcheia'], [word('mandamento'), 'andamento'],
     [word('(?:sem|sim|si|se|ser|c)[ -]?m[ií]nima(s?)|semina|semênima'), 'semínima$1'],
     [word('(?:bem )?(?:sem|cem|sen|semi)[ -]?(?:col ?cheio|por cheio|com cheio|cor cheio|cor cheia|col cheia)s?'), 'semicolcheia'],
     [word('col ch(?:eia|eio)|cor cheio'), 'colcheia'],
@@ -65,12 +66,17 @@ const MEND: Rules<string> = {
     [word('(?:que|qui) altera|quialtera'), 'quiáltera'],
     [word('(?<=(?:de uma|em|de) )coxinha(s?)'), 'colcheia$1'],
     [word('um[a]? (?:depois|atrás|em cima|ao lado) d[oa] outr[oa]'), 'em seguida'],
+    [word('(?<=(?:um|o|no|pro|por) )mei(?=[,.!?]|$)'), 'mi'], [word('por o (?=(?:dó|ré|mi|fá|sol|lá|si)(?!\\p{L}))'), 'por um '],
+    // ("… e um mi pra mim")
+    [/(?<= um mi) (?:para|pra) mi(?=[.!?]*$)/iu, ''],
     [word('para o'), 'pro'], [word('para (?=dó|ré|mi|fá|sol|lá|si)'), 'pro '],
   ],
   en: [
     [word('see (?=and [a-g]\\b)'), 'C '],
     [word(',? ?(?:down |up )?(?:an octave )?(?:from|below|above|of|over|under) middle c'), ''],
     [word('b-flat'), 'B flat'],
+    // ("that note is a sharp": of the note, and no A; the recognizer writes the note's name with a capital)
+    [/(?<=\b(?:is|was|be|been|it's|that's)(?: (?:definitely|really|actually|probably|just|clearly|supposed to be))?) a (?=(?:sharp|flat|natural)\b(?! [a-gA-G]\b))/g, ' '],
     // ("a D5 in there")
     [/\b([A-G])([1-8])\b/g, '$1 $2'],
     [word('add an? (sharp|flat) to (?:the |that )?([a-g])'), 'add $2 $1'],
@@ -306,6 +312,23 @@ function signed(line: string, lang: VoiceLang, written: string[]): string {
   return at < 0 ? '' : setTo(written.length - at, nameOf(written[at])[0] + ACC[lang][sign.toLowerCase()]);
 }
 
+/** Which note of those written is spoken of, counted from the end (1 is the last); 0 when it is none of them. */
+export function which(line: string, lang: VoiceLang, written: string[]): number {
+  const pt = lang === 'pt';
+  if (has(line, pt ? 'penúltim[oa]' : 'second to last|next to last')) return written.length > 1 ? 2 : 0;
+  if (has(line, pt ? 'últim[oa]' : 'last')) return 1;
+  if (written.length % 2 && written.length > 1 && has(line, pt ? 'do meio' : 'middle')) return (written.length + 1) / 2;
+  const nth = has(line, pt ? `(${Object.keys(NTH.pt).join('|')})[oa]` : `(${Object.keys(NTH.en).join('|')})(?= (?:note|one|[a-g])\\b)`);
+  if (nth) {
+    const n = NTH[lang][nth[1].toLowerCase()];
+    return n > written.length ? 0 : has(line, pt ? 'de trás|do fim' : 'from the end') ? n : written.length - n + 1;
+  }
+  // ("that G was too short", "faz esse fá mais longo")
+  const letter = noteIn(line, lang, true)[0];
+  const at = written.findLastIndex((one) => nameOf(one)[0] === letter);
+  return !letter ? 1 : at < 0 ? 0 : written.length - at;
+}
+
 /** Taking away, putting right, repeating, going somewhere, hearing it, and how the next notes are. */
 function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   const { written } = about;
@@ -326,6 +349,20 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
     const at = named ? written.findLastIndex((one) => nameOf(one)[0] === named) : written.length - 1;
     if (at >= 0 && nameOf(written[at])) return { events: [setTo(written.length - at, nameOf(written[at])[0] + ACC[lang][onIt[1].toLowerCase()])] };
   }
+
+  // "The second one is sharp", "a do meio é bemol", "that F sharp in the bass should actually be natural"
+  const be = written.length ? has(line, pt ? '(?:é|era|fica|(?:tem|tinha) que ser|(?:devia|deveria|precisa) ser) (?:pr?a ser )?(?:um )?(sustenido|bemol|bequadro|natural)' : "(?:is|was|be|been)(?: \\w+ly| supposed to be)? (sharp|flat|natural)(?! [a-g])") : null;
+  const head = be ? line.slice(0, be.index) : '';
+  if (be && names < 2 && !has(head, pt ? 'não|nem' : "not|\\w+n't") && (has(head, pt ? `(?:${nth})[oa]|do meio` : `(?:${nth})(?: one| note)?|middle`) || noteIn(head, lang).length > 1)) {
+    const at = which(head, lang, written);
+    const it = at && nameOf(written.at(-at)!);
+    if (it) return { events: [setTo(at, it[0] + ACC[lang][be[1].toLowerCase()])] };
+  }
+
+  // "Deleta a última nota e troca por um mi", "delete that last one and put an E instead"
+  const instead = written.length && away ? has(line, pt ? `(?:${AWAY.pt}) (?:\\p{L}+ ){0,3}?(?:últim[oa]|ess[ea]|aquel[ea]|nota)(?: nota)?(?: aí)?,? (?:e |aí )*(?:troc\\p{L}*(?: el[ea])? por|(?:põe|coloca|bota)(?: no lugar(?: del[ea])?)?) (?:um |o )?((?:dó|ré|mi|fá|sol|lá|si)(?: (?:sustenido|bemol))?)(?: no lugar(?: del[ea])?)?[.!]*$`
+    : `(?:${AWAY.en}) (?:\\w+ ){0,3}?(?:last|that|this|note)(?: (?:note|one))?,? (?:and |then )*(?:(?:replace|swap|switch) it (?:with|for)|change it to|make it|(?:put|write)(?: in)?(?= .* instead)) (?:an? )?([a-g](?: (?:sharp|flat))?)(?: instead)?[.!]*$`) : null;
+  if (instead && names === 1) return { events: [`@fix:${nameIn(instead[1], lang)}`] };
 
   // "Tira essas duas últimas", "chop off those last three notes"
   if (away) {
@@ -626,6 +663,12 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
   const joined = has(line, TOGETHER[lang]);
   /** ("put a C, E, and G chord": of all of them, and not a G major) */
   const listed = (i: number): boolean => !pt && w(i - 1) === 'and' && put.length > 1 && !!(found[i - 2]?.letter || found[i - 3]?.letter);
+  /** How many notes are said one after another from there, with nothing but commas and an "and" between them ("a quick C, D, E and F"). */
+  const inRow = (i: number): number => {
+    let n = 0;
+    for (; w(i) === ',' || w(i) === 'and' || found[i]?.letter || (n && ACC[lang][w(i)]); i += 1) if (found[i]?.letter) n += 1;
+    return n > 2 ? n : 1;
+  };
   const alone = has(line, pt ? 'nota por nota|uma a uma|separad[oa]s?' : 'one by one|separately');
   /** Gives a length to what it is said of. */
   const long = (length: string, i: number, size: number, plural: boolean): void => {
@@ -703,7 +746,7 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
       // ("starting from that high E, could we step down to a C")
       const walks = !pt && starts && /^(?:, )?(?:(?:can|could|let's|should|you|we|just|and|then|i|want|to) )*(?:run|walk|climb|slide|glide|step|go|come|move)(?: it)? (?:all the way )?(?:up|down) to(?: an?| the)?(?: high| low)?$/.test(between);
       const leaps = has(all.slice(Math.max(0, i - 5), i).map((token) => token.w).join(' '), pt ? 'pul\\p{L}*|salt\\p{L}*' : 'jump\\w*|leap\\w*|skip\\w*');
-      const run = to && !leaps && (walks || (goes.test(between) && (pt || /step by step|all the way|run|walk/.test(between))) || (pt ? /^até(?: cheg\p{L}*| cair| bater| parar)?(?: n?o| ao)?$|^(?:pro|ao)$/u.test(between) && (between.startsWith('até') || (starts && !!has(line, 'escad\\p{L}*|escala'))) : (starts && /^(?:.* )?(?:up |down )?to(?: an?| the)?(?: high| low)?$/.test(between) && !between.includes(',')) || /^(?:then |and )*(?:run (?:it )?|(?:run|walk|climb|slide|go|glide) (?:it )?all the way |all the way )+(?:up|down) to(?: an?| the)?(?: high| low)?$/.test(between)));
+      const run = to && !leaps && (walks || (pt && /(?<!\p{L})(?:escala|escad\p{L}*)(?!\p{L}).* até(?: o)?$/u.test(between)) || (goes.test(between) && (pt || /step by step|all the way|run|walk/.test(between))) || (pt ? /^até(?: cheg\p{L}*| cair| bater| parar)?(?: n?o| ao)?$|^(?:pro|ao)$/u.test(between) && (between.startsWith('até') || (starts && !!has(line, 'escad\\p{L}*|escala'))) : (starts && /^(?:.* )?(?:up |down )?to(?: an?| the)?(?: high| low)?$/.test(between) && !between.includes(',')) || /^(?:then |and )*(?:run (?:it )?|(?:run|walk|climb|slide|go|glide) (?:it )?all the way |all the way )+(?:up|down) to(?: an?| the)?(?: high| low)?$/.test(between)));
       if (run) {
         const end = ACC[lang][w(at + 1)] ?? '';
         const around = all.slice(Math.max(0, i - 8), at + 6).map((token) => token.w).join(' ');
@@ -827,6 +870,17 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
       i += hit[0].split(' ').length - 1;
       continue;
     }
+    // "Um compasso de espera", "two bars of rest"
+    hit = (pt ? /^compassos? (?:inteir[oa]s? )?(?:de|em) (?:espera|silêncio|pausa|descanso)(?!\p{L})/u : /^(?:bars?|measures?) (?:of )?(?:rest|silence)\b/).exec(ahead);
+    if (hit) {
+      const n = NUM[lang][w(i - 1)] ?? 1;
+      for (let k = 0; k < Math.min(n, 8); k += 1) put.push({ names: [], length: '1', clause, sure: true });
+      i += hit[0].split(' ').length - 1;
+      quiet = null;
+      next = null;
+      evidence += 1;
+      continue;
+    }
     // "Segurando o compasso inteiro", "for the whole bar"
     hit = (pt ? /^(?:o |um |pelo )?compasso (?:inteiro|todo)/ : /^(?:the |a |an )?(?:whole|full|entire) (?:bar|measure)/).exec(ahead);
     if (hit) {
@@ -880,13 +934,19 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
       }
       continue;
     }
+    if (one === 'dotted' && put.length > 1 && !DUR.en[w(i + 1)] && !found[i + 1]?.letter && /^(?:all|both|them|everything)$/.test(w(i - 1))) {
+      for (const each of put) if (each.names.length) each.length = `${(each.length ?? about.length).replace('.', '')}.`;
+      continue;
+    }
     if (one === 'dotted') {
       dotted = true;
       continue;
     }
     if ((pt ? /^pontuad[oa]s?$/.test(one) || /^(?:pont(?:o de aumento|inho)|pingo)/.test(ahead) : /^dot(?: on it)?$/.test(one)) && put.length) {
       const mine = last()!;
-      mine.length = `${(mine.length ?? about.length).replace('.', '')}.`;
+      // ("um lá, si e dó, todos pontuados")
+      const those = put.length > 1 && new RegExp(`^(?:${ALL[lang]}|both|them)$`).test(w(i - 1)) ? put.filter((each) => each.names.length) : [mine];
+      for (const each of those) each.length = `${(each.length ?? about.length).replace('.', '')}.`;
       continue;
     }
     if ((pt ? /^(?:normal|normais|comum)$/ : /^(?:normal|regular|plain)$/).test(one) && last()?.clause === clause) {
@@ -915,7 +975,7 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
       }
       const every_ = !hit[1] && (pt ? /^(?:tudo|todas)$/.test(w(i - 1)) : put.length > 2 && !found.slice(i).some((later) => later.letter));
       // ("a really short C": the note comes after it)
-      if (!pt && found[i + size + (/^(?:low|high)$/.test(w(i + size)) ? 1 : 0)]?.letter) next = { length: to, many: 1, relative: true };
+      if (!pt && found[i + size + (/^(?:low|high)$/.test(w(i + size)) ? 1 : 0)]?.letter) next = { length: to, many: hit[2] ? Math.max(1, inRow(i + size)) : 1, relative: true };
       else if (!mine && (/s$/.test(hit[2] ?? '') || w(i + size) === 'notes')) every ||= to;
       // ("sobe do sol até o si, uma escadinha rápida"; "um dó e um ré bem curtos")
       else if (mine?.run && !hit[1] && !mine.length) for (const each of put) Object.assign(each, each.length ? {} : { length: to, relative: true });
@@ -998,7 +1058,7 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
     const before = kept[i - 1];
     if (one.names.length) return true;
     if (after && !after.names.length && (!one.length || one.relative) && (after.length || !has(all.slice(one.at ?? 0, after.at).map((token) => token.w).join(' '), pt ? 'depois|outra|mais uma|duas|e' : 'then|another|more|two|and'))) return false;
-    return !(before && !before.names.length && before.length && (!one.length || (one.length === before.length && !has(all.slice(before.at ?? 0, one.at).map((token) => token.w).join(' '), pt ? 'depois|outra|mais uma|duas' : 'then|another|more|two'))));
+    return !(before && !before.names.length && before.length && (!one.length || (one.length === before.length && !has(all.slice(before.at ?? 0, one.at).map((token) => token.w).join(' '), pt ? 'depois|outra|mais uma|duas|compassos' : 'then|another|more|two|bars|measures'))));
   });
   let run = kept.filter((one) => one.run);
   const told = kept.filter((one) => one.names.length && !one.run);
@@ -1022,6 +1082,8 @@ export function sing(line: string, lang: VoiceLang, about: About, asked = false)
     }
   }
 
+  // ("um ré, depois fá, lá, um acorde cheio": all of them)
+  if (together.size && kept.length > 2 && kept.every((one) => one.names.length === 1 && !one.run) && has(line, pt ? ',? (?:um |num )?acorde(?: cheio| completo| só)?[.!]*$' : ',? (?:a |as a )?(?:full |whole )?chord[.!]*$')) for (const one of kept) one.part = [...together][0];
   // Together: those of the clause that says so
   for (const each of alone ? [] : together) {
     const some = kept.filter((one) => one.names.length === 1 && !one.run && one.part === each);
@@ -1088,7 +1150,7 @@ export function placed(line: string, lang: VoiceLang): { events: string[]; rest:
 
 /** What only free speech has: understand.ts would leave it out and write the rest. */
 const FREE: Record<VoiceLang, string> = {
-  pt: 'acorde|em (?:semi)?(?:colcheia|mínima|fusa)|sub[ie]\\p{L}*|desc[ei]\\p{L}*|até|escad\\p{L}*|escala|subindo|descendo|mais long\\p{L}*|comprid\\p{L}*|curtinh\\p{L}*|juntos|junto|ao mesmo tempo|vezes|primeir[oa]s?|últim[oa]s?|tudo|igual\\p{L}*|segund[oa]|terceir[oa]|verdade|mesm[oa]s?|inteiro|quer dizer|lá em cima|tempão|troca|tira|não|frente|agud[oa]|grave|rapidinh[oa]|pequeninh[oa]',
+  pt: 'acorde|todos|em (?:semi)?(?:colcheia|mínima|fusa)|sub[ie]\\p{L}*|desc[ei]\\p{L}*|até|escad\\p{L}*|escala|subindo|descendo|mais long\\p{L}*|comprid\\p{L}*|curtinh\\p{L}*|juntos|junto|ao mesmo tempo|vezes|primeir[oa]s?|últim[oa]s?|tudo|igual\\p{L}*|segund[oa]|terceir[oa]|verdade|mesm[oa]s?|inteiro|quer dizer|lá em cima|tempão|troca|tira|não|frente|agud[oa]|grave|rapidinh[oa]|pequeninh[oa]',
   en: 'from|up to|down to|longer|long|short|quick|fast|together|times|in a row|first|last|all|same|second|third|actually|instead|whole bar|full bar|stack|high|low|change|get rid|take|not|no|everything|empty|quiet|next|chord',
 };
 
@@ -1099,12 +1161,17 @@ export function mended(text: string, lang: VoiceLang): string {
   return line;
 }
 
+/** Without the note that only says where: "a quarter rest after that C", "um si bemol logo depois do lá", of the one just written. */
+function noPlace(line: string, lang: VoiceLang, about: About): string {
+  const behind = about.written.length ? (lang === 'pt' ? /(?<!\p{L}),? ?(?:logo |bem )?depois d(?:esse|aquele|este|o último|o) (d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L})/iu : /,? ?\b(?:right |just )?after (?:that|this|the last|the|my) ([a-g])\b/i).exec(line) : null;
+  if (!behind || (lang === 'pt' ? noteIn(`um ${behind[1]}`, lang)[0] : behind[1].toUpperCase()) !== nameOf(about.written.at(-1)!)[0]) return line;
+  return `${line.slice(0, behind.index)} ${line.slice(behind.index + behind[0].length)}`.replace(/\s+/g, ' ').trim();
+}
+
 /** What a phrase means, as events; [] when it is not about the score. */
 export function meant(text: string, lang: VoiceLang, about: About): string[] {
   let line = mended(text, lang);
-  // ("a quarter rest after that C": the one just written)
-  const behind = about.written.length ? (lang === 'pt' ? /(?<!\p{L}),? ?(?:logo |bem )?depois d(?:esse|aquele|este|o último) (d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L})/iu : /,? ?\b(?:right |just )?after (?:that|this|the last) ([a-g])\b/i).exec(line) : null;
-  if (behind && (lang === 'pt' ? noteIn(`um ${behind[1]}`, lang)[0] : behind[1].toUpperCase()) === nameOf(about.written.at(-1)!)[0]) line = `${line.slice(0, behind.index)} ${line.slice(behind.index + behind[0].length)}`.replace(/\s+/g, ' ').trim();
+  line = noPlace(line, lang, about);
   const score = ofScore(line, lang);
   if (score) return score;
   const loud = dynamicIn(line, lang);
@@ -1216,7 +1283,7 @@ export function follow(text: string, lang: VoiceLang, about: About, mine: string
   if (events.at(-1)?.endsWith(':first') && !events.slice(0, -1).some(isRequest)) return { ...none, notes: events.slice(0, -1), then: over ? events.slice(-1) : [] };
   const asks = events.some(isRequest);
   if (!over) return { ...none, notes: asks ? mine : events };
-  const all = tokens(line, lang);
+  const all = tokens(noPlace(line, lang, about), lang);
   const named = notes(all, lang).filter(({ sure }) => sure);
   // (what is said to someone else is longer, and hardly names a note)
   const not = events.length ? null : notYet(line, lang);

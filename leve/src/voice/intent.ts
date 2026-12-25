@@ -3,7 +3,7 @@
 // said in words they were not told of, they do not know what is asked. So the kind decides what is done, and the rules what it is done with.
 //
 // Also imported by the Node tools in tools/leve/voz/: only erasable TypeScript here.
-import { has, isRequest, lengthNamed, lengthOf, longer, mended, nameOf, named, noteIn, NTH, octaveAsked, placed, setTo, sing, tokens, type About, type Step } from './free.ts';
+import { has, isRequest, lengthNamed, lengthOf, longer, mended, nameOf, named, NTH, octaveAsked, placed, setTo, sing, tokens, which, type About, type Step } from './free.ts';
 import type { VoiceLang } from './instruments.ts';
 import { ofKind } from './score.ts';
 import { ACC, BEATS, measureOf, NUM } from './understand.ts';
@@ -24,7 +24,7 @@ const MUSIC: Record<VoiceLang, string> = {
   en: 'volume|notes?|measures?|bars?|key signature|chords?|tempo|octaves?|melody|staff|sharps?|flats?|eighths?|sixteenths?|quarter notes?|half notes?|rests?',
 };
 /** A number is a tempo with one of these, or in a few words ("a section a hundred feet wide" is not one). */
-const PACE: Record<VoiceLang, string> = { pt: 'andamento|tempo|velocidade|ritmo|metrônomo|bpm|batid\\p{L}*|por minuto', en: 'tempo|speed|pace|metronome|bpm|beats?|per minute|clicks?' };
+const PACE: Record<VoiceLang, string> = { pt: 'andamento|tempo|velocidade|ritmo|metrônomo|bpm|batid\\p{L}*|por minuto|allegr\\p{L}*|alegro|andante|adagio|presto|moderato|vivace', en: 'tempo|speed|pace|metronome|bpm|beats?|per minute|clicks?|allegr\\w*|andante|adagio|presto|moderato|vivace' };
 const FEW = 7;
 
 /** What the rules may have found that is the same thing. */
@@ -67,23 +67,6 @@ function lengthIn(line: string, lang: VoiceLang): string {
   if (has(line, lang === 'pt' ? '(?:compasso|medida) (?:inteir|tod)[oa]' : '(?:whole|full|entire) (?:bar|measure)')) return '1';
   const beats = has(line, lang === 'pt' ? '(um|dois|três|quatro|meio) (?:tempos?|batidas?)' : '(one|two|three|four|a|half a) beats?');
   return beats ? BEATS[NUM[lang][beats[1].toLowerCase()] ?? (/^half/i.test(beats[1]) ? 0.5 : 1)] : '';
-}
-
-/** Which note of those written is spoken of, counted from the end (1 is the last); 0 when it is none of them. */
-function which(line: string, lang: VoiceLang, written: string[]): number {
-  const pt = lang === 'pt';
-  if (has(line, pt ? 'penúltim[oa]' : 'second to last|next to last')) return written.length > 1 ? 2 : 0;
-  if (has(line, pt ? 'últim[oa]' : 'last')) return 1;
-  if (written.length % 2 && written.length > 1 && has(line, pt ? 'do meio' : 'middle')) return (written.length + 1) / 2;
-  const nth = has(line, pt ? `(${Object.keys(NTH.pt).join('|')})[oa]` : `(${Object.keys(NTH.en).join('|')})(?= (?:note|one|[a-g])\\b)`);
-  if (nth) {
-    const n = NTH[lang][nth[1].toLowerCase()];
-    return n > written.length ? 0 : has(line, pt ? 'de trás|do fim' : 'from the end') ? n : written.length - n + 1;
-  }
-  // ("that G was too short", "faz esse fá mais longo")
-  const letter = noteIn(line, lang, true)[0];
-  const at = written.findLastIndex((one) => nameOf(one)[0] === letter);
-  return !letter ? 1 : at < 0 ? 0 : written.length - at;
 }
 
 /** What a phrase of a kind asks for, or null when what it takes was not said. */

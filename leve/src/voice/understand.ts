@@ -88,7 +88,7 @@ export const ORD: Table<number> = {
 /** Beats to a duration: a beat is a quarter. */
 export const BEATS: Record<number, string> = { 0.5: '8', 1: '4', 1.5: '4.', 2: '2', 3: '2.', 4: '1' };
 const BEAT: Words = { pt: new Set(['tempo', 'tempos']), en: new Set(['beat', 'beats']) };
-const DOT: Words = { pt: new Set(['pontuada', 'pontuado', 'ponto']), en: new Set(['dotted']) };
+const DOT: Words = { pt: new Set(['pontuada', 'pontuado', 'pontuadas', 'pontuados', 'ponto']), en: new Set(['dotted']) };
 const REST: Words = { pt: new Set(['pausa', 'silêncio']), en: new Set(['rest']) };
 const CHORD: Words = { pt: new Set(['acorde']), en: new Set(['chord']) };
 export const TUPLET: Table<number> = {
