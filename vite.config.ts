@@ -11,5 +11,6 @@ export default defineConfig({
   // Nor does it watch .cache/, where the light version's setup keeps MuseScore's source: that held the page for a minute.
   server: { watch: { ignored: ['**/.cache/**'] } },
   build: { target: 'es2022', chunkSizeWarningLimit: 9000 },
-  test: { include: ['tests/unit/**/*.test.ts'] },
+  // (some start Python or Node a few times, which on a busy machine passed Vitest's 5 seconds with nothing wrong: L29, L30b, L39d)
+  test: { include: ['tests/unit/**/*.test.ts'], testTimeout: 20_000 },
 });
