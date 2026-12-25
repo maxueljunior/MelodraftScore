@@ -864,6 +864,8 @@ export class VoicePanel {
     this.staff.sketch(id, []);
     if (text) this.wrongAt = step.wrong ? performance.now() : -STILL;
     const events = [...step.notes, ...step.then];
+    // ("the same again", after a key or more measures: that is what is told)
+    if (did && events[0] === '@repeat') events.splice(0, 1, ...writer.repeated);
     this.ears.judge(turn.loud, events.length > 0);
     this.strays = events.length ? 0 : this.strays + 1;
     // (for whoever measures it: from the end of the voice to all of it in the score)

@@ -222,6 +222,9 @@ export class Writer {
   /** The phrase being said: its number, its notes as they were last told, and what is written of it. */
   private now: { id: number; events: string[]; phrase: Written | null; refused: string } | null = null;
 
+  /** What "again" did again. */
+  repeated: string[] = [];
+
   constructor(hands: ScoreHands, told: WriterEars) {
     this.hands = hands;
     this.told = told;
@@ -581,6 +584,7 @@ export class Writer {
     if (first === '@repeat') {
       // (the last notes, not the octave or the length said since: they are of the ones to come)
       const last = this.phrases.findLast((one) => one.notes) ?? this.phrases.at(-1);
+      this.repeated = last?.events ?? [];
       return last ? this.perform(last.events) : false;
     }
     if (first === '@play' || first === '@start') {

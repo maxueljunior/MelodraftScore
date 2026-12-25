@@ -3630,9 +3630,13 @@ function setVoiceOpen(open: boolean): void {
             // (past the last note there are only empty measures, and the voice waits for the end to hear again)
             const began = lastPlay.tick ?? 0;
             if (!(last > began)) return;
+            // (the first time, the sound is still coming when it is asked to play)
+            const asked = performance.now();
+            let sounds = false;
             const guard = setInterval(() => {
               const { status, tick = 0, loop } = lastPlay;
-              if (status === 'running' && !loop && tick < last) return;
+              sounds ||= status === 'running';
+              if (sounds ? status === 'running' && !loop && tick < last : performance.now() - asked < 60_000) return;
               clearInterval(guard);
               if (status === 'running' && !loop) setTimeout(() => lastPlay.status === 'running' && COMMANDS.stop.run(), 500);
             }, 100);
@@ -4754,8 +4758,9 @@ let hearAsked = 0;
  *  element is heard once it and the score's sounds are ready (item L5j3): if it is still the one to hear (the engine
  *  forgets it at the next click or action, or once heard) and it is not too late. */
 function hearSelected(): void {
-  // (item L26h: notes written while someone is still speaking are not heard, for the microphone would hear them too)
-  if (!playSettings.hearWhenEditing || voice?.speaking) return;
+  // (item L26h: notes written while someone is still speaking are not heard, for the microphone would hear them too; and with the
+  // microphone on nothing makes the audio engine start, whose 10 MB and first seconds held back what was being said)
+  if (!playSettings.hearWhenEditing || voice?.speaking || (voice?.listening && !audio)) return;
   hear(() => engine.request('playElement', {}));
 }
 
