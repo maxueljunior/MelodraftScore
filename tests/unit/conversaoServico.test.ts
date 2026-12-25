@@ -2,16 +2,18 @@
 // Transkun and the probe (conversaoFake.mjs): the line of one conversion at a time and the place each one sees, the limits
 // of MuseScore and of the VPS, the limits per address and per day, the files deleted after, who may call it (Cloudflare,
 // the app's origins). The real programs and the same notes as L23a were proved on the VPS (docs/LEVE-REGISTRO.md, L23b).
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
+import { GAME, GameWeights, unzip, type Weights } from '../../tools/leve/conversao/servico/game.mjs';
 import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
@@ -39,7 +41,7 @@ afterEach(async () => {
 
 async function start(env: Record<string, string> = {}) {
   const work = folder('conversao-');
-  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', ...env });
+  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', VOICE_ENGINE: 'basicpitch', ...env });
   s.runner = [process.execPath, fake, 'run'];
   s.probe = [process.execPath, fake, 'probe'];
   const lines: string[] = [];
@@ -466,12 +468,12 @@ describe('the service', { timeout: 30_000 }, () => {
     const t = await start({ DAILY_UNITS: '100' });
     const a = await (await t.send([[wav('seconds=90'), 'canto.wav']], '203.0.113.1', 'basicpitch')).json();
     expect(a).toMatchObject({ engine: 'basicpitch', kind: 'audio', units: 2, seconds: 90 });
-    // (1 s to start, as these tests set it, and 0.1 s for each second of audio)
-    expect(a.estimate_s).toBe(10);
+    // (1 s to start, as these tests set it, and 0.15 s for each second of audio)
+    expect(a.estimate_s).toBe(15);
     await t.until(a.id, '203.0.113.1', ['done']);
     expect(await (await t.call(`/jobs/${a.id}/result`, { from: '203.0.113.1' })).text()).toBe('<score engine="basicpitch" inputs="1"/>');
     expect((await (await t.send([[png('w=10'), 'a.png']], '203.0.113.2', 'basicpitch')).json()).error).toBe('bad_engine');
-    expect((await (await t.call('/limits')).json()).seconds).toMatchObject({ basicpitch_per_audio_second: 0.1 });
+    expect((await (await t.call('/limits')).json()).seconds).toMatchObject({ basicpitch_per_audio_second: 0.15 });
     expect(LANES.basicpitch).toBe('audio');
   });
 
@@ -502,7 +504,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(direct.status).toBe(403);
     expect((await direct.json()).error).toBe('not_through_cloudflare');
     const health = await fetch(`http://127.0.0.1:${t.port}/health`);
-    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 } });
+    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' } });
     const app = await t.call('/limits', { origin: 'https://app.melodraft.com' });
     expect(app.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
     expect(app.headers.get('cache-control')).toBe('no-store');
@@ -513,7 +515,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
     const info = await (await t.call('/')).json();
-    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'Basic Pitch Apache-2.0']);
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)']);
     expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
     expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
   });
@@ -554,7 +556,7 @@ describe('the two lanes (L23h2)', () => {
 
   it('reads the title of a page only when its memory fits beside what runs, and an audio file waits for it then (L23m)', () => {
     const jobs = new Jobs(s, () => 0);
-    // Alone, or beside Basic Pitch (2000 + 800 of 2900): with the title
+    // Alone, or beside Basic Pitch (2000 + 900 of 2900): with the title
     const alone = jobs.add(job('homr'));
     expect(jobs.takeNext()).toEqual([alone]);
     expect(alone.title).toBe(true);
@@ -1195,12 +1197,170 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   });
 });
 
+describe('the weights of GAME (item L40b)', () => {
+  const sha = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+  const inside = { 'config.json': Buffer.from('{"samplerate":44100}'), 'encoder.onnx': Buffer.alloc(5000, 'a model ') };
+  const zip = Buffer.from(zipSync({ 'GAME-test/': new Uint8Array(), ...Object.fromEntries(Object.entries(inside).map(([n, d]) => [`GAME-test/${n}`, new Uint8Array(d)])) }));
+  const servers: http.Server[] = [];
+  afterEach(() => { for (const s of servers.splice(0)) s.close(); });
+  // The authors' release, as this test wants it to answer
+  async function release(answer: { status?: number; body?: Buffer } = {}) {
+    const asked: string[] = [];
+    const server = http.createServer((req, res) => {
+      asked.push(req.url!);
+      if (req.url === '/moved') { res.writeHead(302, { location: '/file' }); return res.end(); }
+      res.writeHead(answer.status ?? 200);
+      res.end(answer.body ?? zip);
+    });
+    servers.push(server);
+    await new Promise<void>((go) => server.listen(0, '127.0.0.1', go));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/moved`;
+    const what: Weights = { name: 'GAME-test', url, bytes: zip.length, sha256: sha(zip), files: Object.fromEntries(Object.entries(inside).map(([n, d]) => [n, sha(d)])) };
+    return { asked, what, answer };
+  }
+  const weights = (what: Weights, env: Record<string, string>) => {
+    const lines: string[] = [];
+    const game = new GameWeights(settings(env), { what, log: (...a) => { lines.push(a.join(' ')); } });
+    running.push(game);
+    return { game, lines };
+  };
+
+  it('are the ones that were measured, from their authors’ release', () => {
+    expect(GAME.url).toBe('https://github.com/openvpi/GAME/releases/download/v1.0.3/GAME-1.0.3-small-onnx.zip');
+    // (the programs of game_run.py, each with its sum)
+    expect(Object.keys(GAME.files).sort()).toEqual(['bd2dur.onnx', 'config.json', 'dur2bd.onnx', 'encoder.onnx', 'estimator.onnx', 'segmenter.onnx']);
+    expect([...unzip(zip).keys()]).toEqual(Object.keys(inside));
+  });
+
+  it('are downloaded once into the volume, and Basic Pitch takes the voice until then', async () => {
+    const { what, asked } = await release();
+    const dir = folder('game-');
+    const { game } = weights(what, { GAME_DIR: dir });
+    expect(game.tell()).toMatchObject({ by: 'basicpitch' });
+    expect(game.env()).toEqual({ GAME_MODEL: '' });
+    await game.open();
+    expect(game.tell()).toEqual({ by: 'game' });
+    expect(game.env()).toEqual({ GAME_MODEL: path.join(dir, 'GAME-test') });
+    for (const [name, data] of Object.entries(inside)) expect(fs.readFileSync(path.join(dir, 'GAME-test', name)).equals(data)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual(['GAME-test']);
+    // The service starts again: they are there
+    const again = weights(what, { GAME_DIR: dir });
+    await again.game.open();
+    expect(again.game.tell()).toEqual({ by: 'game' });
+    expect(asked).toEqual(['/moved', '/file']);
+    // One of them is not what it was, or the volume was emptied: taken again
+    fs.writeFileSync(path.join(dir, 'GAME-test', 'encoder.onnx'), 'broken');
+    await again.game.open();
+    expect(again.game.tell()).toEqual({ by: 'game' });
+    expect(fs.readFileSync(path.join(dir, 'GAME-test', 'encoder.onnx')).equals(inside['encoder.onnx'])).toBe(true);
+    expect(asked).toHaveLength(4);
+  });
+
+  it('are not used when they cannot be downloaded or are other ones, and are tried again', async () => {
+    const { what, answer, asked } = await release({ status: 404 });
+    const dir = folder('game-');
+    const { game, lines } = weights(what, { GAME_DIR: dir });
+    const why = async () => { await game.open(); expect(game.env()).toEqual({ GAME_MODEL: '' }); return game.tell(); };
+    expect(await why()).toEqual({ by: 'basicpitch', why: 'HTTP 404' });
+    expect(lines.at(-1)).toMatch(/not here \(HTTP 404\); Basic Pitch writes down the voice, and they are tried again in 60 s/);
+    answer.status = 200;
+    answer.body = Buffer.concat([zip.subarray(0, -1), Buffer.from('!')]);
+    expect(await why()).toEqual({ by: 'basicpitch', why: 'sha256' });
+    expect(lines.at(-1)).toMatch(/in 240 s/);
+    answer.body = Buffer.concat([zip, Buffer.from('more')]);
+    expect(await why()).toEqual({ by: 'basicpitch', why: 'sha256' });
+    expect(fs.readdirSync(dir)).toEqual([]);
+    for (const s of servers.splice(0)) await new Promise((go) => { s.closeAllConnections(); s.close(go); });
+    expect(await why()).toEqual({ by: 'basicpitch', why: 'ECONNREFUSED' });
+    // No volume: nothing is downloaded for nothing
+    const none = weights(what, { GAME_DIR: path.join(dir, 'none') });
+    await none.game.open();
+    expect(none.game.tell()).toEqual({ by: 'basicpitch', why: 'ENOENT' });
+    expect(asked).toHaveLength(6);
+  });
+
+  it('come by themselves after a failure', async () => {
+    const { what, answer } = await release({ status: 503 });
+    const { game } = weights(what, { GAME_DIR: folder('game-'), GAME_RETRY_S: '0.05' });
+    await game.open();
+    answer.status = 200;
+    for (let i = 0; i < 200 && game.tell().by !== 'game'; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(game.tell()).toEqual({ by: 'game' });
+  });
+
+  it('are left out by one setting, without asking anyone for them', async () => {
+    const { what, asked } = await release();
+    const { game } = weights(what, { GAME_DIR: folder('game-'), VOICE_ENGINE: 'basicpitch' });
+    await game.open();
+    expect(game.tell()).toEqual({ by: 'basicpitch', why: 'off' });
+    expect(asked).toEqual([]);
+  });
+
+  it('not being there fails no conversion, and the log says who wrote down the voice', async () => {
+    const { what, asked } = await release({ status: 404 });
+    const t = await start({ VOICE_ENGINE: 'game', GAME_DIR: folder('game-'), GAME_URL: what.url, GAME_RETRY_S: '3600' });
+    for (let i = 0; i < 200 && !t.lines.some((l) => l.includes('HTTP 404')); i++) await new Promise((r) => setTimeout(r, 25));
+    expect((await (await t.call('/health')).json()).voice).toEqual({ by: 'basicpitch', why: 'HTTP 404' });
+    const convert = async (text: string, engine: string) => {
+      const { id } = await (await t.send([[wav(text), 'canto.wav']], '203.0.113.1', engine)).json();
+      expect((await t.until(id, '203.0.113.1', ['done', 'failed'])).state).toBe('done');
+      return (await t.call(`/jobs/${id}/result`)).text();
+    };
+    expect(await convert('seconds=5 env=GAME_MODEL heardby=basicpitch', 'basicpitch')).toContain('env=""');
+    expect(t.lines.some((l) => /done: basicpitch by basicpitch, /.test(l))).toBe(true);
+    // GAME ran and broke: its files are looked at again
+    expect(asked).toHaveLength(2);
+    await convert('seconds=5 heardby=basicpitch why=InvalidGraph', 'basicpitch');
+    expect(t.lines.some((l) => /done: basicpitch by basicpitch \(GAME: InvalidGraph\), /.test(l))).toBe(true);
+    for (let i = 0; i < 200 && asked.length < 4; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(asked).toHaveLength(4);
+    // The other instruments know nothing of it
+    expect(await convert('seconds=5 env=GAME_MODEL', 'mt3')).toContain('env=""');
+    expect(t.lines.some((l) => /done: mt3, /.test(l))).toBe(true);
+  });
+});
+
+// basicpitch_run.py's hear, with stand-ins for the two programs: neither is on every machine
+const HEAR = `
+import json, os, sys, types
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import audio_in, basicpitch_run
+said = []
+audio_in.say = lambda **what: said.append(what)
+basicpitch_run.transcribe = lambda wav: [(0.0, 1.0, 60, 0.5)]
+def hear(model, game):
+    os.environ['GAME_MODEL'] = model
+    def transcribe(wav, folder, say):
+        if isinstance(game, Exception):
+            raise game
+        return game
+    sys.modules['game_run'] = types.SimpleNamespace(transcribe=transcribe) if game != 'missing' else None
+    del said[:]
+    return [n[2] for n in basicpitch_run.hear('a.wav')], said[-1]
+notes = [(0.0, 1.0, 72, 0.6), (0.5, 1.5, 74, 0.6)]
+print(json.dumps([hear('', notes), hear('/game', notes), hear('/game', []), hear('/game', RuntimeError('broken')), hear('/game', MemoryError()), hear('/game', 'missing')]))
+`;
+const python = process.platform === 'win32' ? 'python' : 'python3';
+
+describe.skipIf(spawnSync(python, ['--version']).status !== 0)('who writes down a voice (item L40b)', () => {
+  it('is GAME when it is there and hears notes, and Basic Pitch otherwise, never an error', () => {
+    expect(JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', HEAR], { encoding: 'utf8' }))).toEqual([
+      [[60], { by: 'basicpitch' }],
+      [[72, 74], { by: 'game' }],
+      [[60], { by: 'basicpitch', why: 'no notes' }],
+      [[60], { by: 'basicpitch', why: 'RuntimeError' }],
+      [[60], { by: 'basicpitch', why: 'MemoryError' }],
+      [[60], { by: 'basicpitch', why: 'ModuleNotFoundError' }],
+    ]);
+  });
+});
+
 describe('the image GitHub builds', () => {
   it('has every file of the service, and homr changed before anything runs it', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'game.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too
@@ -1215,6 +1375,8 @@ describe('the image GitHub builds', () => {
     expect(engine).toMatch(/^export TMPDIR=\$dir\/tmp$/m);
     expect(engine).toMatch(/-Djava\.io\.tmpdir=\$dir\/tmp/);
     for (const name of names.filter((n) => n.endsWith('.py') && n !== 'audio_in.py')) expect(fs.readFileSync(path.join(dir, name), 'utf8'), name).not.toMatch(/['"]ffmpeg['"]/);
+    // L40b: GAME's weights are not free to pass on, and the image is public: they are never put in it
+    expect(text.replace(/^#.*$/gm, '')).not.toMatch(/openvpi|\.onnx/i);
     expect(text).toMatch(/^ENTRYPOINT \["tini", "--"\]$/m);
   });
 });

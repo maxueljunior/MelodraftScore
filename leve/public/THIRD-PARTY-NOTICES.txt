@@ -389,9 +389,13 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   Licence: MIT (its code taken from MT3: Apache-2.0)
   The code that runs MT3, https://github.com/gudgud96/MR-MT3.
 
+* GAME 1.0.3, Generative Adaptive MIDI Extractor, its small model
+  Licence: CC BY-NC-SA 4.0 (the model, https://creativecommons.org/licenses/by-nc-sa/4.0/); MIT (its code)
+  Audio of a solo voice. By Team OpenVPI, https://github.com/openvpi/GAME. The model is used as its authors published it, run by ONNX Runtime 1.23.2 (MIT).
+
 * Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)
   Licence: Apache-2.0
-  Audio of a solo voice. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.
+  Audio of a solo voice, when GAME cannot. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.
 
 ==============================================================================
 5. Licence texts and copyright notices
@@ -20898,6 +20902,31 @@ MR-MT3 (commit 826ea84): MR-MT3-LICENSE
 MIT License
 
 Copyright (c) 2024 Hao Hao Tan, Kin Wai Cheuk, Taemin Cho, Wei-Hsiang Liao, Yuki Mitsufuji
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+GAME 1.0.3, Generative Adaptive MIDI Extractor, its small model: GAME-LICENSE
+------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 Team OpenVPI
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

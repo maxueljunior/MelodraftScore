@@ -33,7 +33,10 @@ services:
       MIN_FREE_DISK_BYTES: 53687091200
       # (the SHA-256 of the token that respostas.mjs has: only who has the token reads the feedback)
       FEEDBACK_READER_SHA256: 06d4921c7800c25c604ecaa4e667a553d5522074022fc98cce2aafaf914739bb
-    volumes: [feedback:/feedback]
+      # Item L40b: "basicpitch" goes back to Basic Pitch for a solo voice, without a new image
+      VOICE_ENGINE: ${VOICE_ENGINE:-game}
+    # game: the weights of GAME, which the service takes from its authors' release (game.mjs); they are in no image
+    volumes: [feedback:/feedback, game:/game]
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
@@ -42,5 +45,6 @@ services:
     logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
 volumes:
   feedback:
+  game:
 networks:
   melodraft: { name: melodraft-converter, external: true }

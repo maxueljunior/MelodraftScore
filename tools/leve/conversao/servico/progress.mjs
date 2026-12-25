@@ -3,6 +3,7 @@
 //   homr:   {step:'page',page,pages}  {step:'turn',turn}  {step:'staffs',count:[1|2...],at:[[x,y...]...]}
 //           {step:'read',staff}  {step:'write'}
 //   audio:  {step:'listen',done,total}  {step:'beat'}  {step:'write'}
+//   voice:  {by:'game'} or {by:'basicpitch',why}: which of the two wrote the notes, for the service's log (L40b)
 // A Progress takes those lines and tells it all in one piece (tell), with the seconds left by the pace measured so far.
 // Plain logic with the clock passed in: the service has it in server.mjs, and the app for its own homr (homr.worker.ts).
 
@@ -24,6 +25,7 @@ export class Progress {
         this.now = now;
         this.at = null;
         this.pageTimes = [];
+        this.by = null;
         this.rest = '';
     }
 
@@ -53,6 +55,10 @@ export class Progress {
         let m;
         try { m = JSON.parse(line.slice(MARK.length)); } catch { return true; }
         if (typeof m !== 'object' || !m) return true;
+        if (m.by === 'game' || m.by === 'basicpitch') {
+            this.by = { by: m.by, why: /^[\w ]{1,40}$/.test(m.why) ? m.why : undefined };
+            return true;
+        }
         const now = this.now();
         const a = this.at;
         if (m.step === 'page' && count(m.page) && count(m.pages)) {

@@ -15,7 +15,8 @@
 //                            done, failed (error) or cancelled
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
-//   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it)
+//   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it); and
+//                            who writes down a voice: GAME, or Basic Pitch and why (L40b, game.mjs)
 //   GET    /totals           the sums of each day, for who has the token (L28b, totals.mjs)
 //   POST   /refused          { code, format }: a file the app refused before sending it, only counted (L38c)
 //   POST   /feedback         what went wrong with a converted score, in words (L23g, feedback.mjs)
@@ -36,11 +37,13 @@ import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
 import { Feedback, MAX_TEXT, asksToSendFiles, feedbackRecord } from './feedback.mjs';
 import { CODE_ONLY, FILE_NAME, FeedbackFiles } from './feedbackFiles.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
+import { GameWeights } from './game.mjs';
 import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
 import { Totals, formatOf } from './totals.mjs';
 
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
+const NO_NOTES = 'no notes'; // (basicpitch_run.py's: GAME ran well and heard none)
 const EXT = { pdf: 'pdf', png: 'png', jpeg: 'jpg', wav: 'wav', flac: 'flac', mp3: 'mp3' };
 
 // slow (L23t): { idleS, graceS, minBytesPerS }: an upload that sends nothing for idleS, or that after graceS comes slower
@@ -158,6 +161,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     void feedbackFiles.sweep(); // (what passed its time while the service was off)
     const totals = new Totals(s, { log, now: () => jobs.now() });
     jobs.onFinished = job => totals.ended(job);
+    const game = new GameWeights(s, { log });
+    void game.open();
     const keyOf = addressKeyer();
     const deviceOf = deviceKeyer();
     const uploading = new Set(); // the requests being read: { from: address key, large }
@@ -351,7 +356,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds) }),
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...(job.engine === 'basicpitch' ? game.env() : {}) }),
         });
         children.set(job, p);
         const began = readUsage();
@@ -423,7 +428,10 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 }
             }
             const st = job.stats;
-            log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}` +
+            const voice = job.progress?.by;
+            // (GAME is tried and breaks: its files are looked at again, and taken again if they are not whole)
+            if (voice?.why && voice.why !== NO_NOTES) void game.open();
+            log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}${voice ? ` by ${voice.by}${voice.why ? ` (GAME: ${voice.why})` : ''}` : ''}` +
                 (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : '') +
                 (st?.container_peak_mb ? `; container peak ${st.container_peak_mb} MB, cpu ${st.container_cpu_pct}%, VPS available down to ${st.vps_available_min_mb} MB` : ''));
         };
@@ -507,7 +515,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const who = clientAddress(req.socket.remoteAddress, req.headers, s.tunnel);
         if (!who.local) brake(keyOf(who.address), (url.pathname === '/jobs' || url.pathname.startsWith('/feedback/')) && req.method === 'POST');
         if (url.pathname === '/health' && req.method === 'GET') {
-            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes() })).value);
+            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes(), voice: game.tell() })).value);
         }
         if (s.requireCloudflare && !who.viaCloudflare) throw new ServiceError(403, 'not_through_cloudflare', 'Use the public address of the service.');
         const origin = req.headers.origin;
@@ -628,7 +636,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         clearInterval(sweeper);
         clearInterval(sampler);
         for (const p of children.values()) kill(p);
-        server.close(() => kept.then(resolve));
+        const quiet = game.close();
+        server.close(() => Promise.all([kept, quiet]).then(() => resolve()));
         server.closeAllConnections?.();
     });
     return { server, jobs, close };

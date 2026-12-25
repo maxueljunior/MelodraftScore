@@ -7074,3 +7074,33 @@ rossinyol_bajo    48.0   25/23/81 32          33/15/18 67          35/13/25 65
 rossinyol_soprano  60.0   57/3/38 74           47/13/14 78          48/12/21 74
 rossinyol_tenor   56.0   37/19/90 40          49/7/9 86            43/13/26 69
 ```
+
+### L40b: GAME in the service (2026-12-25)
+
+The service's own `basicpitch_run.py --no-beats` with `GAME_MODEL`, one process a recording, in a container of 1.5 processors and 3 GB
+with the weights the service downloaded itself; the sets, the notes and the measure of L40. "Seed 0" is the same program before the
+quiet recordings were made louder. F1 at 50 ms (`coro`: 200 ms).
+
+| set | Basic Pitch | GAME, L40, three runs | seed 0 | the service | better than Basic Pitch |
+|---|---|---|---|---|---|
+| vocadito | 49.3 | 65.7, 65.9, 65.0 | 64.9 | 65.0 | 39 of 40 |
+| simples | 45.5 | 70.1, 69.8, 70.2 | 69.7 | 73.1 | 37 of 37 |
+| vibrato | 15.5 | 54.6, 54.5, 54.0 | 54.4 | 56.6 | 17 of 17 |
+| melisma | 46.9 | 72.2, 70.7, 72.1 | 71.6 | 71.8 | 52 of 61 |
+| ruido | 36.7 | 56.7, 56.9, 57.7 | 57.1 | 57.1 | 38 of 40 |
+| coro | 53.3 | 77.9, 77.9, 77.4 | 77.1 | 82.1 | 11 of 12 |
+
+GAME's cuts are at silence below -40 dB of full scale. Vocadito at a hundredth of its level: GAME 0.0 (no note at all), GAME made
+louder 64.6, Basic Pitch 54.0. The rule: a recording whose peak is below half of full scale is brought up to it. A first try, only for
+peaks below a tenth, changed 6 of the 207 recordings and each got better. No other value was tried.
+
+The score (the app's importer, `evalxml.py` against the printed music): pitch in its measure / pitch and length / pitch anywhere.
+Simples: Basic Pitch 28.4 / 9.7 / 69.2, the service 30.9 / 12.3 / 78.3. Vibrato: 12.1 / 3.5 / 40.3 and 17.7 / 4.3 / 64.2.
+
+| audio, through the service | time | peak of the program |
+|---|---|---|
+| 33 s of voice | 10.3 s | 339 MB |
+| 10 minutes of voice | 127.9 s | 703 MB |
+| 10 minutes, room and noise | 172.0 s | 700 MB |
+| 10 minutes of noise only (GAME, then Basic Pitch) | 180.3 s | 701 MB |
+| the 207 recordings, the most of any | 16.3 s | 463 MB |

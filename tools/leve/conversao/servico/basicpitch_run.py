@@ -1,6 +1,8 @@
 # Item L23k2: Basic Pitch 0.4.0 (Spotify, Apache-2.0) on one audio file of a solo voice, for the service's "Voice". On
 # vocadito's 40 recorded solo voices (l23k_voz.py) it gave 49.1% where MT3, which was not trained on voices, gave 19.1%
-# (docs/LEVE-REGISTRO.md, L23k and L23k2). Its ONNX model, run by onnxruntime, with its own defaults (as
+# (docs/LEVE-REGISTRO.md, L23k and L23k2). Since L40b GAME writes the notes instead (game_run.py, 65.7%) when the service
+# gives the folder of its weights in GAME_MODEL; Basic Pitch does it without them, and when GAME fails or hears no note, so
+# a conversion never depends on GAME. Its ONNX model, run by onnxruntime, with its own defaults (as
 # `basic-pitch <out> <audio>`, and as L23e ran it), then:
 #   - one note at a time (one_at_a_time): a voice sings one note; a note that begins while another sounds ends it;
 #   - a MIDI of one track, a voice (program 52, which MT3 gives voices and the importer reads as a voice staff), without
@@ -56,6 +58,26 @@ def transcribe(wav):
     return [(float(s), float(e), int(p), float(a)) for s, e, p, a, *_ in notes]
 
 
+def hear(wav):
+    """The notes of the voice, by GAME or by Basic Pitch, one at a time; and says which, for the service's log."""
+    import audio_in
+
+    why = None
+    if os.environ.get('GAME_MODEL'):
+        try:
+            import game_run
+
+            notes = game_run.transcribe(wav, os.environ['GAME_MODEL'], audio_in.say)
+            if notes:
+                audio_in.say(by='game')
+                return one_at_a_time(notes)
+            why = 'no notes'
+        except Exception as e:
+            why = type(e).__name__
+    audio_in.say(by='basicpitch', **({'why': why} if why else {}))
+    return transcribe(wav)
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith('--')]
     source, target = args[0], args[1]
@@ -68,8 +90,8 @@ def main(argv):
     with tempfile.TemporaryDirectory() as folder:
         wav = os.path.join(folder, 'audio.wav')
         audio_in.decode(source, wav)
-        audio_in.say(step='listen', done=0, total=1)  # (L27: heard at once, in seconds)
-        notes = transcribe(wav)
+        audio_in.say(step='listen', done=0, total=1)  # (L27: Basic Pitch hears it at once, in seconds)
+        notes = hear(wav)
         if not notes:
             return 2  # no note
         if '--poly' not in argv:

@@ -1,9 +1,10 @@
 // Item L23k2: the "Voice" choice of File > Convert file…, as a person sees and uses it.
 //   node tools/leve/conversao/l23k2-app.mjs shots            the choice at 1600×1000, 820×1180 and 390×844
 //   node tools/leve/conversao/l23k2-app.mjs convert <wav>... each WAV converted as "Voice" through the real service
-//       (Basic Pitch on the VPS): the time from Convert to the open tab, the staves and their instruments, and a capture.
+//       (on the VPS; GAME since L40b): the time from Convert to the open tab, the staves and their instruments, and a capture.
 // Needs dist-leve/ (npm run build:leve) served at http://127.0.0.1:4174 (npm run preview:leve), an origin the service
-// takes. Writes .cache/conversao/l23k2/app/.
+// takes. With a container of the service on this computer, and not the VPS's (L40b): node tools/leve/serve.mjs dist-leve
+// --port 4190 --converter=http://127.0.0.1:8140, and APP=http://127.0.0.1:4190/ here. Writes .cache/conversao/l23k2/app/.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,7 @@ const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const out = join(repo, '.cache/conversao/l23k2/app');
 mkdirSync(out, { recursive: true });
 const [what, ...files] = process.argv.slice(2);
-const APP = 'http://127.0.0.1:4174/';
+const APP = process.env.APP || 'http://127.0.0.1:4174/';
 const SIZES = [[1600, 1000], [820, 1180], [390, 844]];
 
 const { chromium } = await import('playwright');

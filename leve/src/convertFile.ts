@@ -55,8 +55,8 @@ export interface ConvertHost {
   support(): void;
 }
 
-/** What plays in an audio file: piano goes to the service's Transkun, a solo voice to its Basic Pitch (item L23k2),
- *  anything else to its MT3 (item L23h2). */
+/** What plays in an audio file: piano goes to the service's Transkun, a solo voice to its GAME (item L40b; still asked for
+ *  as Basic Pitch, item L23k2, which does it when GAME cannot), anything else to its MT3 (item L23h2). */
 type Source = 'piano' | 'voice' | 'other';
 const ENGINE: Record<Source, string> = { piano: 'transkun', voice: 'basicpitch', other: 'mt3' };
 
@@ -140,7 +140,7 @@ let feedbackFiles: ReturnType<typeof feedbackFilesOf> = null;
 let serviceCounts = false;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
 let serviceStartS = 15;
-const audioFactor: Record<Source, number> = { piano: 2, voice: 0.1, other: 2 };
+const audioFactor: Record<Source, number> = { piano: 2, voice: 0.15, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
 let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;

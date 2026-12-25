@@ -21,10 +21,11 @@
 //   node tools/leve/conversao/servico/prova.mjs junto [audio]
 //       L23h2: a photo through homr alone, then the same photo while MT3 converts a long audio file (the cordas demo by
 //       default): the photo's time each way, and the container's peak with both running.
-//   node tools/leve/conversao/servico/prova.mjs voz [numbers...]
-//       L23k2: tracks of vocadito (.cache/conversao/l23k/vocadito-dl, L23k) through Basic Pitch, one after the other: the
-//       time of each, the container's peak, and the same notes as the service's Basic Pitch measured here
-//       (.cache/conversao/l23k2/svc/beats, from Dockerfile.l23k2).
+//   node tools/leve/conversao/servico/prova.mjs voz [--basicpitch] [numbers or audio files...]
+//       L23k2, L40b: tracks of vocadito (.cache/conversao/l23k/vocadito-dl, L23k), or any audio, as a voice, one after the
+//       other: the time of each, the container's peak, and for vocadito's the same notes as measured here, by GAME
+//       (.cache/leve/l40b/beats: the MIDI files this gave of the service on this computer) or, with --basicpitch, by Basic
+//       Pitch (.cache/conversao/l23k2/svc/beats, from Dockerfile.l23k2). Who writes down the voice now is said first.
 // Item L23t: the same against a container on this computer (fila-measure.mjs has how to start one with the VPS's limits),
 // which answers as if Cloudflare had brought the request: PROVA_SITE=http://127.0.0.1:8124 node .../prova.mjs demos
 // Needs .cache/conversao/ from L23a (ref/, homr-rec/, transkun-rec/, the Python of pyt/). Writes .cache/conversao/servico/.
@@ -277,18 +278,23 @@ async function mt3(names) {
     }
 }
 
-async function voz(numbers) {
+async function voz(args) {
     const dir = path.join(out, 'voz');
     fs.mkdirSync(dir, { recursive: true });
+    const measured = args.includes('--basicpitch') ? path.join(cache, 'l23k2/svc/beats') : path.join(root, '.cache/leve/l40b/beats');
+    const names = args.filter(a => a !== '--basicpitch');
+    console.log('the voice is written down by', JSON.stringify((await get('/health')).body?.voice ?? 'Basic Pitch (the service before L40b)'));
     const rows = [];
-    for (const n of numbers.length ? numbers : ['1', '10', '20', '30', '40']) {
-        const name = `vocadito_${n}`;
-        const entry = await convert(path.join(cache, 'l23k/vocadito-dl/Audio', `${name}.wav`), 'basicpitch', `voz ${name}`);
+    for (const n of names.length ? names : ['1', '10', '20', '30', '40']) {
+        const file = /^\d+$/.test(n) ? path.join(cache, 'l23k/vocadito-dl/Audio', `vocadito_${n}.wav`) : n;
+        const name = path.basename(file).replace(/\.(\w+)$/, (_, ext) => (ext === 'wav' ? '' : '-' + ext));
+        const entry = await convert(file, 'basicpitch', `voz ${name}`);
         if (entry.data) {
             const target = path.join(dir, `${name}.mid`);
             fs.writeFileSync(target, entry.data);
             delete entry.data;
-            entry.same_as_here = py(path.join(here, 'compare_midi.py'), target, path.join(cache, 'l23k2/svc/beats', `${name}.mid`));
+            const same = path.join(measured, `${name}.mid`);
+            if (fs.existsSync(same)) entry.same_as_here = py(path.join(here, 'compare_midi.py'), target, same);
         }
         console.log(JSON.stringify(entry));
         rows.push(entry);

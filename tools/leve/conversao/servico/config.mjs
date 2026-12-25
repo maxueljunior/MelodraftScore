@@ -31,6 +31,8 @@ export const ENGINES = {
         source: 'https://github.com/gudgud96/MR-MT3', model: 'https://github.com/magenta/mt3', reads: ['audio'], gives: 'mid' },
     // Item L23k2: a solo voice. MT3 was not trained on voices (vocadito: 19.1%, Basic Pitch 49.1%).
     basicpitch: { name: 'Basic Pitch', version: '0.4.0', license: 'Apache-2.0', source: 'https://github.com/spotify/basic-pitch', reads: ['audio'], gives: 'mid' },
+    // Item L40b: the same solo voice, asked for by the same name (basicpitch), when its weights are there (game.mjs).
+    game: { name: 'GAME', version: '1.0.3, small', license: 'MIT (code), CC BY-NC-SA 4.0 (weights)', source: 'https://github.com/openvpi/GAME', reads: ['audio'], gives: 'mid' },
 };
 
 export function settings(env = process.env) {
@@ -100,8 +102,9 @@ export function settings(env = process.env) {
             // (L23q: 2, and not L23b's 1.7: the confidence of each note, L23o, made Transkun 18% slower)
             transkunFactor: n('TRANSKUN_FACTOR', 2),
             mt3Factor: n('MT3_FACTOR', 2),
-            // (L23k2: Basic Pitch 5.4 to 6.4 s for 9 to 33 s of a voice, 30 s for 10 minutes: half of this)
-            basicpitchFactor: n('BASICPITCH_FACTOR', 0.1),
+            // (L23k2: Basic Pitch 5.4 to 6.4 s for 9 to 33 s of a voice, 30 s for 10 minutes. L40b: GAME, on a computer three
+            // times slower than the VPS, 128 s for 10 minutes and 172 s with noise)
+            basicpitchFactor: n('BASICPITCH_FACTOR', 0.15),
         },
         // Item L23h2: the peak memory of each program (MB, measured on the VPS) and what the container has for them
         // together (its 3 GB, less the service): the score lane and the audio lane run at once only when they fit.
@@ -114,8 +117,12 @@ export function settings(env = process.env) {
             // (L23q: 1497 to 1527 MB for 2 minutes of music, 1861 MB for 10: Audiveris no longer goes beside it)
             transkun: n('TRANSKUN_MB', 2000),
             mt3: n('MT3_MB', 1300),
-            basicpitch: n('BASICPITCH_MB', 800), // (L23k2: 271 to 286 MB for under a minute, 709 MB for 10 minutes)
+            basicpitch: n('BASICPITCH_MB', 900), // (10 minutes: L23k2, Basic Pitch 709 MB; L40b, GAME 703 MB)
         },
+        // Item L40b: GAME for a solo voice, with its weights in dir, a volume (game.mjs). VOICE_ENGINE=basicpitch goes back to
+        // Basic Pitch without a new image (as anything else than "game" does). A download that failed is tried again after
+        // retryS, and then four times as late each time, up to 6 hours.
+        voice: { game: (env.VOICE_ENGINE || 'game') === 'game', dir: env.GAME_DIR || '/game', url: env.GAME_URL || '', retryS: n('GAME_RETRY_S', 60), timeoutS: n('GAME_TIMEOUT_S', 600) },
         // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
         // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with
         // the token (respostas.mjs); without one, nobody reads them through the service.

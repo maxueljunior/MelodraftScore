@@ -67,8 +67,11 @@ const SERVICE = [
   { name: 'Transkun 2.0.1', license: 'MIT', note: 'Piano audio. https://github.com/Yujia-Yan/Transkun', files: [] },
   { name: 'MT3, its checkpoint "mt3" (converted to PyTorch)', license: 'Apache-2.0', note: 'Audio of other instruments, a choir or a band. Copyright Google LLC (Magenta), https://github.com/magenta/mt3.', files: [] },
   { name: 'MR-MT3 (commit 826ea84)', license: 'MIT (its code taken from MT3: Apache-2.0)', note: 'The code that runs MT3, https://github.com/gudgud96/MR-MT3.', files: ['tools/leve/mt3-licenses/MR-MT3-LICENSE'] },
-  // Item L23k2: a solo voice goes to Basic Pitch on the service (MT3 was not trained on voices).
-  { name: 'Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)', license: 'Apache-2.0', note: 'Audio of a solo voice. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
+  // Item L40b: a solo voice goes to GAME on the service, and to Basic Pitch (item L23k2) when GAME cannot. The weights are
+  // for non-commercial use: they are in no repository, image or download of this project (servico/game.mjs).
+  { name: 'GAME 1.0.3, Generative Adaptive MIDI Extractor, its small model', license: 'CC BY-NC-SA 4.0 (the model, https://creativecommons.org/licenses/by-nc-sa/4.0/); MIT (its code)',
+    note: 'Audio of a solo voice. By Team OpenVPI, https://github.com/openvpi/GAME. The model is used as its authors published it, run by ONNX Runtime 1.23.2 (MIT).', files: ['tools/leve/game-licenses/GAME-LICENSE'] },
+  { name: 'Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)', license: 'Apache-2.0', note: 'Audio of a solo voice, when GAME cannot. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];
