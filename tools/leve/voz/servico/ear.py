@@ -37,7 +37,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
-import onnxruntime
+
+# (ONNX Runtime tells Microsoft of its use unless told not to, before it is loaded: nothing leaves this service)
+os.environ['ORT_DISABLE_TELEMETRY'] = '1'
+import onnxruntime  # noqa: E402
 
 env = os.environ.get
 PORT = int(env('PORT', 8000))

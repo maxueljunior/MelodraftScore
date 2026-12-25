@@ -9,6 +9,7 @@ services:
       TUNNEL: '1'
       DATA: /data
       PYTHONPATH: /data/lib
+      ORT_DISABLE_TELEMETRY: '1'
       # The code, from the repository at one commit, and what it has to be: a new version changes both
       FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/b9d6b52a72d668d63a572af68de5079282aec639/tools/leve/voz/servico/ear.py
       SHA: d8c64eed9aea89bbab29dfaedeaf21791a5ec449a8e13b360ad04d3f1ea408af
