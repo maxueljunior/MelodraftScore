@@ -64,16 +64,25 @@ const FORGETS = 0.9998;
 /** Going on takes `LOUD` loud frames among the last `AMONG`. */
 const LOUD = 2;
 const AMONG = 10;
-/** The voice has gone and only what is around goes on: nearly all of the last moment is quieter than this part of the voice, and no louder
- *  than what is around; or, louder than that (someone began to talk), nearly all of a longer one. */
+/** The voice has gone and only what is around goes on: nearly all of the last moment (`AWAY`) is quieter than this part of the voice
+ *  (`LESS`), and no louder than what is around or, where others are heard at all (`HEARD`), than what is said low (`LOW`); or, louder than
+ *  what was around (someone began to talk), nearly all of a longer one is this `FAINT`. People say some words of a phrase much lower than
+ *  the others: with less than this, one in five phrases was cut in the middle in a quiet room (tools/leve/voz/cortes.mjs). */
 const GONE = frames(0.64);
-const LESS = 0.65;
-const ALIKE = 1.1;
+const AWAY = frames(0.96);
+const LESS = 0.6;
+const ALIKE = 1.35;
+const HEARD = 0.1;
+const LOW = 0.4;
 const LONG = frames(2);
-/** What a phrase begins with, quieter than this part of its voice for this long, was not the voice, but what is around; what is quieter
- *  still (`FAR`), for longer, is left out of the phrase. */
+const FAINT = 0.3;
+/** Of the beginning of a phrase, before it was known to be one: it is the voice, and does not count as what is around. */
+const ONSET = frames(0.12);
+/** What a phrase begins with, as low as `LOW` for `LEADS`, or quieter than this part of its voice (`LEAD`) for `SOFTLY`, was not the voice,
+ *  but what is around (many begin a phrase softly); what is quieter still (`FAR`), for longer, is left out of the phrase. */
 const LEAD = 0.75;
 const LEADS = frames(0.5);
+const SOFTLY = frames(1.5);
 const FAR = 0.25;
 const FARS = frames(1);
 
@@ -180,6 +189,9 @@ export class Phrases {
       if (this.frames.length > keep) this.frames.splice(0, this.frames.length - keep);
       if (this.run < BEGIN) return;
       this.speaking = true;
+      // (what the phrase began with is the voice, not what is around it)
+      this.around.splice(-Math.min(this.around.length, this.run + ONSET));
+      this.others = part(this.around, HIGH);
       this.paused = false;
       this.pauses = 0;
       this.voiced = this.last.slice(-this.run);
@@ -207,9 +219,9 @@ export class Phrases {
       }
     } else this.run += 1;
     if (this.frames.length > BEFORE + GONE && this.count % 5 === 0) {
-      const now = part(this.last.slice(-GONE), 0.85);
-      const gone = now < this.usual * LESS && now < this.others * ALIKE;
-      if (gone || (this.frames.length > BEFORE + LONG && part(this.last.slice(-LONG), 0.9) < this.usual * LESS)) this.run = Math.max(this.run, GONE);
+      const now = part(this.last.slice(-AWAY), 0.85);
+      const gone = now < this.usual * LESS && now < Math.max(this.others * ALIKE, this.others > this.usual * HEARD ? this.usual * LOW : 0);
+      if (gone || (this.frames.length > BEFORE + LONG && part(this.last.slice(-LONG), 0.9) < this.usual * FAINT)) this.run = Math.max(this.run, GONE);
     }
     if (this.run >= END || this.frames.length >= MOST) this.close(events);
     else if (!this.paused && this.run >= Math.min(END - 5, PAUSE + this.pauses * MORE) && this.voiced.length >= LEAST) {
@@ -220,10 +232,11 @@ export class Phrases {
 
   /** Someone else was heard first, farther away, and the voice came over it: what it began with tells how loud the room is. */
   private begins(): void {
-    const before = this.lead.findIndex((one) => one > this.usual * LEAD);
-    if (before >= LEADS) {
+    const low = this.lead.findIndex((one) => one > this.usual * LOW);
+    const before = low >= LEADS ? low : this.lead.findIndex((one) => one > this.usual * LEAD);
+    if (low >= LEADS || before >= SOFTLY) {
       this.others = Math.max(this.others, part(this.lead.slice(0, before), HIGH));
-      this.voiced = this.voiced.filter((one) => one > (this.usual * LEAD) / 2);
+      this.voiced = this.voiced.filter((one) => one > (this.usual * (low >= LEADS ? LOW : LEAD)) / 2);
     }
     const far = this.lead.findIndex((one) => one > this.usual * FAR);
     if (far < FARS || this.paused) return;

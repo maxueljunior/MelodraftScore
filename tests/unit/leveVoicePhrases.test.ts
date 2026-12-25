@@ -77,6 +77,13 @@ describe('where a phrase ends', () => {
     for (const { sound } of more) expect(sound).toEqual(last.slice(0, sound.length));
   });
 
+  it('does not take some words said low, in the middle or at the beginning, for the end', () => {
+    // (six in a row, so that what is around is known: how each one began is not it)
+    const low = inARow(voice(1.5, 0.12), voice(1, 0.04), voice(1, 0.12), nothing(1.5));
+    const soft = inARow(voice(0.8, 0.05), voice(1.5, 0.12), voice(0.8, 0.06), voice(1, 0.12), nothing(1.5));
+    expect(ends(heard(inARow(nothing(1), low, soft, low, soft, low, soft)))).toHaveLength(6);
+  });
+
   it('waits for who hesitates', () => {
     const told = heard(inARow(nothing(1), voice(1, 0.1), nothing(0.45), voice(1, 0.1), nothing(1.5))).filter((one) => one.type !== 'more');
     expect(told.map(({ type }) => type)).toEqual(['start', 'pause', 'resume', 'pause', 'end']);

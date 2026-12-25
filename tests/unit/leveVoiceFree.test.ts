@@ -18,7 +18,8 @@ test('what is said freely gives its notes and requests, and what is said to some
   const wrong: string[] = [];
   let all = 0;
   for (const lang of ['pt', 'en'] as const)
-    for (const [group, rows] of Object.entries(phrases[lang]))
+    // (the last batch is measured with what the server says each phrase asks for: tools/leve/voz/RESULTADO-FALA-LIVRE.md)
+    for (const [group, rows] of Object.entries(phrases[lang]).filter(([one]) => one !== 'guarda4'))
       for (const { say, written, events } of rows) {
         all += 1;
         const got = come(say, lang, written);

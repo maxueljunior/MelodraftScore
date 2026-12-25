@@ -6,6 +6,8 @@ A faixa de voz (item L26 de `docs/LEVE.md`) manda o som da frase para um serviç
 - **Onde roda:** no servidor maior do usuário (Hostinger KVM 8), no projeto Docker `melodraft-voz`.
 - **O código:** `tools/leve/voz/servico/ear.py`; o projeto, `tools/leve/voz/servico/compose.yml`; a medida, `medir.py` na mesma pasta.
 - **O reconhecedor:** Parakeet TDT 0.6B v3, da NVIDIA (CC BY 4.0), aberto; em português, a versão ajustada ao português do Brasil. Roda no processador, sem placa de vídeo e sem cota de ninguém.
+- **O modelo do pedido:** no fim da frase, um segundo modelo, bem menor, diz o que ela pede, entre 39 tipos ("mais devagar", "apaga", "escreve"), e quanto tem de certeza. É o multilingual-e5-small, de pesquisadores da Microsoft (MIT), com metade das camadas, ensinado para isto (`tools/leve/voz/intencao/`): 19 MB e 2 ms por frase. Se ele faltar, o serviço segue sem ele, e valem só as regras do navegador.
+- **Quanto acerta:** `tools/leve/voz/RESULTADO-FALA-LIVRE.md`.
 
 **Aquele servidor tem outros sistemas em uso (nginx, o Converter, `monitoring`): só se mexe no projeto `melodraft-voz`.** Nada de reiniciar a máquina, mudar o firewall, atualizar pacotes ou o Docker, nem `docker system prune`.
 
@@ -35,7 +37,7 @@ O serviço leva 0,19 s por resposta com uma pessoa. O que mais pesou, e como fic
 
 ## Privacidade
 
-O som de uma frase fica só na memória, até 12 s depois do último pedaço. Nem ele nem o texto vão para o disco ou para o registro, que só tem contagens. O endereço de quem fala só existe como um código, com uma chave nova a cada início. O serviço só responde aos endereços do Melodraft (`ORIGINS`).
+O som de uma frase fica só na memória, até 12 s depois do último pedaço. Nem ele nem o texto vão para o disco ou para o registro, que só tem contagens. O endereço de quem fala só existe como um código, com uma chave nova a cada início. O serviço só responde aos endereços do Melodraft (`ORIGINS`). A biblioteca que roda os modelos (ONNX Runtime 1.32) mandaria dados de uso à Microsoft por padrão; `ORT_DISABLE_TELEMETRY=1`, no `ear.py` e no `compose.yml`, desliga isso (conferido: sem ela, criava uma identificação e uma fila de envio no disco; com ela, nada).
 
 ## Pôr uma versão nova
 
@@ -43,13 +45,15 @@ O som de uma frase fica só na memória, até 12 s depois do último pedaço. Ne
 2. No `compose.yml`, trocar o commit em `FROM` e o `SHA` (`sha256sum tools/leve/voz/servico/ear.py`): o serviço recusa um arquivo que não seja aquele.
 3. Conferir que o Converter não tem conversão andando nem na fila: `curl https://convert.melodraft.com/health`.
 4. Mandar o `compose.yml` para o projeto `melodraft-voz`: no painel da Hostinger, em Docker Manager; ou, pelo conector, `vps_docker_create` com o texto do arquivo (até 8192 letras: sem os comentários).
-5. Esperar `https://voice.melodraft.com/health` responder (menos de um minuto; enquanto isso a faixa diz que o reconhecedor não respondeu) e conferir que os outros projetos não reiniciaram.
+5. Esperar `https://voice.melodraft.com/health` responder (menos de um minuto, ou uns 90 segundos quando há modelo novo para baixar; enquanto isso a faixa diz que o reconhecedor não respondeu) e conferir que os outros projetos não reiniciaram.
 
 Na primeira vez, o `key` escreve no registro uma chave pública; o token do túnel vai em `TOKEN_BOX`, fechado com ela, e fica no volume `secret`. Nas outras, não precisa.
 
+O código e os modelos ficam guardados no volume `data`: reiniciar não depende do GitHub. Uma instalação do zero depende, porque baixa o `ear.py` e o modelo do pedido do repositório, pelo commit.
+
 ## Medir
 
-`python tools/leve/voz/servico/medir.py https://voice.melodraft.com pt 1,4,8 30 <pasta com frases em .npy>`, com o Converter parado, subindo aos poucos. De um endereço só, para mais de 8 pessoas é preciso subir `PEOPLE_PER_ADDRESS` durante o teste, e voltar depois.
+`python tools/leve/voz/servico/medir.py https://voice.melodraft.com pt 1,4,8 30 <pasta com frases em .npy>`, com o Converter parado, subindo aos poucos. De um endereço só, para mais de 8 pessoas é preciso subir `PEOPLE_PER_ADDRESS` durante o teste, e voltar depois. Um programa próprio precisa dizer quem é: o Cloudflare recusa o cliente padrão do Python (`urllib`, erro 1010), e aceita o `curl`, o Node e o `http.client`.
 
 ## Desligar e apagar
 
