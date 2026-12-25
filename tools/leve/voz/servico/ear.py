@@ -438,8 +438,7 @@ class Handler(BaseHTTPRequestHandler):
                 one = phrases[name] = Phrase(lang, who)
                 counts['phrases'] += 1
                 counts['most'] = max(counts['most'], len(speaking) + 1)
-            elif one.who != who:
-                raise Refused(404)
+            # (its random name says whose phrase it is: a phone or a VPN may change address in the middle of it)
             minutes[who] = minutes.get(who, 0) + len(body) / 2 / RATE / 60
         with one.lock:
             if int(at) != len(one.sound):
