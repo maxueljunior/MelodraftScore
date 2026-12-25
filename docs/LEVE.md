@@ -72,9 +72,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
 - [ ] **L42. As colcheias lidas como semicolcheias [Opus, xhigh]**: relato de uma usuária (2026-12-25): 9 de 27 compassos errados, e só eles não fecham a conta; usar isso para reler e corrigir (registro, L42).
 - [ ] **L42b. Os compassos que não fecham [Opus, high]**: depois do Converter, dizer quais são e, se dobrar as figuras resolve, oferecer isso num toque (registro, L42).
+- [ ] **L40c. A publicação da Voz, do L41, do L42 e do L42b [Opus, high]**: autorizada pelo usuário em 2026-12-25, sem novo ok, com os testes passando; o que criar no servidor e como voltar atrás: registro, L40b.
 - [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, L30 a L35, L40 e L41: na voz, com as notas certas, só 38% no compasso certo).
 - [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
-- [ ] **L40c. A publicação das melhorias do áudio (com o usuário: pedir o ok) [Opus, high]**: o GAME na Voz (L40b) e o que os itens acima fizerem; o que criar no servidor e como voltar atrás: registro, L40b.
+- [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34 e o L23k5.
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4 (registro, L42).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
