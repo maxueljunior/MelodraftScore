@@ -197,6 +197,24 @@ test('the notes are in the score while the phrase is still being said', async ()
   await close();
 });
 
+test('a note that takes the place of another while it is said does not say anything was undone, and an article is not shown as a note', async () => {
+  const { page, wrong, dictate, close } = await band({ reducedMotion: 'reduce' });
+  await page.evaluate(() => {
+    const told = ((window as unknown as { told: string[] }).told = []) as string[];
+    new MutationObserver(() => told.push(document.querySelector('#toast')!.textContent!)).observe(document.querySelector('#toast')!, { childList: true });
+  });
+  await start(page);
+  // (quarter notes until the end says what they are)
+  await dictate('uma escadinha de dó até sol em colcheia', 'Escrito: dó, ré, mi, fá, sol');
+  await expect(status(page)).toContainText('Altura: G4; Duração: Colcheia; Voz: 1; Compasso: 1; Batida: 3');
+  await page.locator('.speech [data-spoken="en"]').click();
+  await dictate('A write down a G, an A, and then a B.', 'Escrito: G, A, B');
+  await expect(page.locator('.speech-heard b')).toHaveText(['G,', 'A,', 'B.']);
+  expect((await page.evaluate(() => (window as unknown as { told: string[] }).told)).filter((one) => one.startsWith('Desfeito'))).toEqual([]);
+  expect(wrong).toEqual([]);
+  await close();
+});
+
 test('without the microphone the band says what to do, and hears once it is there', async () => {
   const { page, ear, wrong, dictate, close } = await band();
   const fails = (name: string) => page.evaluate((why) => void ((window as unknown as Say).micFails = why), name);

@@ -1403,15 +1403,16 @@ function takeSizes(score: OpenScore, result: ShownNotation): void {
   view.resize(score.sizes);
 }
 
-/** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */
-function undoRedo(redo: boolean): void {
+/** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown; `quiet` where nobody asked for it (the voice band
+ *  putting another note in place of one it had written). */
+function undoRedo(redo: boolean, quiet = false): void {
   const score = current;
   if (!score || !(redo ? score.parts.redo : score.parts.undo)) return;
   // Item L9c: in turn with the note input's actions and the selection's requests (the keys' order), by the engine's
   // leve_undo, the function leve_action's Undo and Redo call (item L9a); the selection after it is asked for again
   const run = selectionQueue.then(() =>
     partsAction(score, [redo ? 'redo' : 'undo']).then((result) => {
-      if (result) tell(undoTitle(redo, redo ? result.parts.undo : result.parts.redo, true));
+      if (result && !quiet) tell(undoTitle(redo, redo ? result.parts.undo : result.parts.redo, true));
     }),
   );
   selectionQueue = run.catch(() => {});
@@ -3598,7 +3599,7 @@ function setVoiceOpen(open: boolean): void {
         place: () => current?.parts.index ?? 0,
         edits: () => current?.rev ?? 0,
         undo: async () => {
-          undoRedo(false);
+          undoRedo(false, true);
           // (the selection after it, with the toolbar, is asked for once it is done)
           for (let queue: unknown = null; queue !== selectionQueue; await queue) queue = selectionQueue;
         },

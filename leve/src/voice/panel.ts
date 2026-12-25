@@ -502,10 +502,13 @@ export class VoicePanel {
     const line = this.find('.speech-heard');
     const inside = line.firstElementChild!;
     const letters = new Set(events.flatMap((event) => (event.startsWith('@') ? [] : [...event.replace(/[@~].*/, '').matchAll(/[A-G]/g)].map(([letter]) => letter))));
-    const pieces = text.split(/(?<=\s)/).map((word) => {
+    const words = text.split(/(?<=\s)/);
+    const pieces = words.map((word, i) => {
       const name = word.trim().replace(/[^\p{L}]/gu, '');
       const letter = this.spoken === 'pt' ? NAMED[name.toLowerCase().normalize('NFC')] : /^[A-G]$/.test(name) ? name : undefined;
       if (!letter || !letters.has(letter)) return word;
+      // ("A little run from C to G": the article)
+      if (letter === 'A' && word === 'A ' && !/[^.?!\s]\s*$/.test(words[i - 1] ?? '') && !/^(?:sharp|flat|natural|major|minor|and|then|[B-G]\b)/.test(words[i + 1])) return word;
       const strong = document.createElement('b');
       strong.textContent = word;
       return strong;
