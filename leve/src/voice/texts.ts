@@ -29,6 +29,8 @@ export interface VoiceTexts {
   doubt: string;
   /** In braces: {notes}. */
   doubtHint: string;
+  /** After what was done and is no note. */
+  isIt: string;
   unsure: string;
   unsureHint: string;
   cannot: string;
@@ -136,6 +138,7 @@ const pt: VoiceTexts = {
   done: 'Feito',
   doubt: 'Em dúvida',
   doubtHint: 'Escrevi {notes}. Era isso?',
+  isIt: 'Era isso?',
   unsure: 'Não entendi',
   unsureHint: 'Nada foi escrito. Tente de outro jeito.',
   cannot: 'Não deu',
@@ -234,6 +237,7 @@ const en: VoiceTexts = {
   done: 'Done',
   doubt: 'In doubt',
   doubtHint: 'I wrote {notes}. Is that right?',
+  isIt: 'Is that right?',
   unsure: 'Not understood',
   unsureHint: 'Nothing was written. Try another way.',
   cannot: 'Not possible',

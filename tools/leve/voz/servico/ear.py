@@ -5,6 +5,7 @@ The app sends the sound of a phrase in short requests, one after another, each w
     POST /hear?phrase=<random name>&from=<samples already sent>&lang=pt|en[&well=1][&end=1]     body: 16,000 samples a second, 16 bits, one channel
       200 {"text": "então põe um dó", "heard": 23040, "since": 0.4}     the text of the whole phrase so far, and how long before the end of
       (well: at a pause; end: nothing else comes of this phrase)        the sound its last word began
+      at the end also "asks": ["slower", 0.97]              what it asks for, of the kinds in intent/kinds.txt, and how likely that is
       409 {"have": 12800}                                   it has another part of the phrase: send again from there
       503 {"busy": true}                                    too many people are speaking
     GET /health
@@ -15,6 +16,9 @@ the phrase goes on. A long phrase is closed at its pauses and only the rest is h
 
 The recognizer runs here, and not by a library for it, for three reasons: it is twice as fast (the part that predicts the next word runs
 only for a new word), it hears better what it is helped with, and the same weights hear quickly or carefully.
+
+What a phrase asks for is told by a second and much smaller model (Meaning), taught with thousands of ways of saying each thing: the rules in
+the app know which note and how many measures, and could never have all the ways of asking for them.
 
 Nothing said is kept: the sound of a phrase lives in memory, for at most KEEP seconds after its last request, and neither it nor its text
 is ever written to a disk or to the log, which has only counts. An address is known only by a keyed hash, with a key new at each start.
@@ -27,6 +31,7 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -81,6 +86,12 @@ WORDS = {
     + [f'{a} {b}' for a in NOTES['pt'] for b in [*NOTES['pt'], 'sustenido', 'bemol', 'maior', 'menor', 'agudo', 'grave'] if a != b],
     'en': 'C sharp|F sharp|B flat|E flat|A flat|quarter note|eighth notes|eighth note|sixteenth notes|half note|triplet|chord'.split('|'),
 }
+CODE = 'https://raw.githubusercontent.com/maxueljunior/MelodraftScore/'
+# The model that tells what is asked for, in this repository at one commit
+INTENT = ('db91689c0dd00eadff074553778f7f2be971c68e', {
+    'intent.int8.onnx': '71d7d79dcf5c71745b2e4b1e0e5f3bffbd245c872213e6122777003b5938181e',
+    'kinds.txt': '61f2cd36a753d469c0bb90825217aa3d3dcc4d8d63d731beb2e1977a914a6414',
+    'pieces.txt': '85dc25b3fcfb5e246b47d5c4115c62c2250fcfbe3d6ce5a356d05f839ce28461'})
 SCORE = float(env('WORDS_SCORE', 3))
 # How many ways of hearing a phrase are followed to its end: quickly, and carefully
 QUICK = int(env('QUICK', 3))
@@ -279,6 +290,58 @@ class Ear:
         return [word for word in words if word[0]]
 
 
+class Meaning:
+    """What a phrase asks for: multilingual-e5-small, by Microsoft researchers (MIT), with half its layers and only the words of these two
+    languages, taught for this (tools/leve/voz/intencao/)"""
+    def __init__(self):
+        folder = env('INTENT', '')
+        if not folder:
+            folder = f'{DATA}/intent-{INTENT[0][:12]}'
+            for name, want in INTENT[1].items():
+                fetch(folder, name, f'{CODE}{INTENT[0]}/tools/leve/voz/servico/intent/{name}', want)
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = options.inter_op_num_threads = 1
+        self.run = onnxruntime.InferenceSession(f'{folder}/intent.int8.onnx', options, providers=['CPUExecutionProvider']).run
+        with open(f'{folder}/kinds.txt', encoding='utf-8') as f:
+            self.kinds = f.read().split()
+        # A piece of a word and how common it is, by line; the first three begin a phrase, end it, and stand for what is in no piece
+        with open(f'{folder}/pieces.txt', encoding='utf-8') as f:
+            rows = [line.rsplit('\t', 1) for line in f.read().split('\n') if line]
+        self.pieces = {piece: (i, float(rank)) for i, (piece, rank) in enumerate(rows)}
+        self.most = max(map(len, self.pieces))
+        self.unknown = min(rank for _, rank in self.pieces.values()) - 10
+
+    def cut(self, text):
+        """The likeliest way to put the text together from the pieces there are (as SentencePiece's unigram model does)"""
+        text = '\u2581' + '\u2581'.join(unicodedata.normalize('NFKC', text).split())
+        best = [(0.0, 0, 0)] + [(-1e18, 0, 0)] * len(text)
+        for at in range(len(text)):
+            score = best[at][0]
+            for end in range(at + 1, min(len(text), at + self.most) + 1):
+                piece = self.pieces.get(text[at:end])
+                if piece is None and end > at + 1:
+                    continue
+                one, rank = piece or (2, self.unknown)
+                if score + rank > best[end][0]:
+                    best[end] = (score + rank, at, one)
+        ids, at = [], len(text)
+        while at:
+            _, before, one = best[at]
+            # (what is in no piece is one thing, however long)
+            if not (one == 2 and ids and ids[-1] == 2):
+                ids.append(one)
+            at = before
+        return [0, *ids[::-1], 1]
+
+    def of(self, text):
+        if len(text) < 2:
+            return None
+        ids = self.cut('query: ' + text)[:96]
+        out = likely(self.run(None, {'ids': np.array([ids], np.int64)})[0])[0]
+        one = int(out.argmax())
+        return [self.kinds[one], round(float(np.exp(out[one])), 2)]
+
+
 class Phrase:
     def __init__(self, lang, who):
         self.lang, self.who = lang, who
@@ -321,6 +384,7 @@ minutes = {}
 day = [0]
 counts = dict(phrases=0, requests=0, sound=0.0, work=0.0, slowest=0.0, busy=0, most=0)
 key = secrets.token_bytes(32)
+meaning = None
 ears = {}
 
 
@@ -516,7 +580,9 @@ class Handler(BaseHTTPRequestHandler):
             counts['work'] += ended - began
             counts['slowest'] = max(counts['slowest'], ended - started)
         since = len(one.sound) / RATE - said[-1][2] if said else 0
-        return dict(text=' '.join(word for word, *_ in said), since=round(since, 2), heard=len(one.sound), ms=round((ended - started) * 1000))
+        text = ' '.join(word for word, *_ in said)
+        asks = meaning.of(text) if asked.get('end') and meaning else None
+        return dict(text=text, since=round(since, 2), heard=len(one.sound), ms=round((time.monotonic() - started) * 1000), **(dict(asks=asks) if asks else {}))
 
 
 def tell():
@@ -537,6 +603,14 @@ class Server(ThreadingHTTPServer):
 
 
 if __name__ == '__main__':
+    # (without it the phrases are heard all the same, and the app has its rules)
+    try:
+        meaning = Meaning()
+        meaning.of('dó')
+        print('knows', len(meaning.kinds), 'kinds', flush=True)
+    except (Exception, SystemExit) as error:
+        meaning = None
+        print('no kinds:', type(error).__name__, flush=True)
     for lang in env('LANGS', 'pt,en').split(','):
         ears[lang] = Ear(lang)
         ears[lang].hear(np.zeros(RATE, np.float32), QUICK)

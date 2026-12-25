@@ -224,6 +224,63 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
   return all < 10 && has(line, without[0]) ? ['@cannot:removeMeasure'] : null;
 }
 
+const NAMES: [RegExp, string][] = [[/al+egr[oe]t+o/i, 'Allegretto'], [/al+egr[oe]/i, 'Allegro'], [/andantin[oe]/i, 'Andantino'], [/andante/i, 'Andante'], [/ad[aá]gi?o/i, 'Adagio'], [/moderad?t?o/i, 'Moderato'], [/pr[eé]stis+imo/i, 'Prestissimo'], [/pr[eé]st[oe]/i, 'Presto'], [/viva(?:ce|che|z)/i, 'Vivace'], [/larghet+o/i, 'Larghetto'], [/largo/i, 'Largo'], [/lento/i, 'Lento'], [/\bgrave\b/i, 'Grave']];
+const LOUDNESS: Record<string, string> = { dyn_soft: 'p', dyn_very_soft: 'pp', dyn_loud: 'f', dyn_very_loud: 'ff', dyn_mid: 'mf' };
+
+/** The same, of a phrase that is known to ask for it (`kind`, intent.ts), whatever its words: only what goes with it is looked for. Null when that
+ *  was not said, or when the kind is not one of the score's. */
+export function ofKind(kind: string, line: string, lang: VoiceLang): string | null {
+  const pt = lang === 'pt';
+  const n = NUMBER[lang];
+  const here = has(line, HERE[lang]) ? ':here' : '';
+  const said = [...line.matchAll(new RegExp(`(?<![\\p{L}\\d])${n}(?![\\p{L}\\d])`, 'giu'))].map(([one]) => one);
+  // ("um" and "a" are numbers only when there is no other)
+  const sure = said.filter((one) => !/^(?:uma?|an?|one)$/i.test(one));
+  const numbers = (sure.length ? sure : said).map((one) => numberIn(one, lang));
+  if (kind === 'key') {
+    const named = has(line, KEY[lang].replace(pt ? '(maior|menor))?' : '(major|minor))?', pt ? '(maior|menor))' : '(major|minor))'));
+    const signs = has(line, pt ? `(${n}) (sustenidos?|bem[oó]is|bemol)` : `(${n}|an?) (sharps?|flats?)`);
+    if (!named && !signs && has(line, pt ? 'sem (?:nenhum )?(?:sustenidos?|bemol|bem[oó]is|acidentes?|nada)|limp[ao]' : 'no (?:sharps?|flats?|accidentals)|without (?:any )?(?:sharps?|flats?)|clean')) return `@key:0${here}`;
+    // ("em sol": a major one)
+    const plain = named ?? (signs ? null : has(line, pt ? `(?:em|pra|para|tom de|armadura de) ${KEY.pt}` : `(?:in|to|key of) ${KEY.en}`));
+    if (plain) {
+      const fifths = fifthsOf(plain, 1);
+      return fifths === null ? '@cannot:key' : `@key:${fifths}${here}`;
+    }
+    const many = signs ? numberIn(signs[1], lang) : 0;
+    return many > 0 && many <= 7 ? `@key:${/^s/i.test(signs![2]) ? many : -many}${here}` : null;
+  }
+  if (kind === 'time') {
+    const two = /(?<!\d)(\d{1,2}) ?[/xX-] ?(\d{1,2})(?!\d)/.exec(line) ?? has(line, `(${n})(?: (?:por|barra|sobre|x|over|by|slash) |[ -])(${n}${pt ? '' : '|quarters?|half'})`);
+    const [over, under] = two ? [numberIn(two[1], lang), /^quarter/i.test(two[2]) ? 4 : /^half/i.test(two[2]) ? 2 : numberIn(two[2], lang)] : [numbers.find((one) => one > 1) ?? 0, 4];
+    if (over) return TIMES.includes(`${over}/${under}`) ? `@time:${over}/${under}${here}` : '@cannot:time';
+    const kindOf = has(line, pt ? '(valsa|ternário)|(marcha|binário)|(quaternário|comum)' : '(waltz)|(march)|(common)');
+    return kindOf ? `@time:${kindOf[1] ? '3/4' : kindOf[2] ? '2/4' : '4/4'}${here}` : null;
+  }
+  if (kind === 'tempo_is' || kind === 'faster' || kind === 'slower') {
+    const bpm = numbers.findLast((one) => one >= 20 && one <= 400);
+    if (bpm) return `@tempo:${bpm}${here}`;
+    const name = NAMES.find(([word]) => word.test(line))?.[1];
+    if (name) return `@tempo:${name}${here}`;
+    // ("tá muito rápido, marca pra ficar mais devagar": what it is to be, not what it is)
+    const slower = has(line, pt ? 'mais (?:lent|devagar|calm|tranquil|arrastad)\\p{L}*|desaceler\\p{L}*|segura|freia|(?:tá|está|muito) (?:rápid|corrid|aceler|depressa)\\p{L}*' : 'slower|slow(?: \\w+)? down|(?:too|so) (?:fast|quick|rushed)|calmer|ease up|easier');
+    const faster = has(line, pt ? 'mais (?:rápid|ligeir|depressa|animad|aceler|agit)\\p{L}*|(?<!des)aceler\\p{L}*|(?:tá|está|muito) (?:lent|devagar|arrastad|parad)\\p{L}*' : 'faster|speed(?: \\w+)? up|quicker|(?:too|so) slow|pick(?: \\w+)? up|livelier|drag\\w*');
+    if (kind === 'tempo_is' && !slower && !faster) return null;
+    return `@tempo:${slower && !faster ? '-' : faster && !slower ? '+' : kind === 'slower' ? '-' : '+'}${here}`;
+  }
+  if (kind === 'measures') {
+    if (has(line, pt ? 'par' : 'couple|pair')) return '@measures:2';
+    const many = numbers.find((one) => one > 0 && one <= 200) ?? 0;
+    const some = has(line, pt ? 'compassos|medidas' : 'measures|bars');
+    return `@measures:${many > 1 ? many : some ? 4 : 1}`;
+  }
+  if (kind in LOUDNESS) {
+    const word = has(line, pt ? '(?:um |em |de )(forte|piano)' : '(?:an? |in |to |at )(forte|piano)')?.[1].toLowerCase()[0];
+    return `@dynamic:${dynamicIn(line, lang)?.dynamic ?? word ?? LOUDNESS[kind]}`;
+  }
+  return null;
+}
+
 /** A dynamic by its name, for the note just written or the first of those said with it. */
 export function dynamicIn(line: string, lang: VoiceLang): { dynamic: string; rest: string } | null {
   const pt = lang === 'pt';

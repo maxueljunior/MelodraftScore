@@ -1,6 +1,7 @@
 // Item L26h: the ear, on our own server (tools/leve/voz/servico/ear.py): a phrase goes there while it is being said, each request with what was
 // said since the last one, and each answer has the text of all of it so far. Nothing is kept there.
 import { VOICE_ADDRESS } from '../addresses';
+import type { Kind } from './intent';
 import { RATE } from './resample';
 
 /** Why it does not answer: too many people are speaking, or it cannot be reached. */
@@ -8,8 +9,8 @@ export type Lost = 'busy' | 'off';
 
 export interface HearingHost {
   /** The text of a phrase so far; `all`: it is over, and this is the text of all of it. `since`: how many seconds of sound there were from
-   *  its last word on. */
-  said(id: number, text: string, all: boolean, since: number): void;
+   *  its last word on. `asks`: once it is over, what kind of thing it asks for (intent.ts). */
+  said(id: number, text: string, all: boolean, since: number, asks?: Kind): void;
   /** What was being said is lost, and so is what comes, until it answers again. */
   lost(why: Lost): void;
 }
@@ -106,7 +107,7 @@ export class Remote {
         cache: 'no-store',
         signal: AbortSignal.timeout(PATIENCE),
       })
-        .then(async (response) => ({ status: response.status, said: (await response.json()) as { text?: string; since?: number; have?: number } }))
+        .then(async (response) => ({ status: response.status, said: (await response.json()) as { text?: string; since?: number; have?: number; asks?: Kind } }))
         .catch(() => null);
       one.asking = false;
       if (going.get(id) !== one) return;
@@ -122,7 +123,7 @@ export class Remote {
         one.since = answer.said.since ?? 0;
         const all = over && one.sound.length <= one.sent;
         if (all) going.delete(id);
-        host.said(id, one.text, all, one.since);
+        host.said(id, one.text, all, one.since, all ? answer.said.asks : undefined);
         continue;
       }
       one.tries += 1;

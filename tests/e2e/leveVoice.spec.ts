@@ -25,8 +25,9 @@ test.afterAll(async () => {
 type Say = { say(audio: string, loud?: number, forEver?: boolean): Promise<number>; micFails?: string; micOpen(): boolean };
 /** The server that hears, as the test wants it. */
 interface Ear {
-  /** What is said next. */
+  /** What is said next, and what the server says it asks for, if it says so. */
   hears: string;
+  asks?: [string, number];
   /** Milliseconds each answer takes. */
   takes: number;
   /** It has no room, it does not answer, or it has forgotten the phrase: for so many requests. */
@@ -41,7 +42,7 @@ interface Ear {
 const SAID = 1.1;
 async function hearing(context: BrowserContext): Promise<Ear> {
   const ear: Ear = { hears: '', takes: 20, busy: 0, down: 0, forgets: 0, asked: [], phrases: 0 };
-  const kept = new Map<string, { samples: number; text: string }>();
+  const kept = new Map<string, { samples: number; text: string; asks?: [string, number] }>();
   await context.route('https://voice.melodraft.com/**', async (route) => {
     const at = new URL(route.request().url());
     const answer = (status: number, body: object): Promise<void> =>
@@ -62,7 +63,7 @@ async function hearing(context: BrowserContext): Promise<Ear> {
     let one = kept.get(name);
     if (!one && from) return answer(409, { have: 0 });
     if (!one) {
-      kept.set(name, (one = { samples: 0, text: ear.hears }));
+      kept.set(name, (one = { samples: 0, text: ear.hears, asks: ear.asks }));
       ear.phrases += 1;
     }
     if (from !== one.samples) return answer(409, { have: one.samples });
@@ -71,7 +72,7 @@ async function hearing(context: BrowserContext): Promise<Ear> {
     const over = at.searchParams.has('end') || at.searchParams.has('well');
     const text = over ? one.text : words.slice(0, Math.ceil(words.length * Math.min(1, one.samples / 16000 / SAID))).join(' ');
     if (ear.takes) await new Promise((done) => setTimeout(done, ear.takes));
-    return answer(200, { text, since: 0.2, heard: one.samples, ms: ear.takes });
+    return answer(200, { text, since: 0.2, heard: one.samples, ms: ear.takes, ...(at.searchParams.has('end') && one.asks ? { asks: one.asks } : {}) });
   });
   return ear;
 }
@@ -758,6 +759,27 @@ test('measures, key, time, tempo and dynamics are asked for by voice, each taken
   for (let i = 0; i < 7; i += 1) await dictate('apaga isso', 'Frase desfeita');
   await expect(status(page)).toContainText('Compasso: 1; Batida: 4');
   await expect.poll(speed).toEqual([]);
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('what is asked for in words of one’s own is done when the server knows what it is, and a doubt is said', async () => {
+  const { page, ear, wrong, dictate, close } = await band({ reducedMotion: 'reduce' });
+  await start(page);
+  await dictate('dó ré mi', 'Escrito: dó, ré, mi');
+  ear.asks = ['faster', 0.95];
+  await dictate('nossa, isso aí tá se arrastando demais', 'Andamento: um pouco mais rápido.');
+  await expect(page.locator('#speech')).not.toHaveAttribute('data-mood', 'doubt');
+  // (the last note: a quarter becomes a half)
+  ear.asks = ['longer', 0.5];
+  await dictate('esse aí merecia respirar mais', 'Figura: mínima. Era isso?');
+  await expect(page.locator('#speech')).toHaveAttribute('data-mood', 'doubt');
+  await expect(status(page)).toContainText('Altura: E4; Duração: Mínima; Voz: 1; Compasso: 1; Batida: 3');
+  // (it knows what is wanted, and not of which note)
+  ear.asks = ['set_nth', 0.95];
+  await dictate('troca aquilo ali');
+  await expect(page.locator('#speech')).toHaveAttribute('data-mood', 'unsure');
+  await expect(status(page)).toContainText('Altura: E4; Duração: Mínima');
   expect(wrong).toEqual([]);
   await close();
 });

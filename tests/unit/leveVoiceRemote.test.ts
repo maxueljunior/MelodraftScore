@@ -24,7 +24,7 @@ class Server {
     const have = this.kept.get(name) ?? 0;
     if (Number(at.searchParams.get('from')) !== have) return json(409, { have });
     this.kept.set(name, have + body!.length);
-    return json(200, { text: `${have + body!.length}`, since: 0.1, heard: have + body!.length, ms: 1 });
+    return json(200, { text: `${have + body!.length}`, since: 0.1, heard: have + body!.length, ms: 1, asks: ['write', 0.9] });
   };
 }
 const server = { now: new Server() };
@@ -126,4 +126,13 @@ test('the sound at 48000 or 44100 comes out the same whatever the pieces, and wh
     expect(Math.max(...pieces.map((value, i) => Math.abs(value - whole[i])))).toBeLessThan(1e-5);
     expect(loud(through(tone(10000), 128))).toBeLessThan(0.01);
   }
+});
+
+test('what the phrase asks for is told only once it is over', async () => {
+  const asks: unknown[] = [];
+  const remote = new Remote({ said: (_, __, ___, ____, kind) => void asks.push(kind), lost: () => {} });
+  remote.hear(1, sound(0.5), 0, 'pt', 'more');
+  await vi.waitFor(() => expect(asks).toHaveLength(1));
+  remote.hear(1, sound(1), 0, 'pt', 'end');
+  await vi.waitFor(() => expect(asks).toEqual([undefined, ['write', 0.9]]));
 });

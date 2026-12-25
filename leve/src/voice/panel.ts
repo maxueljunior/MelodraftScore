@@ -8,6 +8,7 @@ import './panel.css';
 import { Ears, type EarsProblem } from './ears';
 import { GLYPHS, headFor, noteSvg } from './glyphs';
 import { follow, settled, type About } from './free';
+import { decide, type Kind } from './intent';
 import { Native, hasNative } from './native';
 import type { PhraseEvent } from './phrases';
 import { ScorePen } from './pen';
@@ -48,6 +49,8 @@ interface Said {
   tail: number;
   fresh: boolean;
   all: boolean;
+  /** Once it is over, what kind of thing it asks for. */
+  asks?: Kind;
   /** The score before it. */
   about?: About;
   /** Its notes in the score, and those last understood, which may still change. */
@@ -193,7 +196,7 @@ export class VoicePanel {
         this.announce(texts.lost);
       },
     });
-    const hears: HearingHost = { said: (id, text, all, tail) => this.said(id, text, all, tail), lost: (why) => this.away(why) };
+    const hears: HearingHost = { said: (id, text, all, tail, asks) => this.said(id, text, all, tail, asks), lost: (why) => this.away(why) };
     this.remote = new Remote(hears);
     this.native = new Native({ ...hears, lost: () => this.trouble('unsupported') }, () => {
       this.begins();
@@ -762,11 +765,11 @@ export class VoicePanel {
   }
 
   /** What was heard of a phrase so far. */
-  private said(id: number, text: string, all: boolean, tail = 0): void {
+  private said(id: number, text: string, all: boolean, tail = 0, asks?: Kind): void {
     const turn = this.waiting.get(id);
     if (!turn || !('text' in turn)) return;
     if (text !== turn.text) this.heardAt = performance.now();
-    Object.assign(turn, { text, all, tail, fresh: true });
+    Object.assign(turn, { text, all, tail, asks, fresh: true });
     if (this.native.open) {
       this.saidSince = all ? 0 : this.saidSince;
       this.quietSince = all ? performance.now() : 0;
@@ -820,7 +823,8 @@ export class VoicePanel {
     turn.about ??= { written: writer.written(), octave: writer.octave, length: `${duration}${dots ? '.' : ''}`, wrong: performance.now() - this.wrongAt < STILL };
     // (of someone farther away, only what can be nothing but music)
     const far = turn.far && !turn.mine.length;
-    const step = far ? { notes: [], then: understand(text, spoken), doubt: false, lost: false } : follow(text, spoken, turn.about, turn.mine, all);
+    const rules = far ? { notes: [], then: understand(text, spoken), doubt: false, lost: false } : follow(text, spoken, turn.about, turn.mine, all);
+    const step = far || !all ? rules : decide(rules, turn.asks, text, spoken, turn.about);
     const notes = all ? step.notes : settled(step.notes, turn.before, text, turn.tail, spoken);
     turn.before = step.notes;
     const [before, track] = (turn.from ??= [writer.octave, writer.track]);
@@ -885,7 +889,9 @@ export class VoicePanel {
       return;
     }
     this.feel(step.doubt ? 'doubt' : 'done');
-    if (step.doubt) this.announce(filled(texts.doubtHint, { notes: wrote.join(', ') }));
+    // ("Tempo: a little faster. Is that right?")
+    const announce = (line: string): void => this.announce(step.doubt ? `${line} ${texts.isIt}` : line);
+    if (step.doubt && wrote.length) this.announce(filled(texts.doubtHint, { notes: wrote.join(', ') }));
     else if (wrote.length) {
       // (the words are under the notes already: the line teaches what to say next, the first times)
       this.tell(filled(/^@(?:fix|set|mark)/.test(step.then[0] ?? '') ? texts.fixed : texts.wrote, { notes: wrote.join(', ') }));
@@ -904,22 +910,22 @@ export class VoicePanel {
         before === writer.octave ? '' : filled(texts.octaveNow, octaveEnds(writer.octave, spoken)),
         events.some((event) => event.startsWith('@duration:')) ? filled(texts.lengthNow, { length: this.find('.speech-length').textContent ?? '' }) : '',
       ].filter(Boolean).join(' ');
-      this.hint(more || place, false);
-      this.tell(more ? `${place}. ${more}` : place);
-    } else if (writer.octave !== before || events[0].startsWith('@octave:')) this.announce(filled(texts.octaveNow, octaveEnds(writer.octave, spoken)));
+      this.hint([more || place, step.doubt && texts.isIt].filter(Boolean).join(' '), false);
+      this.tell([more ? `${place}. ${more}` : place, step.doubt && texts.isIt].filter(Boolean).join(' '));
+    } else if (writer.octave !== before || events[0].startsWith('@octave:')) announce(filled(texts.octaveNow, octaveEnds(writer.octave, spoken)));
     else if (events.at(-1)!.startsWith('@duration:') || events[0].startsWith('@fix')) {
       // (its sign lights up: that is what was understood)
       const sign = this.find('.speech-length');
-      this.announce(filled(texts.lengthNow, { length: sign.textContent ?? '' }));
+      announce(filled(texts.lengthNow, { length: sign.textContent ?? '' }));
       sign.classList.remove('is-new');
       void sign.offsetWidth;
       sign.classList.add('is-new');
-    } else if (events[0] === '@undo') this.announce(texts.undone);
-    else if (/^@(?:staff|part|voice):/.test(events[0])) this.announce(await this.pointed());
-    else if (events[0].startsWith('@drop')) this.announce(texts.dropped);
-    else if (events[0] === '@flip') this.announce(texts.flipped);
-    else if (/^@(?:key|time|tempo|dynamic|measures):/.test(events[0])) this.announce(this.ofScore(events[0]));
-    else if (events[0] === '@up' || events[0] === '@down') this.announce(events[0] === '@up' ? texts.up : texts.down);
+    } else if (events[0] === '@undo') announce(texts.undone);
+    else if (/^@(?:staff|part|voice):/.test(events[0])) announce(await this.pointed());
+    else if (events[0].startsWith('@drop')) announce(texts.dropped);
+    else if (events[0] === '@flip') announce(texts.flipped);
+    else if (/^@(?:key|time|tempo|dynamic|measures):/.test(events[0])) announce(this.ofScore(events[0]));
+    else if (events[0] === '@up' || events[0] === '@down') announce(events[0] === '@up' ? texts.up : texts.down);
   }
 
   /** What was done to the score itself. */
