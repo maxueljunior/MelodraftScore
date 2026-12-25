@@ -226,6 +226,8 @@ test.describe('light version, the support by Pix and on Ko-fi', () => {
         // (and the score's own rail, with the original's button, holds its names: "Eigenschaften")
         expect(await phone.page.locator('.rail .rb:visible').evaluateAll((all) => all.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent!.trim())), `${width}x${height}`).toEqual([]);
       }
+      // (time passes for the double click's guard: a fast machine is here before it)
+      await phone.page.waitForTimeout(600);
       await slip(phone.page).getByRole('button', { name: later, exact: true }).tap();
       await expect(slip(phone.page)).toHaveCount(0);
       expect(await stored(phone.page)).toMatch(/^\{"notNow":"\d{4}-\d\d-\d\d"\}$/);
@@ -407,6 +409,8 @@ test.describe('light version, the support by Pix and on Ko-fi', () => {
     await page.locator('.logo').click();
     await expect(slip(page)).toBeHidden();
     await page.locator('.areas button[data-area-go="score"]:visible').click();
+    // (the double click's guard, as above)
+    await page.waitForTimeout(600);
     await slip(page).getByRole('button', { name: GO }).click();
     await expect(place(page).getByRole('button', { name: S.pix.copy })).toBeVisible();
     await expect(place(page).getByRole('heading', { level: 1 })).toBeFocused();
