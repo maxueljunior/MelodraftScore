@@ -41,7 +41,7 @@ DATA = env('DATA', '/data')
 AT_ONCE = int(env('AT_ONCE', 4))
 THREADS = int(env('THREADS', 4))
 # People speaking at the same moment; phrases an address may have open at once; and minutes of sound it may send in a day (a school shares one)
-PEOPLE = int(env('PEOPLE', 24))
+PEOPLE = int(env('PEOPLE', 12))
 PEOPLE_PER_ADDRESS = int(env('PEOPLE_PER_ADDRESS', 8))
 DAY_MINUTES = float(env('DAY_MINUTES', 240))
 # Only what comes by the tunnel has the visitor's address, which Cloudflare writes; without this, tests on this computer
@@ -55,8 +55,8 @@ CLOSE = 6
 MUST = 12
 # While someone speaks: from what length only the last part is heard again, what is left of it at least, and what is heard before it to know
 # how it begins
-WINDOW = float(env('WINDOW', 2.8))
-LEFT = float(env('LEFT', 1.0))
+WINDOW = float(env('WINDOW', 2.0))
+LEFT = float(env('LEFT', 0.8))
 BEFORE = float(env('BEFORE', 0.64))
 
 HUB = 'https://huggingface.co/'

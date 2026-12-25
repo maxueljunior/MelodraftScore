@@ -1092,7 +1092,7 @@ export function follow(text: string, lang: VoiceLang, about: About, mine: string
 }
 
 /** Seconds of sound from when a word began, after which it was said whole. */
-const WHOLE = 0.3;
+const WHOLE = 0.2;
 /** The text ends in a note. */
 const LAST: Record<VoiceLang, RegExp> = { pt: /(?:^|[^\p{L}])(?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)\P{L}*$/iu, en: /(?:^|[^\p{L}])[a-g]\P{L}*$/iu };
 /** Of a phrase still being said, the notes that can go in the score: all but the last, which may be the beginning of another word ("mi"

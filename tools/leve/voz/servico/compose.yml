@@ -1,5 +1,6 @@
 # Item L26h: the ear of the voice band (ear.py) on the larger server, docs/VOZ-SERVIDOR.md. A project of its own: it opens no port
-# (Cloudflare Tunnel's program calls out from inside), touches nothing else there, and takes at most half of the processors, last in line.
+# (Cloudflare Tunnel's program calls out from inside), touches nothing else there, and takes at most six of the eight processors: two are always left, and
+# in the six it comes after every other service but the converter.
 name: melodraft-voz
 services:
   ear:
@@ -13,7 +14,7 @@ services:
       SHA: 94b2a084c30ebcde3406230f714f667d461e2f16f6a41615acc88e93d5cc7c5c
       AT_ONCE: '${AT_ONCE:-4}'
       THREADS: '${THREADS:-4}'
-      PEOPLE: '${PEOPLE:-24}'
+      PEOPLE: '${PEOPLE:-12}'
       PEOPLE_PER_ADDRESS: '${PEOPLE_PER_ADDRESS:-8}'
       # numpy 2.4.1 and ONNX Runtime 1.32.0, exactly these files
       WHEELS: |
@@ -40,11 +41,11 @@ services:
     read_only: true
     networks: [voz]
     restart: unless-stopped
-    cpuset: 4-7
-    cpus: 4
+    cpuset: 2-7
+    cpus: 6
     cpu_shares: 64
-    mem_limit: 4g
-    memswap_limit: 4g
+    mem_limit: 6g
+    memswap_limit: 6g
     oom_score_adj: 500
     pids_limit: 400
     cap_drop: [ALL]
