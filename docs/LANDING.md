@@ -20,7 +20,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **A L67 (o apoio por Pix) está no ar desde 2026-12-24**, com o L38 e o L39 do app (`docs/LEVE-REGISTRO.md`, L39c).
 
-**A L68 (o Ko-fi para quem é de fora do Brasil) está feita desde 2026-12-24 (commit `6f59f48`) e espera o L39b do app** (ver "Estado"): **decisão do usuário em 2026-12-24, publicar a landing junto com o L39b**, na mesma publicação. O serviço do Converter com o L38c vai ao ar antes do push. No dia de publicar, `PRIVACY_UPDATED` e `COOKIES_UPDATED` (`landing/src/cookies.ts`, hoje 2026-12-24) têm de ser as datas daquele dia. A política já conta o Ko-fi no app e o evento `support_kofi`. O L39b lê o endereço de `KOFI_URL`, em `landing/src/support.ts`. Não há outra tarefa na fila.
+**A L68 (o Ko-fi para quem é de fora do Brasil) está feita desde 2026-12-24 (commit `6f59f48`) e espera o L39b do app** (ver "Estado"): **decisão do usuário em 2026-12-24, publicar a landing junto com o L39b**, na mesma publicação. O serviço do Converter com o L38c vai ao ar antes do push. **Quem publica é a sessão do `/leve`, no item L39d** (combinado entre as duas sessões em 2026-12-24): serviço, landing à mão, política conferida no ar, e só então o push. Da landing falta só o commit das datas, no dia, quando ela avisar; daqui não sai push. No dia de publicar, `PRIVACY_UPDATED` e `COOKIES_UPDATED` (`landing/src/cookies.ts`, hoje 2026-12-24) têm de ser as datas daquele dia. A política já conta o Ko-fi no app e o evento `support_kofi`. O L39b lê o endereço de `KOFI_URL`, em `landing/src/support.ts`. Não há outra tarefa na fila.
 
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 
