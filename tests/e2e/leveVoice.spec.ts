@@ -353,8 +353,9 @@ test('the last note goes up an octave and is put right, the staff says so, and t
   await expect(page.locator('#play-time')).toHaveText(/^00:00\.\d$/);
   await expect(page.locator('.speech-hint')).toHaveText('Volto a ouvir quando a partitura parar.', { timeout: 20_000 });
   expect(await page.evaluate(() => (window as unknown as Say).micOpen())).toBe(false);
-  await page.getByRole('button', { name: 'Pausar' }).first().click();
-  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on');
+  // (it stops after the last note, and not after the 32 measures)
+  await expect(page.locator('#speech')).toHaveAttribute('data-state', 'on', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Pausar' })).toHaveCount(0);
   expect(wrong).toEqual([]);
   await close();
 });

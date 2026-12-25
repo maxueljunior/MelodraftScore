@@ -3619,8 +3619,24 @@ function setVoiceOpen(open: boolean): void {
         tempo: async ({ text, quarters }, tick) => (await askScore((await import('./voice/score')).tempoAt(text, quarters, tick), true)) === true,
         // (what is selected is the last note written: the score is heard from its start, if not told otherwise)
         play: (from) => {
-          if (from === 'here') void playFromSelection();
-          else void (lastPlay.secs ? sendPlay('rewind', 0) : Promise.resolve()).then(togglePlay);
+          void (async () => {
+            const { LAST_NOTE } = await import('./voice/score');
+            const last = Number(await askScore(LAST_NOTE));
+            if (from === 'here') await playFromSelection();
+            else {
+              if (lastPlay.secs) await sendPlay('rewind', 0);
+              await togglePlay();
+            }
+            // (past the last note there are only empty measures, and the voice waits for the end to hear again)
+            const began = lastPlay.tick ?? 0;
+            if (!(last > began)) return;
+            const guard = setInterval(() => {
+              const { status, tick = 0, loop } = lastPlay;
+              if (status === 'running' && !loop && tick < last) return;
+              clearInterval(guard);
+              if (status === 'running' && !loop) setTimeout(() => lastPlay.status === 'running' && COMMANDS.stop.run(), 500);
+            }, 100);
+          })();
         },
       },
       pages: {

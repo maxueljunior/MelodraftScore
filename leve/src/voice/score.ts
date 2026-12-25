@@ -38,6 +38,21 @@ curScore.endCmd();
 out.value = !!cursor.segment;`;
 }
 
+/** A script for the score: the tick its last note ends at, 0 with none. A new score is 32 measures, and whoever says "toca" after four of them
+ *  is not to wait for the empty ones with the microphone off. */
+export const LAST_NOTE = `
+let end = 0;
+for (let m = curScore.firstMeasure; m; m = m.nextMeasure) {
+  for (let s = m.firstSegment; s; s = s.nextInMeasure) {
+    if (s.segmentType !== Segment.ChordRest) continue;
+    for (let track = 0; track < curScore.nstaves * 4; track += 1) {
+      const chord = s.elementAt(track);
+      if (chord && chord.type === Element.CHORD) end = Math.max(end, s.tick + (chord.actualDuration?.ticks ?? 480));
+    }
+  }
+}
+out.value = end;`;
+
 const has = (line: string, pattern: string): RegExpExecArray | null => new RegExp(`(?<![\\p{L}\\d])(?:${pattern})(?![\\p{L}\\d])`, 'iu').exec(line);
 
 const UNITS: Record<VoiceLang, string[]> = {

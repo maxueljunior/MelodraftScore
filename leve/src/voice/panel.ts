@@ -866,7 +866,7 @@ export class VoicePanel {
     // (someone goes on speaking: the band is theirs already)
     const next = [...this.waiting.values()].some((one) => 'text' in one && one.text);
     if (!events.length) {
-      if (this.noisy(this.strays >= STRAYS) || far || !text || next) {
+      if ((this.strays >= STRAYS && this.noisy(true)) || far || !text || next) {
         if (!next) this.feel('listening');
         return;
       }
