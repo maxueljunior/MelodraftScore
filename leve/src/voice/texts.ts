@@ -75,6 +75,8 @@ export interface VoiceTexts {
   keySigns: (fifths: number) => string;
   timeNow: string;
   tempoNow: string;
+  faster: string;
+  slower: string;
   dynamicNow: string;
   notYet: string;
   things: Record<string, string>;
@@ -172,6 +174,8 @@ const pt: VoiceTexts = {
   keySigns: (fifths) => (fifths ? `${Math.abs(fifths)} ${fifths > 0 ? (fifths > 1 ? 'sustenidos' : 'sustenido') : fifths < -1 ? 'bemóis' : 'bemol'}` : 'sem sustenidos nem bemóis'),
   timeNow: 'Fórmula de compasso: {what}.',
   tempoNow: 'Andamento: {what}.',
+  faster: 'um pouco mais rápido',
+  slower: 'um pouco mais devagar',
   dynamicNow: 'Dinâmica: {what}.',
   notYet: 'Ainda não sei fazer isso por voz: {what}. Use o menu ou as paletas.',
   things: { key: 'armadura com mais de 7 acidentes', time: 'essa fórmula de compasso', tempo: 'andamento acima de 400', hairpin: 'crescendo e diminuendo', repeat: 'repetições', lyrics: 'letra', chords: 'cifras', title: 'título e autor', transpose: 'transpor', ornament: 'ornamentos', pedal: 'pedal', removeMeasure: 'apagar compassos', file: 'salvar, exportar e imprimir' },
@@ -200,7 +204,7 @@ const pt: VoiceTexts = {
   notes: ['começa com um dó, aí sobe pro mi', 'uma escadinha de dó até sol em colcheia', 'um sol mais longo, de dois tempos', 'si uma oitava acima', 'uma pausa de um tempo', 'um acorde de lá menor', 'três notinhas em tercina: dó, ré, mi'],
   marks: ['dó, ré, mi em staccato', 'um sol com acento', 'dó, ré, mi, fá ligadas', 'dó mínima ligada com uma semínima', 'um fá bequadro'],
   commands: ['troca a última nota por um lá', 'não, era fá sustenido', 'apaga as duas últimas', 'apaga isso', 'repete essas quatro notas', 'daqui pra frente é tudo colcheia', 'oitava quatro', 'mão esquerda', 'vai para o violino', 'vai para o compasso cinco', 'toca a partitura'],
-  score: ['põe mais quatro compassos', 'a armadura é de sol maior', 'compasso três por quatro', 'o andamento é allegro', 'andamento em noventa', 'começa em pianíssimo'],
+  score: ['põe mais quatro compassos', 'a armadura é de sol maior', 'compasso três por quatro', 'o andamento é allegro', 'andamento em noventa', 'toca isso mais devagar', 'começa em pianíssimo'],
   demo: [
     [['dó', 5, 4, ''], ['ré', 6, 4, ''], ['mi', 7, 4, ''], ['fá', 8, 4, ''], ['sol', 9, 2, '']],
     [['sol', 2, 8, ''], ['lá', 3, 8, ''], ['si♭', 4, 8, 'b'], ['dó', 5, 8, ''], ['fá♯', 8, 1, '#']],
@@ -268,6 +272,8 @@ const en: VoiceTexts = {
   keySigns: (fifths) => (fifths ? `${Math.abs(fifths)} ${fifths > 0 ? 'sharp' : 'flat'}${Math.abs(fifths) > 1 ? 's' : ''}` : 'no sharps or flats'),
   timeNow: 'Time signature: {what}.',
   tempoNow: 'Tempo: {what}.',
+  faster: 'a little faster',
+  slower: 'a little slower',
   dynamicNow: 'Dynamic: {what}.',
   notYet: 'I can’t do that by voice yet: {what}. Use the menu or the palettes.',
   things: { key: 'a key signature with more than 7 accidentals', time: 'that time signature', tempo: 'a tempo over 400', hairpin: 'crescendo and diminuendo', repeat: 'repeats', lyrics: 'lyrics', chords: 'chord symbols', title: 'title and author', transpose: 'transposing', ornament: 'ornaments', pedal: 'pedal', removeMeasure: 'deleting measures', file: 'saving, exporting and printing' },
@@ -296,7 +302,7 @@ const en: VoiceTexts = {
   notes: ['start with a C, then up to E', 'a little run from C up to G in eighth notes', 'a longer G, for two beats', 'B an octave up', 'a rest for one beat', 'an A minor chord', 'a triplet: C, D, E'],
   marks: ['C, D, E staccato', 'a G with an accent', 'C, D, E, F slurred', 'half note C tied to a quarter note', 'an F natural'],
   commands: ['change the last note to an A', 'no, it was F sharp', 'delete the last two notes', 'undo that', 'repeat those four notes', 'from now on it is all eighth notes', 'octave five', 'left hand', 'go to the violin', 'go to measure five', 'play the score'],
-  score: ['add four more measures', 'the key is G major', 'three four time', 'the tempo is allegro', 'tempo at ninety', 'start pianissimo'],
+  score: ['add four more measures', 'the key is G major', 'three four time', 'the tempo is allegro', 'tempo at ninety', 'slow it down a bit', 'start pianissimo'],
   demo: [
     [['C', 5, 4, ''], ['D', 6, 4, ''], ['E', 7, 4, ''], ['F', 8, 4, ''], ['G', 9, 2, '']],
     [['G', 2, 8, ''], ['A', 3, 8, ''], ['B♭', 4, 8, 'b'], ['C', 5, 8, ''], ['F♯', 8, 1, '#']],

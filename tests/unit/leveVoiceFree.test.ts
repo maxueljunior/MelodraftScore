@@ -82,4 +82,5 @@ test('numbers in words, and the palette cells of a key and of a time', () => {
   expect(timeCell('3/4')).toBe('master 2 1 0');
   // (what is said never gets out of the script's text)
   expect(tempoAt('Allegro"; bad()', 144, 0)).toContain('tempo.text = "Allegro\\"; bad()";');
+  expect(tempoAt('+', 0, 480)).toContain('one.tick <= 480');
 });

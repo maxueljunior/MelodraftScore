@@ -183,7 +183,7 @@ export const LIVRES = {
     `),
   },
 };
-for (const [group, file] of [['guarda', './livres-guarda.json'], ['guarda2', './livres-guarda2.json']]) {
+for (const [group, file] of [['guarda', './livres-guarda.json'], ['guarda2', './livres-guarda2.json'], ['guarda3', './livres-guarda3.json']]) {
   const kept = new URL(file, import.meta.url);
   if (existsSync(kept)) for (const [lang, rows] of Object.entries(JSON.parse(readFileSync(kept, 'utf8')))) LIVRES[lang][group] = parse(rows.join('\n'));
 }

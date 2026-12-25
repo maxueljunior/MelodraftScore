@@ -17,18 +17,24 @@ export const TEMPOS: Record<string, number> = {
   Grave: 35, Largo: 50, Lento: 52.5, Larghetto: 63, Adagio: 71, Andante: 92, Andantino: 94, Moderato: 114, Allegretto: 116, Allegro: 144, Vivace: 172, Presto: 187, Prestissimo: 200,
 };
 
-/** A script for the score (main.ts's askScore): the tempo at a time of it, a new mark or the one there changed, in one step to undo. */
+/** A script for the score (main.ts's askScore): the tempo at a time of it, a new mark or the one there changed, in one step to undo. "+" and
+ *  "-" are a little more and a little less than what it is there. */
 export function tempoAt(text: string, quarters: number, tick: number): string {
-  const number = /^\d/.test(text);
+  const by = /^[+-]$/.test(text);
+  const number = by || /^\d/.test(text);
   return `
+let quarters = ${quarters};${by ? `
+let was = 2;
+for (let one = curScore.firstSegment(); one && one.tick <= ${tick}; one = one.next) for (const each of one.annotations) if (each.type === Element.TEMPO_TEXT) was = each.tempo;
+quarters = Math.min(400, Math.max(20, Math.round(was * 60 * ${text === '+' ? 1.15 : 0.87})));` : ''}
 curScore.startCmd('Add tempo marking');
 const cursor = curScore.newCursor();
 cursor.rewindToTick(${tick});
 const there = cursor.segment && [...cursor.segment.annotations].find((one) => one.type === Element.TEMPO_TEXT);
 const tempo = there || newElement(Element.TEMPO_TEXT);
-tempo.text = ${JSON.stringify(number ? `<sym>metNoteQuarterUp</sym> = ${text}` : text)};
+tempo.text = ${by ? "'<sym>metNoteQuarterUp</sym> = ' + quarters" : JSON.stringify(number ? `<sym>metNoteQuarterUp</sym> = ${text}` : text)};
 if (!there) cursor.add(tempo);
-tempo.tempo = ${quarters / 60};
+tempo.tempo = quarters / 60;
 tempo.tempoFollowText = ${number};
 curScore.endCmd();
 out.value = !!cursor.segment;`;
@@ -53,6 +59,7 @@ const NUMBER: Record<VoiceLang, string> = {
 /** "cento e vinte", "one hundred and twenty", "one twenty", "90" */
 export function numberIn(said: string, lang: VoiceLang): number {
   if (/^\d+$/.test(said)) return Number(said);
+  if (/couple/i.test(said)) return 2;
   let all = 0;
   for (const word of said.toLowerCase().split(/[ -]+/)) {
     const unit = UNITS[lang].indexOf(word);
@@ -87,13 +94,13 @@ const HERE: Record<VoiceLang, string> = {
 
 const ADD: Record<VoiceLang, string> = {
   pt: '(?:adicion|acrescent|coloc|coloqu|aument|bot|cri|inser|inclu|ger)\\p{L}*|põe|ponha|quero|queria|preciso(?: de)?|dá|falta[m]?|mais',
-  en: 'add|put|insert|append|create|give me|i need|i want|another|(?:\\w+ )?more|extra',
+  en: 'add|put|insert|append|create|throw in|tack on|stick (?:in|on)|give me|i need|i want|another|(?:\\w+ )?more|extra',
 };
 
 /** Whether a phrase may be about the score: its notes' names are then not notes to write while it is said. */
 export const MAY_BE_SCORE: Record<VoiceLang, string> = {
-  pt: 'armadura|tonalidade|tom (?:de|em|é|está|pra|para)|(?:música|partitura|peça|canção) (?:é|está|tá|vai ser|fica|seja|vai) (?:em|estar em)|andamento|metrônomo|bpm|batidas|fórmula|dinâmica|modul\\p{L}*',
-  en: 'key|tempo|bpm|beats per minute|time signature|signature|dynamics?|modulat\\w*|metronome|(?:piece|song|score|music) (?:is|in)',
+  pt: 'armadura|tonalidade|tom (?:de|em|é|está|pra|para|com)|(?:música|partitura|peça|canção|pauta)(?: \\p{L}+){0,2} em|andamento|velocidade|metrônomo|bpm|batidas|batimentos|fórmula|dinâmica|modul\\p{L}*|sustenidos|bemóis',
+  en: 'key|tempo|bpm|beats per minute|time signature|signature|dynamics?|modulat\\w*|metronome|(?:piece|song|score|music|thing|everything) (?:is|in)|sharps|flats',
 };
 
 /** What is asked of the score itself: "@measures:4", "@key:-2", "@time:3/4", "@tempo:120", "@tempo:Allegro", "@dynamic:mf"; with ":here" at
@@ -110,25 +117,37 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
     ? `(?:armadura|tonalidade|tom)(?: (?:da música|da partitura|d[ao] peça))?(?: (?:de|em|é|está|pra|para|pro|vai ser|fica|seja|agora|então|a|o))* ${KEY.pt}`
     : `key(?: signature)?(?: (?:of|to|is|in|should|be|will|the|now|a|an))* ${KEY.en}`)
     ?? has(line, pt ? `(?:música|partitura|peça|canção)(?: \\p{L}+)? (?:é|está|tá|vai ser|vai estar|fica|seja)(?: tod[ao])? em ${KEY.pt}` : `(?:piece|song|score|music)(?: \\w+)? (?:is|be|goes)(?: all)? in ${KEY.en}`)
+    // ("bota essa pauta em ré maior", "let's put the whole thing in G major")
+    ?? has(line, pt
+      ? `(?:música|partitura|peça|canção|pauta|tudo|isso|isto|coisa)(?: \\p{L}+){0,2}? (?:pra|para|em) (?=\\p{L}+ (?:(?:sustenido|bemol) )?(?:maior|menor))${KEY.pt}`
+      : `(?:piece|song|score|music|thing|everything|this|it|all)(?: \\w+){0,2}? (?:in|into|to) (?=\\w(?:[ -](?:sharp|flat))? (?:major|minor))${KEY.en}`)
     ?? (all < 9 ? has(line, pt ? `(?:mud[aeo]\\p{L}*|pass[ae]\\p{L}*|modul\\p{L}*|agora|estamos|tá|está|é) (?:pra|para|pro|em) (?=\\p{L}+ (?:(?:sustenido|bemol) )?(?:maior|menor))${KEY.pt}` : `(?:chang\\w*|switch\\w*|modulat\\w*|go|it's|it is|we're|we are) (?:to|into|in) (?=\\w(?:[ -](?:sharp|flat))? (?:major|minor))${KEY.en}`) : null)
     ?? has(line, pt ? `${KEY.pt.replace('(maior|menor))?', '(maior|menor))')} (?:na|de) (?:armadura|clave)` : `${KEY.en.replace('(major|minor))?', '(major|minor))')} key(?: signature)?`);
   if (named) {
     const fifths = fifthsOf(named, 1);
     return [fifths === null ? '@cannot:key' : `@key:${fifths}${here}`];
   }
-  const signs = has(line, pt ? `armadura.* (${n}) (sustenidos?|bem[oó]is|bemol)` : `(?:key signature|key).* (?:with|of|has) (${n}) (sharps?|flats?)`)
-    ?? has(line, pt ? `(${n}) (sustenidos?|bem[oó]is|bemol) na (?:armadura|clave)` : `(${n}) (sharps?|flats?) in the key(?: signature)?`);
+  const signs = has(line, pt ? `(?:armadura|tom|tonalidade|clave).* (${n}) (sustenidos?|bem[oó]is|bemol)` : `(?:key signature|key|signature).* (${n}) (sharps?|flats?)`)
+    ?? has(line, pt ? `(${n}) (sustenidos?|bem[oó]is|bemol)(?: só| apenas)? na (?:armadura|clave)` : `(${n}) (sharps?|flats?) in the (?:key|signature)(?: signature)?|(an?|one) (sharp|flat) (?:to|in|on|at) the (?:key|signature)(?: signature)?`)
+    // ("bota três bemóis aí": more than one, and of no note)
+    ?? (all < 12 ? has(line, pt ? `(?<!(?:dó|ré|mi|fá|sol|lá|si) )(${n}) (sustenidos|bem[oó]is)` : `(?<!\\b[a-g] )(${n}) (sharps|flats)`) : null);
   if (signs) {
-    const many = numberIn(signs[1], lang);
-    if (many > 0 && many <= 7) return [`@key:${/^s/i.test(signs[2]) ? many : -many}${here}`];
+    const many = numberIn(signs[1] ?? signs[3], lang);
+    if (many > 0 && many <= 7) return [`@key:${/^s/i.test(signs[2] ?? signs[4]) ? many : -many}${here}`];
   }
   if (has(line, pt ? 'armadura (?:vazia|limpa|sem (?:nada|acidentes?))|sem (?:armadura|acidentes na clave)' : 'no (?:key signature|sharps or flats)|(?:empty|open) key(?: signature)?')) return [`@key:0${here}`];
 
   // The time signature
+  const each = has(line, pt ? `(${n}) (?:tempos|batidas) (?:por|em cada|a cada|pra cada|para cada|no|em um|num) compasso|compassos? (?:de|com) (${n}) tempos` : `(${n}) beats (?:per|a|to a|to the|in each|in every|in a|every|each) (?:bar|measure)|(${n})[- ](?:count|beat) (?:beat|feel|bars?|measures?|meter|groove)`);
+  if (each) {
+    const beats = numberIn(each[1] ?? each[2], lang);
+    if (beats) return [TIMES.includes(`${beats}/4`) ? `@time:${beats}/4${here}` : '@cannot:time'];
+  }
   const about = has(line, pt ? 'compassos?|fórmula|métrica|assinatura|ritmo|tempo' : 'time|signature|meter|metre|measures?');
   const time = has(line, pt ? `(${n}) (?:por|barra|sobre|x) (${n})` : `(${n}) (?:over|by|slash) (${n})`) ?? /(?<!\d)(\d{1,2}) ?[/xX] ?(\d{1,2})(?!\d)/.exec(line)
     ?? (pt ? null : has(line, `(${n})[ -](four|eight|quarter|two|half)(?: time)?`));
-  if (time && (about || all < 5)) {
+  const so = time && has(line.slice(0, time.index + time[0].length), pt ? `(?:em|num|n?um|pra|para|pro|é|de) (?:${n}|\\d+) ?(?:por|barra|sobre|x|/) ?(?:${n}|\\d+)$` : `(?:in|into|to|it's|a) (?:${n}|\\d+)[ /-](?:(?:over|by|slash) )?(?:four|eight|\\d+)$`) && !has(line, pt ? 'reais|vezes|notas?' : 'notes?|times|dollars|bucks');
+  if (time && (about || all < 5 || (so && all < 12))) {
     const under = /^quarter$/i.test(time[2]) ? 4 : /^half$/i.test(time[2]) ? 2 : numberIn(time[2], lang);
     const over = numberIn(time[1], lang);
     if (under && over && [1, 2, 4, 8, 16, 32].includes(under)) return [TIMES.includes(`${over}/${under}`) ? `@time:${over}/${under}${here}` : '@cannot:time'];
@@ -140,6 +159,13 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
   }
 
   // The tempo
+  const pace = has(line, pt ? 'andamento|velocidade|metrônomo|bpm|batimentos|batidas' : 'tempo|speed|metronome|bpm|beats per minute|pace');
+  // ("at a brisk pace")
+  const fast = pace && [...line.matchAll(new RegExp(`(?<![\\p{L}\\d])${n}(?![\\p{L}\\d])`, 'giu'))].map(([one]) => numberIn(one, lang)).find((one) => one >= 20);
+  // ("bota bem rápida, 140")
+  const alone = pace || all > 18 ? null : has(line, pt ? '(?:rápid|corr|devagar|lent|ligeir|animad|acelerad|calm)\\p{L}*.* (\\d{2,3}|cento e \\p{L}+)$' : '(?:fast|quick|slow|lively|upbeat|steady|chill)\\w*.* (\\d{2,3}|(?:one|a) hundred(?: and)? \\w+)$');
+  if (alone && numberIn(alone[1], lang) >= 40 && numberIn(alone[1], lang) <= 300) return [`@tempo:${numberIn(alone[1], lang)}${here}`];
+  if (fast) return [fast <= 400 ? `@tempo:${fast}${here}` : '@cannot:tempo'];
   const beats = has(line, pt
     ? `(?:andamento|velocidade|metrônomo|bpm)(?: \\p{L}+){0,4}? (${n})|(${n}) (?:bpm|batidas(?: por minuto)?|b p m)|(?:semínima|tempo)(?: é)? (?:igual a|a|em|de|para|pra|pro) (${n})(?! (?:tempos?|notas?|compassos?))|(?:mud[ae]\\p{L}*|coloc\\p{L}*|põe|deixa) (?:o )?tempo (?:em|para|pra|a|de) (${n})`
     : `(?:tempo|speed|metronome|bpm)(?: \\w+){0,4}? (${n})|(${n}) (?:bpm|beats (?:per|a) minute|b p m)|quarter(?: note)? (?:equals|is|=) (${n})`);
@@ -152,11 +178,20 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
     ?? (has(line, pt ? 'andamento|tempo' : 'tempo') ? has(line, 'grave|largo|lento') : null);
   if (called && all < 10) return [`@tempo:${called[0][0].toUpperCase()}${called[0].slice(1).toLowerCase()}${here}`];
 
+  // ("acelera um pouco", "bump up the tempo a bit": from the one there is)
+  const quicker = has(line, pt
+    ? 'aceler\\p{L}*|(?:aument|sob|sub)\\p{L}* (?:um pou\\p{L}* |mais )?(?:o |esse |a |essa )?(?:andamento|velocidade|tempo)|(?:andamento|velocidade|tempo|ritmo|levada)(?: \\p{L}+){0,3}? (?:(?:mais|bem|muito|super) (?:rápid[oa]|ligeir[oa]|acelerad[oa]|animad[oa])|rapidão|correndo)|(?:toca|tocar|música|tudo|isso)(?: \\p{L}+){0,3}? mais rápido'
+    : 'speed (?:it|this|that|things|the \\w+)? ?up|(?:brisk|lively|fast|quick|upbeat|snappy|faster|quicker) (?:pace|tempo|speed)|(?:bump|raise|increase|push|crank|pick)(?: up)? the (?:tempo|speed|pace)(?: up)?|(?:tempo|speed|pace)(?: \\w+){0,3}? (?:faster|quicker|up)|faster tempo|(?:play|make|take) (?:it|this|that|the \\w+)(?: \\w+){0,2}? faster');
+  const slower = has(line, pt
+    ? 'desaceler\\p{L}*|(?:diminu|abaix|reduz|baix)\\p{L}* (?:um pou\\p{L}* |mais )?(?:o |esse |a |essa )?(?:andamento|velocidade|tempo)|(?:andamento|velocidade|tempo|ritmo|levada)(?: \\p{L}+){0,3}? (?:(?:mais|bem|muito|super) (?:lent[oa]|devagar|calm[oa]|arrastad[oa]|tranquil[oa])|devagarzinho|calminh[oa])|(?:toca|tocar|música|tudo|isso)(?: \\p{L}+){0,3}? mais (?:devagar|lento)'
+    : 'slow (?:it|this|that|things|the \\w+)? ?down|(?:slow|slower|relaxed|gentle|calm|easy) (?:pace|tempo|speed)|(?:lower|drop|reduce|decrease|bring down|pull back)(?: down)? the (?:tempo|speed|pace)|(?:tempo|speed|pace)(?: \\w+){0,3}? (?:slower|down)|slower tempo|(?:play|make|take) (?:it|this|that|the \\w+)(?: \\w+){0,2}? slower');
+  if ((quicker || slower) && all < 14 && !has(line, pt ? 'notas?|última|colcheias?|semínimas?|mínimas?' : 'notes?|last|eighths?|quarters?')) return [`@tempo:${slower ? '-' : '+'}${here}`];
+
   // More measures, at the end of the score
   const more = has(line, pt
     ? `(?:${ADD.pt})(?: (?:mais|aí|a|pra mim|para mim|outros?|uns))* (?:(${n}) )?(?:outros? |novos? )?compassos?(?! (?:${n}|inteir|todo|de (?:pausa|silêncio)|seguinte|anterior|número)(?!\\p{L}))`
     : `(?:${ADD.en})(?: (?:me|more|another|some))* (?:(${n}) )?(?:more |new |empty |extra )?(?:measures?|bars?)(?! (?:${n}|rest|number|of rest))`);
-  if (more && !has(line, pt ? 'próximo|últim[oa]|primeiro|es[st]e|naquele|no compasso|do compasso|ao compasso|compasso inteiro' : 'next|last|first|this|that|in (?:measure|bar)|whole|full')) {
+  if (more && !has(line, pt ? 'próximo|últim[oa]|primeiro|es[st]e|naquele|no compasso|do compasso|ao compasso|compasso inteiro' : '(?:next|last|first|this|that) (?:\\w+ )?(?:measures?|bars?)|in (?:measure|bar)|whole|full')) {
     const many = more[1] ? numberIn(more[1], lang) : /s$/i.test(more[0]) ? 4 : 1;
     if (many >= 1 && many <= 200) return [`@measures:${many}`];
   }
@@ -170,7 +205,7 @@ export function dynamicIn(line: string, lang: VoiceLang): { dynamic: string; res
   const pt = lang === 'pt';
   const plain: [RegExp, string][] = [
     [/pianis?sis?simo|pianíssíssimo/iu, 'ppp'], [/fortis?sis?simo|fortissíssimo/iu, 'fff'],
-    [/pian[ií]ssimo/iu, 'pp'], [/fort[ií]ssimo/iu, 'ff'], [/me[zt]?[zs]+o[ -]?pianos?/iu, 'mp'], [/me[zt]?[zs]+o[ -]?forte/iu, 'mf'], [/meio forte/iu, 'mf'], [/meio piano/iu, 'mp'], [/sfor[zc]ando/iu, 'sfz'],
+    [/pian[ií]ssimo/iu, 'pp'], [/fort[ií]ssimo/iu, 'ff'], [/me[zt]?[zs]+o[ -]?pianos?/iu, 'mp'], [/me[zt]?[zs]+o[ -]?forte/iu, 'mf'], [/meio forte/iu, 'mf'], [/meio piano/iu, 'mp'], [/sfor[zc]ando/iu, 'sfz'], [/pianinho/iu, 'p'], [/fort(?:ezão|ão|issimão)/iu, 'f'],
   ];
   const cut = (found: RegExpExecArray): string => `${line.slice(0, found.index)} ${line.slice(found.index + found[0].length)}`.replace(/\s+/g, ' ').trim();
   const lead = pt ? '(?:(?:com|em|n?um|uma|a|o|de|dinâmica|põe|coloca|bota|aqui|toca\\p{L}*|bem) )*' : '(?:(?:with|in|an?|the|at|dynamics?|put|add|play|make it|here) )*';
@@ -180,9 +215,23 @@ export function dynamicIn(line: string, lang: VoiceLang): { dynamic: string; res
   }
   // ("piano" is the instrument too, and "forte" a way to speak of anything)
   const found = has(line, pt
-    ? '(?:com |em |põe |coloca |bota )?(?:uma |a )?dinâmica (?:de |é |em |vai ser )?(forte|piano)|(?:põe|coloca|bota|quero|com) um (forte|piano) (?:aqui|nes[st]a nota|nes[st]e|nela)|(?:toca|começa|tocar|começando) (?:em |bem )?(forte)|em (forte)(?: aqui)?'
-    : '(?:with |in |put |add )?(?:an? |the )?dynamics? (?:of |is |to )?(forte|piano)|(?:put|add|with|i want) an? (forte|piano) (?:here|on (?:it|that|this))|(?:play|start|begin)(?: it| this)? (?:in )?(forte)|in (forte)');
+    ? '(?:com |em |põe |coloca |bota )?(?:uma |a )?dinâmica (?:de |é |em |vai ser )?(forte|piano)|(?:põe|coloca|bota|quero|com) um (forte|piano) (?:aqui|nes[st]a nota|nes[st]e|nela)|(?:põe|ponha|coloc\\p{L}*|bot[ae]|quero|marc\\p{L}*|marque|mand[ae]|us[ae]|precis\\p{L}*|com) (?:de )?um (forte)(?! \\p{L}+(?:o|e|al|a)(?!\\p{L}))|(?:toca|começa|tocar|começando) (?:em |bem )?(forte)|em (forte)(?: aqui)?'
+    : '(?:with |in |put |add )?(?:an? |the )?dynamics? (?:of |is |to )?(forte|piano)|(?:put|add|with|i want|mark|need) an? (forte|piano) (?:here|on (?:it|that|this)|mark\\w*|dynamic|sign)|(?:put|add|mark|need) an? (forte)|(?:play|start|begin)(?: it| this)? (?:in )?(forte)|in (forte)');
   return found ? { dynamic: found.slice(1).find(Boolean)!.toLowerCase()[0], rest: cut(found) } : null;
+}
+
+/** How loud it is to be, by any other word ("faz essa parte bem suave", "make this section pretty quiet"): only for a phrase with nothing else in it. */
+export function loudness(line: string, lang: VoiceLang): string | null {
+  const pt = lang === 'pt';
+  if (line.split(' ').length > 14) return null;
+  const where = has(line, pt ? 'aqui|trecho|parte|seção|passagem|frase|compasso|refrão|final|começo|toc\\p{L}*|dinâmica|volume' : 'here|section|part|passage|phrase|bars?|measures?|chorus|ending|intro|verse|bit|dynamics?|volume|play\\w*|sing');
+  if (!where) return null;
+  if (has(line, pt ? 'piano' : 'piano') && has(line, pt ? 'suave|suavemente|baixinho|fraquinho|delicad[oa]|macio' : 'soft|softly|quiet|quietly|gentle|gently')) return 'p';
+  const very = has(line, pt ? 'muito|super|bem|bastante|o mais' : 'very|super|really|extra|as \\w+ as');
+  const half = has(line, pt ? 'meio|mais ou menos|médio|moderadamente' : 'medium|moderately|fairly|kind of|kinda|sort of');
+  if (has(line, pt ? 'suave|suavemente|baixinho|fraquinho|delicad[oa]|delicadamente' : 'soft|softly|softer|quiet|quietly|quieter|gentle|gently|gentler')) return half ? 'mp' : very ? 'pp' : 'p';
+  if (has(line, pt ? 'com força|bem forte|mais volume|volume mais alto|(?:toc\\p{L}*|parte|trecho|aqui|frase|refrão)(?: \\p{L}+){0,3}? forte' : 'loud|loudly|louder|strong|stronger|powerful')) return half ? 'mf' : very ? 'ff' : 'f';
+  return null;
 }
 
 /** What one may well ask for and the voice does not do yet, each with the name the band gives it (texts.ts). */

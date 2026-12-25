@@ -6,7 +6,7 @@
 // Also imported by the Node tools in tools/leve/voz/, which measure this very code: only erasable TypeScript here.
 import { ACC, DUR, INSTRUMENT, instrumentOf, measureOf, NUM, octaveMeant, ORD, QUALITY, triad, TUPLET, understand } from './understand.ts';
 import type { VoiceLang } from './instruments.ts';
-import { dynamicIn, MAY_BE_SCORE, notYet, ofScore } from './score.ts';
+import { dynamicIn, loudness, MAY_BE_SCORE, notYet, ofScore } from './score.ts';
 
 /** What the phrase may be about: the last notes written, as events ("C4", "Eb8@5"), the last at the end; the octave and the length the next
  *  ones have. */
@@ -68,6 +68,7 @@ const MEND: Rules<string> = {
     [word(',? ?(?:down |up )?(?:an octave )?(?:from|below|above|of|over|under) middle c'), ''],
     [word('b-flat'), 'B flat'],
     [word('add an? (sharp|flat) to (?:the |that )?([a-g])'), 'add $2 $1'],
+    [word('(two|three|four)[- ](?:counts?|beats?)(?= (?:rest|silence|pause|hold))'), '$1 beats'],
     [word('half[- ]beats?'), 'eighth notes'], [word('counts'), 'beats'],
     [word('f-sharp'), 'F sharp'],
     [word('accord'), 'chord'],
@@ -130,6 +131,7 @@ const SOUNDS: Record<string, string> = {
   far: 'fá', sou: 'sol', som: 'sol', so: 'sol', soul: 'sol', lar: 'lá', se: 'si', cim: 'si', sim: 'si', ci: 'si', cy: 'si', sin: 'si', mais: '',
 };
 const ONLY_ONE = /^(?:um|num|outro|pro|segundo|terceiro|primeiro|último)$/;
+/** ("um som com…" is no "sol") */
 const GOES_ON = /^(?:,|e|de|depois|aí|então|com|bemol|sustenido|maior|menor|natural|bequadro|agudo|grave|alto|normal|em|pro|para|pra|desce|sobe|desc\p{L}*|sub\p{L}*|vai|volta|igual\p{L}*|curt\p{L}*|long\p{L}*|mais|bem|semínima|colcheia|mínima|semicolcheia|)$/u;
 /** Portuguese only: "um se" and "dó, me, sol" are "um si" and "dó, mi, sol", where a note is what comes. */
 function heardAsWords(all: Token[]): void {
@@ -146,6 +148,7 @@ function heardAsWords(all: Token[]): void {
     if (!note || isNote(i)) return;
     const [before, after] = [say(i - 1), say(i + 1)];
     const [last, next] = [isNote(near(i, -1)), isNote(near(i, 1))];
+    if (token.w === 'som' && after === 'com') return;
     const one = ONLY_ONE.test(before) && GOES_ON.test(after) && (some > 0 || /^(?:se|réi|rei|cim|sim|deu|mim|me|bemol)$/.test(token.w));
     const place = /^(?:o|no|esse|ao)$/.test(before) && some > 0 && /^(?:,|e|depois|aí|)$/.test(after) && !/^(?:rei|som|lar|dom)$/.test(token.w) || (/^(?:no|num)$/.test(before) && token.w === 'dom' && !after);
     const signed = /^(?:bemol|sustenido|maior|menor|bequadro)$/.test(after) && !/^(?:mais|deu|faz|se|me)$/.test(token.w);
@@ -203,7 +206,7 @@ function notes(all: Token[], lang: VoiceLang): { letter: string; sure: boolean }
         if (article) return { letter, sure: !(before === 'de' && after === 'pra') };
         if (THERE_AFTER.has(after) && !token.cap) return { letter: '', sure: false };
         if (token.cap || say(over(i, -1)) === 'acorde') return { letter, sure: true };
-        const near = (named(i - 1) && say(i - 1) !== 'do') || (before === ',' && named(i - 2)) || (named(i + 1) && (after !== 'do' || !!named(i + 2))) || (after === ',' && named(i + 2)) || (after === 'e' && named(over(i, 1))) || (before === 'e' && (named(i - 2) || ACC.pt[say(i - 2)]) && (!after || after === ',' || /^junt[oa]s?$/.test(after)));
+        const near = (named(i - 1) && say(i - 1) !== 'do') || (before === ',' && named(i - 2)) || (named(i + 1) && (after !== 'do' || !!named(i + 2))) || (after === ',' && named(i + 2)) || (after === 'e' && named(over(i, 1))) || (before === 'e' && (named(i - 2) || ACC.pt[say(i - 2)]) && (!after || /^(?:,|junt[oa]s?|num|numa|tudo|todas|todos|empilhad[oa]s?)$/.test(after)));
         if (near) return { letter, sure: true };
         if (THERE_BEFORE.has(before)) return { letter: '', sure: false };
         return { letter: supported ? letter : '', sure: supported };
@@ -289,9 +292,21 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   const away = has(line, AWAY[lang]);
   const names = notes(tokens(line, lang), lang).filter(({ sure }) => sure).length;
 
+  // "Tira esse sustenido", "that sharp shouldn't be there, take it off"; "that F sounds sour, put a sharp on it"
+  const wears = written.findLastIndex((one) => nameOf(one).length > 1);
+  if (wears === written.length - 1 && wears >= 0 && has(line, pt
+    ? `(?:${AWAY.pt}|sem) (?:(?:ess[ea]|[oa]|aquel[ea]) )?(?:sustenido|bemol)|(?:ess[ea]|aquel[ea]|[oa]) (?:sustenido|bemol) (?:não|tá errad|está errad|sai|sobr)\\p{L}*`
+    : "(?:take|lose|drop|remove|delete|get rid of|kill|no|without) (?:off |out )?(?:the|that|this) (?:sharp|flat)|(?:the|that|this) (?:sharp|flat) (?:shouldn't|should not|doesn't|isn't|is wrong|is not|was wrong|wasn't|has to go)")) return { events: [`@fix:${nameOf(written[wears])[0]}`] };
+  const onIt = written.length ? has(line, pt ? '(?:põe|coloca|bota|falta|precisa de|mete) (?:um )?(sustenido|bemol|bequadro) (?:nel[ea]|aí|nis[st]o|ness[ae]|nest[ae])(?! (?:dó|ré|mi|fá|sol|lá|si))' : '(?:put|add|stick|throw|slap|needs?) (?:an? )?(sharp|flat|natural) (?:on|to|in front of) (?:it|that|this)(?! (?:[a-g]|key|signature))') : null;
+  if (onIt) {
+    const named = noteIn(line.slice(0, onIt.index), lang)[0];
+    const at = named ? written.findLastIndex((one) => nameOf(one)[0] === named) : written.length - 1;
+    if (at >= 0 && nameOf(written[at])) return { events: [set(written.length - at, nameOf(written[at])[0] + ACC[lang][onIt[1].toLowerCase()])] };
+  }
+
   // "Tira essas duas últimas", "chop off those last three notes"
   if (away) {
-    const mine = has(line, pt ? '(?:que|o que) (?:eu )?(?:falei|disse|cantei)|bobagem|besteira|últim[oa] (?:frase|parte|coisa|trecho|ideia)|ess[ea] (?:frase|parte|trecho|ideia)' : "(?:what|thing|bit|stuff|part) (?:that )?i(?:'ve)? (?:just )?said|whole (?:last )?thing|(?:whole )?last (?:blunder|mess|bit|part|phrase|line|thing|idea)");
+    const mine = has(line, pt ? '(?:que|o que) (?:eu )?(?:falei|disse|cantei)|bobagem|besteira|últim[oa] (?:frase|parte|coisa|trecho|ideia|sequência|escadinha|escala)|ess[ea] (?:frase|parte|trecho|ideia)' : "(?:what|thing|bit|stuff|part) (?:that )?i(?:'ve)? (?:just )?said|whole (?:last )?thing|(?:whole )?last (?:run|sequence|scale|chord progression|blunder|mess|bit|part|phrase|line|thing|idea)");
     if (mine && !names && !has(line, pt ? 'notas?|duas|dois|três|quatro' : 'notes?|two|three|four')) return { events: ['@undo'] };
     if (!names && has(line, pt ? 'nota que (?:você |eu )?(?:acab|escrev)\\p{L}*' : 'note (?:that )?(?:you|i) just')) return { events: ['@drop'] };
     const some = pt ? has(line, `(?:(${count}) )?últim[oa]s?(?: (${count}))?`) : has(line, `last(?: (${count}))?`) ?? has(line, `(?:(${count}) )?last`);
@@ -327,13 +342,14 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
     }
   }
   // "A penúltima não é sol, é mi"; "não era mi, era fá sustenido"
-  const not = (pt ? /(?<!\p{L})não (?:é|era|foi) (?:um |o )?(.+?),? (?:é|era|foi) (?:um |o )?(.+)/iu : /\bnot (?:an? |the )?(.+?),? (?:it's|its|it is|it was|but|that's) (?:an? |the )?(.+)/i).exec(line);
+  const not = (pt ? /(?<!\p{L})não (?:é|era|foi) (?:um |o )?(.+?),? (?:é|era|foi|tinha que ser|tem que ser|devia ser|deveria ser) (?:pr?a ser |para ser )?(?:um |o )?(.+)/iu : /(?:\bnot|n't) (?:an? |the )?(.+?),? (?:it's|its|it is|it was|but|that's|it should be|it has to be|it must be) (?:gotta be |got to be |supposed to be |meant to be )?(?:an? |the )?(.+)/i).exec(line);
   const place = has(line, pt ? '(antepenúltim)[oa]|(penúltim)[oa]' : '(third to last|third from last)|(second to last|next to last|second from last|(?:one|note)(?: right)? before (?:the )?last(?: one)?)');
   const middle = written.length % 2 ? has(line, pt ? 'nota do meio|do meio' : 'in the middle|middle (?:one|note)') : null;
   if (written.length && (not || place || middle)) {
     const into = noteIn(not && !place && !middle ? `${pt ? 'um' : 'the'} ${not[2]}` : line.slice((place ?? middle)!.index + (place ?? middle)![0].length).replace(pt ? /,? não (?:é |era )?(?:um |o )?(?=[^,]*$).*$/iu : /,? not .*$/i, (tail) => (not ? tail : '')), lang);
+    // (a name that is not there was heard wrong: it is the last note)
     const was = not && noteIn(`${pt ? 'um' : 'the'} ${not[1]}`, lang);
-    const at = place ? written.length - (place[1] ? 3 : 2) : middle ? written.length >> 1 : was ? written.findLastIndex((one) => nameOf(one)[0] === was[0]) : -1;
+    const at = place ? written.length - (place[1] ? 3 : 2) : middle ? written.length >> 1 : was ? (written.findLastIndex((one) => nameOf(one)[0] === was[0]) + 1 || written.length) - 1 : -1;
     const alone = has(line, pt ? '(?:põe|coloca|é|era|faz|bota) (?:um )?(sustenido|bemol|bequadro)' : '(?:make it|put a|add a) (sharp|flat|natural)');
     if (alone && at >= 0) return { events: [set(written.length - at, nameOf(written[at])[0] + ACC[lang][alone[1].toLowerCase()])] };
     if (into && at >= 0) return { events: [set(written.length - at, into)] };
@@ -346,7 +362,28 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   }
   const sign = has(line, pt ? '(sustenido|bemol|bequadro) n[ea]ss[ea] últim[oa]' : '(sharp|flat|natural) (?:on|to) (?:that|the) last');
   if (written.length && sign) return { events: [`@fix:${nameOf(written.at(-1)!)[0]}${ACC[lang][sign[1].toLowerCase()]}`] };
-  const wrong = has(line, pt ? 'ajust\\p{L}*|passa|dur\\p{L}*|dobro|metade|era pr?a ser|era para ser|era|eram|tinha que ser|tem que ser|devia ser|deveria ser|deve ser|na verdade|errad[oa]|esqueci|viu|faz virar|vira|troca|muda|mexe|altera|estica|segur\\p{L}*|põe|fica' : "was supposed to be|supposed to be|should(?: actually)? be|should have been|was|is|make|turn|actually|instead|wrong|meant|flatten|sharpen|not|hold|let|double|twice|could|stretch");
+  // "Aquele ré lá atrás era sustenido", "the last A needs a sharp"; "o lá não era sustenido"; "bota fá normal"
+  const accidental = written.length ? (pt
+    ? /(?<!\p{L})(?:ess[ea]|aquel[ea]|est[ea]|[oa])s? (?:últim[oa] )?(?:nota )?(d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L})(?!.*(?<!\p{L})(?:d[óo]|r[ée]|mi|f[áa]|sol|si) (?:sustenido|bemol))(?:(?!,).){0,40}? (não )?(?:é|era|devia ser|deveria ser|tem que ser|precisa de|precisava de|falta|faltou|leva|pede|tinha) (?:pr?a ser |para ser )?(?:um )?(sustenido|bemol|natural|bequadro)(?!\p{L})/iu
+    : /\b(?:the|that|this)(?: last| first| second)? ([a-g])\b(?!.*\b[a-g] (?:sharp|flat)\b)(?:(?!,).){0,30}? (?:(isn't|wasn't|is not|was not|shouldn't be|doesn't need)|is|was|should be|needs|need|gets|wants|has to be|must be)(?: supposed to be)?(?: an?)? (sharp|flat|natural)\b/i
+  ).exec(line) : null;
+  if (accidental) {
+    const letter = noteIn(pt ? `um ${accidental[1]}` : accidental[1].toUpperCase(), lang)[0];
+    const at = written.findLastIndex((one) => nameOf(one)[0] === letter);
+    if (at >= 0) return { events: [set(written.length - at, letter + (accidental[2] ? '' : ACC[lang][accidental[3].toLowerCase()]))] };
+  }
+  const plain = has(line, pt ? '(d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si) (?:normal|natural|bequadro)' : '([a-g]) natural');
+  if (plain && written.length && has(line, pt ? 'aquel[ea]|ess[ea]|errad[oa]|nada a ver|não' : 'that|this|wrong|not')) {
+    const letter = noteIn(pt ? `um ${plain[1]}` : plain[1].toUpperCase(), lang)[0];
+    const at = written.findLastIndex((one) => nameOf(one)[0] === letter && nameOf(one).length > 1);
+    if (at >= 0) return { events: [set(written.length - at, letter)] };
+  }
+  // ("desce esse ré uma oitava": the last note)
+  if (written.length && names < 2 && nameOf(written.at(-1)!) && has(line, pt ? 'ess[ea]|est[ea]|aquel[ea]|últim[oa]' : 'that|this|last') && !has(line, pt ? 'parte|trecho|mão|frase|notas' : 'part|section|hand|phrase|bit|line|notes')) {
+    const by = names && noteIn(line, lang)[0] !== nameOf(written.at(-1)!)[0] ? null : has(line, pt ? '(?:uma )?oitava (?:(pra cima|para cima|acima|mais alta)|pra baixo|para baixo|abaixo|mais baixa)|(sobe|suba|subir|levanta) (?:\\p{L}+ ){0,3}?(?:uma )?oitava|(?:desce|desça|descer|abaixa) (?:\\p{L}+ ){0,3}?(?:uma )?oitava' : '(?:an |one )?octave (?:(up|higher|above)|down|lower|below)|(up|raise)(?: \\w+){0,3}? an octave|(?:down|lower|drop)(?: \\w+){0,3}? an octave');
+    if (by) return { events: [by[1] ?? by[2] ? '@up' : '@down'] };
+  }
+  const wrong = has(line, pt ? 'deix\\p{L}*(?=.*(?:long|curt|comprid|demorad|mínima|breve|colcheia))|(?:ficou|tá|está|é) (?:\\p{L}+ ){0,2}?(?:baix|alt|grav|agud|estranh|ruim|feio)\\p{L}*|along\\p{L}*|encurt\\p{L}*|ajust\\p{L}*|passa|dur\\p{L}*|dobro|metade|era pr?a ser|era para ser|era|eram|tinha que ser|tem que ser|devia ser|deveria ser|deve ser|na verdade|errad[oa]|esqueci|viu|faz virar|vira|troca|muda|mexe|altera|estica|segur\\p{L}*|põe|fica' : "(?:bring|move|raise|lower|take|drop|push) (?:it|that)(?: \\w+)? to|was supposed to be|supposed to be|should(?: actually)? be|should have been|was|is|make|turn|actually|instead|wrong|meant|flatten|sharpen|not|hold|let|double|twice|could|stretch");
   if (written.length && wrong) {
     // "A terceira nota de trás pra frente era um lá", "o primeiro ali é um si"
     const which = new RegExp(pt ? `(?<!\\p{L})(${nth})[oa](?: nota)?(?!\\p{L})` : `\\b(${nth})\\b`, 'iu').exec(line);
@@ -384,7 +421,7 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
         if (twice && lengthOf(written.at(-1)!)) return { events: [`@fix:${longer(lengthOf(written.at(-1)!), twice[1] ? 1 : -1)}`] };
         const now = lengthOf(written.at(-1)!);
         if (now && has(tail, pt ? 'long[oa]|comprid[oa]|maior|demorad[oa]|estica|segura' : 'longer|stretch|hold')) return { events: [`@fix:${longer(now, 1)}`] };
-        if (now && has(tail, pt ? 'curt[oa]|curtinh[oa]|menor|rápid[oa]' : 'shorter|quicker|faster')) return { events: [`@fix:${longer(now, -1)}`] };
+        if (now && has(tail, pt ? 'curt[oa]|curtinh[oa]|menor|rápid[oa]|rapidinh[oa]' : 'shorter|quicker|faster')) return { events: [`@fix:${longer(now, -1)}`] };
       }
     }
   }
@@ -404,8 +441,9 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   }
 
   if (!names && has(line, pt ? 'd(?:o|esde o) (?:começo|início|comecinho)' : 'from the (?:very )?(?:top|beginning|start)') && !has(line, pt ? 'volt\\p{L}*|vai|vamos|escrev\\p{L}*' : 'back|go|write')) return { events: ['@start'] };
+  if (!names && !pt && has(line, '(?:back|go|take|return).*(?:beginning|start|top).*(?:try|hear|run|listen|play)')) return { events: ['@start'] };
   // "Sobe pra oitava de cima agora", "joga a mão lá na ponta aguda"
-  if (!names && !again_(line, lang) && !has(line, pt ? 'últim\\p{L}*|ess[ae]s?|iss[oa]|aquel\\p{L}*' : 'last|that|this|those|it')) {
+  if (!names && !again_(line, lang) && !has(pt ? line : line.replace(/\b(?:for|in|on) this (?:next )?(?:part|section|phrase|bit|line|passage|one)\b/gi, ' '), pt ? 'últim\\p{L}*|ess[ae]s?|iss[oa]|aquel\\p{L}*' : 'last|that|this|those|it')) {
     const by = octaveAsked(line, lang, about.octave);
     if (by && words(line) < 16) return { events: [`@octave:${by}`] };
   }
@@ -416,8 +454,8 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   }
 
   // "Quero ouvir como ficou", "solta o som desde o começo"
-  if (!names && !has(line, pt ? 'não (?:toca|quero)' : "don't")) {
-    const play = has(line, pt ? 'ouvir|escutar|toca|tocar|solta o som|(?:dá|solta|aperta) (?:[oa] )?(?:play|reprodução)|play|reproduz\\p{L}*' : 'hear|listen|play|press play|sounds?(?: like)?');
+  if (!names && !has(line, pt ? 'não (?:toca|quero)|para de tocar|pausas?|silêncio|baixinho|suave|suavemente|fraquinho|bem forte' : "don't|softly|quietly|loudly|rests?")) {
+    const play = has(line, pt ? 'ouvir|escutar|toca|tocar|solta o som|(?:dá|solta|aperta) (?:[oa] )?(?:play|reprodução)|play|reproduz\\p{L}*' : 'hear|listen|play|press play|(?:how|what)(?: \\w+){0,5} sounds?(?: like)?|sounds? so far');
     const what = has(line, pt ? 'como|começo|início|som|isso|música|partitura|pra mim|para mim|parte|trecho|tudo|play|daqui|aqui|melodia|ver|aí|checar' : 'it|that|this|top|beginning|start|back|song|tune|here|score|what|press|transition|part');
     const again = has(line, pt ? 'mesm[oa]|faz (?:isso )?de novo|repete' : 'one more time|once more|again|same');
     if (play && what && !again && !has(line, pt ? 'compasso' : 'measure|bar')) return { events: [has(line, pt ? 'daqui|aqui|parte|trecho' : 'here|part') && !has(line, pt ? 'começo|início' : 'top|beginning|start') ? '@play' : '@start'] };
@@ -441,7 +479,7 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   if (!names && has(line, pt ? '(?:volt|vai|vamo|começ|leva)\\p{L}*.*(?:começo|início|inicio)' : '(?:back|go|take|return).*(?:beginning|start|top)')) return { events: ['@goto:1'] };
 
   // "Repete essas quatro notas uma oitava acima", "do the same thing one more time"
-  const again = has(line, pt ? 'repete|repetir|reitere|duplic\\p{L}*|de novo|quase a mesma coisa|mais um[a]? igual|novamente|outra vez|mais uma vez|igualzinho|mesma coisa|mesm[oa]s (?:notas|trecho|coisas?)|copia' : 'again|repeat|one more time|once more|same (?:thing|notes|phrase|bit|line|four|three|two)|ditto|copy|duplicate');
+  const again = has(line, pt ? 'rep[ei]t(?!iç)\\p{L}*|reitere|duplic\\p{L}*|de novo|quase a mesma coisa|mais um[a]? igual|novamente|outra vez|mais uma vez|igualzinho|mesma coisa|mesm[oa]s (?:notas|trecho|coisas?)|copia' : 'again|repeat|one more time|once more|same (?:thing|notes|phrase|bit|line|four|three|two)|ditto|copy|duplicate');
   if (again && names < 1) {
     const by = has(line, pt ? '(?:uma )?oitava (acima|abaixo)|oitava mais (alta|baixa|aguda|grave)|(agudo|grave)' : 'octave (up|down|higher|lower|above|below)|(up|down) an octave');
     const some = has(line, `(${count}) (?:notas|notes|últim[oa]s)`) ?? has(line, `last (${count})`);
@@ -500,10 +538,10 @@ interface Put {
 
 /** Who asks for something to be written says one of these. */
 const WRITE: Record<VoiceLang, string> = {
-  pt: 'põe|ponha|coloc\\p{L}*|bot[ae]\\p{L}*|escrev\\p{L}*|faz|faça|fazer|manda|mandar|joga|começ\\p{L}*|comec\\p{L}*|termin\\p{L}*|quero|queria|vem|sobe|subindo|desce|desci|descendo|volta|cai|pula|cabia|cabe|deixa|grava|anota|toca|repete|fecha|morre|entra|segue|soar|dá|vamos|agora|depois|primeir[oa]|últim[oa]|nota|notas|melodia|usa|adiciona|acrescenta|insere|inclui|marca|marque|desenh\\p{L}*|anot\\p{L}*|mete|lanç\\p{L}*|solt\\p{L}*|pux\\p{L}*|encaix\\p{L}*|crav\\p{L}*|traz|larg\\p{L}*|pint\\p{L}*|tasc\\p{L}*|toqu\\p{L}*',
+  pt: 'põe|ponha|coloc\\p{L}*|bot[ae]\\p{L}*|escrev\\p{L}*|faz|faça|fazer|manda|mandar|joga|começ\\p{L}*|comec\\p{L}*|termin\\p{L}*|quero|queria|vem|sobe|subindo|desce|desci|descendo|volta|cai|pula|cabia|cabe|deixa|grava|anota|toca|repete|fecha|morre|entra|segue|soar|dá|vamos|agora|depois|primeir[oa]|últim[oa]|nota|notas|melodia|usa|adiciona|acrescenta|insere|inclui|marca|marque|desenh\\p{L}*|anot\\p{L}*|mete|lanç\\p{L}*|solt\\p{L}*|pux\\p{L}*|encaix\\p{L}*|crav\\p{L}*|traz|larg\\p{L}*|segur\\p{L}*|sustent\\p{L}*|pint\\p{L}*|tasc\\p{L}*|toqu\\p{L}*',
   en: "put|write|start|begin|give|gimme|drop|throw|add|want|hit|slap|go|end|finish|play|make|leave|jump|step|move|come|let's|then|note|notes|first|last|run|stack|hold|tack|try|glide|slide|follow\\w*|need|do|get|now|fit|place|insert|sing|just|draw|blow|stick|toss|pop|lay|slide|bring|strike|grab|let|set|mark|jot|pluck|strum",
 };
-const TOGETHER: Record<VoiceLang, string> = { pt: 'junt(?:inh)?[oa]s?|ao mesmo tempo|empilhad[oa]s?|acorde', en: 'together|same time|stack|stacked|chord|combo|at once' };
+const TOGETHER: Record<VoiceLang, string> = { pt: 'junt(?:inh)?[oa]s?|ao mesmo tempo|empilh\\p{L}*|acorde', en: 'together|same time|stack|stacked|chord|combo|at once' };
 const ALL: Record<VoiceLang, string> = { pt: 'tudo|todas|todos|isso tudo|cada uma|cada', en: 'all|everything|each|every' };
 const UP: Record<VoiceLang, string> = { pt: 'sobe|subindo|subir|pra cima|para cima', en: 'up|rise|climb|ascending' };
 const DOWN: Record<VoiceLang, string> = { pt: 'desce|desci|descendo|descer|pra baixo|para baixo|caindo|cai', en: 'down|descend|descending|fall' };
@@ -526,6 +564,8 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
   /** A length said before its notes. */
   let next: { length: string; many: number; relative?: boolean } | null = null;
   let octaveNext = '';
+  /** "Desce rapidinho de lá até ré": said before the run. */
+  let quickly = '';
   let clause = 0;
   /** What comes before and after a "then"; and the parts said to be together. */
   let part = 0;
@@ -538,6 +578,8 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
   /** A rest was said, and its length not yet. */
   let quiet: Put | null = null;
   const last = (): Put | undefined => put.at(-1);
+  /** ("um dó e um mi pro pessoal cantar junto": it is they who are together) */
+  const near = (i: number): boolean => !pt || !/^junt/.test(w(i)) || found.slice(Math.max(0, i - 5), i + 4).some(({ letter }) => letter);
   const joined = has(line, TOGETHER[lang]);
   const alone = has(line, pt ? 'nota por nota|uma a uma|separad[oa]s?' : 'one by one|separately');
   /** Gives a length to what it is said of. */
@@ -582,7 +624,7 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
     const one = w(i);
     if (CUT[lang].has(one)) clause += 1;
     if ((pt ? /^(?:depois|então)$/ : /^(?:then|followed)$/).test(one) || (one === ',' && (pt ? /^(?:aí|agora)$/ : /^(?:now)$/).test(w(i + 1)))) part += 1;
-    if (new RegExp(`^(?:${TOGETHER[lang]})(?!\\p{L})`, 'u').test(all.slice(i, i + 4).map((token) => token.w).join(' '))) together.add(part);
+    if (new RegExp(`^(?:${TOGETHER[lang]})(?!\\p{L})`, 'u').test(all.slice(i, i + 4).map((token) => token.w).join(' ')) && near(i)) together.add(part);
     if (one === ',') continue;
     const ahead = all.slice(i, i + 7).map((token) => token.w).join(' ');
     let hit: RegExpExecArray | null;
@@ -609,10 +651,12 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
       while (at < all.length && gap.length < 8 && !found[at].letter) gap.push(w(at++));
       const between = gap.join(' ');
       const to = found[at]?.letter;
-      const starts = pt ? /^(?:de|do|desde)$/.test(w(i - 1)) || /^(?:de|do|desde)$/.test(w(i - 2)) : /(?:^| )from (?:a |the )?(?:low |high |middle )?$/.test(`${all.slice(Math.max(0, i - 4), i).map((token) => token.w).join(' ')} `);
+      const starts = pt ? /^(?:de|do|desde)$/.test(w(i - 1)) || /^(?:de|do|desde)$/.test(w(i - 2)) : /(?:^| )from (?:a |the |that |this )?(?:low |high |middle )?$/.test(`${all.slice(Math.max(0, i - 4), i).map((token) => token.w).join(' ')} `) || (!!to && /^(?:run|scale|walk|walkup|line|riff|climb|slide|glissando)$/.test(w(at + 1) || '') && /^(?:up |down )?to$/.test(between));
       const goes = pt ? /^(?:, |e |depois |aí |então |vai )*(?:desc\p{L}*|sub\p{L}*|corre|cai|caindo|escorreg\p{L}*) (?:\p{L}+ ){0,3}?até(?: n?o| ao)?$/u : /^(?:, |and |then )*(?:run|walk|climb|slide|glide|step|go|come)(?: it| up| down| step by step| all the way)* to(?: an?| the)?(?: high| low)?$/;
+      // ("starting from that high E, could we step down to a C")
+      const walks = !pt && starts && /^(?:, )?(?:(?:can|could|let's|should|you|we|just|and|then|i|want|to) )*(?:run|walk|climb|slide|glide|step|go|come|move)(?: it)? (?:all the way )?(?:up|down) to(?: an?| the)?(?: high| low)?$/.test(between);
       const leaps = has(all.slice(Math.max(0, i - 5), i).map((token) => token.w).join(' '), pt ? 'pul\\p{L}*|salt\\p{L}*' : 'jump\\w*|leap\\w*|skip\\w*');
-      const run = to && !leaps && ((goes.test(between) && (pt || /step by step|all the way|run|walk/.test(between))) || (pt ? /^até(?: cheg\p{L}*| cair| bater| parar)?(?: n?o| ao)?$|^(?:pro|ao)$/u.test(between) && (between.startsWith('até') || (starts && !!has(line, 'escad\\p{L}*|escala'))) : (starts && /^(?:.* )?(?:up |down )?to(?: an?| the)?(?: high| low)?$/.test(between) && !between.includes(',')) || /^(?:then |and )*(?:run (?:it )?|(?:run|walk|climb|slide|go|glide) (?:it )?all the way |all the way )+(?:up|down) to(?: an?| the)?(?: high| low)?$/.test(between)));
+      const run = to && !leaps && (walks || (goes.test(between) && (pt || /step by step|all the way|run|walk/.test(between))) || (pt ? /^até(?: cheg\p{L}*| cair| bater| parar)?(?: n?o| ao)?$|^(?:pro|ao)$/u.test(between) && (between.startsWith('até') || (starts && !!has(line, 'escad\\p{L}*|escala'))) : (starts && /^(?:.* )?(?:up |down )?to(?: an?| the)?(?: high| low)?$/.test(between) && !between.includes(',')) || /^(?:then |and )*(?:run (?:it )?|(?:run|walk|climb|slide|go|glide) (?:it )?all the way |all the way )+(?:up|down) to(?: an?| the)?(?: high| low)?$/.test(between)));
       if (run) {
         const end = ACC[lang][w(at + 1)] ?? '';
         const around = all.slice(Math.max(0, i - 8), at + 6).map((token) => token.w).join(' ');
@@ -626,8 +670,9 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
         for (let k = 0; k <= steps; k += 1) {
           const step = a + (down ? -k : k);
           const by = Math.floor(step / 7);
-          put.push({ names: [LETTERS[((step % 7) + 7) % 7] + (k === 0 ? sign : k === steps ? end : '')], octave: from + by !== about.octave ? String(from + by) : undefined, clause, sure: true, run: true });
+          put.push({ names: [LETTERS[((step % 7) + 7) % 7] + (k === 0 ? sign : k === steps ? end : '')], octave: from + by !== about.octave ? String(from + by) : undefined, clause, sure: true, run: true, length: next?.length ?? (quickly || undefined), relative: next ? next.relative : !!quickly });
         }
+        next = null;
         evidence += 2;
         i = Math.max(i, at + (end ? 1 : 0));
         continue;
@@ -686,8 +731,11 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
     }
     // "Outro igual", "the same note again"
     hit = (pt ? /^(?:(?:outro|outra|mais (?:um|uma)) (?:igual\p{L}*|del[ea]|dess[ea])|a mesma(?: nota)?(?: de novo| outra vez)?)(?!\p{L})/u : /^(?:another one|(?:the|that) (?:exact |very )?same (?:one|note)(?: again)?)/).exec(ahead);
-    if (hit && put.length) {
-      put.push({ ...last()!, clause });
+    const wrote = put.length || !hit ? null : /^([A-G](?:##|bb|[#bn])?)(\d+\.?)((?:\+[A-G][#bn]*)*)(?:@(\d))?/.exec(about.written.at(-1) ?? '');
+    if (hit && (put.length || wrote)) {
+      // (of the note written before the phrase, only its name: "and then another one, shorter")
+      put.push(wrote ? { names: [wrote[1], ...wrote[3].split('+').filter(Boolean)], octave: wrote[4] && Number(wrote[4]) !== about.octave ? wrote[4] : undefined, clause, sure: true, part } : { ...last()!, clause });
+      if (wrote) evidence += 1;
       i += hit[0].split(' ').length - 1;
       continue;
     }
@@ -710,6 +758,14 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
       continue;
     }
 
+    // "Can we just skip a beat here", "pula um tempo"
+    hit = new RegExp(pt ? `^(?:pul[ae]|pular|salt[ae]|espera) (${COUNT.pt}|meio) (?:tempos?|batidas?)(?!\\p{L})` : `^(?:skip|wait) (${COUNT.en}|half a|a) beats?\\b`, 'u').exec(ahead);
+    if (hit) {
+      evidence += 1;
+      put.push({ names: [], length: BEATS[NUM[lang][hit[1]] ?? (/^(?:half|meio)/.test(hit[1]) ? 0.5 : 1)] ?? '4', clause, sure: true, at: i });
+      i += hit[0].split(' ').length - 1;
+      continue;
+    }
     // How many beats
     hit = (pt ? new RegExp(`^(${COUNT.pt}|meio) (?:tempos?|batidas?)(?: e (meio))?(?!\\p{L})`, 'u') : new RegExp(`^(${COUNT.en}|half|a)(?: and a (half))? (?:a |full |whole )?beats?\\b`)).exec(ahead);
     if (hit && !/^(?:vazi|em |empty|of silence|de silêncio|de pausa)/.test(ahead.slice(hit[0].length + 1))) {
@@ -741,11 +797,11 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
       continue;
     }
     // Triplets
-    if (TUPLET[lang][one] || (pt && /^(?:quiálteras?|trinca)$/.test(one)) || (pt ? /^(?:três|3) not(?:inh)?as? (?:(?:bem )?rápidas |rapidinhas )?(?:no tempo|n?um (?:só )?tempo|em um (?:só )?tempo)/ : /^three (?:quick |fast )?notes in (?:one|a|the) (?:single )?beat/).test(ahead)) {
+    if (TUPLET[lang][one] || (pt && /^(?:quiálteras?|trinca)$/.test(one)) || (pt ? /^(?:três|3) not(?:inh)?as? (?:(?:bem )?rápidas |rapidinhas )?(?:no tempo|n?um (?:só )?tempo|em um (?:só )?tempo)|^(?:três|3) not(?:inh)?as? (?:juntas )?(?:bem |muito )?(?:rápidas|rapidinhas)|^trio(?:zinho)? (?:bem )?(?:rápido|rapidinho)/ : /^three (?:quick |fast )?notes in (?:one|a|the) (?:single )?beat/).test(ahead)) {
       tuplet = TUPLET[lang][one] ?? 3;
       for (const each of put) if (each.names.length) each.tuplet = tuplet;
       evidence += 1;
-      if (!TUPLET[lang][one]) i += Math.max(0, ahead.split(' ').findIndex((each) => /^(?:tempo|beat)$/.test(each)));
+      if (!TUPLET[lang][one]) i += Math.max(0, ahead.split(' ').findIndex((each) => /^(?:tempo|beat|rápidas|rapidinhas|rápido|rapidinho)$/.test(each)));
       continue;
     }
     // "Half the length of a quarter note", "metade de uma semínima"
@@ -781,7 +837,7 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
       dotted = true;
       continue;
     }
-    if ((pt ? /^pontuad[oa]s?$/.test(one) || /^pont(?:o de aumento|inho)/.test(ahead) : /^dot(?: on it)?$/.test(one)) && put.length) {
+    if ((pt ? /^pontuad[oa]s?$/.test(one) || /^(?:pont(?:o de aumento|inho)|pingo)/.test(ahead) : /^dot(?: on it)?$/.test(one)) && put.length) {
       const mine = last()!;
       mine.length = `${(mine.length ?? about.length).replace('.', '')}.`;
       continue;
@@ -796,12 +852,19 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
       const to = longer(about.length, hit[1] ? 1 : -1);
       const size = hit[0].split(' ').length;
       const mine = last();
+      if (!put.length && !hit[1]) quickly = to;
+      // ("uma nota bem comprida no mi")
+      if (pt && !put.length && /^notas?$/.test(w(i - 1)) && !/s$/.test(w(i + size - 1)) && found.slice(i + size, i + size + 4).some((later) => later.letter)) {
+        next = { length: to, many: found.slice(i + size).filter((later) => later.letter).length, relative: true };
+        i += size - 1;
+        continue;
+      }
       const every_ = !hit[1] && (pt ? /^(?:tudo|todas)$/.test(w(i - 1)) : put.length > 2 && !found.slice(i).some((later) => later.letter));
       // ("a really short C": the note comes after it)
       if (!pt && found[i + size + (/^(?:low|high)$/.test(w(i + size)) ? 1 : 0)]?.letter) next = { length: to, many: 1, relative: true };
       else if (!mine && (/s$/.test(hit[2] ?? '') || w(i + size) === 'notes')) every ||= to;
       else if (every_ || (put.length > 4 && !hit[1])) every ||= to;
-      else if (mine && !mine.length && mine.clause >= clause - (hit[1] ? 1 : 0)) Object.assign(mine, { length: to, relative: true });
+      else if (mine && !mine.length && mine.clause >= clause - (hit[1] || !found.slice(i + size, i + size + 4).some((later) => later.letter) ? 1 : 0)) Object.assign(mine, { length: to, relative: true });
       i += size - 1;
       continue;
     }
@@ -850,7 +913,8 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
   // ---- Is it about music, and which notes are those?
   const real = put.filter((one) => one.names.length);
   const onwards = next as { length: string; many: number } | null;
-  if (!put.length && onwards && onwards.many === 99 && words(line) < 14 && has(line, pt ? 'agora|aqui|tudo|todas' : 'now|here|all|everything')) return [`@duration:${onwards.length}`];
+  if (!put.length && onwards && onwards.many === 99 && words(line) < 14 && has(line, pt ? 'agora|aqui|tudo|todas|usa|usar|fica|segue|vai de|trabalh\\p{L}*' : 'now|here|all|everything')) return [`@duration:${onwards.length}`];
+  if (!put.length && next && words(line) < 14 && has(line, pt ? 'fica|usa|usar|segue|vai de|trabalh\\p{L}*|muda pr?a|troca pr?a|passa pr?a' : 'stick with|stay (?:with|on)|keep (?:to|it|using|with)|use|go with|work with|switch to|change to')) return [`@duration:${(next as { length: string }).length}`];
   if (!put.length) return every && words(line) < 16 && has(line, `${WRITE[lang]}|${ALL[lang]}`) ? [`@duration:${every}`] : [];
   const sure = real.filter((one) => one.sure).length;
   const asks = !!has(line, WRITE[lang]);
@@ -866,6 +930,7 @@ function sing(line: string, lang: VoiceLang, about: About): string[] {
   const key = (some: Put[]): string => some.map((one) => one.names.join('+')).join(' ');
   if (kept.length % 2 === 0 && kept.length >= 6 && key(kept.slice(0, kept.length / 2)) === key(kept.slice(kept.length / 2))) kept = kept.slice(kept.length / 2);
 
+  if (!every && quickly && real.length > 2 && real.every((one) => !one.length && one.names.length === 1) && has(line, pt ? 'notas?(?:inhas?)? (?:bem |muito )?(?:rápid|curt|rapidinh)\\p{L}*' : '(?:fast|quick|short)(?: \\w+)? notes?')) every = quickly;
   if (every) for (const one of kept) if (one.names.length) one.length = every;
   for (const { from, many: n, length } of spans) for (const one of from === 'first' ? kept.slice(0, n) : kept.slice(-n)) one.length = length;
   const mark = (i: number): string => (!marks ? '' : marks === '(' ? (kept.length < 2 ? '' : i === 0 ? '~(' : i === kept.length - 1 ? '~)' : '') : `~${marks}`);
@@ -953,6 +1018,8 @@ function placed(line: string, lang: VoiceLang): { events: string[]; rest: string
     if (!(pt ? /^(?:pr[oa]|para|n[oa]|troca|muda)$/i : /^(?:to|in|on)$/i).test(words[i])) continue;
     const found = INSTRUMENT[lang].exec(words.slice(i).join(' ').toLowerCase().replace(/[.,;:!?]/g, ''));
     const event = found && instrumentOf(found, lang);
+    // ("uma oitava pra baixo" is no bass)
+    if (pt && /^pra$/i.test(words[i]) && /^baixo\P{L}*$/iu.test(words[i + 1] ?? '')) continue;
     // ("pro acordeão soar cheio" is not a place)
     if (event && !/r$/i.test(words[i + found[0].split(' ').length] ?? '')) return { events: [event], rest: [...words.slice(0, i), ',', ...words.slice(i + found[0].split(' ').length)].join(' ') };
   }
@@ -967,14 +1034,17 @@ const FREE: Record<VoiceLang, string> = {
 
 /** What a phrase means, as events; [] when it is not about the score. */
 export function meant(text: string, lang: VoiceLang, about: About): string[] {
-  let line = text.normalize('NFC').replace(/’/g, "'").replace(/\s+/g, ' ').trim();
+  let line = text.normalize('NFC').replace(/’/g, "'").replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim();
   for (const [from, to] of MEND[lang]) line = line.replace(from, to);
+  // ("a quarter rest after that C": the one just written)
+  const behind = about.written.length ? (lang === 'pt' ? /(?<!\p{L}),? ?(?:logo |bem )?depois d(?:esse|aquele|este|o último) (d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L})/iu : /,? ?\b(?:right |just )?after (?:that|this|the last) ([a-g])\b/i).exec(line) : null;
+  if (behind && noteIn(lang === 'pt' ? `um ${behind[1]}` : behind[1].toUpperCase(), lang)[0] === nameOf(about.written.at(-1)!)[0]) line = `${line.slice(0, behind.index)} ${line.slice(behind.index + behind[0].length)}`.replace(/\s+/g, ' ').trim();
   const score = ofScore(line, lang);
   if (score) return score;
   const loud = dynamicIn(line, lang);
   if (loud) {
     // (with notes, it goes at the first of them)
-    const with_ = loud.rest ? meant(loud.rest, lang, about) : [];
+    const with_ = loud.rest ? meant(loud.rest, lang, about).filter((one) => !/^@(?:dynamic|play|start)/.test(one)) : [];
     return with_.some((one) => !one.startsWith('@')) ? [...with_, `@dynamic:${loud.dynamic}:first`] : [`@dynamic:${loud.dynamic}`, ...with_];
   }
   const only = signed(line, lang, about.written);
@@ -992,7 +1062,8 @@ export function meant(text: string, lang: VoiceLang, about: About): string[] {
   const free = sing(rest, lang, about);
   if (free.length) return [...places, ...free];
   if (places.length) return strict.length ? strict : places;
-  return strict;
+  const said = strict.length || notes(tokens(line, lang), lang).some(({ sure }) => sure) ? null : loudness(line, lang);
+  return said ? [`@dynamic:${said}`] : strict;
 }
 
 // ---- While it is being said

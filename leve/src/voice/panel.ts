@@ -927,7 +927,7 @@ export class VoicePanel {
     const { texts } = this;
     const [, what, value] = event.split(/[@:]/);
     const said = { key: texts.keyNow, time: texts.timeNow, tempo: texts.tempoNow, dynamic: texts.dynamicNow, measures: texts.measuresAdded }[what]!;
-    return filled(said, { what: what === 'key' ? texts.keySigns(Number(value)) : value });
+    return filled(said, { what: what === 'key' ? texts.keySigns(Number(value)) : value === '+' ? texts.faster : value === '-' ? texts.slower : value });
   }
 
   /** Why what was asked for was not done, by the writer's event for it. */

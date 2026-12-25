@@ -1048,7 +1048,7 @@ export class Writer {
     } else {
       const there = how === 'here' || (await hands.go(start));
       if (what === 'tempo') {
-        const quarters = TEMPOS[value] ?? Number(value);
+        const quarters = TEMPOS[value] ?? (Number(value) || 0);
         did = there && (await hands.tempo({ text: value, quarters }, how === 'here' ? (here?.tick ?? 0) : 0));
       } else did = there && (await hands.act('palette-apply', what === 'key' ? keyCell(Number(value)) : timeCell(value)));
     }

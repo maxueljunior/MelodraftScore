@@ -3,6 +3,7 @@
 // answers what the test tells it, word by word as the sound comes (tools/leve/voz/servico/ear.py has its rules).
 import { existsSync, readFileSync } from 'node:fs';
 import { chromium, expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 import { headerComplaint } from './leveCsp';
 
@@ -740,12 +741,20 @@ test('measures, key, time, tempo and dynamics are asked for by voice, each taken
   await dictate('a armadura é de ré maior', 'Armadura: 2 sustenidos.');
   await dictate('três por quatro', 'Fórmula de compasso: 3/4.');
   await dictate('andamento cento e vinte', 'Andamento: 120.');
+  await dictate('acelera um pouco', 'Andamento: um pouco mais rápido.');
+  // (from the 120 there was)
+  const speed = async (): Promise<number[]> => {
+    const files = unzipSync(Buffer.from((await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump())).mscz, 'base64'));
+    const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!]);
+    return [...mscx.matchAll(/<Tempo>[\s\S]*?<tempo>([\d.]+)<\/tempo>/g)].map(([, one]) => Math.round(Number(one) * 60));
+  };
+  expect(await speed()).toEqual([138]);
   await dictate('põe um mezzo forte', 'Dinâmica: mf.');
   await dictate('coloca um crescendo aqui', 'Ainda não sei fazer isso por voz: crescendo e diminuendo. Use o menu ou as paletas.');
   await dictate('sol', 'Escrito: sol');
   // (the notes go on where they were going, in the new measures of three)
   await expect(status(page)).toContainText('Altura: G4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 2');
-  for (let i = 0; i < 6; i += 1) await dictate('apaga isso', 'Frase desfeita');
+  for (let i = 0; i < 7; i += 1) await dictate('apaga isso', 'Frase desfeita');
   await expect(status(page)).toContainText('Compasso: 1; Batida: 4');
   expect(wrong).toEqual([]);
   await close();
