@@ -1,12 +1,11 @@
 // Item L40b: the weights of GAME, the program that writes down a solo voice (game_run.py). They are CC BY-NC-SA 4.0
-// (non-commercial), so they are not in this repository, nor in the image, which are public: the service takes them, once,
-// from the project's own release on GitHub into a volume (GAME_DIR), and keeps them only if they are byte by byte the ones
-// that were measured. The service never waits for them and never fails without them: until they are there, or when they
-// cannot be, "Voice" is Basic Pitch's, as before, and /health says so. VOICE_ENGINE=basicpitch leaves GAME out.
+// (non-commercial), so the service takes them from the project's own release on GitHub into a volume (GAME_DIR, as
+// weights.mjs tells). Without them "Voice" is Basic Pitch's, as before. VOICE_ENGINE=basicpitch leaves GAME out.
 import { createHash } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { Weights } from './weights.mjs';
 
 export const GAME = {
     name: 'GAME-1.0.3-small-onnx',
@@ -43,41 +42,10 @@ export function unzip(zip) {
     return out;
 }
 
-export class GameWeights {
+export class GameWeights extends Weights {
     // what: GAME, or a small one in the tests
-    constructor({ voice }, { log = () => {}, what = GAME } = {}) {
-        this.s = voice;
-        this.log = log;
-        this.what = what;
-        this.model = null; // the folder of the weights, once they are there and right
-        this.why = voice.game ? 'starting' : 'off'; // why not, for /health
-        this.tries = 0;
-        this.busy = null;
-        this.timer = null;
-        this.stop = new AbortController();
-    }
-
-    // Looks for the weights in the volume, and takes them from the release if they are not there or not whole. Called when
-    // the service starts, and again when a conversion found something wrong with them.
-    open() {
-        if (!this.s.game || this.stop.signal.aborted) return Promise.resolve();
-        clearTimeout(this.timer);
-        this.busy ??= this.look().catch(e => this.failed(e)).finally(() => { this.busy = null; });
-        return this.busy;
-    }
-
-    async look() {
-        const folder = path.join(this.s.dir, this.what.name);
-        this.model = null;
-        if (!await this.whole(folder)) {
-            this.why = 'downloading';
-            await this.take(folder);
-            this.log('GAME: its weights were downloaded');
-        }
-        this.model = folder;
-        this.why = null;
-        this.tries = 0;
-        this.log('the voice is written down by GAME');
+    constructor({ voice }, { log, what = GAME } = {}) {
+        super(voice, { log, what, off: voice.game ? null : 'off', words: { name: 'GAME', ready: 'the voice is written down by GAME', without: 'Basic Pitch writes down the voice' } });
     }
 
     async whole(folder) {
@@ -90,12 +58,7 @@ export class GameWeights {
 
     async take(folder) {
         await fsp.access(this.s.dir); // (no volume there: ENOENT, and nothing is downloaded for nothing)
-        const signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(this.s.timeoutS * 1000)]);
-        const r = await fetch(this.s.url || this.what.url, { signal });
-        if (!r.ok) {
-            await r.body?.cancel();
-            throw new Error(`HTTP ${r.status}`);
-        }
+        const r = await this.ask();
         const chunks = [];
         let size = 0;
         for await (const c of r.body) {
@@ -116,16 +79,6 @@ export class GameWeights {
         await fsp.rename(fresh, folder);
     }
 
-    failed(e) {
-        if (this.stop.signal.aborted) return;
-        // (the cause has the network's own code: ENOTFOUND, ECONNREFUSED)
-        this.why = String(e.cause?.code ?? e.code ?? (e.name === 'Error' ? e.message : e.name)).slice(0, 40);
-        const waitS = Math.min(this.s.retryS * 4 ** this.tries++, 6 * 3600);
-        this.log(`GAME: its weights are not here (${this.why}); Basic Pitch writes down the voice, and they are tried again in ${Math.round(waitS)} s`);
-        this.timer = setTimeout(() => { void this.open(); }, waitS * 1000);
-        this.timer.unref();
-    }
-
     // What the program gets of it (basicpitch_run.py): the folder, or nothing, and then it is Basic Pitch's.
     env() {
         return { GAME_MODEL: this.model ?? '' };
@@ -134,11 +87,5 @@ export class GameWeights {
     // For /health
     tell() {
         return this.model ? { by: 'game' } : { by: 'basicpitch', why: this.why };
-    }
-
-    close() {
-        clearTimeout(this.timer);
-        this.stop.abort();
-        return this.busy ?? Promise.resolve();
     }
 }

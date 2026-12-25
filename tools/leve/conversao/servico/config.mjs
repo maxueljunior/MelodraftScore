@@ -29,6 +29,8 @@ export const ENGINES = {
     // Item L23h2: audio that is not piano. MR-MT3's code (MIT) runs Google Magenta's MT3 checkpoint "mt3" (Apache-2.0).
     mt3: { name: 'MT3', version: 'mt3 checkpoint, MR-MT3 826ea84', license: 'Apache-2.0 (MT3), MIT (MR-MT3)',
         source: 'https://github.com/gudgud96/MR-MT3', model: 'https://github.com/magenta/mt3', reads: ['audio'], gives: 'mid' },
+    // Item L41: the same audio, heard by it beside MT3, when its weights are there (ymt3.mjs); the notes of the two joined.
+    ymt3: { name: 'YourMT3+', version: 'YPTF.MoE+Multi (PS), 5e66c1e', license: 'Apache-2.0', source: 'https://huggingface.co/spaces/mimbres/YourMT3', reads: ['audio'], gives: 'mid' },
     // Item L23k2: a solo voice. MT3 was not trained on voices (vocadito: 19.1%, Basic Pitch 49.1%).
     basicpitch: { name: 'Basic Pitch', version: '0.4.0', license: 'Apache-2.0', source: 'https://github.com/spotify/basic-pitch', reads: ['audio'], gives: 'mid' },
     // Item L40b: the same solo voice, asked for by the same name (basicpitch), when its weights are there (game.mjs).
@@ -43,6 +45,10 @@ export function settings(env = process.env) {
         if (!Number.isFinite(x)) throw new Error(`${key} is not a number: ${v}`);
         return x;
     };
+    // Item L41: YourMT3+ beside MT3, when it is wanted and there is memory for the two at once.
+    const budget = n('MEMORY_BUDGET_MB', 2900);
+    const bothMb = n('BOTH_MB', 3500);
+    const noYmt3 = (env.OTHERS_ENGINE || 'both') !== 'both' ? 'off' : bothMb > budget ? 'memory' : null;
     return {
         port: n('PORT', 8000),
         host: env.HOST || '0.0.0.0',
@@ -101,6 +107,8 @@ export function settings(env = process.env) {
             audiverisPageS: n('AUDIVERIS_PAGE_S', 13),
             // (L23q: 2, and not L23b's 1.7: the confidence of each note, L23o, made Transkun 18% slower)
             transkunFactor: n('TRANSKUN_FACTOR', 2),
+            // (L41: the same with YourMT3+ beside MT3, each on two processors of a slower computer: 776 s for 10 minutes of a band,
+            // 62 to 93 s for 45 to 70 s; a choir, which MT3 is slow with, 94 s for 27 s)
             mt3Factor: n('MT3_FACTOR', 2),
             // (L23k2: Basic Pitch 5.4 to 6.4 s for 9 to 33 s of a voice, 30 s for 10 minutes. L40b: GAME, on a computer three
             // times slower than the VPS, 128 s for 10 minutes and 172 s with noise)
@@ -109,20 +117,23 @@ export function settings(env = process.env) {
         // Item L23h2: the peak memory of each program (MB, measured on the VPS) and what the container has for them
         // together (its 3 GB, less the service): the score lane and the audio lane run at once only when they fit.
         memory: {
-            budget: n('MEMORY_BUDGET_MB', 2900),
+            budget,
             homr: n('HOMR_MB', 1600),
             // (L23m: with the title and the composer, 1738 to 1844 MB on the VPS; queue.mjs starts it so only when it fits)
             homrTitle: n('HOMR_TITLE_MB', 2000),
             audiveris: n('AUDIVERIS_MB', 1000),
             // (L23q: 1497 to 1527 MB for 2 minutes of music, 1861 MB for 10: Audiveris no longer goes beside it)
             transkun: n('TRANSKUN_MB', 2000),
-            mt3: n('MT3_MB', 1300),
+            mt3: noYmt3 ? n('MT3_MB', 1300) : bothMb, // (L41: 3158 MB in the whole container for 10 minutes of a band)
             basicpitch: n('BASICPITCH_MB', 900), // (10 minutes: L23k2, Basic Pitch 709 MB; L40b, GAME 703 MB)
         },
         // Item L40b: GAME for a solo voice, with its weights in dir, a volume (game.mjs). VOICE_ENGINE=basicpitch goes back to
         // Basic Pitch without a new image (as anything else than "game" does). A download that failed is tried again after
         // retryS, and then four times as late each time, up to 6 hours.
         voice: { game: (env.VOICE_ENGINE || 'game') === 'game', dir: env.GAME_DIR || '/game', url: env.GAME_URL || '', retryS: n('GAME_RETRY_S', 60), timeoutS: n('GAME_TIMEOUT_S', 600) },
+        // Item L41: YourMT3+ beside MT3 for the other instruments, with its weights in dir, a volume (ymt3.mjs). off: why it
+        // stays out: OTHERS_ENGINE=mt3 (as anything else than "both") goes back to MT3 alone without a new image.
+        others: { off: noYmt3, dir: env.YMT3_DIR || '/ymt3', url: env.YMT3_URL || '', retryS: n('YMT3_RETRY_S', 60), timeoutS: n('YMT3_TIMEOUT_S', 3600) },
         // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
         // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with
         // the token (respostas.mjs); without one, nobody reads them through the service.

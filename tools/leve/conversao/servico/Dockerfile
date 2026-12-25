@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 # Item L23b: the image of the conversion service (server.mjs; docs/LEVE-REGISTRO.md, L23b): homr 1.0.0 and Audiveris
-# 5.11.0 (AGPL-3.0), Transkun 2.0.1 (MIT), since L23h2 MT3 (Apache-2.0, by MR-MT3, MIT) and since L23k2 Basic Pitch
-# (Apache-2.0), each in its own place, with the versions L23a, L23h and L23k2 measured (homr.txt, transkun.txt, mt3.txt,
-# basicpitch.txt). GitHub builds it (image.mjs, docs/CONVERSOR.md). It also builds here, with this folder as the context:
+# 5.11.0 (AGPL-3.0), Transkun 2.0.1 (MIT), since L23h2 MT3 (Apache-2.0, by MR-MT3, MIT), since L23k2 Basic Pitch
+# (Apache-2.0) and since L41 YourMT3+ (Apache-2.0), each in its own place, with the versions L23a, L23h, L23k2 and L41
+# measured (homr.txt, transkun.txt, mt3.txt, basicpitch.txt, ymt3.txt). GitHub builds it (image.mjs, docs/CONVERSOR.md). It
+# also builds here, with this folder as the context:
 #   docker build -t melodraft-conversao tools/leve/conversao/servico
 FROM node:24-bookworm-slim AS node
 
@@ -15,6 +16,10 @@ RUN git clone https://github.com/gudgud96/MR-MT3 /mr-mt3 && git -C /mr-mt3 check
     && rm -rf /mr-mt3/.git \
     && curl -fsSL -o /mr-mt3/pretrained/mt3.pth https://media.githubusercontent.com/media/kunato/mt3-pytorch/e203122fb40eefd3f9068dc6efd1870fe54ca57b/pretrained/mt3.pth \
     && echo "b8a3807ed265059abd25ad7f68142c06c35e8f6144dcaa45bd55946a3745398f  /mr-mt3/pretrained/mt3.pth" | sha256sum -c
+# Item L41: YourMT3+'s code (Apache-2.0, as its README says) at a fixed commit, only what runs it; its large files stay as
+# Git LFS's pointers, as there is no git-lfs here, and its weights are the service's to take (ymt3.mjs).
+RUN git clone https://huggingface.co/spaces/mimbres/YourMT3 /ymt3 && git -C /ymt3 checkout 5e66c1ea173a8186e0d20432b841d3180cc015b5 \
+    && mkdir -p /ymt3src/amt && cp -r /ymt3/amt/src /ymt3src/amt/ && cp /ymt3/model_helper.py /ymt3/README.md /ymt3src/
 
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
@@ -45,6 +50,11 @@ RUN python3 -m venv /opt/uv && /opt/uv/bin/pip install --no-cache-dir uv==0.14.0
     && /opt/mt3/bin/pip install --no-cache-dir torch==2.5.1+cpu --index-url https://download.pytorch.org/whl/cpu \
     && /opt/mt3/bin/pip install --no-cache-dir -r /tmp/mt3.txt && rm -rf /opt/uv /root/.cache
 COPY --from=mt3src /mr-mt3 /opt/mt3/src
+# Item L41: YourMT3+ runs in the same environment, with a newer transformers and what goes with it before MT3's own (both_run.py).
+COPY ymt3.txt /tmp/
+RUN /opt/mt3/bin/pip install --no-cache-dir --no-deps --target /opt/ymt3/lib -r /tmp/ymt3.txt \
+    && /opt/mt3/bin/pip install --no-cache-dir --no-deps --target /opt/ymt3/lib torchaudio==2.5.1+cpu --index-url https://download.pytorch.org/whl/cpu
+COPY --from=mt3src /ymt3src /opt/ymt3/src
 # /feedback: what went wrong, in words (L23g); a volume of Coolify there keeps it from one image to the next.
 RUN useradd --create-home conv && mkdir /work /feedback && chown conv /work /feedback && chmod 700 /feedback
 # Item L23k: librosa's code compiled by numba once, here, for MT3's runs (run-engine.sh gives them NUMBA_CACHE_DIR):
@@ -68,11 +78,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf 
 # Item L40b: GAME, for a solo voice, runs in the same environment. Its weights are not free to pass on (CC BY-NC-SA 4.0): they
 # are not here, and the service takes them from their authors into this folder, a volume (game.mjs).
 RUN mkdir /game && chown conv /game
+# Item L41: and YourMT3+'s, for the other instruments (ymt3.mjs says why)
+RUN mkdir /ymt3 && chown conv /ymt3
 # (these last, L28: a change to the service is then a small download for the server)
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs feedbackFiles.mjs totals.mjs refusals.mjs progress.mjs game.mjs probe.py homr_run.py transkun_run.py mt3_run.py mt3_logmel.py basicpitch_run.py game_run.py audio_in.py confidence.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs feedbackFiles.mjs totals.mjs refusals.mjs progress.mjs weights.mjs game.mjs ymt3.mjs probe.py homr_run.py transkun_run.py mt3_run.py mt3_logmel.py both_run.py ymt3_run.py join_notes.py basicpitch_run.py game_run.py audio_in.py confidence.py /app/
 USER conv
-ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback GAME_DIR=/game PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback GAME_DIR=/game YMT3_DIR=/ymt3 PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "/app/server.mjs"]

@@ -56,7 +56,8 @@ export interface ConvertHost {
 }
 
 /** What plays in an audio file: piano goes to the service's Transkun, a solo voice to its GAME (item L40b; still asked for
- *  as Basic Pitch, item L23k2, which does it when GAME cannot), anything else to its MT3 (item L23h2). */
+ *  as Basic Pitch, item L23k2, which does it when GAME cannot), anything else to its MT3 (item L23h2),
+ *  with YourMT3+ beside it (item L41; still asked for as MT3, which does it alone when YourMT3+ cannot). */
 type Source = 'piano' | 'voice' | 'other';
 const ENGINE: Record<Source, string> = { piano: 'transkun', voice: 'basicpitch', other: 'mt3' };
 

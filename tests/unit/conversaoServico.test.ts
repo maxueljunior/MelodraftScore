@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import { GAME, GameWeights, unzip, type Weights } from '../../tools/leve/conversao/servico/game.mjs';
+import { YMT3, Ymt3Weights } from '../../tools/leve/conversao/servico/ymt3.mjs';
 import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
@@ -504,7 +505,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(direct.status).toBe(403);
     expect((await direct.json()).error).toBe('not_through_cloudflare');
     const health = await fetch(`http://127.0.0.1:${t.port}/health`);
-    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' } });
+    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' }, others: { by: 'mt3', why: 'memory' } });
     const app = await t.call('/limits', { origin: 'https://app.melodraft.com' });
     expect(app.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
     expect(app.headers.get('cache-control')).toBe('no-store');
@@ -515,7 +516,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
     const info = await (await t.call('/')).json();
-    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)']);
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'YourMT3+ Apache-2.0', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)']);
     expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
     expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
   });
@@ -651,7 +652,7 @@ describe('the two lanes (L23h2)', () => {
 });
 
 describe('many people at once (L28)', { timeout: 30_000 }, () => {
-  const s = settings({ START_S: '10', HOMR_PAGE_S: '20', SCORES_AT_ONCE: '3', MEMORY_BUDGET_MB: '9000', QUEUE_MAX: '100' });
+  const s = settings({ START_S: '10', HOMR_PAGE_S: '20', SCORES_AT_ONCE: '3', MEMORY_BUDGET_MB: '11000', QUEUE_MAX: '100' });
   let id = 0;
   const job = (key: string, engine = 'homr', more: Record<string, unknown> = {}) => ({ id: String(++id), key, engine,
     category: engine === 'homr' ? 'image' : 'audio', pages: 1, seconds: 60, ...more });
@@ -1355,12 +1356,231 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('who writes down 
   });
 });
 
+describe('the weights of YourMT3+ (item L41)', () => {
+  const file = Buffer.alloc(3_000_000, 'the weights of a program ');
+  const servers: http.Server[] = [];
+  afterEach(() => { for (const s of servers.splice(0)) s.close(); });
+  async function authors(answer: { status?: number; body?: Buffer; cut?: boolean } = {}) {
+    let asked = 0;
+    const server = http.createServer((_req, res) => {
+      asked++;
+      res.writeHead(answer.status ?? 200, answer.cut ? { 'Content-Length': file.length } : {});
+      if (answer.cut) return res.write(file.subarray(0, 1_000_000), () => res.destroy());
+      res.end(answer.body ?? file);
+    });
+    servers.push(server);
+    await new Promise<void>((go) => server.listen(0, '127.0.0.1', go));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+    return { answer, asked: () => asked, what: { name: 'test.ckpt', url, bytes: file.length, sha256: createHash('sha256').update(file).digest('hex') } };
+  }
+  const room = { MEMORY_BUDGET_MB: '18000' };
+  const weights = (what: typeof YMT3, env: Record<string, string>) => {
+    const lines: string[] = [];
+    const ymt3 = new Ymt3Weights(settings({ ...room, ...env }), { what, log: (...a) => { lines.push(a.join(' ')); } });
+    running.push(ymt3);
+    return { ymt3, lines };
+  };
+
+  it('are the ones that were measured, from their authors', () => {
+    expect(YMT3).toMatchObject({ bytes: 758957292, sha256: '7427055b51c3c8c86f6a35493cf0741d8db29186052055b59193590a82e6ec01' });
+    expect(YMT3.url).toMatch(/^https:\/\/huggingface\.co\/spaces\/mimbres\/YourMT3\/resolve\/[0-9a-f]{40}\/.+_b80_ps2\/checkpoints\/model\.ckpt$/);
+  });
+
+  it('are downloaded once into the volume, and MT3 is alone until then', async () => {
+    const { what, asked } = await authors();
+    const dir = folder('ymt3-');
+    const { ymt3 } = weights(what, { YMT3_DIR: dir });
+    expect(ymt3.env()).toEqual({ YMT3_MODEL: '' });
+    expect(ymt3.tell()).toMatchObject({ by: 'mt3' });
+    await ymt3.open();
+    expect(ymt3.tell()).toEqual({ by: 'both' });
+    expect(ymt3.env()).toEqual({ YMT3_MODEL: path.join(dir, 'test.ckpt') });
+    expect(fs.readFileSync(path.join(dir, 'test.ckpt')).equals(file)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual(['test.ckpt']);
+    const again = weights(what, { YMT3_DIR: dir });
+    await again.ymt3.open();
+    expect(again.ymt3.tell()).toEqual({ by: 'both' });
+    expect(asked()).toBe(1);
+    // the same length, but not the same: taken again
+    fs.writeFileSync(path.join(dir, 'test.ckpt'), Buffer.alloc(file.length, 'x'));
+    await again.ymt3.open();
+    expect(fs.readFileSync(path.join(dir, 'test.ckpt')).equals(file)).toBe(true);
+    expect(asked()).toBe(2);
+  });
+
+  it('are not used when they cannot be downloaded, are other ones or stop halfway, and leave nothing behind', async () => {
+    const { what, answer, asked } = await authors({ status: 404 });
+    const dir = folder('ymt3-');
+    const { ymt3, lines } = weights(what, { YMT3_DIR: dir });
+    const why = async () => { await ymt3.open(); expect(ymt3.env()).toEqual({ YMT3_MODEL: '' }); expect(fs.readdirSync(dir)).toEqual([]); return ymt3.tell(); };
+    expect(await why()).toEqual({ by: 'mt3', why: 'HTTP 404' });
+    expect(lines.at(-1)).toMatch(/^YourMT3\+: its weights are not here \(HTTP 404\); MT3 alone hears the other instruments, and they are tried again in 60 s/);
+    answer.status = 200;
+    for (const body of [Buffer.alloc(file.length, 'x'), Buffer.concat([file, Buffer.from('more')]), file.subarray(1)]) {
+      answer.body = body;
+      expect(await why()).toEqual({ by: 'mt3', why: 'sha256' });
+    }
+    answer.cut = true;
+    expect((await why() as { why: string }).why).toMatch(/^[\w ]+$/);
+    const none = weights(what, { YMT3_DIR: path.join(dir, 'none') });
+    await none.ymt3.open();
+    expect(none.ymt3.tell()).toEqual({ by: 'mt3', why: 'ENOENT' });
+    expect(asked()).toBe(5);
+  });
+
+  it('are left out by one setting, or where there is no memory for the two, without asking anyone for them', async () => {
+    const { what, asked } = await authors();
+    for (const [env, why] of [[{ OTHERS_ENGINE: 'mt3' }, 'off'], [{ MEMORY_BUDGET_MB: '2900' }, 'memory']] as const) {
+      const { ymt3 } = weights(what, { YMT3_DIR: folder('ymt3-'), ...env });
+      await ymt3.open();
+      expect(ymt3.tell()).toEqual({ by: 'mt3', why });
+      // (MT3 alone then takes the memory it took before)
+      expect(settings({ ...room, ...env }).memory.mt3).toBe(1300);
+    }
+    expect(asked()).toBe(0);
+    expect(settings(room).memory.mt3).toBeGreaterThan(1300);
+  });
+
+  it('go to MT3’s conversions alone, and the log says whether YourMT3+ was in them', async () => {
+    const { what, asked } = await authors();
+    const dir = folder('ymt3-');
+    fs.writeFileSync(path.join(dir, YMT3.name), 'not them');
+    const t = await start({ ...room, YMT3_DIR: dir, YMT3_URL: what.url, YMT3_RETRY_S: '3600' });
+    // (what comes is not the real one, so the service goes on with MT3 alone)
+    for (let i = 0; i < 200 && !t.lines.some((l) => /YourMT3\+.*sha256/.test(l)); i++) await new Promise((r) => setTimeout(r, 25));
+    expect((await (await t.call('/health')).json()).others).toEqual({ by: 'mt3', why: 'sha256' });
+    const convert = async (text: string, engine: string) => {
+      const { id } = await (await t.send([[wav(text), 'banda.wav']], '203.0.113.1', engine)).json();
+      expect((await t.until(id, '203.0.113.1', ['done', 'failed'])).state).toBe('done');
+      return (await t.call(`/jobs/${id}/result`)).text();
+    };
+    expect(await convert('seconds=5 env=YMT3_MODEL heardby=both', 'mt3')).toContain('env=""');
+    expect(t.lines.some((l) => /done: mt3 by both, /.test(l))).toBe(true);
+    // It heard nothing, was slow or has no weights yet: they are not taken again for that. It broke: they are looked at again
+    const before = asked();
+    for (const why of ['no_notes', 'too_long', 'not_ready']) await convert(`seconds=5 heardby=mt3 why=${why}`, 'mt3');
+    expect(t.lines.some((l) => /done: mt3 by mt3 \(YourMT3\+: not ready\), /.test(l))).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(asked()).toBe(before);
+    await convert('seconds=5 heardby=mt3 why=RuntimeError', 'mt3');
+    expect(t.lines.some((l) => /done: mt3 by mt3 \(YourMT3\+: RuntimeError\), /.test(l))).toBe(true);
+    for (let i = 0; i < 200 && asked() === before; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(asked()).toBe(before + 1);
+  });
+});
+
+// join_notes.py: whose notes the score of the other instruments has. (start, end, pitch, program, is_drum)
+const JOIN = `
+import json, sys
+sys.path.insert(0, 'tools/leve/conversao/servico')
+from join_notes import join
+line = lambda program, pitches, at=0.0, long=0.5: [(at + i, at + i + long, p, program, False) for i, p in enumerate(pitches)]
+drum = (0.0, 0.1, 38, 0, True)
+said = lambda pair: [pair[1], [[round(n[0], 2), n[2], n[3], n[4]] for n in pair[0]]]
+violin = line(40, [60, 62, 64, 65])
+print(json.dumps({
+  'choir': said(join(line(52, [60, 62]) + line(40, [70, 71, 72]), violin)),
+  'piano': said(join(line(0, [60, 62, 64, 65, 67]) + [drum], line(40, [60, 62, 64, 65]))),
+  'piano unlike': said(join(line(0, [50, 51, 52, 60]), violin)),
+  'nothing from YourMT3+': said(join(line(48, [60]), [drum])),
+  'nothing from MT3': said(join([], violin + [drum])),
+  'mistakes': said(join([(0.0, 0.5, 60, 48, False), (0.0, 0.5, 72, 48, False), (1.2, 1.5, 62, 48, False), (2.0, 2.05, 50, 48, False), drum], violin)),
+  'more': said(join([(1.0, 1.5, 55, 48, False), (6.0, 6.5, 41, 48, False)], violin + line(43, [40, 41], 5.0))),
+  'one sound': said(join([(9.0, 9.5, 30, 48, False)], violin + [(0.02, 0.5, 60, 73, False), (1.0, 1.4, 74, 73, False)])),
+}))
+`;
+
+describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the notes of MT3 and of YourMT3+ as one (item L41)', () => {
+  const run = (code: string, env: Record<string, string> = {}) => JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', code], { encoding: 'utf8', env: { ...process.env, ...env } }));
+  it('are MT3’s for a choir and for a piano both hear, and otherwise YourMT3+’s with what only MT3 heard and is no mistake of its', () => {
+    const violin = [[0, 60, 40, false], [1, 62, 40, false], [2, 64, 40, false], [3, 65, 40, false]];
+    expect(run(JOIN)).toEqual({
+      choir: ['mt3', [[0, 60, 52, false], [1, 62, 52, false], [0, 70, 40, false], [1, 71, 40, false], [2, 72, 40, false]]],
+      piano: ['mt3', [[0, 60, 0, false], [1, 62, 0, false], [2, 64, 0, false], [3, 65, 0, false], [4, 67, 0, false], [0, 38, 0, true]]],
+      // (the notes only the "piano" has go to the violin beside them)
+      'piano unlike': ['both', [[0, 50, 40, false], [0, 60, 40, false], [1, 51, 40, false], [1, 62, 40, false], [2, 52, 40, false], [2, 64, 40, false], [3, 60, 40, false], [3, 65, 40, false]]],
+      'nothing from YourMT3+': ['mt3', [[0, 60, 48, false]]],
+      'nothing from MT3': ['both', [...violin, [0, 38, 0, true]]],
+      // an octave above a note that sounds, a note that begins again while it is held, one too short; and the drums are YourMT3+'s
+      mistakes: ['both', violin],
+      more: ['both', [[0, 60, 40, false], [1, 55, 40, false], [1, 62, 40, false], [2, 64, 40, false], [3, 65, 40, false], [5, 40, 43, false], [6, 41, 43, false]]],
+      // of two instruments on the same note, the one with more notes
+      'one sound': ['both', [[0, 60, 40, false], [1, 74, 73, false], [1, 62, 40, false], [2, 64, 40, false], [3, 65, 40, false], [9, 30, 40, false]]],
+    });
+  });
+
+  it('are MT3’s alone when YourMT3+ is not there, breaks, hears nothing or takes too long, and never an error', () => {
+    const dir = folder('both-');
+    fs.writeFileSync(path.join(dir, 'ymt3_run.py'), `
+import json, os, sys, time
+how = os.environ['YMT3_MODEL']
+print('melodraft: {"step":"listen","done":1,"total":4}', file=sys.stderr, flush=True)
+if how == 'breaks': raise RuntimeError('broken')
+if how == 'slow': time.sleep(60)
+if how == 'exits': sys.exit('it (cannot) go-on, really')
+json.dump([] if how == 'silent' else [['a']] if how == 'strange' else [[0.0, 1.0, 72, 40, False]], open(sys.argv[2], 'w'))
+`);
+    const code = `
+import json, os, sys, tempfile, time, types
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import audio_in, both_run
+both_run.HERE = os.environ['FAKE']
+class Notes(list):
+    def add(self, **what): self.append(types.SimpleNamespace(**what))
+class Sequence:
+    def __init__(self, **what): self.notes, self.tempos, self.total_time = Notes(), Notes(), 0
+music_pb2 = types.SimpleNamespace(NoteSequence=Sequence)
+protobuf = types.ModuleType('note_seq.protobuf'); protobuf.music_pb2 = music_pb2
+sys.modules.update({'note_seq': types.ModuleType('note_seq'), 'note_seq.protobuf': protobuf, 'numpy': types.SimpleNamespace(save=lambda path, audio: open(path, 'w').close())})
+heard = []
+class Transcriber:
+    def __init__(self, threads): pass
+    def transcribe(self, audio, say):
+        say('listen', 0, 2); say('listen', 1, 2)
+        return both_run.sequence(heard)
+def write_midi(ns, path): json.dump([[n.pitch, n.program] for n in ns.notes], open(path, 'w'))
+sys.modules['mt3_run'] = types.SimpleNamespace(load_audio=lambda source: 'audio', Transcriber=Transcriber, write_midi=write_midi, find_beats=lambda audio: [], on_beats=lambda source, target, beats: None)
+out = {}
+for how, notes in [('', [60]), ('hears', [60]), ('breaks', [60]), ('silent', [60]), ('strange', [60]), ('exits', [60]), ('slow', [60]), ('hears', []), ('silent', []), ('', [])]:
+    os.environ['YMT3_MODEL'], os.environ['YMT3_PATIENCE_S'] = how, '1.5' if how == 'slow' else '20'
+    heard[:] = [(5.0, 6.0, p, 48, False) for p in notes]
+    said = []
+    audio_in.say = lambda **what: said.append(what)
+    target = os.path.join(os.environ['FAKE'], 'out.mid')
+    if os.path.exists(target): os.remove(target)
+    began = time.monotonic()
+    code = both_run.main(['in.wav', target])
+    assert time.monotonic() - began < 20
+    steps = [s for s in said if s.get('step') == 'listen']
+    assert all(s['done'] <= s['total'] for s in steps)
+    out[f'{how or "alone"} {len(notes)}'] = [code, json.load(open(target)) if os.path.exists(target) else None, next((s for s in said if 'by' in s), None)]
+del os.environ['YMT3_PATIENCE_S']
+out['patience'] = [both_run.patience(took, seconds) for took, seconds in ((10, 5), (100, 600), (776, 600))]
+print(json.dumps(out))
+`;
+    // (each, with what MT3 took, within the time the service gives: 300 s, or three times 15 s and 2 s for each second of audio)
+    expect(run(code, { FAKE: dir })).toEqual({
+      patience: [60, 900, 1164],
+      'alone 1': [0, [[60, 48]], { by: 'mt3', why: 'not ready' }],
+      'hears 1': [0, [[72, 40], [60, 40]], { by: 'both' }],
+      'breaks 1': [0, [[60, 48]], { by: 'mt3', why: 'RuntimeError' }],
+      'silent 1': [0, [[60, 48]], { by: 'mt3', why: 'no notes' }],
+      'strange 1': [0, [[60, 48]], { by: 'mt3', why: 'ValueError' }],
+      'exits 1': [0, [[60, 48]], { by: 'mt3', why: 'itcannotgoonreally' }],
+      'slow 1': [0, [[60, 48]], { by: 'mt3', why: 'too long' }],
+      'hears 0': [0, [[72, 40]], { by: 'both' }],
+      'silent 0': [2, null, null],
+      'alone 0': [2, null, null],
+    });
+  }, 60_000);
+});
+
 describe('the image GitHub builds', () => {
   it('has every file of the service, and homr changed before anything runs it', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
-    const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'game.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py'];
+    const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'ymt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too
@@ -1377,6 +1597,9 @@ describe('the image GitHub builds', () => {
     for (const name of names.filter((n) => n.endsWith('.py') && n !== 'audio_in.py')) expect(fs.readFileSync(path.join(dir, name), 'utf8'), name).not.toMatch(/['"]ffmpeg['"]/);
     // L40b: GAME's weights are not free to pass on, and the image is public: they are never put in it
     expect(text.replace(/^#.*$/gm, '')).not.toMatch(/openvpi|\.onnx/i);
+    // L41: nor YourMT3+'s, whose authors do not answer for the recordings they came from; its code is, at the commit measured
+    expect(text.replace(/^#.*$/gm, '')).not.toMatch(/\.ckpt|resolve\/|git-lfs/i);
+    expect(text).toContain('git -C /ymt3 checkout ' + /resolve\/([0-9a-f]{40})\//.exec(YMT3.url)![1]);
     expect(text).toMatch(/^ENTRYPOINT \["tini", "--"\]$/m);
   });
 });

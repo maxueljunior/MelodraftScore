@@ -9,6 +9,7 @@
 #   - the programs with few notes are given to an instrument that stays (merge_programs), one staff per instrument.
 # And, since L23k, the notes are put on the beats of the audio (find_beats, on_beats), so they fall in the measure.
 #   mt3_run.py <audio> <out.mid> [--threads=N]
+# Since L41 the service runs both_run.py, which hears the audio with this and with YourMT3+ beside it.
 # Writes the MIDI (one track per instrument), and exits 2 when no note was found. The audio is decoded by ffmpeg (MP3,
 # WAV or FLAC) into float WAV in its own rate and channels, and librosa.load makes it mono and 16 kHz, as L23h's run did.
 import os
@@ -187,8 +188,8 @@ class Transcriber:
             inputs[i, p:] = 0
         return inputs
 
-    def transcribe(self, audio):
-        """audio: mono float32 at 16 kHz. Returns MT3's NoteSequence."""
+    def transcribe(self, audio, say=None):
+        """audio: mono float32 at 16 kHz. Returns MT3's NoteSequence. say: who is told how far it is (audio_in.say)."""
         np, torch = self.np, self.torch
         frames, times = self.frames(audio)
         segments, segment_times, paddings = self.segments(frames, times)
@@ -198,7 +199,7 @@ class Transcriber:
 
         with torch.no_grad():
             for start in range(0, inputs.shape[0], BATCH):
-                audio_in.say(step='listen', done=start, total=inputs.shape[0])  # (L27)
+                (say or audio_in.say)(step='listen', done=start, total=inputs.shape[0])  # (L27)
                 batch = inputs[start:start + BATCH]
                 out = self.model.generate(inputs=batch, max_length=1024, num_beams=1, do_sample=False, length_penalty=0.4,
                                           eos_token_id=self.model.config.eos_token_id, early_stopping=False, bad_words_ids=None)

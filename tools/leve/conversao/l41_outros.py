@@ -3,11 +3,13 @@
 #   python -I tools/leve/conversao/l41_outros.py prep <data> <sets> <cache> [set ...]     the recordings (16 kHz, mono) and their notes,
 #       <sets>/<set>/<name>.wav and .json ([start, end, MIDI pitch, program]), and <sets>/manifest.json, which l41_mt3.py,
 #       l41_ymt3.py and l41_miros.py read
-#   python -I tools/leve/conversao/l41_outros.py score <manifest.json> <cache> <out.json> <system>=<folder> ...
+#   python -I tools/leve/conversao/l41_outros.py score <manifest.json> <cache> <out.json> <system>=<folder> ... [set ...]
 #       <folder>/<set>/<name>.mid. For each recording: the notes (right, left over, missing), the notes on the right family of
 #       instruments and the notes on the exact instrument; then the mean of each set
+#   python -I tools/leve/conversao/l41_outros.py join <manifest.json> <mt3 folder> <ymt3 folder> <out folder> [set ...]
+#       the notes of the two as the service joins them (servico/join_notes.py), <out>/<set>/<name>.mid, and who wrote each
 #   python -I tools/leve/conversao/l41_outros.py demos <manifest.json> <cache> <folder>      the numbers as L23h had them
-#   python -I tools/leve/conversao/l41_outros.py sheets <manifest.json> <cache> <out> <system>=<folder> ...
+#   python -I tools/leve/conversao/l41_outros.py sheets <manifest.json> <cache> <out> <system>=<folder> ... [set ...]
 #       the whole way to the score, for the recordings that have one: the notes on the beats (the service's), the app's MIDI
 #       importer (l23k-midi2xml.mjs) and its MusicXML against the score's: the notes in the right measure, in the piece, and in
 #       the right measure of the right staff, and how many staves
@@ -33,6 +35,19 @@
 # on it, to see if a choir alone really is better with MT3:
 #   coro2       Dagstuhl ChoirSet: the twenty recordings (two pieces, by the whole choir and by two quartets) with the notes of
 #               each voice, which its authors put on the recordings; one microphone pair in the room
+# The new ones: chosen, and written here, before the way to join the two programs (servico/join_notes.py) was, and heard by the
+# programs only after it was fixed; what counts for it is these:
+#   novas_demos the five of MuseScore's demos that were left, by its own sounds, whole
+#   novos_trechos   a third draw of the corpus (l23k3_corpus.py --seed=23), 49 pieces in the same plain tone
+#   novo_classico   RWC-C: of the 35 for more than one keyboard player, in order, every third from the second (12), a minute each
+#   novo_jazz   RWC-J: of the 45 that are not for the piano alone, in order, every fourth from the third (11), a minute each
+#   nova_banda  RWC-P: songs 10, 20 ... 100, a minute each
+#   novo_coro   ESMUC Choir Dataset: the fourteen takes of whole songs, by its twelve singers; one microphone pair in the room.
+#               Each singer's notes were written by hand: the ones of a section, together, are one (sections())
+# and one more, chosen after the others were scored and before it was heard, as only novas_demos had a score with more than one
+# instrument, and there the two ways were even:
+#   mistura     ChoraleBricks again, the ten chorales twice (the second, <name>_2), by four instruments drawn (seeds 41 and 42)
+#               among the recordings that metais_reais and madeiras do not have
 import csv
 import glob
 import json
@@ -44,7 +59,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMOS = ['piano', 'coral', 'cordas', 'metais', 'mix', 'coralcordas']
-PIECES = {'trechos': 'l23k3/val', 'trechos2': 'l23k4/val2'}
+CHORALES = {'metais_reais': 'metais', 'madeiras': 'madeiras', 'mistura': 'mistura'}
+PIECES = {'trechos': 'l23k3/val', 'trechos2': 'l23k4/val2', 'novos_trechos': 'l41/val3'}
 RATE = 16000
 MINUTE = 60
 # General MIDI's programs of the sources' own names (0-based). A flugelhorn is a trumpet and a baritone horn a trombone there.
@@ -65,8 +81,8 @@ FAMILY = {p: name for name, ps in FAMILIES for p in ps}
 CLASS = {p: i for i, ps in enumerate(CLASSES) for p in ps}
 
 
-def midi_notes(path):
-    """The notes of a MIDI, without the drums. When a pitch starts again before it ended, the first end is of the first start
+def midi_notes(path, drums=False):
+    """The notes of a MIDI, without the drums (or with them, and whether each is one). When a pitch starts again before it ended, the first end is of the first start
     (pretty_midi ends both there, and lost 2% of the notes of trechos)."""
     import mido
 
@@ -88,13 +104,13 @@ def midi_notes(path):
             tempo = message.tempo
         elif message.type == 'program_change':
             program[t, message.channel] = message.program
-        elif message.type in ('note_on', 'note_off') and message.channel != 9:
+        elif message.type in ('note_on', 'note_off') and (drums or message.channel != 9):
             key = (t, message.channel, message.note)
             if message.type == 'note_on' and message.velocity > 0:
                 opened.setdefault(key, []).append((now, program.get(key[:2], 0)))
             elif opened.get(key):
                 start, played = opened[key].pop(0)
-                out.append([start, now, message.note, played])
+                out.append([start, now, message.note, played, *([message.channel == 9] if drums else [])])
     return sorted(out)
 
 
@@ -166,7 +182,9 @@ def prep(data, sets, cache, *only):
         add('sala', name, in_a_room(audio, RATE, 100 + n), notes)
     folder = os.path.join(data, 'chor', '01_AudioAndAnnotations')
     for song, plan in json.load(open(os.path.join(data, 'chor-plan.json'))).items():
-        for kind, target in (('metais', 'metais_reais'), ('madeiras', 'madeiras')):
+        for kind, target, name in (('metais', 'metais_reais', song), ('madeiras', 'madeiras', song), ('mistura', 'mistura', song), ('mistura2', 'mistura', song + '_2')):
+            if only and target not in only:
+                continue
             parts, notes = [], []
             for track in plan[kind]:
                 parts.append(load(os.path.join(folder, song, 'tracks', track + '.wav')))
@@ -175,7 +193,7 @@ def prep(data, sets, cache, *only):
             mix = np.zeros(max(map(len, parts)))
             for p in parts:
                 mix[:len(p)] += p
-            add(target, song, louder(mix), sorted(notes))
+            add(target, name, louder(mix), sorted(notes))
     for wav in sorted(glob.glob(os.path.join(data, 'bsed', '**', '*.wav'), recursive=True)):
         name = os.path.basename(wav)[:-4]
         rows = table(glob.glob(os.path.join(data, 'bsed', '**', 'Note-Level-Alignment', name + '.csv'), recursive=True)[0])
@@ -187,7 +205,17 @@ def prep(data, sets, cache, *only):
         add('classicos', name, load(wav, start, MINUTE), cut(notes, start, MINUTE))
     for wav in sorted(glob.glob(os.path.join(data, 'rwc', '**', '*.wav'), recursive=True)):
         name = os.path.basename(wav)[:-4]
-        add('banda', name, load(wav, 20, MINUTE), cut(rwc_notes(glob.glob(os.path.join(data, 'rwc', '**', name + '.mid'), recursive=True)[0]), 20, MINUTE))
+        add('banda', name, load(wav, 20, MINUTE), cut(rwc_notes(data, glob.glob(os.path.join(data, 'rwc', '**', name + '.mid'), recursive=True)[0]), 20, MINUTE))
+    for wav in sorted(glob.glob(os.path.join(data, 'rwc2', 'RWC-?', '*.wav'))):
+        name = os.path.basename(wav)[:-4]
+        kind = {'C': 'novo_classico', 'J': 'novo_jazz', 'P': 'nova_banda'}[name[4]]
+        add(kind, name, load(wav, 20, MINUTE), cut(rwc_notes(data, os.path.join(data, 'rwc2', 'midi', name + '.mid')), 20, MINUTE))
+    for wav in sorted(glob.glob(os.path.join(data, 'demos2', '*.wav'))):
+        name = os.path.basename(wav)[:-4]
+        add('novas_demos', name, load(wav), midi_notes(wav[:-4] + '.mid'))
+    for wav in sorted(glob.glob(os.path.join(data, 'esmuc', '*_ORTF.wav'))):
+        name = os.path.basename(wav)[:-len('_ORTF.wav')]
+        add('novo_coro', name, louder(load(wav)), sections(os.path.join(data, 'esmuc', name)))
     choir(data, lambda name, audio, notes: add('coro', name, louder(audio), notes))
     for wav in sorted(glob.glob(os.path.join(data, 'dcs', '**', '*_Stereo_STM.wav'), recursive=True)):
         name = os.path.basename(wav)[:-4]
@@ -237,18 +265,39 @@ def rubato_notes(path):
     return sorted(out)
 
 
-def rwc_notes(path):
-    """RWC's MIDI: its melody (written for a flute or a harmonica) is the singer; its drums are in other channels too, by
-    their name; and the synthesizers which it gives to General MIDI's effects are synthesizers."""
+def rwc_notes(data, path):
+    """RWC's MIDI: the melody of its songs (written for a flute or a harmonica, and mostly an octave higher than it is sung:
+    vocals.csv, the annotations' metadata_mapping_vocals.csv, says which and how much) is the singer; its drums are in other
+    channels too, by their name; and the synthesizers which it gives to General MIDI's effects are synthesizers."""
     import pretty_midi
 
+    song = os.path.basename(path)[:-4]
+    sung = {r['MIDITrackName'].strip().lower(): int(r['SemitoneOffset']) for r in table(os.path.join(data, 'rwc2', 'vocals.csv')) if r['RWCID'] == song}
     out = []
     for i in pretty_midi.PrettyMIDI(path).instruments:
         name = i.name.strip().lower()
         if i.is_drum or re.search(r'dr[ua]m|kick', name) or i.program >= 120:
             continue
-        program = 52 if name.startswith('melo') else 88 if 96 <= i.program < 104 else i.program
-        out += [[n.start, n.end, n.pitch, program] for n in i.notes]
+        program = 52 if name in sung else 88 if 96 <= i.program < 104 else i.program
+        out += [[n.start, n.end, n.pitch - sung.get(name, 0), program] for n in i.notes]
+    return sorted(out)
+
+
+def sections(take):
+    """ESMUC: the notes of the singers of a section (start, Hz, length: <take>_S1.lab ...), those on the same pitch which
+    begin within a quarter of a second as one, at the middle one's times."""
+    out = []
+    for section in 'SATB':
+        notes = []
+        for path in glob.glob(f'{take}_{section}?.lab'):
+            for start, hz, length in np.atleast_2d(np.loadtxt(path)):
+                notes.append((int(round(69 + 12 * np.log2(hz / 440))), start, start + length))
+        group = []
+        for n in [*sorted(notes), (999, 0, 0)]:
+            if group and (n[0] != group[0][0] or n[1] - group[0][1] > 0.25):
+                out.append([float(np.median([g[1] for g in group])), float(np.median([g[2] for g in group])), group[0][0], 52])
+                group = []
+            group.append(n)
     return sorted(out)
 
 
@@ -323,25 +372,31 @@ def measure(ref, est):
     return row
 
 
-def score(manifest, cache, target, systems):
-    items = json.load(open(manifest))
+def score(manifest, cache, target, systems, sets=()):
+    items = [i for i in json.load(open(manifest)) if not sets or i['set'] in sets]
     rows = []
     for item in items:
         ref = reference(cache, item)
         for system, folder in systems.items():
+            if not os.path.isdir(os.path.join(folder, item['set'])):  # (not run on this set)
+                continue
             rows.append({'set': item['set'], 'name': item['name'], 'system': system,
                          **measure(ref, midi_notes(os.path.join(folder, item['set'], item['name'] + '.mid')))})
     json.dump(rows, open(target, 'w'), indent=0)
     keys = ['F50', 'family50', 'exact50', 'F100', 'family100', 'F200', 'family200', 'once50']
-    print(f'{"set":13}{"system":14}{"n":>3} ' + ''.join(f'{k:>10}' for k in keys) + '   right /  over / missing (50 ms)')
+    print(f'{"set":14}{"system":14}{"n":>3} ' + ''.join(f'{k:>10}' for k in keys) + '   right /  over / missing (50 ms)')
     for kind in dict.fromkeys(i['set'] for i in items):
         for system in systems:
             rs = [r for r in rows if r['set'] == kind and r['system'] == system]
-            print(f'{kind:13}{system:14}{len(rs):3} ' + ''.join(f'{np.mean([r[k] for r in rs]):10.1f}' for k in keys)
+            if not rs:
+                continue
+            print(f'{kind:14}{system:14}{len(rs):3} ' + ''.join(f'{np.mean([r[k] for r in rs]):10.1f}' for k in keys)
                   + '   %5d / %5d / %5d' % tuple(sum(r[k] for r in rs) for k in ('right50', 'over', 'missing')))
         first, *others = systems
         for other in others:
             at = lambda s, k: [r[k] for r in rows if r['set'] == kind and r['system'] == s]  # noqa: E731
+            if not at(other, 'F50'):
+                continue
             print(f'{"":13}{other} against {first}: ' + ', '.join(
                 f'{k} better in {sum(b > a + 0.05 for a, b in zip(at(first, k), at(other, k)))} and worse in {sum(b < a - 0.05 for a, b in zip(at(first, k), at(other, k)))}'
                 for k in ('F50', 'family50')))
@@ -375,28 +430,32 @@ def score_of(data, cache, item):
     """The score of a recording, where there is one."""
     if item['set'] == 'demos':
         path = os.path.join(cache, 'conversao', 'ref', item['name'] + '.musicxml')
+    elif item['set'] == 'novas_demos':
+        path = os.path.join(data, 'demos2', item['name'] + '.musicxml')
     elif item['set'] in PIECES:
         path = os.path.join(cache, os.path.dirname(item['ref']), 'ref.musicxml')
     else:
-        path = os.path.join(data, 'chor', '01_AudioAndAnnotations', item['name'], item['name'] + '.musicxml')
-    return path if os.path.exists(path) and item['set'] in ('demos', 'metais_reais', 'madeiras', *PIECES) else None
+        song = item['name'].removesuffix('_2')
+        path = os.path.join(data, 'chor', '01_AudioAndAnnotations', song, song + '.musicxml')
+    return path if os.path.exists(path) and item['set'] in ('demos', 'novas_demos', *CHORALES, *PIECES) else None
 
 
 def as_played(data, item, parts):
     """The parts of a chorale's score in the octave they were played in (the tuba plays the bass an octave lower)."""
     import collections
 
-    kind = {'metais_reais': 'metais'}.get(item['set'], item['set'])
-    plan = json.load(open(os.path.join(data, 'chor-plan.json')))[item['name']][kind]
+    song = item['name'].removesuffix('_2')
+    kind = CHORALES[item['set']] + item['name'][len(song):].replace('_', '')
+    plan = json.load(open(os.path.join(data, 'chor-plan.json')))[song][kind]
     out = []
     for track, part in zip(plan, parts):
-        played = [int(r['pitch']) for r in table(os.path.join(data, 'chor', '01_AudioAndAnnotations', item['name'], 'annotations', track + '_notes.csv'))]
+        played = [int(r['pitch']) for r in table(os.path.join(data, 'chor', '01_AudioAndAnnotations', song, 'annotations', track + '_notes.csv'))]
         octave = 12 * round((np.mean(played) - sum(p * n for (_, p), n in part.items()) / sum(part.values())) / 12)
         out.append(collections.Counter({(bar, p + octave): n for (bar, p), n in part.items()}))
     return out
 
 
-def sheets(manifest, cache, out, systems):
+def sheets(manifest, cache, out, systems, sets=()):
     import collections
     import subprocess
 
@@ -406,7 +465,7 @@ def sheets(manifest, cache, out, systems):
     import mt3_run
 
     data = os.path.join(os.path.dirname(os.path.abspath(manifest)), '..', 'data')
-    items = [i for i in json.load(open(manifest)) if score_of(data, cache, i)]
+    items = [i for i in json.load(open(manifest)) if (not sets or i['set'] in sets) and score_of(data, cache, i)]
     jobs, args = [], []
     for item in items:
         beats_file = os.path.join(out, 'beats', item['set'], item['name'] + '.npy')
@@ -433,7 +492,7 @@ def sheets(manifest, cache, out, systems):
     rows = []
     for item, system, path in jobs:
         ref, est = staves(score_of(data, cache, item)), staves(path) if path else [collections.Counter()]
-        if item['set'] in ('metais_reais', 'madeiras'):
+        if item['set'] in CHORALES:
             ref = as_played(data, item, ref)
         n_ref, n_est = (sum(sum(p.values()) for p in ps) for ps in (ref, est))
         whole = lambda ps: sum(ps, collections.Counter())  # noqa: E731
@@ -449,6 +508,33 @@ def sheets(manifest, cache, out, systems):
         for system in systems:
             rs = [r for r in rows if r['set'] == kind and r['system'] == system]
             print(f'{kind:13}{system:14}{len(rs):3} ' + '%9.1f %14.1f %7.1f %8.1f (%.1f)' % tuple(np.mean([r[k] for r in rs]) for k in ('measure', 'staff', 'piece', 'staves', 'ref_staves')))
+
+
+def join(manifest, mt3, ymt3, out, sets):
+    import collections
+
+    from note_seq.protobuf import music_pb2
+
+    import join_notes
+    import mt3_run
+
+    who = collections.defaultdict(list)
+    for item in json.load(open(manifest)):
+        if sets and item['set'] not in sets:
+            continue
+        name = os.path.join(item['set'], item['name'] + '.mid')
+        notes, by = join_notes.join(*(midi_notes(os.path.join(folder, name), drums=True) for folder in (mt3, ymt3)))
+        who[item['set'], by].append(item['name'])
+        ns = music_pb2.NoteSequence(ticks_per_quarter=220)
+        ns.tempos.add(qpm=120)
+        for start, end, pitch, program, is_drum in notes:
+            ns.notes.add(program=program, is_drum=is_drum, pitch=pitch, start_time=start, end_time=end, velocity=100)
+            ns.total_time = max(ns.total_time, end)
+        os.makedirs(os.path.dirname(os.path.join(out, name)), exist_ok=True)
+        if notes:
+            mt3_run.write_midi(ns, os.path.join(out, name))
+    for (kind, by), names in who.items():
+        print(f'{kind:14}{by:6}{len(names):3}', '' if len(names) > 12 else ' '.join(names))
 
 
 def demos(manifest, cache, folder):
@@ -468,9 +554,11 @@ if __name__ == '__main__':
     if command == 'prep':
         prep(*args)
     elif command == 'score':
-        score(args[0], args[1], args[2], dict(a.split('=', 1) for a in args[3:]))
+        score(args[0], args[1], args[2], dict(a.split('=', 1) for a in args[3:] if '=' in a), [a for a in args[3:] if '=' not in a])
     elif command == 'sheets':
-        sheets(args[0], args[1], args[2], dict(a.split('=', 1) for a in args[3:]))
+        sheets(args[0], args[1], args[2], dict(a.split('=', 1) for a in args[3:] if '=' in a), [a for a in args[3:] if '=' not in a])
+    elif command == 'join':
+        join(*args[:4], args[4:])
     elif command == 'demos':
         demos(*args)
     else:

@@ -24,7 +24,7 @@ services:
       SCORES_AT_ONCE: ${SCORES_AT_ONCE:-6}
       AUDIO_AT_ONCE: ${AUDIO_AT_ONCE:-1}
       QUEUE_MAX: ${QUEUE_MAX:-400}
-      # (each photo up to 2 GB, one audio up to 2 GB: 8 and 1 fit; the rest of the 20 GB is for the service and the files)
+      # (each photo up to 2 GB, one audio up to 2 GB: 8 and 1 fit, or 3.5 GB with YourMT3+: 7 and 1; the rest of the 20 GB is for the service and the files)
       MEMORY_BUDGET_MB: 18000
       HOMR_PAGE_S: ${HOMR_PAGE_S:-23}
       UPLOADS_AT_ONCE: 6
@@ -35,8 +35,12 @@ services:
       FEEDBACK_READER_SHA256: 06d4921c7800c25c604ecaa4e667a553d5522074022fc98cce2aafaf914739bb
       # Item L40b: "basicpitch" goes back to Basic Pitch for a solo voice, without a new image
       VOICE_ENGINE: ${VOICE_ENGINE:-game}
+      # Item L41: "both" hears the other instruments with YourMT3+ beside MT3 too, without a new image. MT3 alone until the
+      # user says so: in one of the 19 sets three of the smaller numbers fall (docs/LEVE-REGISTRO.md, L41)
+      OTHERS_ENGINE: ${OTHERS_ENGINE:-mt3}
     # game: the weights of GAME, which the service takes from its authors' release (game.mjs); they are in no image
-    volumes: [feedback:/feedback, game:/game]
+    # ymt3: YourMT3+'s, the same way (724 MiB, ymt3.mjs)
+    volumes: [feedback:/feedback, game:/game, ymt3:/ymt3]
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
@@ -46,5 +50,6 @@ services:
 volumes:
   feedback:
   game:
+  ymt3:
 networks:
   melodraft: { name: melodraft-converter, external: true }

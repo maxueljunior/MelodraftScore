@@ -18,8 +18,8 @@ export interface Told {
   staff?: number;
 }
 export class Progress {
-  /** item L40b: who wrote down the voice, and why it was not GAME */
-  by: { by: 'game' | 'basicpitch'; why?: string } | null;
+  /** items L40b and L41: who wrote down the voice, or the other instruments, and why the better program is not in it */
+  by: { by: 'game' | 'basicpitch' | 'both' | 'mt3'; why?: string } | null;
   constructor(options?: { pageS?: number; now?: () => number });
   take(text: string, changed?: () => void): string;
   line(line: string): boolean;

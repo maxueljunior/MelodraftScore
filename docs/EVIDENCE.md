@@ -7104,3 +7104,343 @@ Simples: Basic Pitch 28.4 / 9.7 / 69.2, the service 30.9 / 12.3 / 78.3. Vibrato:
 | 10 minutes, room and noise | 172.0 s | 700 MB |
 | 10 minutes of noise only (GAME, then Basic Pitch) | 180.3 s | 701 MB |
 | the 207 recordings, the most of any | 16.3 s | 463 MB |
+
+### L41: YourMT3+ and MIROS against MT3, and MT3 with YourMT3+ (2026-12-25)
+
+`l41_outros.py`: right pitch, start within 50 or 200 ms, the end not looked at, no drums; the mean of the recordings. In each cell:
+F1 at 50 ms / on the right family of instruments / on the exact instrument / F1 at 200 ms / on the right family at 200 ms. "YourMT3+
+PS" is the model the service can use, at full precision (what the processor gives). The other two were measured on the graphics card
+at reduced precision (TF32), which changes a few notes in a hundred; MIROS was not run where there is a dash. "Joined" is
+`servico/join_notes.py`, whose last word was fixed (sha256 `f022ea66...`) before anything ran on the second table's sets. The last
+column counts recordings, for the first, second, fourth and fifth number.
+
+The sets on which the rule was made (some 25 variants were tried on them):
+
+| set | n | MT3 | YourMT3+ PS | the two joined | YourMT3+, its demo's weights | MIROS | joined against MT3, better / worse |
+|---|---|---|---|---|---|---|---|
+| demos | 6 | 75.9 / 61.7 / 48.2 / 77.1 / 62.4 | 80.6 / 69.0 / 64.7 / 81.7 / 69.4 | 84.8 / 69.3 / 62.2 / 85.9 / 70.0 | 83.0 / 69.8 / 65.5 / 84.4 / 70.5 | 74.6 / 61.1 / 47.1 / 76.1 / 61.7 | 4 / 0; 4 / 0; 4 / 0; 4 / 0 |
+| trechos | 52 | 96.1 / 96.1 / 0.0 / 96.2 / 96.2 | 92.8 / 90.6 / 0.0 / 93.0 / 90.7 | 96.1 / 96.1 / 0.0 / 96.2 / 96.2 | 89.8 / 89.8 / 1.7 / 90.1 / 90.1 | - | 0 / 0; 0 / 0; 0 / 0; 0 / 0 |
+| trechos2 | 49 | 96.9 / 96.2 / 0.0 / 97.1 / 96.3 | 93.9 / 91.4 / 0.0 / 94.1 / 91.6 | 96.9 / 96.9 / 0.0 / 97.1 / 97.1 | 87.7 / 87.3 / 1.3 / 87.9 / 87.5 | - | 0 / 0; 1 / 0; 0 / 0; 1 / 0 |
+| conjuntos | 9 | 76.6 / 73.6 / 65.3 / 82.9 / 79.5 | 81.6 / 79.7 / 72.1 / 87.7 / 85.8 | 81.9 / 79.8 / 70.9 / 88.2 / 86.0 | 79.0 / 77.9 / 69.4 / 86.1 / 85.0 | 80.8 / 79.0 / 67.8 / 86.1 / 84.3 | 9 / 0; 9 / 0; 9 / 0; 9 / 0 |
+| sala | 9 | 20.4 / 1.9 / 0.0 / 28.7 / 3.7 | 42.2 / 35.9 / 32.1 / 55.0 / 48.0 | 43.6 / 36.7 / 30.6 / 57.1 / 49.4 | 42.6 / 37.2 / 32.1 / 56.4 / 50.6 | 38.6 / 25.4 / 21.6 / 49.9 / 33.3 | 9 / 0; 8 / 0; 9 / 0; 8 / 0 |
+| metais_reais | 10 | 29.1 / 9.9 / 0.9 / 53.8 / 18.8 | 44.4 / 41.6 / 28.7 / 58.3 / 54.3 | 44.6 / 42.1 / 26.4 / 66.4 / 62.2 | 40.1 / 36.8 / 26.3 / 57.2 / 52.9 | 40.4 / 38.1 / 20.5 / 58.7 / 53.7 | 10 / 0; 10 / 0; 10 / 0; 10 / 0 |
+| madeiras | 10 | 31.1 / 5.5 / 2.3 / 68.2 / 12.9 | 44.5 / 13.8 / 8.2 / 64.0 / 22.3 | 50.1 / 14.0 / 6.9 / 79.9 / 25.3 | 41.9 / 13.5 / 6.5 / 62.7 / 23.4 | 28.4 / 7.7 / 5.0 / 40.1 / 13.5 | 10 / 0; 8 / 2; 10 / 0; 8 / 2 |
+| orquestra | 20 | 29.3 / 21.4 / 16.9 / 51.2 / 37.4 | 42.1 / 35.1 / 27.0 / 55.4 / 45.8 | 41.2 / 34.2 / 24.4 / 56.8 / 46.3 | 44.0 / 36.8 / 28.8 / 55.5 / 46.3 | 38.4 / 30.7 / 21.7 / 49.7 / 38.5 | 19 / 1; 19 / 1; 17 / 3; 15 / 5 |
+| classicos | 12 | 29.1 / 24.4 / 21.0 / 54.8 / 44.6 | 37.9 / 34.3 / 30.4 / 60.1 / 53.8 | 37.0 / 33.2 / 28.9 / 60.0 / 52.7 | 37.9 / 33.9 / 29.6 / 59.7 / 53.1 | 37.6 / 33.9 / 28.8 / 60.0 / 53.4 | 10 / 1; 9 / 2; 11 / 0; 11 / 0 |
+| banda | 10 | 33.1 / 16.5 / 9.7 / 37.4 / 18.1 | 43.1 / 32.9 / 25.6 / 49.4 / 37.2 | 42.6 / 30.2 / 23.4 / 49.2 / 34.7 | 39.4 / 30.2 / 21.8 / 45.1 / 34.1 | 38.1 / 24.9 / 16.9 / 41.4 / 26.5 | 9 / 1; 9 / 1; 10 / 0; 9 / 1 |
+| coro | 3 | 18.1 / 18.1 / 18.1 / 46.5 / 46.4 | 21.2 / 18.1 / 18.1 / 41.5 / 35.2 | 18.1 / 18.1 / 18.1 / 46.5 / 46.4 | 17.2 / 17.2 / 17.2 / 37.5 / 37.5 | 16.4 / 14.5 / 14.5 / 38.2 / 33.9 | 0 / 0; 0 / 0; 0 / 0; 0 / 0 |
+| coro2 | 20 | 17.8 / 15.6 / 15.6 / 47.4 / 41.9 | 21.5 / 11.6 / 11.6 / 47.9 / 26.2 | 17.8 / 15.6 / 15.6 / 47.4 / 41.9 | 19.5 / 9.1 / 9.1 / 45.1 / 21.2 | - | 1 / 0; 1 / 0; 1 / 0; 1 / 0 |
+
+New music, which the rule had not seen:
+
+| set | n | MT3 | YourMT3+ PS | the two joined | YourMT3+, its demo's weights | MIROS | joined against MT3, better / worse |
+|---|---|---|---|---|---|---|---|
+| novas_demos | 5 | 78.4 / 72.3 / 65.0 / 80.5 / 73.9 | 84.7 / 81.2 / 63.9 / 85.2 / 81.8 | 83.4 / 77.8 / 60.5 / 85.0 / 79.2 | 82.9 / 79.6 / 62.7 / 83.9 / 80.1 | - | 2 / 0; 2 / 0; 2 / 0; 2 / 0 |
+| novos_trechos | 49 | 96.8 / 96.8 / 0.0 / 97.0 / 97.0 | 94.1 / 90.1 / 0.0 / 94.4 / 90.3 | 96.8 / 96.8 / 0.0 / 97.0 / 97.0 | 88.1 / 88.1 / 0.0 / 88.3 / 88.3 | - | 0 / 0; 0 / 0; 0 / 0; 0 / 0 |
+| novo_classico | 12 | 42.0 / 37.3 / 29.5 / 68.8 / 61.9 | 51.3 / 49.2 / 40.7 / 75.3 / 71.8 | 51.0 / 48.7 / 39.6 / 75.8 / 71.9 | 51.0 / 46.4 / 37.2 / 73.8 / 67.7 | - | 11 / 1; 11 / 1; 11 / 1; 11 / 1 |
+| novo_jazz | 11 | 39.8 / 27.6 / 27.6 / 50.2 / 34.6 | 50.3 / 43.5 / 38.8 / 61.2 / 52.7 | 49.6 / 41.8 / 37.1 / 60.8 / 50.8 | 49.3 / 44.2 / 37.7 / 59.5 / 52.9 | - | 10 / 0; 10 / 0; 9 / 1; 10 / 0 |
+| nova_banda | 10 | 36.2 / 18.7 / 16.3 / 42.2 / 20.5 | 46.4 / 36.9 / 31.4 / 53.8 / 42.0 | 45.2 / 32.3 / 26.9 / 53.3 / 36.7 | 46.1 / 36.4 / 30.3 / 53.0 / 40.8 | - | 9 / 0; 9 / 0; 9 / 0; 9 / 0 |
+| novo_coro | 14 | 20.1 / 9.5 / 9.5 / 43.9 / 19.6 | 20.8 / 18.3 / 18.3 / 41.4 / 37.0 | 20.9 / 13.9 / 13.9 / 45.3 / 29.7 | 23.4 / 11.7 / 11.7 / 43.7 / 24.2 | - | 3 / 1; 4 / 0; 3 / 1; 4 / 0 |
+| mistura | 20 | 27.2 / 12.5 / 3.1 / 63.2 / 29.7 | 50.7 / 33.9 / 18.3 / 66.9 / 45.2 | 51.8 / 31.4 / 16.0 / 78.4 / 45.6 | - | - | 20 / 0; 20 / 0; 20 / 0; 19 / 1 |
+
+Wilcoxon, joined against MT3, F1 at 50 ms: conjuntos and sala 0.004, metais_reais and madeiras 0.002, orquestra 0.0001, classicos 0.019,
+banda 0.004; novo_classico 0.0015, novo_jazz 0.002, nova_banda 0.004, mistura below 0.0001; novo_coro 0.14 and novas_demos 0.5 (two of
+its five recordings changed). The two that lose most: `Handel_HWV040-1-01` 9.0 and `BSED-09_1_Beethoven_Op060-01` 8.8.
+
+Counted a second time by another MIDI reader (the bytes) and another matching (scipy's), on the same right notes: the 76 means (19
+sets, MT3 and joined, 50 and 200 ms) are at most 0.2 away.
+
+The whole way to the score (the service's beats, the app's importer): pitch in the right measure / on the right staff too / anywhere in
+the piece / staves (the scores have 3.5, 4, 4, 3.8 and 4).
+
+| set | n | MT3 | YourMT3+ PS | the two joined |
+|---|---|---|---|---|
+| demos | 4 | 54.4 / 26.0 / 77.0 / 2.2 | 52.8 / 27.2 / 77.7 / 2.0 | 56.5 / 26.7 / 80.4 / 2.0 |
+| metais_reais | 10 | 33.9 / 15.7 / 69.5 / 4.5 | 31.7 / 19.4 / 72.2 / 4.1 | 38.5 / 20.7 / 78.2 / 3.8 |
+| madeiras | 10 | 39.1 / 18.2 / 81.4 / 7.3 | 35.3 / 19.2 / 72.8 / 5.6 | 44.4 / 22.3 / 88.0 / 4.9 |
+| novas_demos | 5 | 24.7 / 21.6 / 66.8 / 2.6 | 23.6 / 21.1 / 66.1 / 1.6 | 24.7 / 21.5 / 66.6 / 1.6 |
+| mistura | 20 | 39.9 / 20.5 / 77.6 / 5.5 | 38.1 / 21.5 / 80.5 / 4.5 | 43.2 / 21.8 / 88.1 / 3.8 |
+
+In `novas_demos` three recordings are MT3's either way. `Dynamic_Strings`: 13.9 / 5.7 / 86.7 / 3 staves with MT3, 11.3 / 7.2 / 92.8 / 3
+joined; its exact instrument goes from 34.0 to 0.0, as the piece says "String Ensemble" and the join writes violin, viola and cello.
+`Dawn` (12 staves): 13.7 / 6.2 / 77.1 / 7 staves with MT3, 16.4 / 4.4 / 70.2 / 2 joined: YourMT3+ hears its flutes and brass as strings.
+
+Drums, 50 ms, any drum / the right kind / the exact one: banda 68.3 / 49.9 / 30.5 with MT3 and 75.0 / 58.7 / 40.7 joined; novo_jazz
+46.0 / 26.9 / 14.5 and 52.7 / 41.9 / 30.1; nova_banda 73.2 / 59.9 / 40.0 and 75.8 / 65.0 / 54.6.
+
+What the rule left to MT3 outside the plain tones, and what the join would have given there without its two gates (`gate.py`; F1 at 50
+ms / family): keyboards alone, `RWC_J020` 48 / 48 to 55 / 55, `RWC_P080` 77 / 70 to 86 / 86, `Reunion` 91 to 99, `Triumph` 90 to 93,
+`Unclaimed_Gift` 92 to 95, `Schumann_Op039-05` 59 / 56 to 67 / 63, `piano` 95 to 96. The choirs gain notes and most of coro2 loses the
+family (`DCS_LI_QuartetA_Take06`, 200 ms: 45 / 45 to 56 / 20).
+
+| through the service, 4 processors of this computer, 6 GB | time | peak of the container |
+|---|---|---|
+| 27 s of a choir | 93.9 s | 1995 MB |
+| 44.9 s, four winds | 63.4 s | 2058 MB |
+| 60 s of a band | 88.1 s | 2057 MB |
+| 140 s of a choir | 173.7 s | 2227 MB |
+| 475 s, a user's song | 458.4 s | 2148 MB |
+| 600 s of a band | 775.8 s | 3158 MB |
+
+Each recording, F1 / family / exact with MT3, YourMT3+ PS and joined (the first number: the notes there are):
+
+`demos` (50 ms):
+
+```
+piano                                    562   95  95  95   96  96  96   95  95  95
+coral                                    145   89  22  22   76  22  22   89  22  22
+cordas                                   912   90  90  69   96  96  87   98  98  86
+metais                                   427   54  54  26   66  66  55   71  71  51
+mix                                      582   57  42  25   67  60  57   72  56  51
+coralcordas                              587   70  68  53   84  75  73   84  75  69
+```
+
+`conjuntos` (50 ms):
+
+```
+01_Jupiter_vn_vc                         146   82  82  81   89  89  89   86  86  86
+02_Sonata_vn_vn                          132   87  75  75   92  92  92   92  92  92
+12_Spring_vn_vn_vc                      1040   82  82  82   92  92  91   92  92  90
+13_Hark_vn_vn_va                         219   78  78  67   87  87  79   85  85  77
+24_Pirates_vn_vn_va_vc                   533   74  74  70   75  75  67   76  76  66
+25_Pirates_vn_vn_va_sax                  530   72  61  47   78  64  53   78  63  52
+31_Slavonic_tpt_tpt_hn_tbn               982   84  84  76   84  84  78   87  87  78
+38_Jerusalem_vn_vn_va_vc_db              779   62  62  43   68  68  48   69  69  47
+39_Jerusalem_vn_vn_va_sax_db             780   68  64  45   71  68  52   73  69  50
+```
+
+`sala` (50 ms):
+
+```
+01_Jupiter_vn_vc                         146   20   0   0   43  43  40   48  48  35
+02_Sonata_vn_vn                          132   34   0   0   60  60  60   59  59  59
+12_Spring_vn_vn_vc                      1040   13   0   0   52  52  50   49  49  45
+13_Hark_vn_vn_va                         219   18   0   0   51  51  46   50  50  42
+24_Pirates_vn_vn_va_vc                   533   17   5   0   37  37  33   39  39  32
+25_Pirates_vn_vn_va_sax                  530   21   3   0   39  31  30   43  34  31
+31_Slavonic_tpt_tpt_hn_tbn               982   28   0   0   43   0   0   45   0   0
+38_Jerusalem_vn_vn_va_vc_db              779   14   4   0   29  29  16   30  30  15
+39_Jerusalem_vn_vn_va_sax_db             780   18   5   0   25  20  14   28  21  14
+```
+
+`metais_reais` (50 ms):
+
+```
+Anonymous_AusMeinesHerzensGrunde         231   31  15   0   54  54  46   53  53  43
+Bach_IchStehAnDeinerKrippe               214   31   6   0   32  31  23   42  38  23
+Crueger_AufAufMeinHerzMitFreuden         221   24  24   4   38  38  15   38  38  14
+Drese_JesuGehVoran                       148   23   0   0   52  40  33   48  37  29
+Gesius_BefiehlDuDeineWege                211   28   6   1   40  40  11   40  40   9
+Gesius_DuFriedensfuerstHerrJesuChrist    173   27   3   1   40  28  20   41  29  19
+Jan_DuGrosserSchmerzensmann              210   27  12   0   51  51  46   49  49  41
+Telemann_DerLiebenSonneLichtUndPracht    241   24   6   3   40  38  27   37  37  25
+Vulpius_ChristusDerIstMeinLeben          108   36  19   1   45  45  18   47  47  15
+Vulpius_DieHelleSonnLeuchtJetztHerfuer   130   40   8   0   52  52  48   52  52  45
+```
+
+`madeiras` (50 ms):
+
+```
+Anonymous_AusMeinesHerzensGrunde         231   26   9   3   49  34  16   51  36  18
+Bach_IchStehAnDeinerKrippe               214   20   9   3   33  18  16   37  19  13
+Crueger_AufAufMeinHerzMitFreuden         221   29   0   0   25   1   1   40   5   2
+Drese_JesuGehVoran                       148   34   0   0   56  16   8   59  10   0
+Gesius_BefiehlDuDeineWege                211   26   8   1   53  26  19   53  22  16
+Gesius_DuFriedensfuerstHerrJesuChrist    173   40   7   4   36   7   5   51  12   4
+Jan_DuGrosserSchmerzensmann              210   42  12   6   44   8   3   51  12   5
+Telemann_DerLiebenSonneLichtUndPracht    241   28   9   4   40  15   8   42  14   6
+Vulpius_ChristusDerIstMeinLeben          108   32   2   1   52   0   0   55   0   0
+Vulpius_DieHelleSonnLeuchtJetztHerfuer   130   37   0   0   57  12   7   62  12   5
+```
+
+`orquestra` (50 ms):
+
+```
+BSED-01_1_Beethoven_Op021-01_Karajan19   159   12   9   6   22  16  10   21  16   9
+BSED-02_2_Beethoven_Op021-02_Paray1959   256   35  22  17   43  37  20   43  39  16
+BSED-03_3_Beethoven_Op036-01_Schubert2    73   26   0   0   27  27  10   29  29  12
+BSED-04_4_Beethoven_Op036-01_Blomstedt   556   46  44  32   63  60  47   63  60  47
+BSED-05_1_Beethoven_Op036-03_Leibowitz   396   34  23  15   43  33  25   41  32  23
+BSED-06_2_Beethoven_Op055-01_Ormandy19   318   36  30  25   52  46  31   51  46  27
+BSED-07_3_Beethoven_Op055-02_CzechNati   347   23  14  12   40  29  26   34  26  24
+BSED-08_4_Beethoven_Op055-03_Blomstedt   234   35  31  23   64  57  55   61  54  50
+BSED-09_1_Beethoven_Op060-01_Weingartn    72   26  17  17   24  16  14   17  10  10
+BSED-10_2_Beethoven_Op060-02_Karajan19   279   37  28  26   52  42  33   50  40  28
+BSED-11_3_Beethoven_Op067-01_Karajan19   246   24  22  17   42  36  27   41  37  24
+BSED-12_4_Beethoven_Op067-04_Blomstedt   367   20  14  11   32  23  20   34  24  19
+BSED-13_1_Beethoven_Op068-01_Hurst1963   300   41  39  35   63  57  49   61  58  49
+BSED-14_2_Beethoven_Op068-05_Hurst1963   500   12   8   4   31  22  13   32  24  13
+BSED-15_3_Beethoven_Op092-02_Karajan19   171   11  11   5   31  30  24   30  30  22
+BSED-16_4_Beethoven_Op092-04_Blomstedt   525   40  32  29   42  32  25   43  35  23
+BSED-17_1_Beethoven_Op093-01_Leibowitz   767   31  22  17   36  22  17   37  24  17
+BSED-18_2_Beethoven_Op093-02_Ansermet1   322   37  24  18   60  45  35   66  45  30
+BSED-19_3_Beethoven_Op125-01_Leibowitz   376   31  20  17   48  44  38   39  31  25
+BSED-20_4_Beethoven_Op125-03_Blomstedt   102   28  19  15   27  25  20   30  22  19
+```
+
+`classicos` (50 ms):
+
+```
+Bach_BWV1007-01_OV-Milman2022            302   43  43  43   72  72  72   71  71  71
+Beethoven_Op047-01_OV-Anghelescu2010     151   55  55  55   58  58  58   58  58  58
+Beethoven_Op072-0_OV-Klemperer1962       546   15  10   8   25  16  11   20  14   9
+Berlioz_H048-04_OV-Dennis2016           1003   20  12   7   31  23  12   30  21  11
+Boccherini_G275-03_OV-Krux2022           909   29  16   0   34  34  24   35  35  24
+Brahms_Op115-01_OV-SchmittA2025          385   45  36  32   48  47  41   49  46  41
+Handel_HWV040-1-01_OV-Haflinger1961      243   16  16  16    6   6   6    7   7   6
+Handel_HWV056-2-44_OV-Cutter2003        1562   26  19  11   32  24  18   33  25  15
+Mozart_KV618_OV-Maillet1961              262    5   5   3    5   4   3    5   5   4
+Schumann_Op039-05_OV-Buttner2025         239   59  56  56   68  64  64   59  56  56
+Verdi_Nabucco-VaPensiero_OV-LibrosVivo   993   14   3   2   23  12  10   25  10   8
+Vivaldi_RV269-01_OV-Ferrari1962          962   23  23  20   53  53  46   52  52  45
+```
+
+`banda` (50 ms):
+
+```
+RWC_P005                                2134   26   2   0   38  20  18   37  18  16
+RWC_P015                                2224   19   4   0   23   8   6   24   8   6
+RWC_P025                                1184   33  10   5   45  37  31   45  33  26
+RWC_P035                                1001   20   8   4   41  37  30   41  33  25
+RWC_P045                                1748   35  17   2   43  35  26   43  35  27
+RWC_P055                                1492   50  38  13   51  39  15   47  33  15
+RWC_P065                                 750   46  25  22   66  48  41   65  41  36
+RWC_P075                                 410   58  45  45   70  68  68   68  65  65
+RWC_P085                                1990   30   9   0   37  23  14   36  21  11
+RWC_P095                                1043   16   7   6   17  14   7   19  16   7
+```
+
+`coro` (200 ms):
+
+```
+rossinyol                                155   44  43  43   31  31  31   44  43  43
+locus                                    109   41  41  41   51  32  32   41  41  41
+nino                                     306   55  55  55   43  43  43   55  55  55
+```
+
+`coro2` (200 ms):
+
+```
+DCS_LI_FullChoir_Take01                  440   38  38  38   44  33  33   38  38  38
+DCS_LI_FullChoir_Take02                  440   47  47  47   48  36  36   47  47  47
+DCS_LI_FullChoir_Take03                  440   53  53  53   54  54  54   53  53  53
+DCS_LI_QuartetA_Take01                   440   45  45  45   45  17  17   45  45  45
+DCS_LI_QuartetA_Take02                   440   42  42  42   48  20  20   42  42  42
+DCS_LI_QuartetA_Take03                   440   44  44  44   46  22  22   44  44  44
+DCS_LI_QuartetA_Take04                   440   41  41  41   51  17  17   41  41  41
+DCS_LI_QuartetA_Take05                   440   46  46  46   54  20  20   46  46  46
+DCS_LI_QuartetA_Take06                   440   45  45  45   45  13  13   45  45  45
+DCS_LI_QuartetB_Take01                   440   60  37  37   46  15  15   60  37  37
+DCS_LI_QuartetB_Take02                   440   57  27  27   57  16  16   57  27  27
+DCS_LI_QuartetB_Take03                   440   53  33  33   42  14  14   53  33  33
+DCS_LI_QuartetB_Take04                   440   21  10  10   19   7   7   21  10  10
+DCS_LI_QuartetB_Take05                   440   48  23  23   49  12  12   49  24  24
+DCS_TP_FullChoir_Take01                  225   53  53  53   61  44  44   53  53  53
+DCS_TP_FullChoir_Take02                  225   50  50  50   55  55  55   50  50  50
+DCS_TP_FullChoir_Take03                  225   48  48  48   51  51  51   48  48  48
+DCS_TP_FullChoir_Take04                  225   43  43  43   39  39  39   43  43  43
+DCS_TP_QuartetA_Take01                   225   57  57  57   52  23  23   57  57  57
+DCS_TP_QuartetA_Take02                   225   57  57  57   51  14  14   57  57  57
+```
+
+`novas_demos` (50 ms):
+
+```
+Dawn                                     782   55  25  17   52  34  34   57  29  29
+Dynamic_Strings                          225   63  63  34   86  86   0   86  86   0
+Reunion                                  343   91  91  91   99  99  99   91  91  91
+Triumph                                  698   90  90  90   93  93  93   90  90  90
+Unclaimed_Gift                           468   92  92  92   94  94  94   92  92  92
+```
+
+`novo_classico` (50 ms):
+
+```
+RWC_C002                                1524   30  26   0   38  35   0   38  35   0
+RWC_C005                                1275   35  33  12   41  39  14   40  38  14
+RWC_C008                                2976   37  29   0   42  33   0   44  36   0
+RWC_C012                                 357   30  29  26   37  37  35   39  38  33
+RWC_C015                                 308   15  15  11   15  15  13   15  15  12
+RWC_C018                                 887   68  58  58   71  65  65   71  64  64
+RWC_C021                                 439   41  41  32   39  39  34   39  39  31
+RWC_C038                                 285   55  55  55   72  72  72   71  71  71
+RWC_C041                                 275   57  57  57   69  69  69   68  68  68
+RWC_C044                                 916   52  25  25   64  64  64   65  63  63
+RWC_C047                                 436   32  30  30   64  64  64   60  60  60
+RWC_C050                                 392   53  49  49   63  60  60   62  59  59
+```
+
+`novo_jazz` (50 ms):
+
+```
+RWC_J008                                 351   41   9   9   48  46   0   52  49   0
+RWC_J012                                 406   44  34  34   49  41  41   48  40  40
+RWC_J016                                 666   56  55  55   74  74  74   73  73  73
+RWC_J020                                 379   48  48  48   55  55  55   48  48  48
+RWC_J024                                 738   41  22  22   59  45  45   59  44  44
+RWC_J028                                 776   47  22  22   56  32  30   57  30  29
+RWC_J032                                 537   38  32  32   45  40  40   45  39  39
+RWC_J036                                 475   43  36  36   57  48  48   55  47  47
+RWC_J040                                 469   41  22  22   62  62  62   61  60  60
+RWC_J044                                2317   10   5   5   11   7   7   12   8   8
+RWC_J048                                1780   30  18  18   37  28  25   36  23  21
+```
+
+`nova_banda` (50 ms):
+
+```
+RWC_P010                                1487   12   3   0   17   6   2   18   5   2
+RWC_P020                                 913   35  10   4   46  42  40   46  39  37
+RWC_P030                                1085   21   0   0   33  22  22   37  21  21
+RWC_P040                                1508   43  17  16   52  34  33   51  30  28
+RWC_P050                                1707   27  11   0   31  20  18   32  18  16
+RWC_P060                                1226   20   3   0   40  31   0   40  31   0
+RWC_P070                                 730   39  17  17   46  37  26   44  32  20
+RWC_P080                                 453   77  70  70   90  90  90   77  70  70
+RWC_P090                                2024   44  28  26   55  41  39   54  36  34
+RWC_P100                                1181   45  28  28   55  45  45   54  41  41
+```
+
+`novo_coro` (200 ms):
+
+```
+DG_FT_take1                              853   46  15  15   49  49  49   46  15  15
+DG_FT_take2                              821   43  22  22   45  45  45   43  22  22
+DG_FT_take3                              838   50  19  19   46  46  46   50  19  19
+DG_FT_take4                              815   49  16  16   45  30  30   50  36  36
+DH1_FT_take1                             311   42  16  16   43  26  26   42  16  16
+DH2_FT_take1                             781   36  36  36   45  45  45   36  36  36
+SC1_FT_take1                             362   51  24  24   40  25  25   51  24  24
+SC1_FT_take2                             363   52  26  26   45  45  45   52  26  26
+SC1_FT_take3                             386   53  15  15   40  40  40   51  51  51
+SC2_FT_take1                             155   48  13  13   32  32  32   50  50  50
+SC2_FT_take2                             145   49  24  24   35  35  35   49  24  24
+SC2_FT_take3                             172   32   0   0   38  38  38   49  49  49
+SC3_FT_take1                             230   33  14  14   42  25  25   33  14  14
+SC3_FT_take2                             243   33  33  33   35  35  35   33  33  33
+```
+
+`mistura` (50 ms):
+
+```
+Anonymous_AusMeinesHerzensGrunde         231   29  12   1   62  39  28   61  37  26
+Anonymous_AusMeinesHerzensGrunde_2       231   30  13   1   44  23   4   50  22   3
+Bach_IchStehAnDeinerKrippe               214   29  13   0   42  15   8   46  20   7
+Bach_IchStehAnDeinerKrippe_2             214   21   2   1   34  22   6   37  19   5
+Crueger_AufAufMeinHerzMitFreuden         221   31  11   6   38  32  19   39  32  17
+Crueger_AufAufMeinHerzMitFreuden_2       221   29  17   9   50  36  20   52  33  19
+Drese_JesuGehVoran                       148   20   8   3   42  29   8   42  24   7
+Drese_JesuGehVoran_2                     148   25  10   1   36  29   9   39  25   9
+Gesius_BefiehlDuDeineWege                211   32  19   5   60  50  32   58  48  28
+Gesius_BefiehlDuDeineWege_2              211   28  14   4   44  25  12   48  24  12
+Gesius_DuFriedensfuerstHerrJesuChrist    173   24  11   3   53  37  17   52  35  17
+Gesius_DuFriedensfuerstHerrJesuChrist_   173   28  18  12   55  41  27   51  38  19
+Jan_DuGrosserSchmerzensmann              210   34  28   6   71  55  47   69  54  46
+Jan_DuGrosserSchmerzensmann_2            210   31  13   6   65  41  30   67  33  29
+Telemann_DerLiebenSonneLichtUndPracht    241   31  20   3   61  61  39   63  63  30
+Telemann_DerLiebenSonneLichtUndPracht_   241   28  10   0   49  37  16   52  33  11
+Vulpius_ChristusDerIstMeinLeben          108   15   1   0   39   7   6   36   3   2
+Vulpius_ChristusDerIstMeinLeben_2        108   20   4   0   41  25   8   42  17   0
+Vulpius_DieHelleSonnLeuchtJetztHerfuer   130   26   7   0   57  36  12   56  35  11
+Vulpius_DieHelleSonnLeuchtJetztHerfuer   130   36  16   2   69  37  19   77  35  20
+```

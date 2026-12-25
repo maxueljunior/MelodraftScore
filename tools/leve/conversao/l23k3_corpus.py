@@ -4,14 +4,14 @@
 # padded to a whole measure, a tempo drawn per piece. Run in a venv with music21 (pip install music21):
 #   python -I tools/leve/conversao/l23k3_corpus.py <out pieces.json> [--seed=N] [--exclude=<pieces.json>]
 # then l23k3_synth.py makes the audio and the MIDIs. L23k4's second set, to check on other pieces what was chosen on
-# this one: --seed=11 --exclude=<this set's pieces.json>.
+# this one: --seed=11 --exclude=<this set's pieces.json>. L41's third: --seed=23 --exclude=<both, with a comma>.
 import json, random, sys
 from music21 import corpus, meter, note, chord, stream
 
 out = sys.argv[1]
 opts = dict(a[2:].split('=', 1) for a in sys.argv[2:] if a.startswith('--'))
 rng = random.Random(int(opts.get('seed', 7)))
-excluded = {p['source'] for p in json.load(open(opts['exclude']))} if 'exclude' in opts else set()
+excluded = {p['source'] for f in opts['exclude'].split(',') for p in json.load(open(f))} if 'exclude' in opts else set()
 MAXM = 32
 
 

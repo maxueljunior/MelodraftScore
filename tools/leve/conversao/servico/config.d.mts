@@ -2,7 +2,7 @@
 export const MiB: number;
 export const DEFAULT_ORIGINS: string[];
 export const SOURCE_URL: string;
-export const ENGINES: Record<'homr' | 'audiveris' | 'transkun' | 'mt3' | 'basicpitch' | 'game', { name: string; version: string; license: string; source: string; model?: string; reads: string[]; gives: string }>;
+export const ENGINES: Record<'homr' | 'audiveris' | 'transkun' | 'mt3' | 'ymt3' | 'basicpitch' | 'game', { name: string; version: string; license: string; source: string; model?: string; reads: string[]; gives: string }>;
 export interface Settings {
   port: number;
   host: string;
@@ -21,6 +21,8 @@ export interface Settings {
   memory: { budget: number; homr: number; audiveris: number; transkun: number; mt3: number; basicpitch: number };
   /** item L40b: GAME for a solo voice, and where its weights are kept and come from */
   voice: { game: boolean; dir: string; url: string; retryS: number; timeoutS: number };
+  /** item L41: why YourMT3+ stays out of the other instruments (null: it doesn't), and where its weights are kept and come from */
+  others: { off: 'off' | 'memory' | null; dir: string; url: string; retryS: number; timeoutS: number };
   feedback: { dir: string; token: string; tokenSha256: string; perAddress: number; perDay: number; maxBytes: number; keepMonths: number; bodyMaxBytes: number;
     /** item L30: the file and the score of who chose to send them too */
     files: { dir: string; maxBytes: number; dayMaxBytes: number; bodyMaxBytes: number; scoreMaxBytes: number; keepDays: number; waitS: number; uploadsAtOnce: number; minFreeDiskBytes: number } };

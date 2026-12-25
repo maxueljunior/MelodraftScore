@@ -389,6 +389,10 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   Licence: MIT (its code taken from MT3: Apache-2.0)
   The code that runs MT3, https://github.com/gudgud96/MR-MT3.
 
+* YourMT3+ (commit 5e66c1e), its model "YPTF.MoE+Multi (PS)"
+  Licence: Apache-2.0
+  Audio of other instruments, a choir or a band, together with MT3. By Sungkyun Chang, Emmanouil Benetos, Holger Kirchhoff and Simon Dixon, https://huggingface.co/spaces/mimbres/YourMT3. The model is used as its authors published it; the code that runs it was changed by this project to be faster (tools/leve/conversao/servico/ymt3_run.py).
+
 * GAME 1.0.3, Generative Adaptive MIDI Extractor, its small model
   Licence: CC BY-NC-SA 4.0 (the model, https://creativecommons.org/licenses/by-nc-sa/4.0/); MIT (its code)
   Audio of a solo voice. By Team OpenVPI, https://github.com/openvpi/GAME. The model is used as its authors published it, run by ONNX Runtime 1.23.2 (MIT).

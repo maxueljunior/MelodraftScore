@@ -5,7 +5,7 @@
 //   run <engine> <dir> <input>.. waits "sleep=MS", exits "exit=N" (0 writes out/result.<ext> and stats.txt); "env=NAME"
 //                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
 //                                a score that opens (item L23u): a MusicXML with a measure for each input, as homr marks
-//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME" says who wrote down the voice (item L40b)
+//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME why=SOME_WORDS" says who heard the notes (items L40b and L41)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -45,7 +45,7 @@ if (mode === 'probe') {
         say({ step: 'read', staff: 1 });
     }
     const by = /heardby=(\w+)(?: why=(\w+))?/.exec(text);
-    if (by) process.stderr.write(`melodraft: ${JSON.stringify({ by: by[1], why: by[2] })}\n`);
+    if (by) process.stderr.write(`melodraft: ${JSON.stringify({ by: by[1], why: by[2]?.replaceAll('_', ' ') })}\n`);
     const name = /env=(\w+)/.exec(text)?.[1];
     setTimeout(() => {
         const code = num(text, 'exit', 0);
