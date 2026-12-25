@@ -69,9 +69,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L40. Um programa melhor para a voz [Opus, xhigh, ultracode]**: GAME, ROSVOT e STARS contra o Basic Pitch (49%), no molde do L31 (registro, "L40 e L41").
+- [ ] **L39b. O Ko-fi no app, para quem é de fora do Brasil [Opus, high]**: **prioridade do usuário, antes de todos os outros** (2026-12-24). Precisa da L68 da landing; sem ela, não pular: parar e pedir o `/landing` (registro, L39b).
+- [ ] **L40b. O GAME na Voz (com o usuário: sem a resposta dele sobre a licença, pular) [Opus, high]**: ganhou do Basic Pitch em todos os conjuntos (65,7% contra 49,3%), mas os pesos são "não comerciais"; a pergunta e como pôr: registro, L40.
 - [ ] **L41. Um programa melhor para os outros instrumentos [Opus, xhigh, ultracode]**: YourMT3+ e MIROS contra o MT3 (registro, "L40 e L41").
-- [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, "L30 a L35" e "L40 e L41").
+- [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, "L30 a L35", "L40 e L41" e L40: na voz, com todas as notas certas, só 38% caem no compasso certo).
 - [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
@@ -87,7 +88,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
 
-- [ ] **L39b. Ko-fi para quem é de fora (opcional, só quando o usuário pedir) [Opus]**: o "Apoiar" nos outros seis idiomas (registro, L39b).
 - [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone (o que conferir: registro, L16, L17 e L19).
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6). Ao terminar, o orquestrador publica de novo.
 - [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21, L23o6 e L23p, com mais dois que falham às vezes).
@@ -121,8 +121,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para.
-- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) e a publicação dele (L39c, feita) antes de tudo; depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
+- 2026-12-24 (usuário): o apoio por Pix (L38, L39 e a L67 da landing) e a publicação dele (L39c, feita) antes de tudo; depois, o Ko-fi (L68 da landing e L39b), que tem de ir na próxima publicação, junto com o L38c; depois, o áudio (o mais perto de 95% que der); depois, a foto e o PDF.
 - 2026-12-23 (usuário): os arquivos do "Ruim" não treinam nenhuma IA.
+- 2026-12-24 (usuário): para comparar programas de áudio (L40, L41 e L34), valem também músicas difíceis, num conjunto à parte, com número próprio e gabarito confiável, escolhidas antes de ver os resultados; "não entra se piorar algum" vale nele também.
 
 ## Onde estamos
 
