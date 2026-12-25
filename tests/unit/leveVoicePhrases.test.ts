@@ -71,7 +71,7 @@ describe('where a phrase ends', () => {
   it('tells what was said so far while someone speaks, each time more of the same', () => {
     const told = heard(inARow(nothing(1), voice(2.6, 0.1), nothing(1.5)));
     const more = told.filter((one) => one.type === 'more');
-    expect(more).toHaveLength(9);
+    expect(more).toHaveLength(13);
     expect(more.at(-1)!.at).toBeLessThan(told.find((one) => one.type === 'pause')!.at);
     const last = ends(told)[0].sound;
     for (const { sound } of more) expect(sound).toEqual(last.slice(0, sound.length));

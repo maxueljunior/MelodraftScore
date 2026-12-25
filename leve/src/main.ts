@@ -3634,6 +3634,7 @@ function setVoiceOpen(open: boolean): void {
         part: (index, region) => engine.request('page', { index, region }),
       },
       playing: () => lastPlay.status === 'running',
+      warm: () => void engine.request('warm', {}),
       close: () => {
         setVoiceOpen(false);
         voiceButton.focus();
@@ -4734,7 +4735,8 @@ let hearAsked = 0;
  *  element is heard once it and the score's sounds are ready (item L5j3): if it is still the one to hear (the engine
  *  forgets it at the next click or action, or once heard) and it is not too late. */
 function hearSelected(): void {
-  if (!playSettings.hearWhenEditing) return;
+  // (item L26h: notes written while someone is still speaking are not heard, for the microphone would hear them too)
+  if (!playSettings.hearWhenEditing || voice?.speaking) return;
   hear(() => engine.request('playElement', {}));
 }
 

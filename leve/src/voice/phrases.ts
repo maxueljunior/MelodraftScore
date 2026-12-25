@@ -29,12 +29,12 @@ const BEGIN = frames(0.06);
 const PAUSE = frames(0.24);
 const MORE = frames(0.1);
 const END = frames(0.7);
-const BEFORE = frames(0.3);
+const BEFORE = frames(0.5);
 const AFTER = frames(0.24);
 const LEAST = frames(0.14);
 const MOST = frames(20);
 /** How often what was said so far is told. */
-const SO_FAR = frames(0.24);
+const SO_FAR = frames(0.16);
 /** A frame is as loud as the middle one of so many: a knock is shorter than that, a word is not. */
 const WIDE = 5;
 /** The steady noise is the quietest moment of the last seconds. How many times louder than it a voice is, to begin and to go on, and the
@@ -74,7 +74,7 @@ const LONG = frames(2);
  *  still (`FAR`), for longer, is left out of the phrase. */
 const LEAD = 0.75;
 const LEADS = frames(0.5);
-const FAR = 0.55;
+const FAR = 0.25;
 const FARS = frames(1);
 
 /** The value that a part (0 to 1) of these are under. */

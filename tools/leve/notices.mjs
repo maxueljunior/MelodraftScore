@@ -71,7 +71,7 @@ const SERVICE = [
   { name: 'Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)', license: 'Apache-2.0', note: 'Audio of a solo voice. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
   // Item L26h: the ear of the voice band (tools/leve/voz/servico/)
   { name: 'Parakeet TDT 0.6B v3, a speech model of NVIDIA, in 8 bits (converted to ONNX by joaorura, for Brazilian Portuguese, and by csukuangfj)', license: 'CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/legalcode)', note: 'Hears what is dictated. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3.', files: [] },
-  { name: 'sherpa-onnx 2.0.4, with ONNX Runtime (MIT)', license: 'Apache-2.0', note: 'The code that runs Parakeet. https://github.com/k2-fsa/sherpa-onnx.', files: [] },
+  { name: 'ONNX Runtime 1.32.0', license: 'MIT', note: 'The code that runs Parakeet. https://github.com/microsoft/onnxruntime.', files: [] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];

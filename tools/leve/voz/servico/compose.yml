@@ -1,0 +1,106 @@
+# Item L26h: the ear of the voice band (ear.py) on the larger server, docs/VOZ-SERVIDOR.md. A project of its own: it opens no port
+# (Cloudflare Tunnel's program calls out from inside), touches nothing else there, and takes at most half of the processors, last in line.
+name: melodraft-voz
+services:
+  ear:
+    image: python:3.12-slim
+    environment:
+      TUNNEL: '1'
+      DATA: /data
+      PYTHONPATH: /data/lib
+      # The code, from the repository at one commit, and what it has to be: a new version changes both
+      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/4ff81ae956730a52fab2e07c183aff8f6305bba1/tools/leve/voz/servico/ear.py
+      SHA: 5becd4480417edc2708a4106c30924db652f3fc4b280bb555a87b6d4fc019e73
+      AT_ONCE: '${AT_ONCE:-4}'
+      THREADS: '${THREADS:-4}'
+      PEOPLE: '${PEOPLE:-24}'
+      PEOPLE_PER_ADDRESS: '${PEOPLE_PER_ADDRESS:-8}'
+      # numpy 2.4.1 and ONNX Runtime 1.32.0, exactly these files
+      WHEELS: |
+        numpy==2.4.1 --hash=sha256:7ad270f438cbdd402c364980317fb6b117d9ec5e226fff5b4148dd9aa9fc6e02
+        onnxruntime==1.32.0 --hash=sha256:99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8
+    command:
+      - python
+      - -c
+      - |
+        import hashlib, os, subprocess, sys, urllib.request as web
+        e = os.environ
+        done, code = '/data/lib/.' + hashlib.sha256(e['WHEELS'].encode()).hexdigest()[:16], '/data/ear-' + e['SHA'][:16] + '.py'
+        if not os.path.exists(done):
+            open('/tmp/wheels.txt', 'w').write(e['WHEELS'])
+            subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--no-cache-dir', '--no-deps', '--only-binary=:all:', '--require-hashes', '--upgrade', '--target', '/data/lib', '-r', '/tmp/wheels.txt'], check=True, env={**e, 'PYTHONPATH': '', 'HOME': '/tmp'})
+            open(done, 'w').close()
+        body = open(code, 'rb').read() if os.path.exists(code) else web.urlopen(e['FROM'], timeout=30).read()
+        if hashlib.sha256(body).hexdigest() != e['SHA']:
+            sys.exit('ear.py is not the one expected')
+        open(code, 'wb').write(body)
+        os.execv(sys.executable, [sys.executable, '-u', code])
+    volumes: ['data:/data']
+    tmpfs: ['/tmp:size=600m']
+    read_only: true
+    networks: [voz]
+    restart: unless-stopped
+    cpuset: 4-7
+    cpus: 4
+    cpu_shares: 64
+    mem_limit: 4g
+    memswap_limit: 4g
+    oom_score_adj: 500
+    pids_limit: 400
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging: { driver: json-file, options: { max-size: 2m, max-file: '2' } }
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request as w; w.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 4
+      start_period: 15m
+  # The way in, as the converter's (tools/leve/conversao/servico/compose-tunel.yml): `key` makes a pair of keys that stays on the server and
+  # says the public one; TOKEN_BOX is the tunnel's token closed with it, which only the server opens.
+  key:
+    image: node:24-alpine
+    environment:
+      TOKEN_BOX: ${TOKEN_BOX:-}
+    volumes: ['secret:/s']
+    network_mode: none
+    mem_limit: 256m
+    cpus: 0.5
+    cap_drop: [ALL]
+    command:
+      - node
+      - -e
+      - |
+        const fs = require('fs'), c = require('crypto');
+        if (!fs.existsSync('/s/key.pem')) {
+          const k = c.generateKeyPairSync('rsa', { modulusLength: 3072 });
+          fs.writeFileSync('/s/key.pem', k.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+        }
+        const key = c.createPrivateKey(fs.readFileSync('/s/key.pem'));
+        console.log('public key ' + c.createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64'));
+        if (process.env.TOKEN_BOX) {
+          const t = c.privateDecrypt({ key, oaepHash: 'sha256' }, Buffer.from(process.env.TOKEN_BOX, 'base64'));
+          fs.writeFileSync('/s/token', t, { mode: 0o444 });
+          console.log('token kept');
+        }
+        if (!fs.existsSync('/s/token')) { console.log('no token yet'); process.exit(1); }
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    depends_on:
+      key: { condition: service_completed_successfully }
+    command: tunnel --no-autoupdate run --token-file /s/token
+    volumes: ['secret:/s:ro']
+    networks: [voz]
+    restart: unless-stopped
+    cpu_shares: 256
+    cpus: 0.5
+    mem_limit: 256m
+    pids_limit: 200
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging: { driver: json-file, options: { max-size: 2m, max-file: '2' } }
+volumes:
+  data:
+  secret:
+networks:
+  voz: { name: melodraft-voz }

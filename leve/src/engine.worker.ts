@@ -246,6 +246,12 @@ const WRITE_PARTS: Partial<Record<WriteFormat, string>> = { musicxml: 'musicxml'
 /** Each part's compiled code, once downloaded: an engine started again (item L4k) loads it from here. */
 const partsCompiling: Record<string, Promise<WebAssembly.Module>> = {};
 
+const compilePart = (name: string, url: string): Promise<WebAssembly.Module> =>
+  (partsCompiling[name] ??= again(() => compileApart(url)).catch((error: unknown) => {
+    delete partsCompiling[name];
+    throw error;
+  }));
+
 /** Loads one of the engine's parts, if the engine has it and it is not loaded yet. A part that does not come is
  *  asked for again by the engine when it needs it. */
 async function loadPart(name: string | undefined): Promise<void> {
@@ -253,11 +259,7 @@ async function loadPart(name: string | undefined): Promise<void> {
   try {
     const parts = engine.leveParts;
     if (parts.loaded[name]) return;
-    const module = await (partsCompiling[name] ??= again(() => compileApart(parts.url(name))).catch((error: unknown) => {
-      delete partsCompiling[name];
-      throw error;
-    }));
-    parts.instantiate(name, module);
+    parts.instantiate(name, await compilePart(name, parts.url(name)));
   } catch {
     // the engine asks for it again
   }
@@ -2351,6 +2353,13 @@ scope.onmessage = ({ data }: MessageEvent<EngineRequest | RasterizedMessage>) =>
     scope.postMessage({ id: data.id, ok: true, result: { aborted: true } } satisfies EngineResponse);
     return;
   }
+  if (data.type === 'warm') {
+    for (const name of ['edit', 'playback']) {
+      if (engine && manifest.parts?.includes(name) && !engine.leveParts.loaded[name]) compilePart(name, engine.leveParts.url(name)).catch(() => undefined);
+    }
+    scope.postMessage({ id: data.id, ok: true, result: null } satisfies EngineResponse);
+    return;
+  }
   queue = queue.then(() => handle(data));
 };
 
@@ -2576,6 +2585,7 @@ async function handle(data: EngineRequest): Promise<void> {
         );
         break;
       case 'exportAudioAbort':
+      case 'warm':
         break;
       case 'playSounds':
         if (!engine || !opened) throw new Error('no score is open');

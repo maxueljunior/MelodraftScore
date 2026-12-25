@@ -7,8 +7,9 @@ import { RATE } from './resample';
 export type Lost = 'busy' | 'off';
 
 export interface HearingHost {
-  /** The text of a phrase so far; `all`: it is over, and this is the text of all of it. */
-  said(id: number, text: string, all: boolean): void;
+  /** The text of a phrase so far; `all`: it is over, and this is the text of all of it. `since`: how many seconds of sound there were from
+   *  its last word on. */
+  said(id: number, text: string, all: boolean, since: number): void;
   /** What was being said is lost, and so is what comes, until it answers again. */
   lost(why: Lost): void;
 }
@@ -27,6 +28,9 @@ interface Going {
   /** Samples it has there. */
   sent: number;
   text: string;
+  since: number;
+  /** It is at a pause: worth hearing with more care. */
+  well: boolean;
   over: boolean;
   asking: boolean;
   /** How many times in a row it did not come out right. */
@@ -60,12 +64,14 @@ export class Remote {
 
   /** What was said of a phrase so far.
    *  @param cut another one than before: the phrase begins somewhere else
-   *  @param over nothing more comes of it */
-  hear(id: number, sound: Float32Array, cut: number, lang: 'pt' | 'en', over: boolean): void {
+   *  @param where `more` it goes on; `pause` it may be over; `end` nothing more comes of it */
+  hear(id: number, sound: Float32Array, cut: number, lang: 'pt' | 'en', where: 'more' | 'pause' | 'end'): void {
+    const over = where === 'end';
     let one = this.going.get(id);
-    if (!one) this.going.set(id, (one = { name: newName(), lang, cut, sound, sent: 0, text: '', over, asking: false, tries: 0 }));
+    if (!one) this.going.set(id, (one = { name: newName(), lang, cut, sound, sent: 0, text: '', since: 0, well: false, over, asking: false, tries: 0 }));
     if (one.cut !== cut) Object.assign(one, { name: newName(), cut, sent: 0 });
     one.sound = sound;
+    one.well = where !== 'more';
     one.over ||= over;
     void this.ask(id, one);
   }
@@ -81,18 +87,18 @@ export class Remote {
   private async ask(id: number, one: Going): Promise<void> {
     const { going, host } = this;
     while (!one.asking && going.get(id) === one) {
-      const { name, sent, sound, lang } = one;
+      const { name, sent, sound, lang, well } = one;
       const left = sound.length - sent;
       if (left <= 0 && one.over) {
         going.delete(id);
-        host.said(id, one.text, true);
+        host.said(id, one.text, true, one.since);
         return;
       }
       if (left <= 0 || (left < LEAST && !one.over)) return;
       one.asking = true;
       const body = Int16Array.from(sound.subarray(sent), (value) => Math.max(-1, Math.min(1, value)) * 32767);
       const began = performance.now();
-      const answer = await fetch(`${VOICE_ADDRESS}/hear?phrase=${name}&from=${sent}&lang=${lang}${one.over ? '&end=1' : ''}`, {
+      const answer = await fetch(`${VOICE_ADDRESS}/hear?phrase=${name}&from=${sent}&lang=${lang}${well ? '&well=1' : ''}${one.over ? '&end=1' : ''}`, {
         method: 'POST',
         // (as plain text the browser asks nothing before it: half the time)
         headers: { 'Content-Type': 'text/plain' },
@@ -101,7 +107,7 @@ export class Remote {
         cache: 'no-store',
         signal: AbortSignal.timeout(PATIENCE),
       })
-        .then(async (response) => ({ status: response.status, said: (await response.json()) as { text?: string; have?: number } }))
+        .then(async (response) => ({ status: response.status, said: (await response.json()) as { text?: string; since?: number; have?: number } }))
         .catch(() => null);
       one.asking = false;
       if (going.get(id) !== one) return;
@@ -113,9 +119,10 @@ export class Remote {
         one.tries = 0;
         one.sent = sound.length;
         one.text = answer.said.text ?? '';
+        one.since = answer.said.since ?? 0;
         const all = one.over && one.sound.length <= one.sent;
         if (all) going.delete(id);
-        host.said(id, one.text, all);
+        host.said(id, one.text, all, one.since);
         continue;
       }
       one.tries += 1;

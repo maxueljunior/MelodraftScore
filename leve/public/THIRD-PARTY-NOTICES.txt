@@ -397,9 +397,9 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   Licence: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/legalcode)
   Hears what is dictated. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3.
 
-* sherpa-onnx 2.0.4, with ONNX Runtime (MIT)
-  Licence: Apache-2.0
-  The code that runs Parakeet. https://github.com/k2-fsa/sherpa-onnx.
+* ONNX Runtime 1.32.0
+  Licence: MIT
+  The code that runs Parakeet. https://github.com/microsoft/onnxruntime.
 
 ==============================================================================
 5. Licence texts and copyright notices

@@ -22,6 +22,8 @@ export interface VoiceHost {
   hands: Omit<ScoreHands, 'spot'>;
   pages: ScorePages;
   playing(): boolean;
+  /** Downloads what writing the first note takes. */
+  warm(): void;
   close(): void;
 }
 
@@ -42,6 +44,8 @@ interface Kept {
 interface Said {
   /** What was heard of it so far; `fresh`: more than was looked at; `all`: nothing more comes. */
   text: string;
+  /** Seconds of sound since its last word began. */
+  tail: number;
   fresh: boolean;
   all: boolean;
   /** The score before it. */
@@ -70,6 +74,8 @@ const AGAIN = 60;
 /** Milliseconds what came of a phrase stays said, and longer when there is something to look at. */
 const TOLD = 5000;
 const TOLD_LONG = 12000;
+/** Milliseconds after "this one is wrong" in which a note said alone is the one it should be. */
+const STILL = 8000;
 /** Milliseconds for which the browser's recognizer goes on hearing, before ours is tried again. */
 const MEANWHILE = 120_000;
 /** Where the recognizer that worked in the browser was kept, until 25 December 2026: its 176 MB go. */
@@ -185,7 +191,7 @@ export class VoicePanel {
         this.announce(texts.lost);
       },
     });
-    const hears: HearingHost = { said: (id, text, all) => this.said(id, text, all), lost: (why) => this.away(why) };
+    const hears: HearingHost = { said: (id, text, all, tail) => this.said(id, text, all, tail), lost: (why) => this.away(why) };
     this.remote = new Remote(hears);
     this.native = new Native({ ...hears, lost: () => this.trouble('unsupported') }, () => {
       this.begins();
@@ -273,6 +279,11 @@ export class VoicePanel {
     style.setProperty('--speech-top', `${innerHeight - band.top}px`);
     style.setProperty('--speech-left', `${band.right - wide}px`);
     style.setProperty('--speech-wide', `${wide}px`);
+  }
+
+  /** Whether someone is in the middle of a phrase. */
+  get speaking(): boolean {
+    return this.state === 'on' && this.saidSince > 0;
   }
 
   /** The band is shown: whoever agreed once is heard at once. */
@@ -619,6 +630,7 @@ export class VoicePanel {
       this.afterPlaying();
       return;
     }
+    this.host.warm();
     // (the browser's opens the microphone by itself, and does not say how loud it is: the strings shake with each word that comes)
     const native = this.viaBrowser && hasNative() && performance.now() - this.lostAt < MEANWHILE;
     this.staff.levels = () => {
@@ -715,7 +727,7 @@ export class VoicePanel {
   /** Someone begins to speak. */
   private begins(): void {
     this.phrase += 1;
-    this.waiting.set(this.phrase, { text: '', fresh: false, all: false, mine: [], before: [], far: false, loud: 0, since: performance.now() });
+    this.waiting.set(this.phrase, { text: '', tail: 0, fresh: false, all: false, mine: [], before: [], far: false, loud: 0, since: performance.now() });
     this.quietSince = 0;
     this.saidSince = performance.now();
   }
@@ -741,15 +753,15 @@ export class VoicePanel {
     if (event.type === 'end') Object.assign(said, { loud: event.loud, far: event.far });
     // (someone else, probably: heard when they are done, for the one who dictates may only have moved away)
     if (event.far && !over) return;
-    this.remote.hear(this.phrase, event.sound, event.cut, this.spoken, over);
+    this.remote.hear(this.phrase, event.sound, event.cut, this.spoken, event.type as 'more' | 'pause' | 'end');
   }
 
   /** What was heard of a phrase so far. */
-  private said(id: number, text: string, all: boolean): void {
+  private said(id: number, text: string, all: boolean, tail = 0): void {
     const turn = this.waiting.get(id);
     if (!turn || !('text' in turn)) return;
     if (text !== turn.text) this.heardAt = performance.now();
-    Object.assign(turn, { text, all, fresh: true });
+    Object.assign(turn, { text, all, tail, fresh: true });
     if (this.native.open) {
       this.saidSince = all ? 0 : this.saidSince;
       this.quietSince = all ? performance.now() : 0;
@@ -800,11 +812,11 @@ export class VoicePanel {
     turn.fresh = false;
     if (all) this.waiting.delete(id);
     const { duration, dots } = writer.length;
-    turn.about ??= { written: writer.written(), octave: writer.octave, length: `${duration}${dots ? '.' : ''}` };
+    turn.about ??= { written: writer.written(), octave: writer.octave, length: `${duration}${dots ? '.' : ''}`, wrong: performance.now() - this.wrongAt < STILL };
     // (of someone farther away, only what can be nothing but music)
     const far = turn.far && !turn.mine.length;
     const step = far ? { notes: [], then: understand(text, spoken), doubt: false, lost: false } : follow(text, spoken, turn.about, turn.mine, all);
-    const notes = all ? step.notes : settled(step.notes, turn.before);
+    const notes = all ? step.notes : settled(step.notes, turn.before, text, turn.tail);
     turn.before = step.notes;
     const [before, track] = [writer.octave, writer.track];
     const isNote = (event: string): boolean => !event.startsWith('@');
@@ -840,6 +852,7 @@ export class VoicePanel {
     }
     landed(await places);
     this.staff.sketch(id, []);
+    if (text) this.wrongAt = step.wrong ? performance.now() : -STILL;
     const events = [...step.notes, ...step.then];
     this.ears.judge(turn.loud, events.length > 0);
     this.strays = events.length ? 0 : this.strays + 1;
@@ -912,6 +925,9 @@ export class VoicePanel {
     if (event.startsWith('@part')) return /[+-]$/.test(event) ? texts.noOther : texts.noInstrument;
     return texts.notDone;
   }
+
+  /** When someone said that the last note is wrong, and nothing else. */
+  private wrongAt = -STILL;
 
   /** The words of the notes of the phrase being written, and which one it is. */
   private notes: string[] = [];

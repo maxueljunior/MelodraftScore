@@ -13,6 +13,8 @@ export interface About {
   written: string[];
   octave: number;
   length: string;
+  /** What came just before was only that the last note is wrong: the note that comes is what it should be. */
+  wrong?: boolean;
 }
 
 type Rules<T> = Record<VoiceLang, [RegExp, T][]>;
@@ -50,6 +52,14 @@ const MEND: Rules<string> = {
     [word('s[oó](?= (?:sustenido|bemol|natural|bequadro|maior|menor))'), 'sol'],
     [word('(?<=(?:sobe|desce|vai|volta|cai|pula) (?:para|pra|pro) (?:o )?)mim'), 'mi'],
     [word('(?<=(?:um|o|no|pro) )me(?=(?: (?:bemol|sustenido|natural|agudo|grave))|[,.]|$)'), 'mi'],
+    // (its first sound is lost: "é, mi, fá")
+    [/(?<=(?:^|[.;:,!?]) ?)é(?=, (?:mi|fá|sol|lá|si|dó)(?![\p{L}\d]))/giu, 'ré'],
+    [/(?<=(?:^|[.;:,!?]) ?)(?:vol|lol|dol|do)(?=, (?:ré|mi)(?![\p{L}\d]))/giu, 'dó'],
+    [word('(?:toc|bot|coloc|p)(?:a|e|o|õe|or)(?= [oa] (?:primeir|segund|terceir|quart|quint|sext|últim|penúltim)[oa] (?:dó|ré|mi|fá|sol|lá|si)(?: (?:bemol|sustenido))? (?:por|pro|para) (?:um |o )?(?:dó|ré|mi|fá|sol|lá|si))'), 'troca'],
+    [word('ver(?= como (?:é que )?(?:ficou|está|tá|soa|vai ficar))'), 'ouvir'],
+    [word('(?:a ?para|apada|a paga)(?= (?:[oa]s? (?:últim|penúltim|primeir|du[ao]s|três|quatro)|ess|iss|tud|aquel))'), 'apaga'],
+    [word('(?:que|qui) altera|quialtera'), 'quiáltera'],
+    [word('(?<=(?:de uma|em|de) )coxinha(s?)'), 'colcheia$1'],
     [word('para o'), 'pro'], [word('para (?=dó|ré|mi|fá|sol|lá|si)'), 'pro '],
   ],
   en: [
@@ -972,6 +982,7 @@ const ASKED: Record<VoiceLang, string> = {
   pt: `${AWAY.pt}|troc\\p{L}*|substitu\\p{L}*|desfa\\p{L}*|errad[oa]|errei|era pra ser|corrig\\p{L}*|penúltim\\p{L}*|copi\\p{L}*|duplic\\p{L}*`,
   en: `${AWAY.en}|undo|wrong|supposed|should have|switch the|swap|second to last|duplicate|copy`,
 };
+const WRONG: Record<VoiceLang, string> = { pt: 'errad[oa]|errei', en: 'wrong|mistake' };
 /** Where a request may begin, before the word that shows it is one. */
 const TURNS: Record<VoiceLang, RegExp> = { pt: /[,.;:!?…]\s*|\s(?=(?:e|aí|então|depois|mas|agora|não|ah|opa|ops|só que)\s)/giu, en: /[,.;:!?…]\s*|\s(?=(?:and|then|but|now|no|wait|oh|oops)\s)/gi };
 /** What says something of the notes to come, or of where they go; anything else beginning with "@" is a request. */
@@ -1004,6 +1015,8 @@ export interface Step {
   doubt: boolean;
   /** Over, and it was about music, though nothing came of it. */
   lost: boolean;
+  /** Over, and all it said is that the last note is wrong: what it should be may come next. */
+  wrong?: boolean;
 }
 
 /** What to do of a phrase as it stands: its notes go in while it is said, what it asks for waits for its end.
@@ -1013,6 +1026,11 @@ export function follow(text: string, lang: VoiceLang, about: About, mine: string
   const line = text.normalize('NFC').replace(/\s+/g, ' ').trim();
   const wait = has(line, `${WAIT[lang]}|${AWAY[lang]}`);
   const none = { then: [], doubt: false, lost: false };
+  // "Essa última ficou errada…", "…um fá sustenido"
+  if (about.wrong && about.written.length) {
+    const [should, ...more] = meant(line, lang, about);
+    if (!more.length && /^[A-G]/.test(should ?? '') && !should.includes('+')) return over ? { ...none, notes: [], then: [`@fix:${nameOf(should)}`] } : { ...none, notes: mine };
+  }
   if (wait && !over) return { ...none, notes: mine };
   // "Dó, ré, mi, a última era fá": the notes, and what is asked of them
   if (wait) {
@@ -1030,19 +1048,24 @@ export function follow(text: string, lang: VoiceLang, about: About, mine: string
   const all = tokens(line, lang);
   const named = notes(all, lang).filter(({ sure }) => sure);
   // (what is said to someone else is longer, and hardly names a note)
-  if (!events.length) return { ...none, notes: [], lost: (named.length > 0 && all.length < 25) || (all.length < 9 && (!!wait || all.some(({ w }) => !!DUR[lang][w]))) };
+  if (!events.length) return { ...none, notes: [], lost: (named.length > 0 && all.length < 25) || (all.length < 9 && (!!wait || all.some(({ w }) => !!DUR[lang][w]))), wrong: all.length < 12 && !!has(line, WRONG[lang]) };
   // (a request with nothing done of it, or a note named that is not among those written)
   const names = events.filter((one) => !one.startsWith('@')).join('+');
   const left = !!names && named.some(({ letter }) => !names.includes(letter));
   return { ...none, notes: asks ? [] : events, then: asks ? events : [], doubt: !asks && (!!has(line, ASKED[lang]) || left) };
 }
 
+/** Seconds of sound from when a word began, after which it was said whole. */
+const WHOLE = 0.3;
+/** The text ends in a note. */
+const LAST = /(?:^|[^\p{L}])(?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si|[a-g])\P{L}*$/iu;
 /** Of a phrase still being said, the notes that can go in the score: all but the last, which may be the beginning of another word ("mi"
- *  of "mínima"), unless the update before had it too. */
-export function settled(now: string[], before: string[]): string[] {
+ *  of "mínima"), unless something was said after it, or the sound goes on for longer than a word, or the update before had it too. */
+export function settled(now: string[], before: string[], text = '', since = 0): string[] {
   const last = now.findLastIndex((one) => !one.startsWith('@'));
   // ("mão esquerda", and nothing more: the same)
   if (last < 0) return now.length && now.join(' ') === before.join(' ') && !now.some((one) => one.startsWith('@part:')) ? now : [];
+  if (since >= WHOLE || (text && !LAST.test(text))) return now;
   if (before[last] && now[last].split(/[\d_]/)[0] === before[last].split(/[\d_]/)[0]) return now;
   const most = now.slice(0, last);
   return most.some((one) => !one.startsWith('@')) ? most : [];

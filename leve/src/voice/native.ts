@@ -55,7 +55,7 @@ export class Native {
         const { id } = going.get(i) ?? { id: this.next() };
         if (isFinal) going.delete(i);
         else going.set(i, { id, text });
-        this.host.said(id, text, isFinal);
+        this.host.said(id, text, isFinal, 0);
       }
     });
     let failed = false;
@@ -65,7 +65,7 @@ export class Native {
     });
     // (it stops by itself after a while; what it had not finished counts as it is)
     one.addEventListener('end', () => {
-      for (const { id, text } of going.values()) this.host.said(id, text, true);
+      for (const { id, text } of going.values()) this.host.said(id, text, true, 0);
       going.clear();
       if (one !== this.one) return;
       if (failed) {

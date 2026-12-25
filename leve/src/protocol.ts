@@ -1357,6 +1357,8 @@ export type EngineRequest =
   | { id: number; type: 'videoEnd' }
   /** Cancel in the audio export's progress: the export ends at once (its late file is dropped). Not queued. */
   | { id: number; type: 'exportAudioAbort' }
+  /** Item L26h: the engine's code for writing notes and hearing them, downloaded with nothing waiting for it. Not queued. */
+  | { id: number; type: 'warm' }
   /** The sounds the open score's tracks can ask the audio engine for (soundParts.ts). Needs no audio. */
   | { id: number; type: 'playSounds' }
   | { id: number; type: 'playState' }
@@ -1606,6 +1608,7 @@ export type EngineResult = {
   midiInput: PlayState;
   exportAudio: { files: WrittenFile[] };
   exportAudioAbort: { aborted: true };
+  warm: null;
   videoBegin: VideoPlan;
   videoPage: DrawnPage;
   videoEnd: { ended: true };

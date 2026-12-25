@@ -2,15 +2,19 @@
 
 The app sends the sound of a phrase in short requests, one after another, each with what was said since the last one:
 
-    POST /hear?phrase=<random name>&from=<samples already sent>&lang=pt|en[&end=1]     body: 16,000 samples a second, 16 bits, one channel
-      200 {"text": "então põe um dó", "heard": 23040}       the text of the whole phrase so far
-      (end: nothing else comes of this phrase)
+    POST /hear?phrase=<random name>&from=<samples already sent>&lang=pt|en[&well=1][&end=1]     body: 16,000 samples a second, 16 bits, one channel
+      200 {"text": "então põe um dó", "heard": 23040, "since": 0.4}     the text of the whole phrase so far, and how long before the end of
+      (well: at a pause; end: nothing else comes of this phrase)        the sound its last word began
       409 {"have": 12800}                                   it has another part of the phrase: send again from there
       503 {"busy": true}                                    too many people are speaking
     GET /health
 
-Every request hears the whole phrase again (the recognizer is made for whole phrases, and is much more exact than those made to hear in
-pieces), so the text may change as the phrase goes on. A long phrase is closed at its pauses and only the rest is heard again.
+While someone speaks only the last seconds are heard again, and quickly; at a pause (`well`) and at the end the whole phrase is, more
+carefully (the recognizer is made for whole phrases, and is much more exact than those made to hear in pieces), so the text may change as
+the phrase goes on. A long phrase is closed at its pauses and only the rest is heard again.
+
+The recognizer runs here, and not by a library for it, for three reasons: it is twice as fast (the part that predicts the next word runs
+only for a new word), it hears better what it is helped with, and the same weights hear quickly or carefully.
 
 Nothing said is kept: the sound of a phrase lives in memory, for at most KEEP seconds after its last request, and neither it nor its text
 is ever written to a disk or to the log, which has only counts. An address is known only by a keyed hash, with a key new at each start.
@@ -28,14 +32,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
-import sherpa_onnx
+import onnxruntime
 
 env = os.environ.get
 PORT = int(env('PORT', 8000))
 DATA = env('DATA', '/data')
 # How many phrases are heard at the same time, and the processors for each
 AT_ONCE = int(env('AT_ONCE', 4))
-THREADS = int(env('THREADS', 2))
+THREADS = int(env('THREADS', 4))
 # People speaking at the same moment; phrases an address may have open at once; and minutes of sound it may send in a day (a school shares one)
 PEOPLE = int(env('PEOPLE', 24))
 PEOPLE_PER_ADDRESS = int(env('PEOPLE_PER_ADDRESS', 8))
@@ -47,8 +51,13 @@ RATE = 16000
 # Seconds: the longest phrase, how long one is kept after its last request, and from what length it is closed at a pause
 LONGEST = 30
 KEEP = 12
-CLOSE = 5
-MUST = 11
+CLOSE = 6
+MUST = 12
+# While someone speaks: from what length only the last part is heard again, what is left of it at least, and what is heard before it to know
+# how it begins
+WINDOW = 2.8
+LEFT = 1.0
+BEFORE = 0.64
 
 HUB = 'https://huggingface.co/'
 # Parakeet TDT 0.6B v3, by NVIDIA (CC BY 4.0), exported by the authors of sherpa-onnx; and the same adjusted to Brazilian Portuguese by
@@ -73,6 +82,8 @@ WORDS = {
     'en': 'C sharp|F sharp|B flat|E flat|A flat|quarter note|eighth notes|eighth note|sixteenth notes|half note|triplet|chord'.split('|'),
 }
 SCORE = float(env('WORDS_SCORE', 3))
+# How many ways of hearing a phrase are followed to its end: quickly, and carefully
+QUICK = int(env('QUICK', 3))
 PATHS = int(env('PATHS', 8))
 
 
@@ -95,19 +106,175 @@ def fetch(folder, name, url, want):
     raise SystemExit(f'{name} did not come')
 
 
-def recognizer(lang):
-    for one, (repo, revision, files) in MODELS.items():
-        for name, want in files.items():
-            if one == lang or name == 'bpe.vocab':
-                fetch(f'{DATA}/{one}', name, f'{HUB}{repo}/resolve/{revision}/{name}', want)
-    words = f'/tmp/words-{lang}.txt'
-    with open(words, 'w') as f:
-        f.write('\n'.join([*NOTES[lang], *WORDS[lang]]) + '\n')
-    at = f'{DATA}/{lang}/'
-    return sherpa_onnx.OfflineRecognizer.from_transducer(
-        tokens=at + 'tokens.txt', encoder=at + 'encoder.int8.onnx', decoder=at + 'decoder.int8.onnx', joiner=at + 'joiner.int8.onnx',
-        num_threads=THREADS, model_type='nemo_transducer', decoding_method='modified_beam_search', max_active_paths=PATHS,
-        hotwords_file=words, hotwords_score=SCORE, modeling_unit='bpe', bpe_vocab=f'{DATA}/en/bpe.vocab')
+def bank(size=512, many=128, top=8000.0):
+    """The bands of the ear's scale (Slaney's), over the spectrum of `size` samples"""
+    def mel(f):
+        return np.where(f < 1000, f * 3 / 200, 15 + np.log(np.maximum(f, 1) / 1000) * 27 / np.log(6.4))
+
+    def hertz(m):
+        return np.where(m < 15, m * 200 / 3, 1000 * np.exp((m - 15) * np.log(6.4) / 27))
+    at = hertz(np.linspace(mel(0.0), mel(top), many + 2))[:, None]
+    f = np.arange(size // 2 + 1)[None] * RATE / size
+    up, down = (f - at[:-2]) / (at[1:-1] - at[:-2]), (at[2:] - f) / (at[2:] - at[1:-1])
+    return (np.clip(np.minimum(up, down), 0, None) * 2 / (at[2:] - at[:-2])).astype(np.float32).T
+
+
+BANK = bank()
+FRAME = np.pad(np.hanning(400), 56).astype(np.float32)
+# A step of the recognizer, in seconds
+STEP = 0.08
+
+
+def seen(sound):
+    """What the recognizer sees of a sound, as it was taught (NeMo's AudioToMelSpectrogramPreprocessor)"""
+    x = np.pad(np.concatenate([sound[:1], sound[1:] - 0.97 * sound[:-1]]), 256)
+    power = np.abs(np.fft.rfft(np.lib.stride_tricks.sliding_window_view(x, 512)[::160][:len(sound) // 160] * FRAME)) ** 2
+    seen = np.log(power.astype(np.float32) @ BANK + 2 ** -24)
+    return ((seen - seen.mean(0)) / (seen.std(0, ddof=1) + 1e-5)).T[None].astype(np.float32)
+
+
+def likely(x):
+    x = x - x.max(-1, keepdims=True)
+    return x - np.log(np.exp(x).sum(-1, keepdims=True))
+
+
+class Helped:
+    """The words helped, as a tree of their pieces: each piece of one adds to a path's score, taken back if the word does not come to its end
+    (Aho-Corasick's)"""
+
+    def __init__(self, words, score):
+        self.next, self.given, self.back, self.ends = [{}], [0.0], [0], [False]
+        for pieces in words:
+            at = 0
+            for one in pieces:
+                if one not in self.next[at]:
+                    self.next[at][one] = len(self.next)
+                    self.next.append({})
+                    self.given.append(self.given[at] + score)
+                    self.back.append(0)
+                    self.ends.append(False)
+                at = self.next[at][one]
+            self.ends[at] = True
+        queue = list(self.next[0].values())
+        for at in queue:
+            for one, to in self.next[at].items():
+                back = self.back[at]
+                while back and one not in self.next[back]:
+                    back = self.back[back]
+                self.back[to] = self.next[back].get(one, 0)
+                queue.append(to)
+
+    def whole(self, at):
+        """What of the score given at `at` is of words that came to their end"""
+        while at and not self.ends[at]:
+            at = self.back[at]
+        return self.given[at]
+
+    def step(self, at, one):
+        """Where a piece leads, and what it changes in the score"""
+        if one in self.next[at]:
+            to = self.next[at][one]
+            return to, self.given[to] - self.given[at]
+        lost = self.whole(at) - self.given[at]
+        while at and one not in self.next[at]:
+            at = self.back[at]
+        to = self.next[at].get(one, 0)
+        return to, lost + self.given[to]
+
+
+class Ear:
+    def __init__(self, lang):
+        for one, (repo, revision, files) in MODELS.items():
+            for name, want in files.items():
+                if one == lang or name == 'bpe.vocab':
+                    fetch(f'{DATA}/{one}', name, f'{HUB}{repo}/resolve/{revision}/{name}', want)
+
+        def run(name, threads):
+            options = onnxruntime.SessionOptions()
+            options.intra_op_num_threads, options.inter_op_num_threads = threads, 1
+            # (no thread waits by turning around: the computer has other things to do)
+            options.add_session_config_entry('session.intra_op.allow_spinning', env('SPIN', '0'))
+            return onnxruntime.InferenceSession(f'{DATA}/{lang}/{name}.int8.onnx', options, providers=['CPUExecutionProvider']).run
+        self.encoder, self.predictor, self.joiner = run('encoder', THREADS), run('decoder', 1), run('joiner', 1)
+        with open(f'{DATA}/{lang}/tokens.txt', encoding='utf-8') as f:
+            self.pieces = [line.rsplit(' ', 1)[0] for line in f.read().split('\n') if line]
+        self.none = len(self.pieces) - 1
+        with open(f'{DATA}/en/bpe.vocab', encoding='utf-8') as f:
+            rank = {line.split('\t')[0]: float(line.split('\t')[1]) for line in f.read().split('\n') if '\t' in line}
+        ids = {piece: i for i, piece in enumerate(self.pieces)}
+
+        def cut(words):
+            parts = list('\u2581' + words.replace(' ', '\u2581'))
+            while True:
+                best, at = max(((rank.get(a + b, -1e9), -i) for i, (a, b) in enumerate(zip(parts, parts[1:]))), default=(-1e9, 0))
+                if best == -1e9:
+                    return [ids[one] for one in parts]
+                parts[-at:2 - at] = [parts[-at] + parts[1 - at]]
+        self.helped = Helped([cut(words) for words in [*NOTES[lang], *WORDS[lang]]], SCORE)
+        self.first = self.predict(self.none, (np.zeros((2, 1, 640), np.float32),) * 2)
+
+    def predict(self, piece, state):
+        out, _, *state = self.predictor(None, {'targets': np.array([[piece]], np.int32), 'target_length': np.array([1], np.int32),
+                                               'states.1': state[0], 'onnx::Slice_3': state[1]})
+        return out[0], state
+
+    def hear(self, sound, paths):
+        """-> [[word, when it begins, when its last piece does], ...], in seconds"""
+        looks = seen(sound)
+        heard = self.encoder(None, {'audio_signal': looks, 'length': np.array([looks.shape[2]], np.int64)})[0]
+        helped, none, steps = self.helped, self.none, heard.shape[2]
+        # At each step the paths that are there, by their pieces: score, pieces, when, what the predictor says and its state, word helped
+        at = [{} for _ in range(steps + 5)]
+        at[0][()] = (0.0, (), (), *self.first, 0)
+        known = {}
+        for step in range(steps):
+            here = at[step]
+            for turn in range(8):
+                if not here:
+                    break
+                those = sorted(here.values(), key=lambda one: -one[0])[:paths]
+                here = {}
+                out = self.joiner(None, {'encoder_outputs': np.repeat(heard[:, :, step:step + 1], len(those), 0), 'decoder_outputs': np.stack([one[3] for one in those])})[0][:, 0, 0]
+                scores, skips = likely(out[:, :none + 1]), out[:, none + 1:].argmax(1)
+                goes = []
+                for one, score, skip in zip(those, scores, skips.tolist()):
+                    pieces = {none, *np.argpartition(-score, 4)[:4].tolist()}
+                    pieces.update(piece for piece in (*helped.next[one[5]], *helped.next[0]) if score[piece] > -9)
+                    for piece in pieces:
+                        if piece == none:
+                            goes.append((one[0] + float(score[piece]), one, piece, max(1, skip), one[5]))
+                        elif turn < 7:
+                            word, more = helped.step(one[5], piece)
+                            goes.append((one[0] + float(score[piece]) + more, one, piece, skip, word))
+                goes.sort(key=lambda go: -go[0])
+                for score, one, piece, skip, word in goes[:paths]:
+                    if piece == none:
+                        new = (score, *one[1:])
+                    else:
+                        said = (*one[1], piece)
+                        if said not in known:
+                            known[said] = self.predict(piece, one[4])
+                        new = (score, said, (*one[2], step), *known[said], word)
+                    to = at[step + skip] if skip else here
+                    old = to.get(new[1])
+                    if old:
+                        new = (float(np.logaddexp(old[0], score)), *max(old, new, key=lambda one: one[0])[1:])
+                    to[new[1]] = new
+            at[step] = None
+        ends = [one for some in at[steps:] for one in some.values()]
+        words = []
+        if ends:
+            _, pieces, when, *_ = max(ends, key=lambda one: one[0] + helped.whole(one[5]) - helped.given[one[5]])
+            for piece, step in zip(pieces, when):
+                piece = self.pieces[piece]
+                if piece.startswith('\u2581') or not words:
+                    words.append([piece.lstrip('\u2581'), step * STEP, step * STEP])
+                else:
+                    words[-1][0] += piece
+                    # (a comma is not said)
+                    if piece[0].isalnum():
+                        words[-1][2] = step * STEP
+        return [word for word in words if word[0]]
 
 
 class Phrase:
@@ -115,8 +282,10 @@ class Phrase:
         self.lang, self.who = lang, who
         self.lock = threading.Lock()
         self.sound = np.zeros(0, np.float32)
-        # What was closed: its samples, and its text
-        self.closed, self.text = 0, ''
+        # What was closed: its samples, and its words
+        self.closed, self.words = 0, []
+        # While it is said: the words that are not heard again, up to when, and all of the last hearing
+        self.sure, self.seam = [], 0.0
         self.touched = time.monotonic()
 
 
@@ -144,25 +313,40 @@ def pause_in(sound):
     return None
 
 
-def hear(lang, sound):
-    ear = ears[lang]
-    stream = ear.create_stream()
-    stream.accept_waveform(RATE, sound)
-    ear.decode_stream(stream)
-    return ' '.join(stream.result.text.split())
+def words(phrase, start, paths):
+    """What is said from a sample on, with its times in the whole phrase"""
+    # (the least it takes to hear a word)
+    if len(phrase.sound) - start < RATE // 5:
+        return []
+    return [[word, first + start / RATE, last + start / RATE] for word, first, last in ears[phrase.lang].hear(phrase.sound[start:], paths)]
 
 
-def understood(phrase):
-    """The text of all of the phrase so far"""
+def well(phrase):
+    """The words of all of the phrase so far, heard carefully"""
     rest = phrase.sound[phrase.closed:]
     if len(rest) > CLOSE * RATE:
         at = pause_in(rest)
         if at:
-            phrase.text = f'{phrase.text} {hear(phrase.lang, rest[:at])}'.strip()
+            phrase.words += [word for word in words(phrase, phrase.closed, PATHS) if word[1] * RATE < phrase.closed + at]
             phrase.closed += at
-            rest = rest[at:]
-    # (the least it takes to hear a word)
-    return f'{phrase.text} {hear(phrase.lang, rest)}'.strip() if len(rest) > RATE // 5 else phrase.text
+    said = phrase.words + words(phrase, phrase.closed, PATHS)
+    # (what comes next is all that will be heard until the next pause)
+    phrase.sure, phrase.seam = said, len(phrase.sound) / RATE
+    return said
+
+
+def quickly(phrase):
+    """The words so far, of which only the last seconds are heard again"""
+    start = max(0, phrase.seam - BEFORE)
+    said = phrase.sure + [word for word in words(phrase, int(start * RATE), QUICK) if word[1] >= phrase.seam]
+    now = len(phrase.sound) / RATE
+    if now - start > WINDOW:
+        # The widest space between two words, not among the last ones, which may still change
+        fits = [(b[1] - a[2], b[1], i) for i, (a, b) in enumerate(zip(said, said[1:]), 1) if a[2] >= phrase.seam and b[1] < now - LEFT]
+        if fits:
+            _, seam, many = max(fits)
+            phrase.sure, phrase.seam = said[:many], seam - STEP
+    return said
 
 
 class Refused(Exception):
@@ -265,7 +449,7 @@ class Handler(BaseHTTPRequestHandler):
             one.sound = np.concatenate([one.sound, np.frombuffer(body, '<i2').astype(np.float32) / 32768])
             with turns:
                 began = time.monotonic()
-                text = understood(one)
+                said = well(one) if asked.get('well') or asked.get('end') else quickly(one)
                 ended = time.monotonic()
             one.touched = ended
         with door:
@@ -276,7 +460,8 @@ class Handler(BaseHTTPRequestHandler):
             counts['work'] += ended - began
             counts['waited'] += began - started
             counts['slowest'] = max(counts['slowest'], ended - started)
-        return dict(text=text, heard=len(one.sound), ms=round((ended - started) * 1000))
+        since = len(one.sound) / RATE - said[-1][2] if said else 0
+        return dict(text=' '.join(word for word, *_ in said), since=round(since, 2), heard=len(one.sound), ms=round((ended - started) * 1000))
 
 
 def tell():
@@ -298,8 +483,8 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == '__main__':
     for lang in env('LANGS', 'pt,en').split(','):
-        ears[lang] = recognizer(lang)
-        hear(lang, np.zeros(RATE, np.float32))
+        ears[lang] = Ear(lang)
+        ears[lang].hear(np.zeros(RATE, np.float32), QUICK)
         print('hears', lang, flush=True)
     threading.Thread(target=tell, daemon=True).start()
     print('open at', PORT, flush=True)
