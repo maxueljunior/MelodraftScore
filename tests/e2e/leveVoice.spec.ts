@@ -748,7 +748,7 @@ test('measures, key, time, tempo and dynamics are asked for by voice, each taken
     const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!]);
     return [...mscx.matchAll(/<Tempo>[\s\S]*?<tempo>([\d.]+)<\/tempo>/g)].map(([, one]) => Math.round(Number(one) * 60));
   };
-  expect(await speed()).toEqual([138]);
+  await expect.poll(speed).toEqual([138]);
   await dictate('põe um mezzo forte', 'Dinâmica: mf.');
   await dictate('coloca um crescendo aqui', 'Ainda não sei fazer isso por voz: crescendo e diminuendo. Use o menu ou as paletas.');
   await dictate('sol', 'Escrito: sol');
@@ -756,6 +756,7 @@ test('measures, key, time, tempo and dynamics are asked for by voice, each taken
   await expect(status(page)).toContainText('Altura: G4; Duração: Semínima; Voz: 1; Compasso: 2; Batida: 2');
   for (let i = 0; i < 7; i += 1) await dictate('apaga isso', 'Frase desfeita');
   await expect(status(page)).toContainText('Compasso: 1; Batida: 4');
+  await expect.poll(speed).toEqual([]);
   expect(wrong).toEqual([]);
   await close();
 });

@@ -479,7 +479,7 @@ function asked(line: string, lang: VoiceLang, about: About): Asked | null {
   if (!names && has(line, pt ? '(?:volt|vai|vamo|começ|leva)\\p{L}*.*(?:começo|início|inicio)' : '(?:back|go|take|return).*(?:beginning|start|top)')) return { events: ['@goto:1'] };
 
   // "Repete essas quatro notas uma oitava acima", "do the same thing one more time"
-  const again = has(line, pt ? 'rep[ei]t(?!iç)\\p{L}*|reitere|duplic\\p{L}*|de novo|quase a mesma coisa|mais um[a]? igual|novamente|outra vez|mais uma vez|igualzinho|mesma coisa|mesm[oa]s (?:notas|trecho|coisas?)|copia' : 'again|repeat|one more time|once more|same (?:thing|notes|phrase|bit|line|four|three|two)|ditto|copy|duplicate');
+  const again = has(line, pt ? 'rep[ei]t(?!iç)\\p{L}*|reitere|duplic\\p{L}*|de novo|quase a mesma coisa|mais um[a]? igual|novamente|outra vez|mais uma vez|igualzinho|bis|mesma coisa|mesm[oa]s (?:notas|trecho|coisas?)|copia' : 'again|repeat|one more time|once more|same (?:thing|notes|phrase|bit|line|four|three|two)|ditto|copy|duplicate');
   if (again && names < 1) {
     const by = has(line, pt ? '(?:uma )?oitava (acima|abaixo)|oitava mais (alta|baixa|aguda|grave)|(agudo|grave)' : 'octave (up|down|higher|lower|above|below)|(up|down) an octave');
     const some = has(line, `(${count}) (?:notas|notes|últim[oa]s)`) ?? has(line, `last (${count})`);
@@ -998,8 +998,8 @@ const words = (line: string): number => line.split(' ').length;
 const BEATS: Record<number, string> = { 0.5: '8', 1: '4', 1.5: '4.', 2: '2', 3: '2.', 4: '1' };
 
 const HANDS: Record<VoiceLang, string> = {
-  pt: '(?:(?:para |pra |n)?a )?(?:na |pra |para a )?(?:mão (esquerda|direita)|clave de (fá|sol))',
-  en: '(?:in |to |with |on )?(?:the )?(?:(left|right)[ -]hand|(bass|treble) clef)',
+  pt: '(?:(?:para |pra |n)?a )?(?:na |pra |para a )?(?:mão (esquerda|direita)|clave de (fá|sol)|pauta (?:de |mais |do )?(baixo|baixa|grave|cima|alta|aguda|inferior|superior))',
+  en: '(?:in |to |with |on )?(?:the )?(?:(left|right)[ -]hand|(bass|treble) clef|(?=(?:bottom|lower|top|upper) (?:staff|stave|line))(bottom staff|bottom stave|bottom line|lower staff|lower stave|lower line|top staff|top stave|top line|upper staff|upper stave|upper line))',
 };
 /** Another hand or instrument for what comes: "na mão esquerda eu quero…", "agora passa pra clave de fá". */
 function placed(line: string, lang: VoiceLang): { events: string[]; rest: string } {
@@ -1011,7 +1011,7 @@ function placed(line: string, lang: VoiceLang): { events: string[]; rest: string
     const at = hand.index + hand[0].length + more.index;
     line = `${line.slice(0, at)} , ${line.slice(at + more[0].length)}`;
   }
-  if (hand) return { events: [`@staff:${/esquerda|fá|left|bass/i.test(hand[1] ?? hand[2]) ? 'low' : 'high'}`], rest: `${line.slice(0, hand.index)} , ${line.slice(hand.index + hand[0].length)}` };
+  if (hand) return { events: [`@staff:${/esquerda|fá|left|bass|bottom|lower|baix|grave|inferior/i.test(hand[1] ?? hand[2] ?? hand[3]) ? 'low' : 'high'}`], rest: `${line.slice(0, hand.index)} , ${line.slice(hand.index + hand[0].length)}` };
   // (an instrument, only where it is asked for as a place: "vai pro oboé", "agora na flauta")
   const words = line.split(/\s+/);
   for (let i = 0; i < words.length; i += 1) {
