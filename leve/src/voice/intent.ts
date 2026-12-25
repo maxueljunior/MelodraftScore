@@ -18,6 +18,11 @@ const RATHER = 0.6;
 /** To take for something asked what the rules took for talk: how likely, and in how many words at most. */
 const CLEAR = 0.8;
 const WORDS = 12;
+/** Less is enough with a word that is hardly ever about anything else. */
+const MUSIC: Record<VoiceLang, string> = {
+  pt: 'volume|notas?|notinhas?|compassos?|armadura|clave|tom|tonalidade|acordes?|andamento|melodia|oitavas?|partitura|pauta|sustenidos?|bem[oó]l|bemóis|(?:semi)?colcheias?|semínimas?|mínimas?|pausas?',
+  en: 'volume|notes?|measures?|bars?|key signature|chords?|tempo|octaves?|melody|staff|sharps?|flats?|eighths?|sixteenths?|quarter notes?|half notes?|rests?',
+};
 /** A number is a tempo with one of these, or in a few words ("a section a hundred feet wide" is not one). */
 const PACE: Record<VoiceLang, string> = { pt: 'andamento|tempo|velocidade|ritmo|metrônomo|bpm|batid\\p{L}*|por minuto', en: 'tempo|speed|pace|metronome|bpm|beats?|per minute|clicks?' };
 const FEW = 7;
@@ -50,14 +55,15 @@ const NOT: Record<VoiceLang, RegExp> = { pt: /,? (?:e )?não (?:é |era )?(?:um 
 
 /** From the first note of two to the second. */
 const BETWEEN: Record<VoiceLang, RegExp> = {
-  pt: /(?<!\p{L})(?:(?:d[eo]|n?um|n?o) )?((?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?: (?:sustenido|bemol))?)(?!\p{L})[\s,]+((?:[\p{L}]+[\s,]+){0,4}?)(?=(?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L}))/iu,
-  en: /\b(?:from )?(?:an? |the )?([a-g](?: (?:sharp|flat))?)[\s,]+((?:\w+[\s,]+){0,5}?)(?=[a-g]\b(?!'))/i,
+  pt: /(?<!\p{L})(?:(?:d[eo]|n?um|n?o) )?((?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?: (?:sustenido|bemol))?)(?!\p{L})[\s,]+((?:[\p{L}]+[\s,]+){0,9}?)(?=(?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L}))/iu,
+  en: /\b(?:from )?(?:an? |the )?([a-g](?: (?:sharp|flat))?)[\s,]+((?:\w+[\s,]+){0,9}?)(?=[a-g]\b(?!'))/i,
 };
 
 /** A length by its name, or by its beats. */
 function lengthIn(line: string, lang: VoiceLang): string {
   const name = lengthNamed(tokens(line, lang), lang);
   if (name) return name + (has(line, lang === 'pt' ? 'pontuad[oa]' : 'dotted') ? '.' : '');
+  if (has(line, lang === 'pt' ? 'meio compasso|metade do compasso' : 'half (?:the|a|of the|of a) (?:bar|measure)')) return '2';
   if (has(line, lang === 'pt' ? '(?:compasso|medida) (?:inteir|tod)[oa]' : '(?:whole|full|entire) (?:bar|measure)')) return '1';
   const beats = has(line, lang === 'pt' ? '(um|dois|três|quatro|meio) (?:tempos?|batidas?)' : '(one|two|three|four|a|half a) beats?');
   return beats ? BEATS[NUM[lang][beats[1].toLowerCase()] ?? (/^half/i.test(beats[1]) ? 0.5 : 1)] : '';
@@ -133,8 +139,8 @@ function asked(kind: string, line: string, lang: VoiceLang, about: About): strin
       return notes.length ? notes : null;
     }
   }
-  // What is written already, put right
-  const at = which(line, lang, written);
+  // What is written already, put right ("put a sharp on that F": it is of the F)
+  const at = which(/^(?:sharp|flat|natural)$/.test(kind) ? line.replace(lang === 'pt' ? /(?<!\p{L})(?:um )?(?:sustenido|bemol|bequadro)(?!\p{L})/giu : /\b(?:an? )?(?:sharp|flat|natural)\b/gi, ' ') : line, lang, written);
   const now = at && written.at(-at)!;
   if (!now) return null;
   switch (kind) {
@@ -155,7 +161,8 @@ function asked(kind: string, line: string, lang: VoiceLang, about: About): strin
       // (one name alone is what it should be; the note it takes the place of is the one spoken of besides)
       const from = names.length > 1 ? at : which(line.replace(/(?<!\p{L})(?:d[óo]|r[ée]|mi|f[áa]|sol|l[áa]|si)(?!\p{L})/giu, ' ').replace(lang === 'en' ? /\b[A-Ga-g]\b/g : /$^/, ' '), lang, written);
       if (into) return from ? [setTo(from, into)] : null;
-      const length = lengthIn(line, lang);
+      const by = has(line, pt ? '(long|comprid|demorad)\\p{L}*|(?:curt|rápid)\\p{L}*' : '(longer|long)|(?:shorter|short|quicker)');
+      const length = lengthIn(line, lang) || (by ? longer(lengthOf(now), by[1] ? 1 : -1) : '');
       return length && at === 1 ? [`@fix:${length}`] : null;
     }
   }
@@ -173,7 +180,9 @@ export function decide(step: Step, kind: Kind | undefined, text: string, lang: V
   const two = found.filter((one) => !one.startsWith('@duration'));
   if (name === 'run' && sure > 0.8 && two.length === 2 && two.every((one) => /^[A-G][^+]*$/.test(one)) && named(line, lang).length === 2) {
     const down = has(line, lang === 'pt' ? '(?:desc|cai|despenc)\\p{L}*|pra baixo' : 'down\\w*|descend\\w*|fall\\w*|drop\\w*');
-    const all = sing(line.replace(BETWEEN[lang], (_, from: string) => (lang === 'pt' ? `${down ? 'desce' : 'sobe'} de ${from} até ` : `from ${from} ${down ? 'down' : 'up'} to `)), lang, about, true);
+    const up = has(line, lang === 'pt' ? '(?:sub|sob|escal)\\p{L}*|pra cima' : 'up|climb\\w*|ris\\w*|ascend\\w*');
+    // ("up to an A and down to an E": two notes, and not a run)
+    const all = up && down ? [] : sing(line.replace(BETWEEN[lang], (_, from: string) => (lang === 'pt' ? `${down ? 'desce' : 'sobe'} de ${from} até ` : `from ${from} ${down ? 'down' : 'up'} to `)), lang, about, true);
     if (all.length > 2) return { ...step, notes: all };
   }
   const { events: places, rest } = placed(line, lang);
@@ -184,11 +193,13 @@ export function decide(step: Step, kind: Kind | undefined, text: string, lang: V
   if (names && (AROUND.test(name) || (names > 1 && NONE.test(name)))) return step;
   if (!found.length) {
     const words = text.split(/\s+/).length;
-    if (!step.lost && (sure < CLEAR || words > WORDS)) return step;
+    if (!step.lost && (sure < (has(line, MUSIC[lang]) ? SURE : CLEAR) || words > WORDS)) return step;
     if (name === 'tempo_is' && words > FEW && !has(line, PACE[lang])) return step;
   }
   // ("esquece o que eu falei": all of it, and not a note of it)
   if (name === 'drop' && !more && found[0] === '@undo' && !has(line, lang === 'pt' ? 'notas?|últim[oa] (?!frase|coisa)' : 'notes?|one')) return step;
+  // ("that last note, say it again")
+  if (/^(?:drop|undo)$/.test(name) && found[0] === '@repeat') return step;
   // ("esse ficou agudo, desce pra um sol": a note put right is hardly ever one to write)
   if (/^(?:write|run|again|rest|chord)$/.test(name) && found.some((one) => /^@(?:fix|set)/.test(one)) && sure < 0.85) return step;
   const events = asked(name, rest, lang, about) ?? (places.length ? asked(name, line, lang, about) : null);

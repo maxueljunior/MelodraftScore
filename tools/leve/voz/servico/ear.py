@@ -80,11 +80,11 @@ MODELS = {
 # What a musician says and the recognizer would write otherwise ("dog grave", "um se", "sem mínima"): the names of the notes where they are said
 NOTES = {'pt': 'dó ré mi fá sol lá si'.split(), 'en': 'C D E F G A B'.split()}
 WORDS = {
-    'pt': 'sustenido|bemol|semínima|semínimas|colcheia|colcheias|semicolcheia|semicolcheias|mínima|semibreve|tercina|em quiáltera|clave de fá|clave de sol|dó ré mi fá sol lá si'.split('|')
+    'pt': 'sustenido|bemol|sustenidos|bemóis|allegro|semínima|semínimas|colcheia|colcheias|semicolcheia|semicolcheias|mínima|semibreve|tercina|em quiáltera|clave de fá|clave de sol|dó ré mi fá sol lá si'.split('|')
     + [f'{a} {b}' for a in ('em', 'de') for b in ('colcheia', 'semicolcheia', 'semínima', 'mínima')]
     + [f'{a} {b}' for a in 'um o no num pro outro esse e depois para'.split() for b in NOTES['pt']]
     + [f'{a} {b}' for a in NOTES['pt'] for b in [*NOTES['pt'], 'sustenido', 'bemol', 'maior', 'menor', 'agudo', 'grave'] if a != b],
-    'en': 'C sharp|F sharp|B flat|E flat|A flat|quarter note|eighth notes|eighth note|sixteenth notes|half note|triplet|chord'.split('|'),
+    'en': 'C sharp|F sharp|B flat|E flat|A flat|quarter note|eighth notes|eighth note|sixteenth notes|half note|triplet|chord|eighths|sharps|flats'.split('|'),
 }
 CODE = 'https://raw.githubusercontent.com/maxueljunior/MelodraftScore/'
 # The model that tells what is asked for, in this repository at one commit

@@ -106,7 +106,7 @@ const HERE: Record<VoiceLang, string> = {
 };
 
 const ADD: Record<VoiceLang, string> = {
-  pt: '(?:adicion|acrescent|coloc|coloqu|aument|bot|cri|inser|inclu|ger)\\p{L}*|põe|ponha|quero|queria|preciso(?: de)?|dá|falta[m]?|mais',
+  pt: '(?:adicion|acrescent|coloc|coloqu|aument|bot|cri|inser|inclu|ger)\\p{L}*|põe|ponha|quero|queria|preciso(?: de)?|dá|falt(?:a|am|ando|ou)|mais',
   en: 'add|put|insert|append|create|throw in|tack on|stick (?:in|on)|slap|pop|drop(?: in)?|open(?: up)?|leave|sketch|give me|i need|i want|another|(?:\\w+ )?more|extra',
 };
 
@@ -135,7 +135,7 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
 
   // The key
   const named = has(line, pt
-    ? `(?:armadura|tonalidade|tom)(?: (?:da música|da partitura|d[ao] peça))?(?: (?:de|em|é|está|pra|para|pro|vai ser|fica|seja|agora|então|a|o))* ${KEY.pt}`
+    ? `(?:armadura|tonalidade|(?<!(?:um|meio) )tom)(?: (?:da música|da partitura|d[ao] peça))?(?: (?:de|em|é|está|pra|para|pro|vai ser|fica|seja|agora|então|a|o))* ${KEY.pt}`
     : `key(?: signature)?(?: (?:of|to|is|in|should|be|will|the|now|a|an))* ${KEY.en}`)
     ?? has(line, pt ? `(?:música|partitura|peça|canção)(?: \\p{L}+)? (?:é|está|tá|vai ser|vai estar|fica|seja)(?: tod[ao])? em ${KEY.pt}` : `(?:piece|song|score|music)(?: \\w+)? (?:is|be|goes)(?: all)? in ${KEY.en}`)
     // ("bota essa pauta em ré maior", "let's put the whole thing in G major")
@@ -198,9 +198,10 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
     // ("de dois tempos" is a length, not a tempo)
     if (bpm >= 20) return [bpm <= 400 ? `@tempo:${bpm}${here}` : '@cannot:tempo'];
   }
-  const called = has(line, Object.keys(TEMPOS).filter((one) => !['Grave', 'Largo', 'Lento'].includes(one)).join('|'))
+  const called = has(line, `alegro|${Object.keys(TEMPOS).filter((one) => !['Grave', 'Largo', 'Lento'].includes(one)).join('|')}`)
     ?? (has(line, pt ? 'andamento|tempo' : 'tempo') ? has(line, 'grave|largo|lento') : null);
-  if (called && (all < 10 || (all < 24 && (pace || has(line, pt ? 'escrev\\p{L}*|marc\\p{L}*|põe|bota|coloca' : 'mark\\w*|write|call it|make it|put'))))) return [`@tempo:${called[0][0].toUpperCase()}${called[0].slice(1).toLowerCase()}${here}`];
+  const name = called && (/^alegro$/i.test(called[0]) ? 'Allegro' : called[0][0].toUpperCase() + called[0].slice(1).toLowerCase());
+  if (called && (all < 10 || (all < 24 && (pace || has(line, pt ? 'escrev\\p{L}*|marc\\p{L}*|põe|bota|coloca' : 'mark\\w*|write|call it|make it|put'))))) return [`@tempo:${name}${here}`];
 
   // ("acelera um pouco", "bump up the tempo a bit": from the one there is)
   const quicker = has(line, pt
@@ -213,7 +214,7 @@ export function ofScore(line: string, lang: VoiceLang): string[] | null {
 
   // More measures, at the end of the score
   const more = has(line, pt
-    ? `(?:${ADD.pt}|abr[ae]|deix[ae]|separa|reserva)(?: (?:mais|aí|a|pra mim|para mim|outros?|uns))* (?:(${n}) )?(?:outros? |novos? )?compassos?(?! (?:${n}|inteir|todo|de (?:pausa|silêncio)|seguinte|anterior|número)(?!\\p{L}))`
+    ? `(?:${ADD.pt}|abr[ae]|deix[ae]|separa|reserva)(?: (?:mais|aí|a|pra mim|para mim|outros?|uns))* (?:(${n}) )?(?:outros? |novos? )?compassos?(?! (?:${n}|inteir|todo|composto|simples|de (?:pausa|silêncio)|seguinte|anterior|número)(?!\\p{L}))`
     : `(?:${ADD.en})(?: (?:me|more|another|some))* (?:(${n}) )?(?:more |new |empty |extra |blank )*(?:measures?|bars?)(?! (?:${n}|rest|number|of rest))`);
   if (more && !has(line, pt ? 'próximo|últim[oa]|primeiro|es[st]e|naquele|no compasso|do compasso|ao compasso|compasso inteiro' : '(?:next|last|first|this|that) (?:\\w+ )?(?:measures?|bars?)|in (?:measure|bar)|whole|full')) {
     const many = more[1] ? numberIn(more[1], lang) : /s$/i.test(more[0]) ? 4 : 1;
