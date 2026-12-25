@@ -45,10 +45,10 @@ export function stickerNoteParts(note: string): string[] {
  *  "MuseScore Studio 4.7.6", "MuseScore Limited" and "Muse Group" never break across a line ("GPL- / 3.0" reads as two
  *  words, and Japanese and Chinese, with no spaces of their own, would break "Muse / Group"). Nor do the hyphenated
  *  words the running text leans on, "sign-up" and "código-fonte" ("sign- / up" reads as two words too), nor the
- *  file name "THIRD-PARTY-NOTICES.txt". */
+ *  file name "THIRD-PARTY-NOTICES.txt", nor "Ko-fi" and the German "US-Dollar" (task L68). */
 export function unbreakableParts(text: string): string[] {
   return text.split(
-    /(GPL-3\.0|MuseScore Studio 4\.7\.6|MuseScore Limited|Muse Group|[Ss]ign-up|[Cc]ódigo-fonte|THIRD-PARTY-NOTICES\.txt)/,
+    /(GPL-3\.0|MuseScore Studio 4\.7\.6|MuseScore Limited|Muse Group|[Ss]ign-up|[Cc]ódigo-fonte|THIRD-PARTY-NOTICES\.txt|Ko-fi|US-Dollar)/,
   );
 }
 

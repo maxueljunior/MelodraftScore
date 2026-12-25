@@ -153,6 +153,11 @@ input {
   white-space: nowrap;
 }
 
+/* (a name with a hyphen in a running text: item L39b) */
+.nw {
+  white-space: nowrap;
+}
+
 /* Icons, buttons, separators */
 .i {
   width: 20px;
@@ -1543,6 +1548,7 @@ body.dropping .drop {
 }
 .g-strip h2 {
   margin: 0 0 2px;
+  text-wrap: balance;
   font-size: calc(16px * var(--ui-scale, 1));
   font-weight: 800;
   font-variation-settings: 'wdth' 84;
@@ -1552,6 +1558,10 @@ body.dropping .drop {
   color: var(--ink-soft);
   line-height: 1.5;
   max-width: 65ch;
+}
+/* (a text in Japanese breaks between phrases, not inside a word, where the browser knows how: item L39b) */
+:is(.g-strip, .sup, .cv-support, .cvb, .original .or-note):lang(ja) {
+  word-break: auto-phrase;
 }
 @media (max-width: 600px) {
   .g-strip,
@@ -2685,6 +2695,10 @@ body.mnemonics .menubar u {
   .rb {
     height: 64px;
     font-size: calc(12px * var(--ui-scale, 1));
+  }
+  /* ("Eigenschaften" and "Complementos" inside their buttons, also with the phone's sixth, the original's: item L39b) */
+  .rb:is(:lang(de), :lang(es)) {
+    font-variation-settings: 'wdth' 72;
   }
   .pages {
     flex-direction: column;

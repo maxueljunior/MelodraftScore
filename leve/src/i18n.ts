@@ -205,6 +205,16 @@ const en = {
   guideStrip: 'A guide of about five minutes: create, write notes, play, save and export, on the real screen.',
   guideOpen: 'Open the guide',
   guideHide: 'Hide (the guide stays in Help and in Learn)',
+  // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  supportLink: 'Support us',
+  supportTitle: 'Support Melodraft',
+  supportStrip: 'Help keep Melodraft free',
+  supportStripText: 'One person makes the app and pays for the converter’s server. Support on Ko-fi, from US$3, helps.',
+  supportStripGo: 'How to support',
+  supportStripHide: 'Close this notice',
+  supportThanks: 'Glad it worked!',
+  supportAsk: 'The converter is free for you, but its server costs money every month. If it saved you time, support on Ko-fi helps keep it that way.',
+  supportGo: 'Support us',
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Photo, PDF or audio, made into a score',
   cvbText: 'Take a photo of a printed score, or choose a PDF or a recording: Melodraft writes out the notes and opens the score in a new tab, ready to edit, play and export. No account.',
@@ -794,6 +804,16 @@ const pt: Record<Key, string> = {
   guideStrip: 'Um guia de uns cinco minutos: criar, escrever notas, tocar, salvar e exportar, na tela de verdade.',
   guideOpen: 'Abrir o guia',
   guideHide: 'Esconder (o guia continua em Ajuda e em Aprender)',
+  // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  supportLink: 'Apoiar',
+  supportTitle: 'Apoie o Melodraft',
+  supportStrip: 'Ajude a manter o Melodraft grátis',
+  supportStripText: 'Uma pessoa só faz o app e paga o servidor do conversor. Um Pix de qualquer valor ajuda.',
+  supportStripGo: 'Como apoiar',
+  supportStripHide: 'Fechar este aviso',
+  supportThanks: 'Que bom que deu certo!',
+  supportAsk: 'O conversor é grátis para você, mas o servidor dele custa dinheiro todo mês. Se poupou o seu tempo, um Pix ajuda a mantê-lo assim.',
+  supportGo: 'Apoiar com Pix',
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: 'Foto, PDF ou áudio viram partitura',
   cvbText: 'Fotografe uma partitura impressa, ou escolha um PDF ou uma gravação: o Melodraft escreve as notas e abre a partitura numa aba nova, pronta para editar, tocar e exportar. Sem conta.',

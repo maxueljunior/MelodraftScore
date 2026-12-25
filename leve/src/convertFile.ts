@@ -25,8 +25,8 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, feedbackFilesOf, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
-  type Category, type Going, type Job, type Limits, type Refusal, type StepKey,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct } from './convertTexts';
@@ -136,6 +136,8 @@ let servicePageS = 20;
 let serviceTells = false;
 /** whether the service takes the file with what is written after "Bad", and for how long it keeps it (item L30) */
 let feedbackFiles: ReturnType<typeof feedbackFilesOf> = null;
+/** Item L38c: whether the service counts what is refused here */
+let serviceCounts = false;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
 let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.1, other: 2 };
@@ -210,6 +212,7 @@ function askLimits(): Promise<void> {
 function readToday(body: unknown): void {
   today = todayFrom(body);
   serviceTells = tellsProgress(body);
+  serviceCounts = countsRefusals(body);
   feedbackFiles = feedbackFilesOf(body);
   const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
   const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
@@ -294,6 +297,15 @@ export function serviceWarning(body: Record<string, unknown>): Warning {
     default:
       return { title: ct('wrongT'), text: ct('wrong') };
   }
+}
+
+/** Item L38c: a file refused here, before anything was sent, goes into the service's sums of the day: the code and, of a
+ *  format not taken, the ending of the name. Not waited for and never said: the warning is shown all the same, and a
+ *  service that does not count them (an older one, or none reached) is told nothing. */
+function countRefused(refused: Refused): void {
+  void askLimits()
+    .then(() => (serviceCounts ? fetch(`${CONVERTER_ADDRESS}/refused`, { method: 'POST', body: JSON.stringify(refused), credentials: 'omit', keepalive: true }) : null))
+    .catch(() => {});
 }
 
 const okButton = () => [{ label: ct('ok'), value: 'ok' as const, primary: true }];
@@ -769,6 +781,7 @@ async function stopRecording(why?: RecordEnd): Promise<void> {
   const file = new File([taken.wav], `${name}.wav`, { type: 'audio/wav' });
   const checked = checkFiles([file], limits);
   if ('refused' in checked) {
+    countRefused(refusedOf(checked, [file]));
     showRecording();
     await warn(refusalWarning(checked));
     return;
@@ -811,6 +824,7 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
   // (an iPhone's photos take a moment to read: Convert was pressed meanwhile, or the window closed; item L23u)
   if (conversion || !dialog?.el.open) return;
   if (!files) {
+    countRefused(unsupported(given.find(isHeic)?.name ?? ''));
     await warn({ title: ct('heicT'), text: ct('heic') });
     return;
   }
@@ -819,6 +833,7 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
   const all = at < 0 ? [...before, ...files] : before.flatMap((f, i) => (i === at ? files : [f]));
   const checked = checkFiles(all, limits);
   if ('refused' in checked) {
+    countRefused(refusedOf(checked, all));
     await warn(refusalWarning(checked));
     return;
   }
@@ -1547,7 +1562,10 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
     if (conversion !== c) return;
     const e = error instanceof HereError ? error : new HereError('broke', String(error));
     c.here = undefined;
-    if (e.code === 'too_many_pages' || e.code === 'invalid_file') countFailed(c, 'arquivo');
+    if (e.code === 'too_many_pages' || e.code === 'invalid_file') {
+      countFailed(c, 'arquivo');
+      countRefused({ code: e.code });
+    }
     if (e.code === 'too_many_pages') {
       backToChosen(c);
       await endWithout(c, serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages }));

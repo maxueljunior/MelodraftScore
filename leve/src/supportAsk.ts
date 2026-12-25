@@ -1,24 +1,17 @@
-// After "Good" (item L39 of docs/LEVE.md; rate() in convertFile.ts): the slip that asked turns into the ask for support, in
-// its place at the end of the line of questions (item L33), and only with the app in Portuguese (Brazil). It never takes the
-// keyboard, and waits, unseen, while there is another notice or notes are being written (convertFile.css). "Not now", the
+// After "Good" (items L39 and L39b of docs/LEVE.md; rate() in convertFile.ts): the slip that asked turns into the ask for
+// support, in its place at the end of the line of questions (item L33). It never takes the keyboard, and waits, unseen, while there is another notice or notes are being written (convertFile.css). "Not now", the
 // cross or Esc keep it away for 90 days. Pressing the other button keeps nothing, as the cookie page says: it is only not
 // asked again in this visit.
 import { button } from './dialog';
-import { notNow, putOff, supportHere } from './support';
+import { t } from './i18n';
+import { notNow, putOff, whole } from './support';
 
-const TEXTS = {
-  title: 'Que bom que deu certo!',
-  text: 'O conversor é grátis para você, mas o servidor dele custa dinheiro todo mês. Se poupou o seu tempo, um Pix ajuda a mantê-lo assim.',
-  go: 'Apoiar com Pix',
-  later: 'Agora não',
-  close: 'Fechar',
-};
 let went = false;
 const DOUBLE_CLICK_MS = 500;
 
 /** Turns `panel` into the ask; false when it is not to be asked. `close` takes the panel away, and `open` opens the page. */
 export function askSupport(panel: HTMLElement, close: () => void, open: () => void): boolean {
-  if (!supportHere || went || putOff()) return false;
+  if (went || putOff()) return false;
   const later = (): void => {
     notNow();
     close();
@@ -27,17 +20,17 @@ export function askSupport(panel: HTMLElement, close: () => void, open: () => vo
   head.className = 'cv-rate-head';
   const h = document.createElement('h2');
   h.id = 'cv-rate-title';
-  h.textContent = TEXTS.title;
+  h.textContent = t('supportThanks');
   const cross = document.createElement('button');
-  Object.assign(cross, { type: 'button', className: 'b ic', title: TEXTS.close });
-  cross.setAttribute('aria-label', TEXTS.close);
+  Object.assign(cross, { type: 'button', className: 'b ic', title: t('close') });
+  cross.setAttribute('aria-label', t('close'));
   cross.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close" /></svg>';
   head.append(h, cross);
   const p = document.createElement('p');
-  p.textContent = TEXTS.text;
+  p.innerHTML = whole(t('supportAsk'));
   const row = document.createElement('div');
   row.className = 'cv-rate-row';
-  const [go, no] = [button(TEXTS.go, 'btn primary'), button(TEXTS.later, 'btn')];
+  const [go, no] = [button(t('supportGo'), 'btn primary'), button(t('notNow'), 'btn')];
   row.append(go, no);
   const said = document.createElement('span');
   said.className = 'vh';
@@ -60,7 +53,7 @@ export function askSupport(panel: HTMLElement, close: () => void, open: () => vo
   const seen = new ResizeObserver(() => {
     if (!panel.offsetHeight) return;
     seen.disconnect();
-    setTimeout(() => (said.textContent = `${TEXTS.title} ${TEXTS.text}`), 100);
+    setTimeout(() => (said.textContent = `${t('supportThanks')} ${t('supportAsk')}`), 100);
     setTimeout(() => said.replaceChildren(), 8000);
   });
   seen.observe(panel);

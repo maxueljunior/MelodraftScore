@@ -87,6 +87,16 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   guideStrip: '約 5 分のガイド：実際の画面で、作成、音符の入力、再生、保存、書き出しを行います。',
   guideOpen: 'ガイドを開く',
   guideHide: '隠す（ガイドはヘルプと学習に残ります）',
+  // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  supportLink: '支援する',
+  supportTitle: 'Melodraft\u00a0を支援',
+  supportStrip: 'Melodraft\u00a0を無料のまま続けるために',
+  supportStripText: 'アプリの開発も、変換用サーバーの費用も、ひとりで担っています。Ko-fi\u00a0での\u00a03\u00a0米ドルからの支援が助けになります。',
+  supportStripGo: '支援の方法',
+  supportStripHide: 'このお知らせを閉じる',
+  supportThanks: 'うまくいってよかったです！',
+  supportAsk: '変換は無料で使えますが、サーバーには毎月お金がかかります。時間の節約になったなら、Ko-fi\u00a0での支援が、無料のまま続ける助けになります。',
+  supportGo: '支援する',
   // Item L23i: Home's band of File > Convert file…, and the File menu's mark on it
   cvbTitle: '写真・PDF・音声を楽譜に',
   cvbText: '印刷された楽譜を撮影するか、PDF\u00a0や録音を選ぶと、Melodraft\u00a0が音符を書き起こし、新しいタブで楽譜を開きます。そのまま編集、再生、書き出しができます。アカウントは不要です。',

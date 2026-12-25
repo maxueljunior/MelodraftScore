@@ -4,7 +4,7 @@
 // band on narrow screens, as one Menu control that also holds the languages, and on the sleeve's paper where the
 // full menu does not fit beside the jacket.
 import { LANG_TAGS, LOCALES, languageTarget, localePath, t, type Locale, type SitePage } from '../i18n';
-import { SUPPORT, SUPPORT_ID } from '../support';
+import { SUPPORT, supportId } from '../support';
 
 interface Props {
   locale: Locale;
@@ -17,18 +17,17 @@ interface Props {
 const { locale, page, variant = 'full', onPaper = false } = Astro.props;
 const dict = t(locale);
 
-// The link to who uses it is in every compact menu and, where it fits, in the other pages' header. The paper beside the
-// home page's jacket has no room for a fourth link (518px at 1440; English needs 536, Portuguese 592), and the section
-// comes right after that first screen.
+// The link to who uses it is in every compact menu and, where it fits, in the other pages' header. The paper beside the home
+// page's jacket has no room for a fifth link (518px at 1440, and the four take up to 533), and the section comes right after
+// that first screen.
 const supporters = { href: `${localePath(locale, 'home')}#supporters`, label: dict.nav.supporters, current: false, room: variant === 'full' && 'site-nav__wide' };
-// The support by Pix, only where there is one (Portuguese, Brazil): last, after the page's own links.
-const support = SUPPORT[locale];
+// The support comes last, after the page's own links.
 const links = [
   { href: `${localePath(locale, 'home')}#what-it-does`, label: dict.nav.whatItDoes, current: false },
   ...(variant === 'full' && page === 'home' ? [] : [supporters]),
   { href: localePath(locale, 'openSource'), label: dict.nav.openSource, current: page === 'openSource' },
   { href: localePath(locale, 'privacy'), label: dict.nav.privacy, current: page === 'privacy' },
-  ...(support ? [{ href: `${localePath(locale, 'home')}#${SUPPORT_ID}`, label: support.link, current: false, room: variant === 'full' && 'site-nav__support' }] : []),
+  { href: `${localePath(locale, 'home')}#${supportId(locale)}`, label: SUPPORT[locale].link, current: false, room: variant === 'full' && 'site-nav__support' },
 ];
 const languages = LOCALES.map((l) => ({
   locale: l,
@@ -153,22 +152,46 @@ const langId = `lang-${variant}${onPaper ? '-paper' : ''}`;
     font-weight: 600;
   }
 
-  /* Between the compact header (760px) and this, four links and the longest languages do not fit one line. */
-  @media (max-width: 899px) {
+  /* The other pages' header, between the compact one (760px) and a window where the five links and the language fit one line:
+     who uses it gives way first, the support last. Each width is where the links of its languages stop fitting (L68). */
+  @media (max-width: 919px) {
     .site-nav__wide {
       display: none;
     }
   }
 
-  /* In Portuguese the support by Pix is a fifth link: it gives way last. */
   @media (max-width: 949px) {
     .site-nav__wide:lang(pt) {
       display: none;
     }
   }
 
-  @media (max-width: 829px) {
+  @media (max-width: 959px) {
+    .site-nav__wide:lang(fr) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 999px) {
+    .site-nav__wide:is(:lang(de), :lang(ja)) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 789px) {
     .site-nav__support {
+      display: none;
+    }
+  }
+
+  @media (max-width: 829px) {
+    .site-nav__support:is(:lang(pt), :lang(fr)) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 869px) {
+    .site-nav__support:is(:lang(de), :lang(ja)) {
       display: none;
     }
   }

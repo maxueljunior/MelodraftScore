@@ -23,7 +23,7 @@ export interface Settings {
     /** item L30: the file and the score of who chose to send them too */
     files: { dir: string; maxBytes: number; dayMaxBytes: number; bodyMaxBytes: number; scoreMaxBytes: number; keepDays: number; waitS: number; uploadsAtOnce: number; minFreeDiskBytes: number } };
   /** item L28b: the sums of each day */
-  totals: { file: string; saveS: number; keepDays: number };
+  totals: { file: string; saveS: number; keepDays: number; refusalsPerAddress: number };
   timeoutFactor: number;
   timeoutMinS: number;
   probeTimeoutS: number;

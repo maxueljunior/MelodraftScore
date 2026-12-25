@@ -122,6 +122,74 @@ test.describe('light version, Convert file with the service', () => {
   };
   const command = (page: Page, name = 'file-convert-to-score') => page.evaluate((n) => (window as unknown as { leveCommand(name: string): void }).leveCommand(n), name);
 
+  // Item L38c: what the app refuses alone, before sending anything, is told to the service's sums
+  test('counts each refusal of the app itself, and says nothing of the file but its ending', async () => {
+    serve({ IMAGES_MAX_FILES: '3', AUDIO_MAX_BYTES: '2000' });
+    const limits = () => expect.poll(() => requests.includes('GET /limits')).toBe(true);
+    const on = await open();
+    const { dialog, question } = on;
+    await limits();
+    const said = () => requests.filter((r) => r === 'POST /refused').length;
+    const refused = async (files: Given | Given[], title: string) => {
+      const before = said();
+      await dialog.locator('input[type=file][multiple]').setInputFiles(files);
+      await expect(question).toContainText(title);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      // (Chromium says in its next frame that it closed, and only then it leaves the page: the next one would be a second)
+      await expect(question).toHaveCount(0);
+      await expect(dialog).toHaveAttribute('data-page', 'select');
+      await expect.poll(said).toBe(before + 1);
+    };
+    // the format (by the name, and a HEIC photo this browser cannot open), kinds mixed, the size and the number
+    await refused({ name: 'Carta da Maria.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') }, T.unsupportedT);
+    await refused({ name: 'Foto da Maria.HEIC', mimeType: 'image/heic', buffer: Buffer.from('x') }, T.heicT);
+    await refused([pdf(''), png('')], T.mixedT);
+    await refused(wav('x'.repeat(3000)), T.tooLargeT);
+    await refused(['1', '2', '3', '4'].map((n) => png('', `${n}.png`)), T.tooManyImagesT);
+    expect(posted()).toBe(0);
+    await on.done();
+    await service!.close();
+    service = null;
+    const kept = readFileSync(join(work, 'feedback', 'totais.json'), 'utf8');
+    expect(kept).not.toMatch(/Maria/);
+    expect(Object.values(JSON.parse(kept))[0]).toMatchObject({
+      app_codigos: { unsupported_format: 2, mixed_file_types: 1, audio_file_too_large: 1, too_many_images: 1 },
+      app_formatos: { docx: 1, heic: 1 }, codigos: {}, formatos: {},
+    });
+  });
+
+  test('tells a service that does not count them nothing, and a lost count changes nothing of the warning (item L38c)', async () => {
+    serve();
+    for (const counts of [false, true]) {
+      const on = await open();
+      const { page, dialog, question } = on;
+      const tried: string[] = [];
+      await page.route(`https://${HOST}/refused`, (route) => {
+        tried.push(route.request().method());
+        return route.abort();
+      });
+      if (!counts) {
+        // (the service as it was before this item)
+        await page.route(`https://${HOST}/limits`, async (route) => {
+          const answer = await route.fetch();
+          await route.fulfill({ response: answer, json: { ...(await answer.json()), refusals: undefined } });
+        });
+        await page.reload();
+        await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+        await command(page);
+      }
+      await dialog.locator('input[type=file][multiple]').setInputFiles([pdf(''), png('')]);
+      await expect(question).toContainText(T.mixedT);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      if (counts) await expect.poll(() => tried).toEqual(['POST']);
+      else {
+        await page.waitForTimeout(1000);
+        expect(tried).toEqual([]);
+      }
+      await on.done();
+    }
+  });
+
   // Item L38b: a PNG with no background is ink on paper, not a black page
   test('a see-through PNG is shown on white, with the advice of the same page on white', async () => {
     serve();
@@ -383,6 +451,7 @@ test.describe('light version, Convert file with the service', () => {
       if ((await dialog.getAttribute('data-page')) === 'chosen') {
         await dialog.getByRole('button', { name: T.back }).click();
         await question.getByRole('button', { name: T.yesBack }).click();
+        await expect(question).toHaveCount(0);
         await expect(dialog).toHaveAttribute('data-page', 'select');
       }
       await choose(on, files);
@@ -393,6 +462,7 @@ test.describe('light version, Convert file with the service', () => {
       // (never a code of the service's)
       expect(await question.innerText()).not.toMatch(/[a-z]+_[a-z]+/);
       await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
       await expect(dialog).toHaveAttribute('data-page', 'chosen');
       await expect(dialog.locator('.cv-file')).toHaveCount([files].flat().length);
     };

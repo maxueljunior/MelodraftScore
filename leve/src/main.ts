@@ -13,7 +13,7 @@ import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
 import { appEvent, formatOf, pluginName } from './appEvents';
-import { startSupport, stripClosed, supportHere, type SupportFrom } from './support';
+import { startSupport, stripClosed, type SupportFrom } from './support';
 import { PLUGINS } from './pluginCatalog';
 import { startConsent } from './consent';
 import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
@@ -3060,7 +3060,7 @@ function openSupport(onde: SupportFrom): void {
   showHomePage('support');
   if (onde !== 'barra') page.querySelector('h1')!.focus();
 }
-const supportStrip = supportHere ? startSupport(openSupport, $('#new-score')) : null;
+const supportStrip = startSupport(openSupport, $('#new-score'));
 /** Item L10q: Plugins > Manage plugins… (ExtensionsUiActions' "manage-plugins": Home > Plugins, the home page shown). */
 function managePlugins(): void {
   setArea('home');
@@ -7909,7 +7909,6 @@ function placeGuideStrip(): void {
   if (recents.length) $('#recent').before(strip);
   else $('#no-recent').after(strip);
   // (item L39: the support, only for who has worked here before; closed, it does not come back)
-  if (!supportStrip) return;
   supportStrip.hidden = !recents.length || stripClosed();
   $('#recent').before(supportStrip);
 }

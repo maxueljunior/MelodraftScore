@@ -46,9 +46,14 @@ function quoted(line: string): string[] {
   return [...code.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
 }
 
-/** Each text with the name (or with another one): [file, line, the text]. */
+const read = new Map<RegExp, [string, number, string][]>();
+
+/** Each text with the name (or with another one): [file, line, the text]. The files are read once for each name. */
 function found(name = NAME): [string, number, string][] {
+  const before = read.get(name);
+  if (before) return before;
   const out: [string, number, string][] = [];
+  read.set(name, out);
   const files = [...sources('leve/src'), 'leve/index.html', 'leve/public/manifest.webmanifest', 'leve/public/404.html'];
   for (const file of files) {
     let text = readFileSync(file, 'utf8');
@@ -77,10 +82,9 @@ describe('the name MuseScore is not in the app\'s texts', () => {
   it('only the allowed ones have it, each with its reason', () => {
     const leaks = found().filter(([file, , text]) => !KEPT.some((k) => k.file.test(file) && k.text.test(text)));
     expect(leaks.map(([file, line, text]) => `${file}:${line}: ${text.slice(0, 100)}`).join("\n")).toBe("");
-  });
+  }, 30_000); // (it reads every file of the app: 5.5 s once, on a busy computer, L40)
 
   it('the phrase is in the seven languages, once each, and nowhere else in a language file', () => {
-    // Read once: reading every file again for each language took 3 s on Windows and more than 5 on Linux (L21)
     const all = found();
     for (const file of ['i18n.ts', ...['de', 'es', 'fr', 'ja', 'zh'].map((l) => `locales/${l}.ts`)]) {
       const phrases = all.filter(([f, , text]) => f.replace(/\\/g, '/').endsWith(`leve/src/${file}`) && NAME.test(text) && /4\.7\.6/.test(text));

@@ -51,6 +51,11 @@ else {
         if (reasons) console.log(`    motivos: ${reasons}`);
         const formats = most(d.formatos);
         if (formats) console.log(`    formatos não aceitos: ${formats}`);
+        // Item L38c: apart, what the app refused alone and never sent
+        const inApp = Object.values(d.app_codigos ?? {}).reduce((a, b) => a + b, 0);
+        if (inApp) console.log(`  recusados no app, antes de enviar: ${inApp}\n    motivos: ${most(d.app_codigos, k => REASONS[k] ?? k)}`);
+        const appFormats = most(d.app_formatos);
+        if (appFormats) console.log(`    formatos não aceitos: ${appFormats}`);
     }
     if (!all.length) console.log('nothing counted yet');
 }

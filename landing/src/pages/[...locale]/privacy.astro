@@ -30,6 +30,7 @@ const GOOGLE_PARTNER_SITES = 'https://policies.google.com/technologies/partner-s
 const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
 // The company that rents the server of the conversion service (task L64; docs/EVIDENCE.md, L23b).
 const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
+const KOFI_PRIVACY = 'https://more.ko-fi.com/privacy';
 ---
 
 <Base locale={locale} page="privacy">
@@ -120,6 +121,11 @@ const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
           <h2 class="entry__heading" id="pv-support">{pv.support.heading}</h2>
           <div class="entry__body">
             {pv.support.body.map((p) => <p><NoBreak text={p} /></p>)}
+            <p>
+              <a class="entry__link" href={KOFI_PRIVACY} hreflang="en" rel="noopener">
+                <NoBreak text={pv.support.kofi} />
+              </a>
+            </p>
           </div>
         </section>
 

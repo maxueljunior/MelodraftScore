@@ -3,6 +3,7 @@
 // PDF, one audio file, a number of images and their sizes), with the limits the service gives (GET /limits; the code of
 // the service is tools/leve/conversao/servico/). Plain logic with no page, so tests/unit/leveConvert.test.ts drives it.
 import type { Told } from '../../tools/leve/conversao/servico/progress.mjs';
+import { formatOf } from '../../tools/leve/conversao/servico/refusals.mjs';
 import { badlyRead } from './badlyRead';
 
 export type Category = 'pdf' | 'image' | 'audio';
@@ -89,6 +90,38 @@ export function checkFiles(files: readonly { name: string; size: number }[], lim
   if (total > max) return category === 'image' ? { refused: 'combinedTooLarge', limit: max } : { refused: 'tooLarge', limit: max };
   return { category };
 }
+
+/** Item L38c: what the app says to the service of a file it refused alone, for the day's sums: one of the service's codes
+ *  and, of a format not taken, only the ending of the name, when it is one of the service's list ("outra" otherwise). Never
+ *  the name. */
+export interface Refused {
+  code: string;
+  format?: string;
+}
+export function unsupported(name: string): Refused {
+  return { code: 'unsupported_format', format: formatOf(name) };
+}
+export function refusedOf(refusal: Refusal, files: readonly { name: string }[]): Refused {
+  switch (refusal.refused) {
+    case 'unsupported':
+      return unsupported(files.find((f) => !categoryOf(f.name))?.name ?? '');
+    case 'mixed':
+      return { code: 'mixed_file_types' };
+    case 'multiplePdf':
+      return { code: 'multiple_pdf_files' };
+    case 'tooManyAudio':
+      return { code: 'too_many_audio_files' };
+    case 'tooManyImages':
+      return { code: 'too_many_images' };
+    case 'tooLarge':
+      return { code: categoryOf(files[0]?.name ?? '') === 'audio' ? 'audio_file_too_large' : 'file_too_large' };
+    case 'combinedTooLarge':
+      return { code: 'combined_image_too_large' };
+  }
+}
+
+/** Whether the service counts those (GET /limits, since item L38c): an older one is told nothing. */
+export const countsRefusals = (body: unknown): boolean => (body as { refusals?: unknown } | null)?.refusals === true;
 
 /** The name the score gets by default: the first file's, without its suffix (ConvertFileToScoreModel::defaultSaveAsName). */
 export const baseName = (name: string): string => name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');

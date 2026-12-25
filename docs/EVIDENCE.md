@@ -6710,3 +6710,367 @@ shadow, and a clean page: the same notes, 100. 87 to 124 s a page.
 Also found: homr stopped the whole page with an IndexError in `number_recognition._staff_extent` when a staff's lowest line fell
 below the image cut for it (2 of the 56 held-out pages). Left for L23o4: pages from 7 to 12 degrees which homr's own flattening
 (L23m3) does not hold, 9.5, 58.4 and 84.6% of the notes; turned level, the last two gave 70.9 and 100.
+
+### L40: GAME, ROSVOT and STARS against Basic Pitch, for a solo voice (2026-12-24)
+
+Four programs on the same recordings, against the same notes, with the measure of L23k and L23k2 (`tools/leve/conversao/l40_voz.py`;
+mir_eval: the same pitch within 50 cents, the start within 50, 100 or 200 ms, the end not looked at; the mean over the
+annotators, then over the recordings). "Right", "missing" and "left over" are for each 100 notes sung, at 50 ms (`coro`: 200 ms).
+Basic Pitch was measured again first: 49.3 and 60.1, as in L23k2, and the same in each of the 40 recordings.
+
+- Basic Pitch 0.4.0, the service's own `basicpitch_run.py --no-beats` in the service's image.
+- GAME 1.0.3 (openvpi/GAME, the ONNX files of its release; zips' sha256: small `00ba0c64`, medium `5b7a21e6`, large `8a548053`), the
+  steps and defaults of its `infer.py extract` (`l40_game.py`). Its sampling is random: the small one ran three times.
+- ROSVOT, commit `3c8332bf`, checkpoints zip `b6055e81`, its defaults, on the processor (`l40_rosvot.py`).
+- STARS, commit `f0e43e96`, the Chinese and English checkpoint `ebb40ceb` (`l40_stars.py`). It needs the words sung, with their
+  sounds, in Chinese or English: it ran only on vocadito's 17 recordings in English, with the lyrics the set gives.
+
+No threshold was changed, so no recording was needed for that. The sets, chosen before any of the new programs ran:
+
+| set | what | notes from |
+|---|---|---|
+| vocadito | 40 solo voices in 7 languages, many recorded with a phone or a computer (CC BY 4.0) | two annotators |
+| simples | "Row, Row, Row Your Boat" and "Dona nobis pacem", straight, by 19 of VocalSet's singers (CC BY 4.0) | Annotated-VocalSet (CC BY 4.0), "extended 4" |
+| vibrato (hard) | "Caro mio ben" with vibrato, basses to sopranos, free time (VocalSet) | the same |
+| melisma (hard) | scales and arpeggios, fast and loud, on one vowel (VocalSet) | the same |
+| ruido (hard) | vocadito in a room of 0.8 s with pink noise 10 dB below the voice, made here with fixed seeds | vocadito's |
+| coro (hard) | the first singer of each section, three pieces, a minute each, the choir around (Choral Singing Dataset, CC BY 4.0) | the section's MIDI, which follows the conductor: read it at 200 ms |
+
+The references were checked with an independent pitch tracker (pYIN): it finds the reference's pitch inside 99% (simples), 95%
+(vibrato), 98% (melisma) and 95% (coro) of its notes. VocalSet's singer m9 was left out before any result: his annotations run
+twice as long as his recordings. Voice with accompaniment was left out: the service's "Voice" is a voice alone.
+
+| set (recordings) | program | F1 at 50 ms | at 100 ms | at 200 ms | right | missing | left over |
+|---|---|---|---|---|---|---|---|
+| vocadito (40) | Basic Pitch | 49.3 | 60.1 | 68.3 | 48.3 | 51.7 | 51.5 |
+| vocadito (40) | GAME small, parts of 15 s | 65.7 | 73.2 | 77.8 | 61.5 | 38.5 | 28.6 |
+| vocadito (40) | GAME small, as its authors run it | 64.5 | 72.2 | 77.3 | 60.2 | 39.8 | 29.2 |
+| vocadito (40) | GAME medium | 63.8 | 71.4 | 75.9 | 60.7 | 39.3 | 32.0 |
+| vocadito (40) | GAME large, parts of 15 s | 63.0 | 70.5 | 75.7 | 59.8 | 40.2 | 33.3 |
+| vocadito (40) | ROSVOT | 26.3 | 49.3 | 74.1 | 26.5 | 73.5 | 72.2 |
+| simples (37) | Basic Pitch | 45.5 | 60.4 | 68.1 | 54.1 | 45.9 | 88.9 |
+| simples (37) | GAME small, parts of 15 s | 70.1 | 81.0 | 85.7 | 68.8 | 31.2 | 27.3 |
+| simples (37) | GAME small, as its authors run it | 69.5 | 81.2 | 85.9 | 68.2 | 31.8 | 27.6 |
+| simples (37) | GAME medium | 69.1 | 80.9 | 85.3 | 69.0 | 31.0 | 31.1 |
+| simples (37) | GAME large, parts of 15 s | 68.3 | 80.5 | 85.1 | 67.0 | 33.0 | 28.9 |
+| simples (37) | ROSVOT | 32.7 | 62.0 | 80.8 | 32.4 | 67.6 | 65.9 |
+| vibrato (17) | Basic Pitch | 15.5 | 21.2 | 27.6 | 39.9 | 60.1 | 386.4 |
+| vibrato (17) | GAME small, parts of 15 s | 54.6 | 70.5 | 80.4 | 55.3 | 44.7 | 47.5 |
+| vibrato (17) | GAME small, as its authors run it | 53.6 | 70.0 | 79.9 | 54.2 | 45.8 | 47.8 |
+| vibrato (17) | GAME medium | 53.6 | 70.6 | 79.4 | 54.5 | 45.5 | 49.1 |
+| vibrato (17) | ROSVOT | 31.8 | 50.0 | 70.3 | 33.9 | 66.1 | 82.5 |
+| melisma (61) | Basic Pitch | 46.9 | 55.0 | 57.2 | 45.5 | 54.5 | 39.9 |
+| melisma (61) | GAME small, parts of 15 s | 72.2 | 81.0 | 82.7 | 71.3 | 28.7 | 24.5 |
+| melisma (61) | GAME small, as its authors run it | 71.8 | 80.7 | 82.6 | 71.0 | 29.0 | 24.8 |
+| melisma (61) | GAME medium | 70.3 | 80.1 | 82.1 | 69.5 | 30.5 | 27.6 |
+| melisma (61) | ROSVOT | 36.9 | 54.5 | 63.1 | 33.3 | 66.7 | 42.5 |
+| ruido (40) | Basic Pitch | 36.7 | 48.5 | 59.1 | 32.4 | 67.6 | 45.7 |
+| ruido (40) | GAME small, parts of 15 s | 56.7 | 63.8 | 69.6 | 48.6 | 51.4 | 26.1 |
+| ruido (40) | GAME small, as its authors run it | 57.0 | 64.2 | 70.0 | 48.7 | 51.3 | 25.8 |
+| ruido (40) | GAME medium | 57.2 | 64.0 | 70.1 | 50.4 | 49.6 | 27.9 |
+| ruido (40) | ROSVOT | 26.8 | 51.0 | 67.9 | 27.5 | 72.5 | 81.4 |
+| coro (12) | Basic Pitch | 20.0 | 36.8 | 53.3 | 78.0 | 22.0 | 106.8 |
+| coro (12) | GAME small, parts of 15 s | 35.3 | 56.0 | 77.9 | 80.9 | 19.1 | 17.6 |
+| coro (12) | GAME small, as its authors run it | 34.9 | 56.1 | 77.7 | 80.9 | 19.1 | 17.6 |
+| coro (12) | GAME medium | 33.6 | 54.8 | 75.1 | 80.7 | 19.3 | 23.6 |
+| coro (12) | ROSVOT | 29.5 | 51.4 | 73.7 | 78.7 | 21.3 | 31.2 |
+| vocadito, in English (17) | Basic Pitch | 48.4 | 59.1 | 67.7 | 48.0 | 52.0 | 52.5 |
+| vocadito, in English (17) | STARS, given the lyrics | 25.9 | 37.3 | 53.1 | 23.7 | 76.3 | 55.7 |
+| vocadito, in English (17) | GAME small | 62.2 | 70.1 | 76.3 | 58.6 | 41.4 | 30.9 |
+| vocadito, in English (17) | ROSVOT | 23.7 | 45.8 | 71.3 | 23.6 | 76.4 | 75.2 |
+
+GAME small in parts of 15 s, three runs: vocadito 65.7, 65.9, 65.0; simples 70.1, 69.8, 70.2; vibrato 54.6, 54.5, 54.0; melisma
+72.2, 70.7, 72.1; ruido 56.7, 56.9, 57.7; coro (200 ms) 77.9, 77.9, 77.4. With the mean of the three, it is better than Basic
+Pitch in 39 of 40, 34 of 37, 17 of 17, 53 of 61 (one the same), 38 of 40 and 11 of 12 recordings: 192 of 207. ROSVOT is better
+in 3, 9, 15, 20, 9 and 11 of them.
+
+A constant delay does not explain the order. Moving every note by the same time, the best for each on vocadito: Basic Pitch 52.1
+(20 ms earlier), GAME small 66.2 (20 earlier), ROSVOT 41.0 (60 later: it starts a note at the consonant), STARS 28.3 (20 later).
+
+**The rest of the service's way.** The notes on the beats of the audio (`mt3_run.find_beats`, `on_beats`), then read back at the
+seconds of the recording: F1 at 100 and at 200 ms (`l40_voz.py sheets`, `score`). Basic Pitch on vocadito was 55.9 in L23k2.
+
+| set | Basic Pitch | GAME small | GAME medium | ROSVOT |
+|---|---|---|---|---|
+| vocadito | 56.0 / 67.2 | 66.0 / 77.3 | 64.2 / 75.3 | 40.8 / 66.9 |
+| simples | 52.2 / 65.9 | 69.4 / 83.6 | 69.9 / 83.7 | 58.1 / 75.9 |
+| vibrato | 19.7 / 27.0 | 60.6 / 78.1 | 60.8 / 77.8 | 47.2 / 68.0 |
+| melisma | 39.3 / 49.6 | 59.0 / 72.7 | 57.8 / 72.0 | 38.1 / 55.1 |
+| ruido | 43.1 / 57.6 | 53.6 / 69.1 | 54.5 / 69.3 | 36.4 / 64.5 |
+| coro | 33.7 / 53.3 | 46.4 / 74.8 | 45.8 / 72.6 | 35.9 / 69.1 |
+
+And the score itself (the app's MIDI importer, then `evalxml.py` against the printed music which VocalSet's annotations give): the
+pitch in its measure, the pitch and the length in it, the pitch anywhere. The last line is the reference's own notes sent the same
+way: what the beats and the importer lose by themselves, with every note right.
+
+| notes from | simples (37) | vibrato (17) |
+|---|---|---|
+| Basic Pitch | 28.4 / 9.7 / 69.2 | 12.1 / 3.5 / 40.3 |
+| GAME small, parts of 15 s | 30.6 / 12.0 / 76.0 | 17.2 / 4.5 / 64.2 |
+| GAME medium | 28.7 / 11.2 / 75.9 | 18.1 / 4.9 / 63.7 |
+| ROSVOT | 29.6 / 11.1 / 76.4 | 18.0 / 5.5 / 61.9 |
+| **the reference's own notes** | **38.2 / 15.4 / 90.7** | **23.1 / 5.9 / 79.1** |
+
+**Time and memory**: a container with the service's limits (1.5 processors, 3 GB), one process for each file, nothing else running
+on the computer; without the beats, which are the same for all. "Noisy" is ruido's, with no silence to cut at.
+
+| program | 1 minute | 1 minute, noisy | 10 minutes | 10 minutes, noisy |
+|---|---|---|---|---|
+| Basic Pitch | 12.7 s, 304 MB | 11.5 s, 303 MB | 89.5 s, 714 MB | 89.1 s, 713 MB |
+| GAME small, parts of 15 s | 12.8 s, 370 MB | 17.4 s, 429 MB | 115.6 s, 938 MB | 157.6 s, 938 MB |
+| GAME small, as its authors run it | 13.8 s, 369 MB | 59.5 s, 1786 MB | not run | not run |
+| GAME medium, parts of 15 s | 30.9 s, 527 MB | 45.1 s, 649 MB | not run | not run |
+| GAME large, parts of 15 s | 53.9 s, 782 MB | 84.1 s, 889 MB | not run | not run |
+| ROSVOT | 26.1 s, 1383 MB | 25.4 s, 1436 MB | refused (over 100,000 frames) | not run |
+
+STARS: 17 recordings, 6.0 minutes in all, took 281 s in one process (47 s a minute), with a peak of 2729 MB.
+On the VPS Basic Pitch took 30 s for 10 minutes (L23k2): this computer is about three times slower in the container.
+
+GAME cuts the audio only where it is silent, and its memory and time grow with the length of a part. `--longest=15` cuts a longer
+part at its quietest moment: the same scores (the differences are those of two runs), and the memory above. The 15 s were chosen
+for the memory, not for the score. GAME small runs in the service's image as it is, with no new package; its files are 51 MB.
+
+**An independent check** (another agent, its own program, without seeing these numbers): the same table to 0.3 of a point, the
+references and the audio equal to their sources, and the same order. The 95% interval of GAME small's gain over Basic Pitch:
+vocadito +12.5 to +17.9, simples +18.9 to +28.9, vibrato +31.9 to +44.6, melisma +18.9 to +30.3, ruido +16.8 to +23.8, coro +15.1
+to +33.0. It did not check the speed, the memory or the scores on paper.
+
+**Each recording** (right/missing/left over, then the F1): notes sung (the annotators' mean), Basic Pitch, GAME small in parts of
+15 s (the first run), ROSVOT.
+
+`vocadito` (50 ms):
+
+```
+1                 61.5   31.5/30/36.5 49      38.5/23/22.5 63      20.5/41/44.5 32
+2                 69.5   35/34.5/50 45        36/33.5/17 59        30.5/39/31.5 47
+3                 48.5   28/20.5/23 56        34/14.5/10 74        15.5/33/31.5 33
+4                 60.0   27/33/36 44          36.5/23.5/11.5 68    15.5/44.5/34.5 29
+5                 84.0   40/44/32 52          51/33/21 66          24.5/59.5/58.5 30
+6                 61.5   29/32.5/33 47        34/27.5/17 61        18.5/43/41.5 31
+7                 44.5   26.5/18/24.5 55      32/12.5/14 71        10.5/34/34.5 23
+8                 38.5   25/13.5/9 69         30/8.5/5 82          8/30.5/29 21
+9                 60.5   25.5/35/17.5 49      42/18.5/22 68        17/43.5/45 28
+10                31.0   9.5/21.5/18.5 32     17/14/11 58          11/20/19 36
+11                33.5   15.5/18/19.5 45      22.5/11/8.5 70       9.5/24/22.5 29
+12                25.5   16/9.5/22 50         18.5/7/8.5 70        7/18.5/23 25
+13                63.0   18/45/40 30          25.5/37.5/18.5 48    16.5/46.5/38.5 28
+14                30.0   15.5/14.5/10.5 55    13/17/13 47          4.5/25.5/26.5 15
+15                44.0   24/20/26 51          27/17/12 65          15.5/28.5/35.5 33
+16                41.5   26.5/15/16.5 62      28.5/13/7.5 74       11.5/30/34.5 26
+17                50.5   27/23.5/34 49        27.5/23/23.5 54      23.5/27/34.5 43
+18                39.5   21/18.5/36 43        23/16.5/14 60        8.5/31/27.5 23
+19                67.0   39.5/27.5/35.5 56    40.5/26.5/24.5 62    14.5/52.5/57.5 21
+20                30.5   17.5/13/6.5 64       19.5/11/7.5 68       4/26.5/22 14
+21                79.5   25/54.5/19 41        43/36.5/18 63        17.5/62/55.5 23
+22                46.0   23/23/16 54          28/18/14 64          10/36/38 21
+23                52.0   24/28/21 50          30.5/21.5/17.5 61    17.5/34.5/34.5 34
+24                34.5   16.5/18/14.5 51      26/8.5/7 77          3.5/31/29.5 11
+25                35.5   12.5/23/24.5 35      19/16.5/15 55        12.5/23/22.5 35
+26                64.5   25/39.5/6 53         34/30.5/20 58        21/43.5/35 35
+27                31.0   21.5/9.5/6.5 73      25/6/4 84            5/26/24 17
+28                43.5   23/20.5/15 56        26/17.5/20 58        18.5/25/24.5 43
+29                34.0   21.5/12.5/15.5 61    27.5/6.5/5.5 82      6/28/29 17
+30                49.0   11.5/37.5/11.5 33    29/20/12 65          14/35/31 30
+31                42.5   25.5/17/12.5 63      30/12.5/12 71        4.5/38/37.5 11
+32                56.0   33/23/30 55          34/22/14 65          11/45/41 20
+33                83.5   36/47.5/45 44        50/33.5/26 63        12/71.5/68 15
+34                92.0   38.5/53.5/54.5 42    54.5/37.5/30.5 61    30/62/57 33
+35                31.5   14/17.5/34 35        18.5/13/7.5 66       10.5/21/24.5 31
+36                60.5   29.5/31/50.5 42      38/22.5/16 67        10/50.5/53 16
+37                46.0   23/23/51 38          28.5/17.5/12.5 66    15/31/38 30
+38                71.0   36/35/27 54          48.5/22.5/17.5 71    15/56/55 21
+39                79.0   39.5/39.5/54.5 46    49/30/26 64          17/62/61 21
+40                40.5   18/22.5/24 44        29.5/11/5.5 78       9/31.5/34 21
+```
+
+`simples` (50 ms):
+
+```
+f1_dona           24.0   15/9/33 42           21/3/3 88            11/13/13 46
+f1_row            27.0   11/16/18 39          22/5/6 80            11/16/15 42
+f2_dona           24.0   18/6/24 55           23/1/2 94            9/15/18 35
+f2_row            27.0   15/12/18 50          17/10/13 60          10/17/19 36
+f3_dona           24.0   13/11/21 45          23/1/2 94            12/12/11 51
+f3_row            27.0   10/17/16 38          18/9/9 67            8/19/12 34
+f4_dona           24.0   13/11/25 42          20/4/4 83            12/12/15 47
+f4_row            27.0   10/17/13 40          14/13/12 53          9/18/16 35
+f5_dona           24.0   21/3/11 75           18/6/4 78            13/11/11 54
+f5_row            27.0   18/9/13 62           12/15/3 57           9/18/16 35
+f6_dona           24.0   18/6/18 60           19/5/4 81            12/12/12 50
+f6_row            27.0   14/13/13 52          11/16/3 54           10/17/14 39
+f7_dona           24.0   21/3/9 78            23/1/1 96            8/16/16 33
+f7_row            27.0   15/12/22 47          19/8/7 72            7/20/18 27
+f8_dona           24.0   19/5/12 69           23/1/1 96            10/14/17 39
+f8_row            27.0   15/12/24 45          21/6/6 78            10/17/17 37
+f9_dona           24.0   16/8/18 55           12/12/8 55           13/11/12 53
+f9_row            27.0   14/13/14 51          15/12/7 61           8/19/14 33
+m10_dona          24.0   15/9/29 44           17/7/8 69            3/21/18 13
+m10_row           27.0   5/22/29 16           11/16/10 46          6/21/15 25
+m11_dona          24.0   12/12/45 30          20/4/5 82            3/21/24 12
+m11_row           27.0   13/14/31 37          18/9/9 67            7/20/22 25
+m1_dona           24.0   9/15/31 28           12/12/11 51          9/15/15 38
+m1_row            27.0   13/14/21 43          9/18/13 37           7/20/12 30
+m2_dona           24.0   10/14/49 24          15/9/10 61           7/17/22 26
+m2_row            27.0   11/16/34 31          17/10/12 61          10/17/17 37
+m3_dona           24.0   13/11/30 39          18/6/8 72            11/13/16 43
+m3_row            27.0   15/12/18 50          22/5/7 79            3/24/24 11
+m4_dona           24.0   16/8/15 58           17/7/9 68            11/13/16 43
+m4_row            27.0   14/13/15 50          13/14/13 49          3/24/16 13
+m5_dona           24.0   10/14/26 33          19/5/5 79            6/18/22 23
+m5_row            27.0   13/14/20 43          18/9/8 68            7/20/19 26
+m6_dona           24.0   14/10/14 54          16/8/8 67            5/19/20 20
+m6_row            27.0   14/13/20 46          19/8/6 73            2/25/19 8
+m7_dona           24.0   10/14/44 26          18/6/7 73            6/18/22 23
+m7_row            27.0   13/14/23 41          20/7/7 74            9/18/19 33
+m8_dona           24.0   14/10/21 47          18/6/6 75            8/16/17 33
+```
+
+`vibrato` (50 ms):
+
+```
+f1_caro           38.0   9/29/158 9           11/27/34 27          13/25/32 31
+f2_caro           38.0   19/19/139 19         19/19/22 48          11/27/43 24
+f3_caro           38.0   18/20/142 18         25/13/14 65          14/24/23 37
+f4_caro           38.0   20/18/163 18         27/11/10 72          19/19/19 50
+f5_caro           38.0   8/30/270 5           27/11/12 70          15/23/27 38
+f6_caro           38.0   22/16/182 18         28/10/13 71          20/18/19 52
+f7_caro           38.0   22/16/133 23         27/11/10 72          16/22/22 42
+f8_caro           38.0   24/14/138 24         30/8/11 76           20/18/21 51
+f9_caro           38.0   14/24/148 14         16/22/19 44          14/24/24 37
+m11_caro          38.0   8/30/149 8           14/24/28 35          8/30/41 18
+m1_caro           38.0   17/21/144 17         13/25/19 37          4/34/26 12
+m2_caro           38.0   12/26/100 16         20/18/19 52          15/23/28 37
+m3_caro           38.0   16/22/120 18         22/16/20 55          6/32/41 14
+m4_caro           38.0   8/30/115 10          23/15/15 61          13/25/40 29
+m5_caro           38.0   20/18/119 23         19/19/22 48          12/26/38 27
+m6_caro           38.0   10/28/147 10         18/20/21 47          11/27/44 24
+m7_caro           38.0   11/27/129 12         18/20/18 49          8/30/45 18
+```
+
+`melisma` (50 ms):
+
+```
+f1_arpeggios_c     7.0   4/3/3 57             5/2/2 71             2/5/3 33
+f1_arpeggios_f     7.0   2/5/2 36             6/1/1 86             3/4/3 46
+f1_scales_c       17.0   8/9/6 52             16/1/1 94            5/12/6 36
+f1_scales_f       17.0   10/7/6 61            14/3/3 82            6/11/7 40
+f2_scales_c       17.0   11/6/5 67            15/2/1 91            5/12/4 38
+f2_scales_f       17.0   8/9/4 55             16/1/1 94            7/10/5 48
+f3_arpeggios_c     7.0   5/2/5 59             7/0/0 100            5/2/3 67
+f3_arpeggios_f     7.0   4/3/9 40             7/0/0 100            3/4/4 43
+f3_scales_c       17.0   10/7/5 62            14/3/3 82            6/11/7 40
+f3_scales_f       17.0   13/4/3 79            15/2/2 88            9/8/5 58
+f4_arpeggios_c     7.0   5/2/3 67             6/1/0 92             2/5/2 36
+f4_arpeggios_f     7.0   3/4/5 40             6/1/1 86             3/4/2 50
+f4_scales_c       17.0   5/12/7 34            15/2/1 91            5/12/4 38
+f5_arpeggios_c     7.0   0/7/2 0              6/1/3 75             1/6/6 14
+f5_arpeggios_f     7.0   1/6/3 18             5/2/3 67             1/6/6 14
+f5_scales_c       17.0   4/13/4 32            10/7/3 67            5/12/4 38
+f5_scales_f       17.0   5/12/7 34            11/6/2 73            8/9/4 55
+f6_arpeggios_c     7.0   7/0/0 100            6/1/1 86             5/2/2 71
+f6_arpeggios_f     7.0   5/2/3 67             6/1/1 86             5/2/1 77
+f6_scales_c       17.0   14/3/5 78            17/0/1 97            11/6/4 69
+f6_scales_f       17.0   7/10/7 45            17/0/0 100           6/11/4 44
+f7_arpeggios_c     7.0   4/3/4 53             5/2/2 71             3/4/2 50
+f7_arpeggios_f     7.0   6/1/1 86             6/1/1 86             5/2/2 71
+f7_scales_c       17.0   10/7/0 74            11/6/1 76            7/10/4 50
+f7_scales_f       17.0   6/11/3 46            16/1/1 94            4/13/7 29
+f8_arpeggios_c     7.0   3/4/4 43             4/3/4 53             2/5/4 31
+f8_arpeggios_f     7.0   4/3/4 53             4/3/3 57             1/6/5 15
+f8_scales_c       17.0   16/1/6 82            14/3/3 82            8/9/6 52
+f8_scales_f       17.0   15/2/9 73            16/1/0 97            9/8/7 55
+f9_arpeggios_c     7.0   1/6/1 22             7/0/0 100            2/5/5 29
+f9_arpeggios_f     7.0   1/6/0 25             6/1/1 86             2/5/6 27
+f9_scales_c       17.0   11/6/7 63            15/2/2 88            9/8/4 60
+f9_scales_f       17.0   8/9/4 55             13/4/3 79            3/14/8 21
+m11_arpeggios_c    7.0   3/4/2 50             7/0/0 100            1/6/4 17
+m11_arpeggios_f    7.0   3/4/3 46             4/3/5 50             2/5/3 33
+m11_scales_c      17.0   3/14/10 20           10/7/5 62            6/11/8 39
+m11_scales_f      17.0   2/15/12 13           9/8/8 53             5/12/11 30
+m1_arpeggios_c     7.0   1/6/1 22             3/4/4 43             1/6/3 18
+m1_arpeggios_f     7.0   2/5/1 40             4/3/3 57             2/5/3 33
+m2_arpeggios_c     7.0   5/2/1 77             5/2/2 71             3/4/4 43
+m2_arpeggios_f     7.0   2/5/5 29             5/2/2 71             3/4/4 43
+m2_scales_c       17.0   8/9/2 59             9/8/7 55             6/11/8 39
+m2_scales_f       17.0   7/10/8 44            12/5/4 73            6/11/7 40
+m3_arpeggios_c     7.0   3/4/5 40             5/2/2 71             3/4/4 43
+m3_arpeggios_f     7.0   5/2/7 53             4/3/4 53             3/4/3 46
+m3_scales_c       17.0   2/15/7 15            9/8/7 55             3/14/6 23
+m3_scales_f       17.0   11/6/14 52           12/5/5 71            9/8/11 49
+m4_arpeggios_c     7.0   4/3/5 50             4/3/3 57             1/6/6 14
+m4_arpeggios_f     7.0   2/5/7 25             4/3/3 57             2/5/3 33
+m5_arpeggios_c     7.0   3/4/7 35             5/2/1 77             0/7/7 0
+m5_scales_c       17.0   10/7/7 59            15/2/2 88            1/16/17 6
+m5_scales_f       17.0   12/5/8 65            7/10/9 42            7/10/8 44
+m6_scales_c       17.0   2/15/7 15            9/8/2 64             0/17/8 0
+m6_scales_f       17.0   2/15/8 15            5/12/9 32            4/13/6 30
+m7_arpeggios_c     7.0   5/2/2 71             6/1/1 86             4/3/2 62
+m7_arpeggios_f     7.0   2/5/2 36             3/4/5 40             2/5/4 31
+m7_scales_c       17.0   1/16/5 9             2/15/12 13           1/16/5 9
+m7_scales_f       17.0   2/15/3 18            8/9/9 47             3/14/5 24
+m8_arpeggios_c     7.0   3/4/3 46             3/4/4 43             0/7/4 0
+m8_arpeggios_f     7.0   5/2/4 62             2/5/4 31             1/6/4 17
+m8_scales_c       17.0   5/12/7 34            10/7/5 62            5/12/5 37
+```
+
+`ruido` (50 ms):
+
+```
+1                 61.5   27/34.5/52 38        37/24.5/13 66        18.5/43/62.5 26
+2                 69.5   15/54.5/50 22        27/42.5/16 48        21.5/48/42.5 32
+3                 48.5   18.5/30/27.5 39      26/22.5/14 59        13/35.5/42 25
+4                 60.0   21/39/30 38          25.5/34.5/10.5 53    17/43/40 29
+5                 84.0   27.5/56.5/25.5 40    26.5/57.5/25.5 40    20.5/63.5/65.5 24
+6                 61.5   20/41.5/20 39        23.5/38/18.5 47      19/42.5/40 32
+7                 44.5   15/29.5/29 34        28.5/16/13.5 66      13/31.5/34 28
+8                 38.5   18/20.5/14 51        32/6.5/3 87          12.5/26/26.5 32
+9                 60.5   26/34.5/14 52        34/26.5/17 61        23/37.5/43 36
+10                31.0   6/25/16 23           10.5/20.5/8.5 43     9/22/24 28
+11                33.5   9.5/24/22.5 29       16.5/17/10.5 55      11/22.5/23 33
+12                25.5   13/12.5/25 41        19/6.5/6 75          12/13.5/25 38
+13                63.0   12/51/34 22          20.5/42.5/18.5 41    14.5/48.5/42.5 24
+14                30.0   12.5/17.5/7.5 50     14/16/8 54           4/26/35 12
+15                44.0   1.5/42.5/17.5 5      13/31/12 38          9/35/35 20
+16                41.5   20.5/21/20.5 49      25.5/16/9.5 68       17.5/24/28.5 40
+17                50.5   8.5/42/21.5 21       10/40.5/14 27        17/33.5/32 34
+18                39.5   13/26.5/44 27        24/15.5/10 66        11.5/28/48.5 23
+19                67.0   22.5/44.5/17.5 42    42/25/22 64          25.5/41.5/61.5 33
+20                30.5   15/15.5/6 58         19/11.5/9 65         8/22.5/21 27
+21                79.5   10/69.5/12 20        33/46.5/21 51        18.5/61/59.5 24
+22                46.0   17.5/28.5/17.5 43    26.5/19.5/12.5 62    18/28/36 36
+23                52.0   11/41/16 28          20/32/12 48          16.5/35.5/35.5 32
+24                34.5   13.5/21/12.5 45      22.5/12/6.5 71       7.5/27/30.5 21
+25                35.5   8/27.5/26 23         16/19.5/12 51        13/22.5/32 32
+26                64.5   25.5/39/6.5 53       20/44.5/12 42        16/48.5/31 29
+27                31.0   16/15/11 55          19.5/11.5/5.5 70     7/24/43 17
+28                43.5   17.5/26/12.5 48      13/30.5/10 39        14.5/29/24.5 35
+29                34.0   11.5/22.5/17.5 36    25.5/8.5/4.5 80      10.5/23.5/32.5 27
+30                49.0   8/41/7 25            24.5/24.5/10.5 59    6/43/38 13
+31                42.5   15.5/27/11.5 45      30.5/12/7.5 76       15/27.5/28 35
+32                56.0   23.5/32.5/21.5 47    28.5/27.5/17.5 56    13.5/42.5/56.5 21
+33                83.5   28.5/55/33.5 39      41/42.5/20 57        15.5/68/67.5 19
+34                92.0   27.5/64.5/31.5 36    34/58/25 45          24.5/67.5/56.5 28
+35                31.5   9.5/22/28.5 27       12/19.5/13 44        9.5/22/31.5 26
+36                60.5   21/39.5/38 35        31/29.5/15 59        9/51.5/59 14
+37                46.0   15.5/30.5/57.5 26    25.5/20.5/13.5 60    11/35/68 18
+38                71.0   19.5/51.5/24.5 34    38.5/32.5/20.5 60    7/64/64 10
+39                79.0   30/49/35 42          43.5/35.5/27.5 58    24.5/54.5/67.5 29
+40                40.5   15.5/25/26.5 37      21/19.5/12 58        12.5/28/41.5 27
+```
+
+`coro` (200 ms):
+
+```
+locus_alto        36.0   21/15/64 35          25/11/6 75           31/5/2 90
+locus_bajo        39.0   30/9/82 40           18/21/13 51          21/18/14 57
+locus_soprano     36.0   34/2/27 70           19/17/8 60           24/12/15 64
+locus_tenor       35.0   22/13/77 33          26/9/9 74            24/11/17 63
+nino_alto         97.0   81/16/57 69          90/7/9 92            83/14/17 84
+nino_bajo         94.0   69/25/92 54          74/20/20 79          68/26/40 67
+nino_soprano      98.0   89/9/42 78           93/5/3 96            88/10/12 89
+nino_tenor        98.0   73/25/94 55          82/16/19 82          73/25/38 70
+rossinyol_alto    53.0   47/6/57 60           51/2/4 94            52/1/7 93
+rossinyol_bajo    48.0   25/23/81 32          33/15/18 67          35/13/25 65
+rossinyol_soprano  60.0   57/3/38 74           47/13/14 78          48/12/21 74
+rossinyol_tenor   56.0   37/19/90 40          49/7/9 86            43/13/26 69
+```

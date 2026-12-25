@@ -6,6 +6,7 @@
 import Base from '../../layouts/Base.astro';
 import ConsentChoice from '../../components/ConsentChoice.astro';
 import Contact from '../../components/Contact.astro';
+import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL, GA_ID } from '../../config';
 import { CONSENT_COOKIE, CONSENT_STORAGE, COOKIES_UPDATED } from '../../cookies';
@@ -135,7 +136,7 @@ const stored = [
         <section class="entry" aria-labelledby="ck-app">
           <h2 class="entry__heading" id="ck-app">{ck.app.heading}</h2>
           <div class="entry__body">
-            <p>{ck.app.body}</p>
+            <p><NoBreak text={ck.app.body} /></p>
             <ul class="marked">
               {ck.app.items.map((item) => <li>{item}</li>)}
             </ul>
