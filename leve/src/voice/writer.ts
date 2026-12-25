@@ -222,6 +222,8 @@ export class Writer {
   /** The phrase being said: its number, its notes as they were last told, and what is written of it. */
   private now: { id: number; events: string[]; phrase: Written | null; refused: string } | null = null;
 
+  /** How many notes the last "delete the last three" took: there may have been fewer. */
+  dropped = 0;
   /** What "again" did again. */
   repeated: string[] = [];
 
@@ -1011,10 +1013,12 @@ export class Writer {
   /** "apaga a última nota", "apaga as duas últimas". */
   private async drop(many = 1): Promise<boolean> {
     if (many > 1) {
-      let did = false;
-      for (let i = 0; i < many && this.phrases.some((one) => one.notes); i += 1) did = (await this.drop()) || did;
-      return did;
+      let gone = 0;
+      while (gone < many && this.phrases.some((one) => one.notes) && (await this.drop())) gone += 1;
+      this.dropped = gone;
+      return gone > 0;
     }
+    this.dropped = 1;
     const last = this.phrases.findLast((one) => one.notes);
     if (!last || (last.notes < 2 && last === this.phrases.at(-1))) return this.undo();
     const sets = this.backTo(last);

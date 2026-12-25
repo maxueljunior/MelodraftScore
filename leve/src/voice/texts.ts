@@ -39,6 +39,7 @@ export interface VoiceTexts {
   fixed: string;
   undone: string;
   dropped: string;
+  droppedMany: string;
   flipped: string;
   voice: string;
   hands: Record<'low' | 'high', string>;
@@ -147,6 +148,7 @@ const pt: VoiceTexts = {
   fixed: 'Corrigido: {notes}',
   undone: 'Frase desfeita',
   dropped: 'Última nota apagada',
+  droppedMany: 'Últimas {many} notas apagadas',
   flipped: 'Haste invertida',
   voice: 'voz {voice}',
   hands: { low: 'Mão esquerda', high: 'Mão direita' },
@@ -246,6 +248,7 @@ const en: VoiceTexts = {
   fixed: 'Corrected: {notes}',
   undone: 'Phrase taken back',
   dropped: 'Last note deleted',
+  droppedMany: 'Last {many} notes deleted',
   flipped: 'Stem flipped',
   voice: 'voice {voice}',
   hands: { low: 'Left hand', high: 'Right hand' },

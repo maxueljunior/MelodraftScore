@@ -502,6 +502,22 @@ test('whoever does not use the voice spends nothing with it, and a closed band s
   await close();
 });
 
+test('it says how many notes it took out, and a word left over does not cover what was done', async () => {
+  const { page, ear, wrong, dictate, close } = await band();
+  await start(page);
+  await dictate('dó ré mi fá', 'Escrito: dó, ré, mi, fá');
+  ear.hears = 'na moral';
+  await say(page, 'apaga-isso');
+  await expect(page.locator('.speech-heard')).toContainText('moral');
+  await page.waitForTimeout(1500);
+  await expect(told(page)).toHaveText('Escrito: dó, ré, mi, fá');
+  await dictate('apaga as últimas três notas', 'Últimas 3 notas apagadas');
+  await expect(status(page)).toContainText('Altura: C4; Duração: Semínima; Voz: 1; Compasso: 1; Batida: 1');
+  await dictate('apaga as últimas três notas', 'Última nota apagada');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
 test('someone talking nearby neither writes nor keeps who dictates waiting', async () => {
   const { page, ear, wrong, dictate, close } = await band();
   await start(page);

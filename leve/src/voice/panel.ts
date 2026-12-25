@@ -81,6 +81,8 @@ const TOLD = 5000;
 const TOLD_LONG = 12000;
 /** Milliseconds after "this one is wrong" in which a note said alone is the one it should be. */
 const STILL = 8000;
+/** Milliseconds after what was done for which a word or two still belong to it. */
+const TRAILS = 3000;
 /** Milliseconds for which the browser's recognizer goes on hearing, before ours is tried again. */
 const MEANWHILE = 120_000;
 /** Where the recognizer that worked in the browser was kept, until 25 December 2026: its 176 MB go. */
@@ -868,12 +870,15 @@ export class VoicePanel {
     if (did && events[0] === '@repeat') events.splice(0, 1, ...writer.repeated);
     this.ears.judge(turn.loud, events.length > 0);
     this.strays = events.length ? 0 : this.strays + 1;
+    if (events.length) this.didAt = performance.now();
     // (for whoever measures it: from the end of the voice to all of it in the score)
     if (events.length) performance.measure('voice', { start: turn.since, detail: { asked: [...this.remote.took] } });
     // (someone goes on speaking: the band is theirs already)
     const next = [...this.waiting.values()].some((one) => 'text' in one && one.text);
     if (!events.length) {
-      if ((this.strays >= STRAYS && this.noisy(true)) || far || !text || next) {
+      // (a word or two after what was just done, as "..., please", is the end of it: what it did stays told)
+      const rest = !step.lost && performance.now() - this.didAt < TRAILS && text.split(/\s+/).length <= 3;
+      if ((this.strays >= STRAYS && this.noisy(true)) || far || !text || next || rest) {
         if (!next) this.feel('listening');
         return;
       }
@@ -927,7 +932,7 @@ export class VoicePanel {
       sign.classList.add('is-new');
     } else if (events[0] === '@undo') announce(texts.undone);
     else if (/^@(?:staff|part|voice):/.test(events[0])) announce(await this.pointed());
-    else if (events[0].startsWith('@drop')) announce(texts.dropped);
+    else if (events[0].startsWith('@drop')) announce(writer.dropped > 1 ? filled(texts.droppedMany, { many: String(writer.dropped) }) : texts.dropped);
     else if (events[0] === '@flip') announce(texts.flipped);
     else if (/^@(?:key|time|tempo|dynamic|measures):/.test(events[0])) announce(this.ofScore(events[0]));
     else if (events[0] === '@up' || events[0] === '@down') announce(events[0] === '@up' ? texts.up : texts.down);
@@ -951,6 +956,9 @@ export class VoicePanel {
     if (event.startsWith('@part')) return /[+-]$/.test(event) ? texts.noOther : texts.noInstrument;
     return texts.notDone;
   }
+
+  /** When what was asked for was last done. */
+  private didAt = -TRAILS;
 
   /** When someone said that the last note is wrong, and nothing else. */
   private wrongAt = -STILL;
