@@ -9,8 +9,8 @@ services:
       DATA: /data
       PYTHONPATH: /data/lib
       # The code, from the repository at one commit, and what it has to be: a new version changes both
-      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/47f37949c9695298b66ff26f51f5992945866f6c/tools/leve/voz/servico/ear.py
-      SHA: 5becd4480417edc2708a4106c30924db652f3fc4b280bb555a87b6d4fc019e73
+      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/41a1c4998704a2f5cc6dbd8b78022937f3eadae4/tools/leve/voz/servico/ear.py
+      SHA: 48e89d67ef9450ecb003dff7d76e1eff0acfa9069c541265d0ed0045d6fb5e11
       AT_ONCE: '${AT_ONCE:-4}'
       THREADS: '${THREADS:-4}'
       PEOPLE: '${PEOPLE:-24}'
