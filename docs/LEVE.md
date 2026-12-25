@@ -73,12 +73,17 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L42. As colcheias lidas como semicolcheias [Opus, xhigh]**: relato de uma usuária (2026-12-25): 9 de 27 compassos errados, e só eles não fecham a conta; usar isso para reler e corrigir (registro, L42).
 - [ ] **L42b. Os compassos que não fecham [Opus, high]**: depois do Converter, dizer quais são e, se dobrar as figuras resolve, oferecer isso num toque (registro, L42).
 - [ ] **L40c. A publicação da Voz, do L41, do L42 e do L42b [Opus, high]**: autorizada pelo usuário em 2026-12-25, sem novo ok, com os testes passando; o que criar no servidor e como voltar atrás: registro, L40b.
+- [ ] **L43. O PDF com mais de 10 páginas [Opus, high]**: hoje é recusado, e é o motivo de 14 das 15 recusas com razão conhecida; deixar escolher as páginas ou converter em partes (registro, L43).
 - [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, L30 a L35, L40 e L41: na voz, com as notas certas, só 38% no compasso certo).
 - [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
-- [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34 e o L23k5.
+- [ ] **L41b. Escolher os instrumentos antes de converter o áudio [Opus, high]**: pedido de quem usou; depois do L41, no programa que ele escolher (registro, L44).
+- [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34, o L23k5, o L41b e o L43.
+- [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4 (registro, L42).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
-- [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32).
+- [ ] **L44. O piano que se desencontra das vozes [Opus, high]**: um compasso vazio, sem pausa, some da pauta, e o resto toca um compasso antes; e a mão esquerda vira outra parte (registro, L44).
+- [ ] **L44b. As pausas de vários compassos [Opus, high]**: somem, e a parte sai com menos compassos (dois relatos; registro, L44).
+- [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila (registro, L32; um caso de usuário: L44).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas (e 2 sem barra); e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23o2. Os erros em série do homr [Opus, xhigh]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.
@@ -86,37 +91,11 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
+- [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: em três publicações, nada faltou em 1045 aberturas, e o aviso a quem está com a versão velha foi visto no site (L39d). A recuperação sozinha só se viu nos testes.
 
-*Adiados pelo usuário em 2026-12-15: os itens abaixo ficam parados até ele pedir. Depois do L14 e da publicação, o orquestrador para. Um item novo de plugin (L10q) entra acima do L14; qualquer outro, abaixo desta linha.*
-
-- [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone (o que conferir: registro, L16, L17 e L19).
-- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6). Ao terminar, o orquestrador publica de novo.
-- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21, L23o6, L23p e L39d, com mais quatro que falham às vezes).
-- [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, a área Publicar (Converter arquivo: L23).
-- [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
-- [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
-- [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.
-- [ ] **L2k12. O peso da tabela da Segoe UI [Opus]**: 123 KB com Brotli; baixar a parte fora do latim só quando usada.
-- [ ] **L2k13. Os caracteres da Segoe UI que o L2k8 deixou de fora [Opus]**: os da direita para a esquerda e 21 que o gerador recusa.
-- [ ] **L4t10. A tinta da Segoe UI nos textos das imagens SVG [Opus]**: o `svgImage.ts` ainda mede com a Selawik.
-- [ ] **L4t8. A ordem de desenho dos elementos de mesmo z [Fable]**: em `svg-bounds-rest`, o PNG do app e o app leve.
-- [ ] **L4t9. O texto no tamanho do pintor na tela e na impressão, conferido [Opus]**: com uma captura do app e o `QPrinter`.
-- [ ] **L4w10. O ruído do Qt nos recortes do SVG exportado [Opus]**: 14 linhas de `svg-effects`.
-- [ ] **L4w11. O PNG do Qt no SVG exportado [Opus]**: 2 linhas de `svg-effects`, só nos bytes.
-- [ ] **L4w12. Os filtros do L4w6 no PDF [Opus]**: a máscara, o `feFlood` e o `hueRotate`.
-- [ ] **L4t4. O traço de uma curva nos limites do SVG sem viewBox [Opus]**: 8 linhas de `svg-bounds`.
-- [ ] **L4z6. As marcas índicas a 1/64 no SVG exportado [Opus]**: 31 linhas de `tx`, `ty` e `tw`.
-- [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: pede o contorno dos glifos.
-- [ ] **L2h6. O texto girado e o "3" itálico [Opus]**: o "gliss." de `triumph` e o "3" da FreeSerif.
-- [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita.
-- [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms (12,5 até o worker).
-- [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: muda conforme o que o motor abriu antes; torná-la fixa (registro, L10m3 e L23o6).
-- [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]** (registro, "Detalhe dos itens L5y e L5z" e L23o6): igualar ao app de mesa.
-- [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: "。" sem espaço (registro, as mesmas seções).
-- [ ] **L37b. "Abrir com" e Compartilhar do Android para o app instalado [Opus]**: o manifest não tem `file_handlers` nem `share_target` (registro, L37).
-- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]** (registro, L24): uma opção nas Preferências; por padrão, como está.
+*Adiados pelo usuário em 2026-12-15: 26 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
 
 ## Decisões tomadas
 

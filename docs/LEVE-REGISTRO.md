@@ -8857,3 +8857,54 @@ Análise do orquestrador, antes de qualquer correção. O material (a foto, a pa
 - **A nota que apaga a seguinte não é defeito nosso:** é o que o MuseScore faz ao aumentar uma figura. O que confunde é o compasso ter nascido com 2 tempos no lugar de 4, sem ninguém dizer. Isso é o **L42b**: avisar depois da conversão quais compassos não fecham e, quando dobrar as figuras fecha a conta (1 e 2), fazer isso num toque, com o compasso de volta aos 4 tempos e Desfazer.
 - **O MIDI: não repetido.** Ela ouviu colcheias nos dois primeiros compassos do `.mid` exportado, e semicolcheias no app. Num caso parecido montado aqui (dois compassos de 2 tempos num 4/4, com repetições), o MIDI traz as semicolcheias nos tempos em que estão escritas, e marca esses compassos como 2/4. Não virá mais material dela (nem o `.mid`, nem o original em tamanho cheio): a foto que há é a do WhatsApp, 1127 × 1600.
 - **Também sumiram (L42c):** os números dos exercícios (1 a 20); o "C" virou 4/4. O subtítulo ("1ª SERIE") é o L23m4. A parte sem nome saiu como "Voice": conferir se é o esperado.
+
+## L43 e L43b. Quem não recebe a partitura (pedido do usuário, 2026-12-25)
+
+Do painel de 2026-12-25 (o Analytics conta só quem aceitou os cookies; os totais do serviço contam todos).
+
+- **Quantos.** De 124 pessoas que começaram uma conversão, 31 tiveram falha (sem contar quem cancelou): 28 com o arquivo recusado (27 com PDF), 4 sem música achada (todas com foto) e 1 sem conexão. Dessas 31, 25 converteram depois e 6 não. No serviço, de 23 a 25/12: 85 envios recusados pelo arquivo, contra 426 conversões aceitas (408 prontas).
+- **Por quê.** O serviço anota a razão desde 2026-12-24 (L38): das 15 anotadas até aqui, 14 são `too_many_pages` (o limite é `HOMR_MAX_PAGES`, 10) e 1 é `unsupported_format` (jpg). Antes de começar, rever com `node tools/leve/conversao/servico/totais.mjs`.
+- **L43.** O aviso de hoje manda dividir o PDF e converter cada parte, o que é difícil num celular. Dizer quantas páginas ele tem e deixar escolher quais converter, até o limite; ou converter em partes e juntar numa partitura só. Medir a espera e a memória antes de só subir o limite: são uns 23 s por página, e o servidor tem outros sistemas em uso. Pronto quando um PDF de mais de 10 páginas dá partitura no celular, sem outro programa.
+- **L43b.** O app só pergunta o que houve depois da nota "Ruim": quem não recebeu partitura não tem onde escrever. Oferecer o mesmo campo, com a mesma opção de mandar o arquivo (desmarcada), na falha e no arquivo recusado, sem atrapalhar o "Tentar outro arquivo". O texto de privacidade tem de continuar verdadeiro.
+
+## L44. Os relatos de quem usou o Converter (2026-12-25)
+
+Os 11 comentários do "Ruim" de 23 a 25/12, lidos um a um. Decisão do usuário (2026-12-25): a cada `/painel`, baixar os arquivos que as pessoas mandaram e pôr na fila o que se achar. Os arquivos são de desconhecidos: ficam em `.cache/conversao/ruins/` (fora do Git, apagados 30 dias depois de baixados), não entram em `tests/`, não são publicados e não treinam nenhuma IA. A prova que fica é uma página nossa, desenhada com o mesmo defeito.
+
+- **O caso com o PDF** (4 páginas digitalizadas, 28 compassos; duas vozes e piano; a pasta de 2026-12-25). A partitura saiu com quatro partes, de 35, 22, 21 e 3 compassos. São três defeitos, conferidos contra o original:
+  - *Um compasso vazio some (L44).* No 2º compasso, a mão direita do piano está em branco, sem pausa. Ele não saiu, e dali em diante o piano toca um compasso antes das vozes, até o 22º. Se as pautas do mesmo sistema têm números diferentes de compassos, a barra na mesma posição diz onde falta um: pôr ali uma pausa de compasso inteiro.
+  - *A mão esquerda vira outra parte (L44).* No 1º sistema, a pauta de baixo do piano saiu como uma parte só dela, de 3 compassos; nas páginas seguintes, as duas estão juntas. Ali a mão direita troca para a clave de Fá no meio do sistema: conferir se é a causa.
+  - *As pautas em fila (L32b).* Na última página, um sistema esconde uma das vozes. As pautas dos dois sistemas saíram uma depois da outra na parte da 1ª voz. É o caso de verdade que faltava ao L32b.
+- **O caso com o áudio** (um MP3 de 7 min 55 s; a pasta de 2026-12-24). A pessoa pede para escolher os instrumentos antes. O MIDI saiu com piano (804 notas), violão (192), coro (738) e bateria (118); sem a partitura original, não dá para dizer o que está certo. **L41b:** na opção "outro instrumento ou voz", deixar dizer quais instrumentos tocam, e o programa só escreve esses; sem escolha, como hoje. Outros dois comentários de áudio, sem arquivo, falam de tudo ter ido para o violão e de um resultado sem sentido: são do L41.
+- **Os comentários sem arquivo,** a repetir com páginas nossas: pausas de vários compassos que somem e o número de compassos errado, numa parte de trompa (L44b, dois comentários, talvez da mesma pessoa); textos e digitação de violão (L35b); a dinâmica (L35); o nome e o instrumento da trompa (L23x2); o baixo separado da harmonia (L32b ou L44, a conferir); notas erradas numa foto de baixa qualidade (L23o4). Dois não dizem o que houve.
+
+## A fila adiada
+
+Itens que o usuário adiou em 2026-12-15: ficam parados até ele pedir. Saíram de `docs/LEVE.md` em 2026-12-25, só para ele continuar curto (regra 10); quando ele pedir um, o item volta para a "Fila" de lá.
+
+- [ ] **L16b. A passagem do L16 no iPhone (com o usuário) [Opus]**: nos dois endereços de verdade, num iPhone (o que conferir: registro, L16, L17 e L19).
+- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6). Ao terminar, o orquestrador publica de novo.
+- [ ] **L7q. O teste do Braille na tablatura que falha às vezes [Opus]**: 1 em cada 3 ou 4; o motor ou o teste? (registro, L10q19, L21, L23o6, L23p e L39d, com mais quatro que falham às vezes).
+- [ ] **L10p. Contas, nuvem e publicar (com o usuário) [Opus]**: Salvar na nuvem, Publicar, Compartilhar, a área Publicar (Converter arquivo: L23).
+- [ ] **L10t. Ajuda e Sobre (com o usuário) [Sonnet]**: atualizações, diagnóstico, Sobre, acessibilidade, F1, configurações de fábrica e Aprender.
+- [ ] **L2k36. Os espaços do grego e do cirílico de `segoe-greek` no `pdftotext` [Opus]**: linhas que o xpdf junta ou separa diferente do app.
+- [ ] **L2k28. O "♭" e o "♮" num texto em Segoe UI [Opus]**: a fonte do Windows que o app usa para eles, e os avanços.
+- [ ] **L2k12. O peso da tabela da Segoe UI [Opus]**: 123 KB com Brotli; baixar a parte fora do latim só quando usada.
+- [ ] **L2k13. Os caracteres da Segoe UI que o L2k8 deixou de fora [Opus]**: os da direita para a esquerda e 21 que o gerador recusa.
+- [ ] **L4t10. A tinta da Segoe UI nos textos das imagens SVG [Opus]**: o `svgImage.ts` ainda mede com a Selawik.
+- [ ] **L4t8. A ordem de desenho dos elementos de mesmo z [Fable]**: em `svg-bounds-rest`, o PNG do app e o app leve.
+- [ ] **L4t9. O texto no tamanho do pintor na tela e na impressão, conferido [Opus]**: com uma captura do app e o `QPrinter`.
+- [ ] **L4w10. O ruído do Qt nos recortes do SVG exportado [Opus]**: 14 linhas de `svg-effects`.
+- [ ] **L4w11. O PNG do Qt no SVG exportado [Opus]**: 2 linhas de `svg-effects`, só nos bytes.
+- [ ] **L4w12. Os filtros do L4w6 no PDF [Opus]**: a máscara, o `feFlood` e o `hueRotate`.
+- [ ] **L4t4. O traço de uma curva nos limites do SVG sem viewBox [Opus]**: 8 linhas de `svg-bounds`.
+- [ ] **L4z6. As marcas índicas a 1/64 no SVG exportado [Opus]**: 31 linhas de `tx`, `ty` e `tw`.
+- [ ] **L2h5. O stem darkening dos textos de menos de 2 pontos [Opus]**: pede o contorno dos glifos.
+- [ ] **L2h6. O texto girado e o "3" itálico [Opus]**: o "gliss." de `triumph` e o "3" da FreeSerif.
+- [ ] **L9b2. Menos páginas redesenhadas pelas linhas entre páginas [Opus]**: o L9b lista páginas das outras partes de toda linha de uma página refeita.
+- [ ] **L9c2. Uma nota mais rápida no navegador [Opus]**: da tecla ao desenho, mediana 63 ms (12,5 até o worker).
+- [ ] **L4d2. A ordem das linhas das letras no `compare-engines` [Opus]**: muda conforme o que o motor abriu antes; torná-la fixa (registro, L10m3 e L23o6).
+- [ ] **L5y. O tempo do Play depois de um Export de áudio [Opus]** (registro, "Detalhe dos itens L5y e L5z" e L23o6): igualar ao app de mesa.
+- [ ] **L5z. O ponto do aviso de idioma em japonês e chinês [Sonnet]**: "。" sem espaço (registro, as mesmas seções).
+- [ ] **L37b. "Abrir com" e Compartilhar do Android para o app instalado [Opus]**: o manifest não tem `file_handlers` nem `share_target` (registro, L37).
+- [ ] **L25. A barra de ferramentas embaixo, como preferência [Opus]** (registro, L24): uma opção nas Preferências; por padrão, como está.
