@@ -135,6 +135,8 @@ test.describe('light version, Convert file with the service', () => {
       await dialog.locator('input[type=file][multiple]').setInputFiles(files);
       await expect(question).toContainText(title);
       await question.getByRole('button', { name: T.ok, exact: true }).click();
+      // (Chromium says in its next frame that it closed, and only then it leaves the page: the next one would be a second)
+      await expect(question).toHaveCount(0);
       await expect(dialog).toHaveAttribute('data-page', 'select');
       await expect.poll(said).toBe(before + 1);
     };
@@ -449,6 +451,7 @@ test.describe('light version, Convert file with the service', () => {
       if ((await dialog.getAttribute('data-page')) === 'chosen') {
         await dialog.getByRole('button', { name: T.back }).click();
         await question.getByRole('button', { name: T.yesBack }).click();
+        await expect(question).toHaveCount(0);
         await expect(dialog).toHaveAttribute('data-page', 'select');
       }
       await choose(on, files);
@@ -459,6 +462,7 @@ test.describe('light version, Convert file with the service', () => {
       // (never a code of the service's)
       expect(await question.innerText()).not.toMatch(/[a-z]+_[a-z]+/);
       await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
       await expect(dialog).toHaveAttribute('data-page', 'chosen');
       await expect(dialog.locator('.cv-file')).toHaveCount([files].flat().length);
     };
