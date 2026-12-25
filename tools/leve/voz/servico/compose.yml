@@ -11,8 +11,8 @@ services:
       PYTHONPATH: /data/lib
       ORT_DISABLE_TELEMETRY: '1'
       # The code, from the repository at one commit, and what it has to be: a new version changes both
-      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/4debce24fb02bd36a9ed755bcea46cc6859e26f2/tools/leve/voz/servico/ear.py
-      SHA: 6d2cc0f7e6854a2d4ec61bf569b1b7ab977224e78bb38c4310016762f4c05995
+      FROM: https://raw.githubusercontent.com/maxueljunior/MelodraftScore/1057ba2198980008cd26b30fd5b643f9229812cf/tools/leve/voz/servico/ear.py
+      SHA: 041ccd4111ee18aaf4ed9dcc46adc05aae11118f83aaccc322f4699fc660ddf4
       AT_ONCE: '${AT_ONCE:-4}'
       THREADS: '${THREADS:-4}'
       PEOPLE: '${PEOPLE:-12}'
