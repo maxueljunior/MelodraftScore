@@ -12,6 +12,33 @@ frase fala. Ele não escreve nada, não mexe na partitura e roda no aparelho da 
   `tambem.json` tem outras respostas que também servem. As frases foram escritas por IA, não por músicos de verdade.
 - **`lin.wat`:** a conta mais pesada, em WebAssembly (`wat2wasm lin.wat`; o resultado está em `askModel.ts`).
 
+## A cada mudança no app
+
+Regra do usuário (2026-12-26): toda alteração que tenha impacto nesta busca exige conferir tudo, para ver se é preciso
+acrescentar algo na IA.
+
+| O que mudou no app | O que fazer na busca |
+|---|---|
+| função nova | a seção "Uma função nova no app", abaixo, inteira |
+| nome novo de uma função, menu, paleta ou painel | corrigir em `askData.ts`; o nome antigo fica como outra palavra, porque as pessoas ainda o usam |
+| função em outro lugar | corrigir o caminho, no computador, no tablet e no celular (o caminho do toque é outro) |
+| função que faz algo a mais ou de outro jeito | reler a explicação dela e as frases; se já se pede outra coisa com ela, frases novas e ensinar de novo |
+| função retirada | tirar da lista, de `treino.json` e de `provas.json`, e ensinar de novo |
+| o app passou a fazer algo que a busca diz que ele não faz (`x-...`) | tirar dali e tratar como função nova |
+| barra de cima, menus ou diálogos das telas pequenas | abrir a busca e apertar "Usar agora" e "Mostrar no menu" em 1600×1000, 820×1180, 390×844 e 844×390 |
+
+Depois, sempre:
+
+1. `npx vitest run tests/unit/leveAsk.test.ts tests/unit/leveAskPlaces.test.ts` e `tests/e2e/leveAsk.spec.ts`. Se as paletas
+   mudaram, também `node tools/leve/check-palettes.mjs`.
+2. **Os testes não veem tudo.** Eles avisam de um item de menu sem função e de um caminho com nome que não existe. Não
+   avisam de uma função nova só num painel, numa paleta ou numa barra, nem de uma explicação que deixou de ser verdade:
+   isso se confere lendo e abrindo a função no app.
+3. Se o modelo foi ensinado de novo, medir e comparar com a tabela de `docs/LEVE-REGISTRO.md`, L45: não pode piorar.
+4. Dizer no fim o que foi conferido e o que mudou.
+
+Ao juntar o ramo da busca com o `main`, vale o mesmo para tudo o que entrou no `main` enquanto ela estava à parte.
+
 ## Uma função nova no app
 
 1. Uma linha em `leve/src/ask/askData.ts`. O dicionário já acha a função, e `tests/unit/leveAsk.test.ts` avisa se um item do

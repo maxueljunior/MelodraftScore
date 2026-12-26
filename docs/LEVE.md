@@ -26,6 +26,7 @@ O código antigo com Verovio (`src/`) fica guardado como está; nada é apagado 
 8. **Orçamento por item**. Um item fecha quando o critério de "pronto" dele é atendido, não quando tudo ficou perfeito. O que sobrar vira item novo na fila, com os números medidos, e o agente segue. Três tentativas sem avanço no mesmo problema: BLOQUEADO, com o que foi tentado. Não ler arquivos grandes inteiros, não recompilar sem motivo (cada build do motor custa minutos), e não refazer o que um commit anterior já fez. Igualar um detalhe ao MuseScore além do que o item pede não é do item.
 9. **Qual modelo faz o quê** (decisões do usuário de 2026-11-15 a 2026-12-23; o histórico: registro, L23o6). Cada item da fila traz a marca. **[Opus]** é o padrão: trabalho bem especificado, que se confere por teste, medida ou captura. **[Fable]** é o crítico: onde um erro fica escondido e sai caro depois (código C++ novo do motor que decide se a música sai igual, a ligação com o motor de áudio, um desenho de base que todo o resto vai usar). **[Sonnet]** é o bem definido, de pouca superfície e com prova pronta (auditorias, diálogos e telas em TypeScript). Quem cria um item marca por esse critério; na dúvida, [Opus]. **O que roda:** [Opus] e [Fable] no Opus 5.5 (o Fable não é usado), [Sonnet] no Sonnet 5.5, no esforço que a marca diz (`[Opus, high]`) ou, sem ele, no medium; no high, os [Fable]; toda retentativa depois de BLOQUEADO, um nível acima (até o max). Um item [Sonnet] BLOQUEADO volta como [Opus]; um [Opus] BLOQUEADO duas vezes sobe para [Fable] uma vez.
 10. **Escrever pouco e simples, e no lugar certo.** Este arquivo é lido inteiro por todo agente, então tem de continuar curto (menos de 25 KB). Ao terminar um item: tire o item da "Fila"; em `docs/LEVE-REGISTRO.md` acrescente o nome dele à lista "Feitos" e, no fim, uma seção do item com o que ficou pronto (duas ou três linhas), as medidas e as decisões tomadas; e em "Onde estamos" só corrija a linha que deixou de ser verdade. Itens novos entram na "Fila" em até três linhas. Medidas longas vão em `docs/EVIDENCE.md`, seção "9. The light version" (em inglês). Português simples.
+11. **Mudou o app, confira a busca** "O que você quer fazer?" (regra do usuário, 2026-12-26): toda alteração que tenha impacto nela exige conferir tudo e ver se falta algo na IA. A lista: `tools/leve/busca/LEIA.md`, "A cada mudança no app".
 
 ## Como preparar e testar
 
@@ -51,6 +52,7 @@ FEITO: <2 a 4 linhas>
 COMPARADO: <o que foi comparado com o protótipo ou com resultados gravados, e o que não foi>
 MEDIDO: <tamanho baixado e memória, se o item mexe nisso; senão "não se aplica">
 COMMIT: <hash curto, ou "nenhum">
+BUSCA: <o que foi conferido na busca e o que mudou nela (regra 11), ou "sem impacto" e por quê>
 DECISÕES: <as decisões tomadas sozinho, ou "nenhuma">
 PROBLEMA: <só se BLOQUEADO ou PRECISA_DO_USUARIO: o que travou, as opções e a recomendação>
 ```
