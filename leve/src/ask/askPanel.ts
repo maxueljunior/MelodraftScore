@@ -64,8 +64,7 @@ export class AskPanel {
   private readonly clear: HTMLButtonElement;
   private readonly answer: HTMLElement;
   private readonly said: HTMLElement;
-  private readonly aiButton: HTMLButtonElement;
-  private readonly aiText: HTMLElement;
+  private readonly foot: HTMLElement;
   private timer = 0;
   private turn = 0;
   /** What "Back to the options" does, while an option is shown */
@@ -95,10 +94,8 @@ export class AskPanel {
     this.answer = make('div', 'ask-answer');
     this.said = make('p', 'vh');
     this.said.setAttribute('aria-live', 'polite');
-    this.aiButton = button('ask-switch', () => this.ai.turn(!this.ai.on), make('i'), make('span', '', t.model));
-    this.aiButton.setAttribute('role', 'switch');
-    this.aiText = make('span');
-    this.dialog = make('dialog', 'ask', form, this.answer, make('p', 'ask-foot', this.aiButton, this.aiText), this.said);
+    this.foot = make('p', 'ask-foot');
+    this.dialog = make('dialog', 'ask', form, this.answer, this.foot, this.said);
     this.dialog.id = 'want-dlg';
     this.dialog.setAttribute('aria-label', t.title);
     this.ai = new AskAi(() => this.aiChanged());
@@ -153,7 +150,7 @@ export class AskPanel {
     row[to].focus();
   }
 
-  // --- The model's switch, at the foot
+  // --- Who answers, at the foot: the AI, or the dictionary while the AI is not here
 
   private aiChanged(): void {
     this.drawAi();
@@ -163,8 +160,9 @@ export class AskPanel {
   private drawAi(): void {
     const { state } = this.ai;
     const t = this.t;
-    this.aiButton.setAttribute('aria-checked', String(this.ai.on));
-    this.aiText.textContent = state.is === 'coming' ? t.modelComing(state.part) : state.is === 'ready' ? t.modelReady : state.is === 'failed' ? t.modelFailed : t.modelOff;
+    const [who, more] =
+      state.is === 'ready' ? [t.modelReady, t.modelReadyMore] : state.is === 'failed' ? [t.modelFailed, t.modelFailedMore] : [t.modelComing(state.is === 'coming' ? state.part : 0), t.modelComingMore];
+    this.foot.replaceChildren(make('strong', '', who), ' ', more);
   }
 
   // --- The answers

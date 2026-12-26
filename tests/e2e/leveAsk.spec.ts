@@ -2,12 +2,11 @@
 // a phone: what it shows, the buttons that use a function or lead to it in the menus, the dictionary alone when the small
 // model does not come, and that nothing typed leaves the page.
 import { existsSync } from 'node:fs';
-import { chromium, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { ASK_TEXTS } from '../../leve/src/ask/askTexts';
 import { test } from './leveCsp';
 
-const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const T = ASK_TEXTS.pt;
 
@@ -17,13 +16,13 @@ test.describe('light version, the search "What do you want to do?"', () => {
   let url = '';
   let browser: Browser;
 
-  test.beforeAll(async () => {
+  // (Playwright's own browser: leveCsp.ts looks at its pages for what the published policy blocks)
+  test.beforeAll(async ({ browser: own }) => {
+    browser = own;
     app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4177, strictPort: false, open: false } });
     url = app.resolvedUrls!.local[0];
-    browser = await chromium.launch({ executablePath });
   });
   test.afterAll(async () => {
-    await browser?.close();
     await app?.close();
   });
 
@@ -111,23 +110,37 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await page.context().close();
   });
 
-  test('without the small model the dictionary answers, and the choice of not using it is kept', async () => {
+  test('without the small model the dictionary answers, and the foot says so; opened again, the AI comes', async () => {
     const { page } = await start({}, false, (p) => p.route('**/ask-small-*.bin', (route) => route.abort()));
     await page.locator('#ask-open').click();
+    await expect(page.locator('.ask-foot')).toContainText(T.modelComingMore);
     await page.locator('#ask-text').fill('digitaçao');
     await expect(name(page)).toHaveText('Digitação');
+    await expect(page.locator('.ask-foot')).not.toContainText(T.modelReady);
     await page.unrouteAll();
-    await page.getByRole('switch').click();
-    await expect(page.locator('.ask-foot')).toContainText(T.modelOff);
-    await page.reload();
-    const asked: string[] = [];
-    page.on('request', (request) => asked.push(request.url()));
-    await page.locator('#ask-open').click();
-    await expect(page.locator('.ask-foot')).toContainText(T.modelOff);
-    await page.locator('#ask-text').fill('transpor');
-    await expect(name(page)).toHaveText('Transpor');
-    expect(asked.filter((line) => line.includes('ask-small'))).toEqual([]);
+    await expect(page.locator('.ask-foot')).toContainText(T.modelReady, { timeout: 60_000 });
     await page.context().close();
+  });
+
+  test('the AI comes ahead, before the search is opened, on a computer; not on a phone that does not say it is on Wi-Fi', async () => {
+    for (const [touch, comes] of [[false, true], [true, false]]) {
+      const context = await browser.newContext({ locale: 'pt-BR', hasTouch: touch, isMobile: touch });
+      const page = await context.newPage();
+      await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { effectiveType: '4g' } }));
+      await page.clock.install();
+      const asked: string[] = [];
+      page.on('request', (request) => asked.push(request.url()));
+      await page.goto(url);
+      await expect(page.locator('#ask-open')).toBeVisible();
+      expect(asked.filter((line) => line.includes('ask-small'))).toEqual([]);
+      await page.clock.fastForward(21_000);
+      if (comes) await expect.poll(() => asked.filter((line) => line.includes('ask-small')).length).toBe(1);
+      else {
+        await page.waitForTimeout(500);
+        expect(asked.filter((line) => line.includes('ask-small'))).toEqual([]);
+      }
+      await context.close();
+    }
   });
 
   for (const [width, height] of [[390, 844], [820, 1180], [844, 390]]) {

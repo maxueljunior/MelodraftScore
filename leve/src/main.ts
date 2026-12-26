@@ -96,6 +96,7 @@ import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
+import { modelAhead } from './ask/askAhead';
 import { askTitle } from './ask/askOpen';
 
 // Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
@@ -7360,6 +7361,7 @@ if (askTitle(lang)) {
   askOpen.setAttribute('aria-label', askTitle(lang)!);
   askOpen.hidden = false;
   askOpen.addEventListener('click', () => void openAsk());
+  modelAhead();
 }
 
 // --- Item L10s: Playback setup and the workspaces (playbackSetup.ts, workspaces.ts, workspacesDialog.ts)

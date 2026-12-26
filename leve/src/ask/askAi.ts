@@ -1,10 +1,9 @@
-// "What do you want to do?" (item L45): the small model as the panel uses it. Its worker starts, and its file is downloaded
-// (17 MB, once), only when the search is first opened with it on; the choice is kept in this browser. Where the browser
-// asks for less data (Save-Data) it starts off, and the person can turn it on.
+// "What do you want to do?" (item L45): the small model as the panel uses it. Its worker starts when the
+// search opens, always: its file (17 MB, once) is already here where it could come ahead (askAhead.ts), or comes then, and
+// the dictionary answers meanwhile.
 import type { AskQuestion, AskReply } from './ask.worker';
 import type { Guess } from './askMix';
 
-export const ASK_STORE = 'leve.askModel';
 /** The search does not wait longer than this for the model: the dictionary answers */
 const PATIENCE_MS = 1500;
 /** With the search closed, the model's memory (some 70 MB) is given back after this; it comes again from the browser's cache */
@@ -27,20 +26,10 @@ export class AskAi {
     this.changed = changed;
   }
 
-  private wanted(): boolean {
-    try {
-      const kept = localStorage.getItem(ASK_STORE);
-      if (kept) return kept === 'true';
-    } catch {
-      // (no storage: as at first)
-    }
-    return !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-  }
-
-  /** The search opened: the model comes, if it is on */
+  /** The search opened: the model comes */
   open(): void {
     clearTimeout(this.rest);
-    if (this.state.is === 'failed' || (this.state.is === 'off' && this.wanted())) this.start();
+    if (!this.on) this.start();
   }
 
   /** The search closed */
@@ -49,18 +38,8 @@ export class AskAi {
     if (this.on) this.rest = window.setTimeout(() => this.stop({ is: 'off' }), REST_MS);
   }
 
-  get on(): boolean {
+  private get on(): boolean {
     return this.state.is === 'coming' || this.state.is === 'ready';
-  }
-
-  turn(on: boolean): void {
-    try {
-      localStorage.setItem(ASK_STORE, String(on));
-    } catch {
-      // (for this visit only)
-    }
-    if (on) this.start();
-    else this.stop({ is: 'off' });
   }
 
   private start(): void {

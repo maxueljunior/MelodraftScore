@@ -343,60 +343,21 @@ h3 + .ask-ops {
   margin-top: 0;
 }
 
-/* The small model: on or off, and what it is doing */
+/* Who answers */
 .ask-foot {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   flex: none;
-  padding: 6px 32px !important;
+  padding: 12px 32px !important;
   border-top: 1px solid var(--rule);
   color: var(--ink-soft);
   font-size: calc(14px * var(--ui-scale, 1));
 }
-.ask-switch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  min-height: var(--hit);
-  padding: 0;
-  border: 0;
-  background: none;
+.ask-foot strong {
   color: var(--ink);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-.ask-switch i {
-  position: relative;
-  width: 34px;
-  height: 20px;
-  border: 1px solid var(--ink);
-  border-radius: 10px;
-}
-.ask-switch i::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--ink);
-  transition: transform 0.15s var(--ease);
-}
-.ask-switch[aria-checked='true'] i {
-  background: var(--ink);
-}
-.ask-switch[aria-checked='true'] i::after {
-  background: var(--card);
-  transform: translateX(14px);
 }
 
 @media (max-width: 760px) {
   .ask-foot {
-    padding: 6px 16px !important;
+    padding: 10px 16px !important;
   }
   .ask-examples {
     grid-template-columns: 1fr 1fr;
@@ -473,14 +434,11 @@ h3 + .ask-ops {
     padding-block: 14px 10px;
   }
   .ask-foot {
-    padding-block: 0 !important;
+    padding-block: 6px !important;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .ask[open] {
     animation: none;
-  }
-  .ask-switch i::after {
-    transition: none;
   }
 }

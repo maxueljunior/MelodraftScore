@@ -5,6 +5,7 @@ import { MENUS, type MenuEntry } from '../../leve/src/menuData';
 import { buildCatalog, entryOfItem } from '../../leve/src/ask/askCatalog';
 import { THEMES } from '../../leve/src/ask/askData';
 import { mix, type Guess } from '../../leve/src/ask/askMix';
+import { mayComeAhead } from '../../leve/src/ask/askAhead';
 import { AskModel } from '../../leve/src/ask/askModel';
 import { AskWords, itemSaid } from '../../leve/src/ask/askWords';
 import { placeOf } from '../../leve/src/ask/askPlaces';
@@ -90,5 +91,17 @@ describe('what the search can open', () => {
       if (place && 'command' in place) expect(main.includes(`'${place.command}'`) || main.includes(`  ${place.command}: {`), place.command).toBe(true);
       if (place && 'panel' in place && place.panel === 'palettes' && entry.id !== 'p-adicionar') expect(palettes, entry.id).toContain(`['${entry.path.en[1]}', `);
     }
+  });
+});
+
+describe('the AI downloaded ahead (askAhead.ts)', () => {
+  it('only where 17 MB cost the person nothing', () => {
+    expect(mayComeAhead({ effectiveType: '4g' }, false)).toBe(true);
+    expect(mayComeAhead(undefined, false)).toBe(true); // Firefox and Safari on a computer
+    expect(mayComeAhead({ effectiveType: '4g', type: 'wifi' }, true)).toBe(true);
+    expect(mayComeAhead({ effectiveType: '4g', type: 'cellular' }, true)).toBe(false);
+    expect(mayComeAhead(undefined, true)).toBe(false); // an iPhone does not say
+    expect(mayComeAhead({ effectiveType: '3g', type: 'wifi' }, true)).toBe(false);
+    expect(mayComeAhead({ effectiveType: '4g', saveData: true }, false)).toBe(false);
   });
 });
