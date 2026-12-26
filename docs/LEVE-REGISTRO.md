@@ -9394,3 +9394,17 @@ O 2/4 que sai 4/4 com as barras no lugar, e o 6/8 contra o 12/8, que nem uma pes
 **Não provado:** o tempo no servidor (a escolha é só uma conta sobre as notas, sem programa novo); a imagem montada do zero (aqui, o código novo foi posto na imagem do L23o6, com o YourMT3+ ao lado); e um iPhone de verdade.
 
 **Como refazer.** O começo de `tools/leve/conversao/l41b_escolha.py`; as saídas ficam em `.cache/leve/l41/out/l41b` (fora do Git).
+
+## L46. As novidades de cada versão: o pedido (2026-12-26)
+
+**Decisão do usuário.** Mostrar às pessoas que o app está vivo e recebe manutenção. É o último item da fila que roda sozinho.
+
+- **O aviso:** pequeno, no canto, sem travar a tela nem pegar o foco; de 2 a 4 frases, com "Ver tudo" e "Fechar". Aparece uma vez por versão e por aparelho. Quem abre o app pela primeira vez não o vê. Não aparece com outro aviso na tela (o de versão nova, o do Analytics), nem durante a escrita, a reprodução ou uma conversão.
+- **A página Ajuda > Novidades** guarda todas as versões, da mais nova para a mais antiga.
+- **Os números:** a primeira é a 1.1; novidade sobe para 1.2, 1.3; conserto pequeno, 1.2.1. Publicação só com ajuste interno não ganha aviso.
+- **Os textos:** só o que a pessoa percebe, nos sete idiomas; nada de programação, nenhum nome de quem relatou ou sugeriu, nem o nome MuseScore.
+- **Depois de pronto,** `docs/PUBLICAR.md` diz que toda publicação com novidade leva o texto dela, e um teste falha se faltar algum idioma.
+
+**Novidades a contar, em português** (cada publicação acrescenta aqui as suas, só depois de estarem no ar):
+
+- (nenhuma ainda; a primeira lista sai do L40d: L34, L23k5, L41b, L43, L43d e L45)

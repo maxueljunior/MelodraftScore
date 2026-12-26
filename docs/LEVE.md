@@ -89,6 +89,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
+- [ ] **L46. As novidades de cada versão [Opus]**: um aviso pequeno no canto, uma vez por versão, e a página Ajuda > Novidades (registro, L46).
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: no Chromium e no WebKit está visto no site: o aviso (L39d) e a recuperação sozinha (L40c), em 1278 aberturas. Falta o iPhone.
 - [ ] **T1. As Paletas também em lista, com ícone e nome (com o usuário: só quando ele pedir) [Opus]**: **só no branch `teste/ideias`, nunca no `main`**: é para um usuário testar (antes, ler o registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim (com o usuário: só quando ele pedir) [Opus, high]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
@@ -100,7 +101,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
-- 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L35, o orquestrador para.
+- 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L46, o orquestrador para.
 - 2026-12-24 (usuário): primeiro o apoio por Pix e por Ko-fi (feitos e no ar); depois, o áudio (o mais perto de 95% que der), com o L42 e o L42b logo depois do L41; depois, a foto e o PDF.
 - 2026-12-23 (usuário): os arquivos do "Ruim" não treinam nenhuma IA.
 - 2026-12-24 (usuário): para comparar programas de áudio (L40, L41 e L34), valem também músicas difíceis, num conjunto à parte, com número próprio e gabarito confiável, escolhidas antes de ver os resultados; "não entra se piorar algum" vale nele também.
