@@ -7839,3 +7839,50 @@ the demos the same, 49.1 / 37.9 and 52.5 / 39.0, and no meter of the page is wor
 Time and memory, in a container of this computer with 4 processors, 10 minutes of audio with 4,208 notes: the meter takes 0.7 s more on
 Beat This!'s beats and 0.1 s on the others'; 51 to 60 MB. A piano of 10 minutes, whole: 653 s, 56 of them for the beats and the file; the
 container's peak, 1,915 MB, is while Transkun listens (1,427 MB after it, with Beat This! in a process of its own).
+
+### L45: the instrument that changes in a MusicXML file opened again (2026-12-26)
+
+**The desktop [run].** MuseScore Studio 4.7.6 (`MuseScore4.exe -o`, `.ini` restored, same hash), a score of marching snare, tenor drums,
+bass drums and cymbals to `.musicxml` and that file to `.mscx`: ophicleide, drumset, drumset, bugle. The file is the one the light
+version writes. In the light version before: ophicleide, drumset, drumset, tuba. The sound is chosen by the instrument's id
+(PlaybackSetupDataResolver), so a wrong id is another sound.
+
+**Why.** ExportMusicXml writes each drum of a drumset as a `<score-instrument>` (id, the pitch plus one; the name, not translated), with no
+`instrument-sound`; importmusicxmlpass2.cpp, `setPartInstruments`, made the instrument from the first one, by `combinedTemplateSearch`
+(name "Buzz", program 57). For the pitched ones, it takes the first template with the track name; `setMidiProgram` makes the bank 0.
+
+**Patch 0055**, only for files whose `<software>` is MuseScore. A drumset: the template with the most drums in common (pitch and name), more than
+half of the drums of both; ties by the program, the part's name and its abbreviation. A pitched one: of the templates with the track name and
+sound id, by the part's name, abbreviation, transposition and program. The first try also took the nameless templates others are made from
+(`double-bass`) for a part with no name: 214 files changed, found by the comparison of the 893, and fixed.
+
+**All 616 instruments** (`check-instruments.mjs`, the engine before > now; what differs after the round trip):
+
+| | English | Portuguese | written in Portuguese, read in English |
+|---|---|---|---|
+| 508 pitched: id | 41 > 9 | 41 > 9 | 106 > 105 |
+| channels' bank | 37 > 0 | 37 > 0 | 41 > 9 |
+| channels' program | 1 > 0 | 1 > 0 | 5 > 5 |
+| sound (PlaybackSetupData) | 3 > 1 | 4 > 1 | 69 > 69 |
+| 108 with a drumset: id | 37 > 0 | 72 > 0 | 39 > 2 |
+| channels' bank | 15 > 0 | 21 > 0 | 16 > 0 |
+| channels' program | 11 > 0 | 16 > 0 | 11 > 0 |
+| sound | 37 > 0 | 72 > 0 | 39 > 2 |
+| a drum's stem | 69 > 0 | 37 > 0 | 69 > 0 |
+| a drum's shortcut, or its place in the panel | 108 > 0 | 108 > 0 | 108 > 0 |
+
+Left: `eb-alto-ophicleide`, `bb-bass-ophicleide`, `bouzouki-4-course`, `ren.-tenor-lute-6` to `-10-course`, `baroque-lute-13-course` (its sound
+too). Not counted: the staff type's name (98 percussion, 16 tablatures, as before), and the sound id that 10 templates without one get.
+
+**Other files.** 893 MusicXML files (MuseScore's tests and ours; without `mozart-k581.md.musicxml`, which never opens, L4p), the instruments,
+sounds, notes and the rest of the score of both engines: 874 the same; 15 changed, all written by MuseScore (0.7 to 4.7.6); 4 differ in the order of
+spanners or events, which two readings by the engine of before also do. `compare-engines.mjs`: 3057 files,
+3054 the same, 3 the same things in another order (one is an `.mscx`). The `musicxml` part: 844,198 to 848,452 bytes, 187,212 to 188,591 with Brotli.
+
+**Other formats [run], not fixed (L45b).** Every instrument with a note, written and opened again; wrong id / wrong sound:
+
+| | 508 pitched | 108 with a drumset |
+|---|---|---|
+| MIDI | 419 / 388 | 71 / 71 |
+| MEI | 247 / 180 | 106 / 106 |
+| MNX | 485 / 484 (22 do not open or are not written) | 107 / 107 |

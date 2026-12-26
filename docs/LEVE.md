@@ -69,10 +69,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L45. O instrumento que muda no MusicXML [Opus, high]**: relato de um usuário (2026-12-26): percussão de fanfarra exportada em `.mxl` e reaberta volta escrita igual, mas toca com outros sons (registro, L45).
 - [ ] **L41b. Escolher os instrumentos antes de converter o áudio [Opus, high]**: pedido de quem usou; com o MT3 e o YourMT3+ juntos (registro, L44 e L41).
 - [ ] **L43d. O envio que chega quebrado, de um iPad [Opus, high]**: 10 de 15 tentativas de uma pessoa, no Safari, em PDF e em foto; o serviço responde `bad_request`, e o app não tenta de novo (registro, L43d).
-- [ ] **L40d. A publicação do ritmo e do compasso [Opus, high]**: o L34 com o L23k5 (imagem e volume `beats`; vai como está no `compose.yml`: a voz e o piano ligados, os outros instrumentos não, porque as demos pioram), o L41b, o L43, o L45 (os dois, só o app) e o L43d. O passo a passo: registro, L23k5.
+- [ ] **L40d. A publicação do ritmo e do compasso [Opus, high]**: o L34 com o L23k5 (imagem e volume `beats`; vai como está no `compose.yml`: a voz e o piano ligados, os outros instrumentos não, porque as demos pioram), o L41b, o L43 e o L45 (os dois, só o app; o L45 muda o motor, que a publicação recompila: o que conferir está no registro, L45) e o L43d. O passo a passo: registro, L23k5.
 - [ ] **L23k6. Os outros instrumentos no ritmo novo [Opus, xhigh]**: com o L23k5, na prova nada cai e as barras certas vão de 24% para 64% (em gravações, de 19% para 39%), mas as demos do MuseScore pioram (`coral`, em 9/8, vira 3/4): por isso está desligado. Também a barra do piano tocado por gente, ainda fora do lugar em 7 de 10, e a da voz (registro, L23k5). Pede música nova.
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 (coro e teclado) parecem largas demais, e o caso `Dawn`; provar em música nova (registro, L41); e o tempo que falta, que pula no primeiro trecho (L40c).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
