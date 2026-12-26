@@ -97,7 +97,7 @@ import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, 
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
 import { modelAhead } from './ask/askAhead';
-import { askTitle } from './ask/askOpen';
+import { askShort, askTitle, HINTS } from './ask/askOpen';
 
 // Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
 // does not come is asked for again here, and said (pieces.ts, notice.ts)
@@ -119,6 +119,7 @@ const statusLine = $('#status');
 const toast = $('#toast');
 const zoomBox = $<HTMLInputElement>('#zoom-level');
 const narrow = matchMedia('(max-width: 1100px)');
+const phone = matchMedia('(max-width: 600px)');
 
 /** Item L11: the guide "Your first score" (guide.ts), once downloaded; what the app does is told to it. */
 let guide: typeof import('./guide') | null = null;
@@ -7368,11 +7369,30 @@ async function openAsk(): Promise<void> {
 }
 const askOpen = $<HTMLButtonElement>('#ask-open');
 if (askTitle(lang)) {
-  askOpen.querySelector('span')!.textContent = askOpen.title = askTitle(lang)!;
-  askOpen.setAttribute('aria-label', askTitle(lang)!);
+  askOpen.querySelector('.ask-full')!.textContent = askOpen.title = askTitle(lang)!;
+  askOpen.querySelector('.ask-short')!.textContent = askShort(lang);
+  // (its name has the words shown on a phone too: who speaks to the device says what is written)
+  askOpen.setAttribute('aria-label', `${askTitle(lang)} ${askShort(lang)}`);
   askOpen.hidden = false;
-  askOpen.addEventListener('click', () => void openAsk());
+  askOpen.addEventListener('click', () => {
+    keepGuideStore({ askHint: HINTS[lang]!.length });
+    void openAsk();
+  });
   modelAhead();
+  // On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over the guide or a
+  // dialog, and, as the guide, not in a browser driven by a test that does not ask for it.
+  let hinted = !!navigator.webdriver && !localStorage.getItem('leve.askHintTest');
+  view.watch((change) => {
+    if (change.kind !== 'show' || hinted) return;
+    hinted = true;
+    setTimeout(() => {
+      const shown = guideStore().askHint ?? 0;
+      const hint = HINTS[lang]![shown];
+      if (!hint || !phone.matches || app.dataset.area !== 'score' || document.querySelector('dialog[open], .guide')) return;
+      keepGuideStore({ askHint: shown + 1 });
+      void import('./ask/askHint').then(({ showHint }) => showHint(askOpen, [askTitle(lang)!, hint]));
+    }, 1500);
+  });
 }
 
 // --- Item L10s: Playback setup and the workspaces (playbackSetup.ts, workspaces.ts, workspacesDialog.ts)
@@ -7865,9 +7885,10 @@ narrow.addEventListener('change', () => {
 // Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
 
 const GUIDE_STORE = 'leve.guide';
-/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own,
- *  so what the app keeps in the browser stays as the cookie policy lists it) */
-type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1 };
+/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own; item L45:
+ *  `askHint`, how many times the search's button said what it is for) so what the app keeps in the browser stays as the
+ *  cookie policy lists it */
+type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1; askHint?: number };
 function guideStore(): GuideStore {
   try {
     return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;

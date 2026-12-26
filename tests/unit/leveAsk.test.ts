@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MENUS, type MenuEntry } from '../../leve/src/menuData';
 import { buildCatalog, entryOfItem } from '../../leve/src/ask/askCatalog';
 import { THEMES } from '../../leve/src/ask/askData';
+import { HINTS } from '../../leve/src/ask/askOpen';
 import { mix, type Guess } from '../../leve/src/ask/askMix';
 import { mayComeAhead } from '../../leve/src/ask/askAhead';
 import { AskModel } from '../../leve/src/ask/askModel';
@@ -77,6 +78,11 @@ describe('the small model', async () => {
     for (const { examples } of [ASK_TEXTS.pt, ASK_TEXTS.en]) {
       expect(examples.length).toBe(right.length);
       examples.forEach((text, i) => expect(ask(text).found.map((entry) => entry.id), text).toContain(right[i]));
+    }
+  });
+  it('answers the examples its button gives on a phone', () => {
+    for (const list of [HINTS.pt!, HINTS.en!]) {
+      expect(list.map((text) => ask(text.replace(/^(Ex\.:|E\.g\.) /, '')).found[0]?.id)).toEqual(['transpose', 'lyrics', 'time-delete']);
     }
   });
   it.each(['fermata', 'fermatta', 'onde fica a fermata', 'como faz a fermata', 'fermata na pausa', 'add a fermata here', 'pause sign over the note'])('the fermata is not an articulation: "%s"', (text) => {

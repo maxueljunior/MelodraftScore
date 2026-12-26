@@ -190,6 +190,47 @@ test.describe('light version, the search "What do you want to do?"', () => {
     });
   }
 
+  test('on small screens the button says in words what it is for, and on a phone it opens for a moment in the top bar, not over the score', async () => {
+    const touch = { hasTouch: true, isMobile: true };
+    for (const [width, height, short] of [[320, 568, true], [360, 740, true], [390, 844, true], [820, 1180, false], [844, 390, false]] as const) {
+      const { page } = await start({ ...touch, viewport: { width, height } });
+      const button = page.locator('#ask-open');
+      await expect(button).toHaveText(/O que você quer fazer\?/, { useInnerText: true });
+      await page.locator('#file').setInputFiles(TRIUMPH);
+      await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
+      await expect(button).toHaveText(short ? 'Como faço?' : 'O que você quer fazer?', { useInnerText: true });
+      await expect(button).toHaveAccessibleName(/Como faço\?/);
+      const words = button.locator(short ? '.ask-short' : '.ask-full');
+      expect(await words.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth), `${width}: cut`).toBeLessThanOrEqual(0);
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+      const title = page.locator('.head .title-sel');
+      if (short) expect((await title.boundingBox())!.width, `${width}: the score's name`).toBeGreaterThanOrEqual(60);
+      expect(await page.locator('.head').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      await page.context().close();
+    }
+    // the first visits: the whole question, an example, and back; the score stays where it is; used once, it does not come again
+    const { page, errors } = await start({ ...touch, viewport: { width: 390, height: 844 } }, false, (p) => p.addInitScript(() => localStorage.setItem('leve.askHintTest', '1')));
+    const button = page.locator('#ask-open');
+    const hint = page.locator('.head[data-ask-hint]');
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(hint).toBeVisible({ timeout: 15_000 });
+    const desk = await page.locator('#score').boundingBox();
+    await expect(button).toHaveText('O que você quer fazer?', { useInnerText: true });
+    await expect(button).toHaveText('Ex.: mudar o tom', { useInnerText: true });
+    await expect(hint).toHaveCount(0);
+    await expect(button).toHaveText('Como faço?', { useInnerText: true });
+    expect(await page.locator('#score').boundingBox()).toEqual(desk);
+    await button.tap();
+    await expect(page.locator('#want-dlg')).toBeVisible();
+    await page.reload();
+    await page.locator('#file').setInputFiles(TRIUMPH);
+    await expect(page.locator('#play')).toBeEnabled();
+    await page.waitForTimeout(2500);
+    await expect(hint).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('in English too, and not offered yet in the other languages', async () => {
     const { page } = await start({ locale: 'en-US' });
     await open(page, ASK_TEXTS.en.modelReady);
