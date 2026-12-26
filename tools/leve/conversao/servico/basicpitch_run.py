@@ -102,10 +102,10 @@ def main(argv):
         if ON_BEATS and '--no-beats' not in argv:
             def before():
                 audio, _ = librosa.load(wav, sr=16000)
-                mt3_run.as_before(target, audio)
+                mt3_run.as_before(target, audio, lines=False)
 
             if by == 'game':
-                beats.place(source, target, before)  # (L34)
+                beats.place(source, target, before, meter=False)  # (L34; a voice says too little of its bar lines for L23k5's)
             else:
                 audio_in.say(step='beat')
                 before()

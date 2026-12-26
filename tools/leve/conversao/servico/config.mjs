@@ -145,8 +145,8 @@ export function settings(env = process.env) {
         others: { off: noYmt3, dir: env.YMT3_DIR || '/ymt3', url: env.YMT3_URL || '', retryS: n('YMT3_RETRY_S', 60), timeoutS: n('YMT3_TIMEOUT_S', 3600) },
         // Item L34: Beat This! for the rhythm of the audios in BEATS_FOR ("voice", "piano", "others", with commas), with its
         // weights in dir, a volume (beats.mjs). The rest, and all of them when it is empty, have the rhythm of before, without a
-        // new image. Only the voice is on: it is the one no set of music got worse for (docs/LEVE-REGISTRO.md, L34).
-        beats: { ...beatsFor(env.BEATS_FOR ?? 'voice'), dir: env.BEATS_DIR || '/beats', url: env.BEATS_URL || '', retryS: n('BEATS_RETRY_S', 60), timeoutS: n('BEATS_TIMEOUT_S', 1800) },
+        // new image. The voice and, since L23k5, the piano are on: no set of music got worse for them (docs/LEVE-REGISTRO.md).
+        beats: { ...beatsFor(env.BEATS_FOR ?? 'voice,piano'), dir: env.BEATS_DIR || '/beats', url: env.BEATS_URL || '', retryS: n('BEATS_RETRY_S', 60), timeoutS: n('BEATS_TIMEOUT_S', 1800) },
         // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
         // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with
         // the token (respostas.mjs); without one, nobody reads them through the service.

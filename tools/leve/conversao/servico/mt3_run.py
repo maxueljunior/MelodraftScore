@@ -396,7 +396,34 @@ def subdivision(spans, beats, near=0.05):
     return thirds, quarters, float(phase if phase < 0.5 else phase - 1)
 
 
-def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
+def heard_lines(events, beats, compound, count):
+    """Item L23k5: what the network of meter.py says of the meter on these beats, which stay (rhythm.lines_on): (the beats of a
+    measure, one which begins a measure). None when that is what is written anyway, or when it cannot say.
+    events: (seconds, track, message) as on_beats reads them."""
+    import numpy as np
+
+    notes, opened = [], {}
+    for sec, ti, msg in sorted(events, key=lambda e: e[0]):
+        key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
+        if msg.type == 'note_on' and msg.velocity > 0:
+            opened[key] = sec, msg.velocity
+        elif msg.type in ('note_on', 'note_off') and key in opened:
+            begin, level = opened.pop(key)
+            notes.append((begin, sec, float(msg.note), float(level), msg.channel == 9))
+    if not notes:
+        return None
+    last = beats[-1] - beats[-2]
+    after = max(0, int(np.ceil((max(n[1] for n in notes) - beats[-1]) / last))) + 1
+    try:
+        import rhythm
+
+        return rhythm.lines_on(notes, np.append(beats, beats[-1] + last * np.arange(1, after + 1)), compound, count)
+    except Exception as e:  # (whatever it is, there is the meter of before)
+        print(f'the meter as before: {type(e).__name__}', file=sys.stderr)
+        return None
+
+
+def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True, lines=True):
     """Item L23k (c): the MIDI source with the notes on the beats of the audio. MT3 writes its MIDI at 120 BPM, so the
     bar lines and the beats of the score fell anywhere, and the importer took it for a human performance and found
     other beats by itself, from the notes (importmidi_quant.cpp, isHumanPerformance; importmidi_beat.cpp). Here each
@@ -405,7 +432,8 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
     reads the file as written, and writes one tempo marking (one tempo change per beat would be one marking per beat).
     Before the first beat and after the last, the nearest beat's length goes on. Fewer than two beats: unchanged.
     Since L23k4 (meter=True), the measure has 3 beats (3/4) or the beat is a dotted quarter in three eighths (12/8,
-    9/8) when the notes say so with confidence (bar_beats, subdivision); otherwise 4/4."""
+    9/8) when the notes say so with confidence (bar_beats, subdivision); otherwise 4/4. Since L23k5 (lines=True), the network
+    of meter.py may say another number of beats, and which beat is the first of a measure; the beats and the figures stay."""
     import mido
     import numpy as np
 
@@ -451,16 +479,24 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
         return (i + (sec - grid_times[i]) / (grid_times[i + 1] - grid_times[i])) * unit
 
     step = unit // grid
+    whole = lambda sec: int(round(tick(sec) / step)) * step  # noqa: E731
+    left_out, meters = 0, [(0, 3 * count, 8)] if unit != ppq else [(0, count, 4)] if count != 4 else []
+    heard = heard_lines(events, grid_times, unit != ppq, count) if meter and lines else None
+    if heard:
+        import rhythm
+
+        early = max(0, min(whole(sec) for sec, _, msg in events if msg.type == 'note_on' and msg.velocity > 0))
+        begin = early // unit
+        left_out, meters = rhythm.signatures((heard[1] - begin) % heard[0], heard[0], unit != ppq, early - begin * unit, unit)
+        left_out += begin * unit
     absolute = [[] for _ in src.tracks]
     quarter = float(np.median(np.diff(grid_times))) * ppq / unit
     absolute[0].append((0, mido.MetaMessage('set_tempo', tempo=int(round(quarter * 1e6)))))
-    if unit != ppq:
-        absolute[0].append((0, mido.MetaMessage('time_signature', numerator=3 * count, denominator=8)))
-    elif count != 4:
-        absolute[0].append((0, mido.MetaMessage('time_signature', numerator=count, denominator=4)))
+    for at, upper, lower in meters:
+        absolute[0].append((at, mido.MetaMessage('time_signature', numerator=upper, denominator=lower)))
     opened = {}
     for sec, ti, msg in events:
-        at = max(0, int(round(tick(sec) / step)) * step)
+        at = max(0, whole(sec) - left_out)
         key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
         if msg.type == 'note_on' and msg.velocity > 0:
             opened[key] = at
@@ -478,13 +514,13 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
     out.save(target)
 
 
-def as_before(target, audio):
-    """The rhythm of before L34, for a file whose steps are told (L27)."""
+def as_before(target, audio, lines=True):
+    """The rhythm of before L34, for a file whose steps are told (L27). lines: on_beats'."""
     import audio_in
 
     beats = find_beats(audio)
     audio_in.say(step='write')
-    on_beats(target, target, beats)
+    on_beats(target, target, beats, lines=lines)
 
 
 def main(argv):

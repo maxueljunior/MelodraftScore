@@ -6,10 +6,12 @@ or an eighth of the page), how loose the playing is, and the cut of each beat (h
 together: the choice which explains the notes with the least surprise, counted in nats. A loose player gets the simple
 rhythm, a tight one the fine rhythm, with no limit to set by hand. Only numpy and mido."""
 import collections
+import functools
 import math
 
 import numpy as np
 
+import meter
 import mt3_run
 
 FPS = 50
@@ -25,6 +27,12 @@ COMPOUND = {(): 1.5, (0,): 1.0, (0, 4, 8): 1.2, (0, 8): 1.5, (4, 8): 3.5, (8,): 
 OPTIONS = dict(sigmas=(0.01, 0.014, 0.02, 0.028, 0.04, 0.056, 0.08), cap=12.0, alpha=8.0, trip=1.0, fine=1.0, clash=6.0, turns=2,
                together=0.035, near=0.07, tight=(60.0, 300.0, 1000.0), center=120.0, spread=0.5, tempo=1.0, net=1.0, notes=1.5,
                gap=1.0, tail=0.6)
+
+# Item L23k5: on the beats of before L34, which are often not the page's, how much likelier (a logarithm) another meter of
+# meter.py's has to be than the one there would be without it. The lowest with which no set of music gets worse; with less, more
+# of them come right, and some which were right do not
+SURE = 11.5
+NO_NET = 1.5  # what stands for the score of the beats when Beat This! has not heard them
 
 
 # ---------------------------------------------------------------- the beats
@@ -107,8 +115,9 @@ def together(starts, near=0.035):
     return np.array([np.median(g) for g in groups]), of
 
 
-def _priors(table, trip, fine):
-    out = np.empty(4096)
+@functools.lru_cache(maxsize=4)
+def _priors(compound, trip, fine):
+    table, out = COMPOUND if compound else SIMPLE, np.empty(4096)
     for mask in range(4096):
         parts = tuple(p for p in range(12) if mask >> p & 1)
         out[mask] = table.get(parts, 7.0 + 0.7 * len(parts)) + (trip if any(p % 3 for p in parts) else 0) + (fine if any(p % 6 == 3 for p in parts) else 0)
@@ -131,7 +140,7 @@ def grid(centers, times, compound, o):
     low = beat.min()
     b, n = beat - low, int(beat.max() - low + 1)
     cuts = (1, 3, 6) if compound else (1, 2, 4, 3)
-    prior = _priors(COMPOUND if compound else SIMPLE, 0 if compound else o['trip'], o['fine'])
+    prior = _priors(compound, 0 if compound else o['trip'], o['fine'])
     parts, errors, masks, clashes = [], [], [], []
     for g in cuts:
         k = np.clip(np.round((x - beat) * g), 0, g).astype(int)
@@ -169,8 +178,9 @@ def is_compound(spans, beats):
     return thirds >= mt3_run.TERNARY_MIN and thirds >= mt3_run.TERNARY_RATIO * quarters
 
 
-def weigh(spans, score, options=None):
-    """Every level the beats may be at, each with what it says of the notes: [{name, beats, compound, bpm, ...}]."""
+def weigh(spans, score, options=None, both=False):
+    """Every level the beats may be at, each with what it says of the notes: [{name, beats, compound, bpm, ...}]. both: each one
+    cut in two and in three, for meter.py to choose (told: the one is_compound says)."""
     o = {**OPTIONS, **(options or {})}
     starts = [a for a, _ in spans]
     centers, of = together(starts, o['together'])
@@ -189,11 +199,15 @@ def weigh(spans, score, options=None):
             found = refine(found, starts, o['near'])
             if len(found) < 4:
                 continue
-            compound = is_compound(spans, found)
+            told = is_compound(spans, found)
             times = around(found, low, high)
-            nats, places, sigma, use = grid(centers, times, compound, o)
-            out.append({'name': name, 'tight': tight, 'beats': found, 'times': times, 'compound': compound, 'bpm': bpm,
-                        'nats': nats / max(1, len(centers)), 'net': net, 'places': places[of], 'sigma': sigma, 'cuts': use})
+            for compound in (False, True) if both else (told,):
+                if both and (bpm > 200 if compound else bpm < 36):
+                    continue
+                nats, places, sigma, use = grid(centers, times, compound, o)
+                way = {'name': name, 'tight': tight, 'beats': found, 'times': times, 'compound': compound, 'bpm': bpm, 'told': told == compound,
+                       'nats': nats / max(1, len(centers)), 'net': net, 'places': places[of], 'sigma': sigma, 'cuts': use}
+                out.append({**way, 'judge': judge(way, o)})
     return out
 
 
@@ -201,6 +215,17 @@ def judge(found, o):
     """The lower, the more likely. The speed is the one of the quarter: in three parts, one and a half to the beat."""
     speed = found['bpm'] * (1.5 if found['compound'] else 1)
     return o['notes'] * found['nats'] - o['net'] * found['net'] + o['tempo'] * (math.log2(speed / o['center']) / o['spread']) ** 2 / 2
+
+
+def readings(spans, score, o):
+    """What meter.py chooses from: each level cut in two and in three, at the looseness of the tempo which fits it best; the best
+    one for judge() first."""
+    best = {}
+    for way in weigh(spans, score, o, both=True):
+        key = way['name'], way['compound']
+        if key not in best or way['judge'] < best[key]['judge']:
+            best[key] = way
+    return sorted(best.values(), key=lambda w: w['judge'])
 
 
 def ends(starts, stops, places, times, compound, o):
@@ -223,23 +248,62 @@ def ends(starts, stops, places, times, compound, o):
     return out
 
 
-def choose(spans, score, options=None):
-    """The chosen level, with the start and the end of each note in beats from the first one of the page; None if there is none."""
+def choose(spans, score, options=None, more=None):
+    """The chosen way, with the start and the end of each note in beats from the first one of the page; None if there is none.
+    more: (pitch, level, drum) of the notes, arrays, and the network's score of a bar line in each frame; with them, meter.py
+    chooses the way, the meter and the first bar line. Without: what is_compound and bar_beats say, from the first note's beat."""
     o = {**OPTIONS, **(options or {})}
-    ways = weigh(spans, score, o)
+    ways = readings(spans, score, o) if more else weigh(spans, score, o)
     if not ways:
         return None
-    return finish(spans, min(ways, key=lambda w: judge(w, o)), o)
+    if not more:
+        return finish(spans, min(ways, key=lambda w: w['judge']), o)
+    *notes, down = more
+    way, count, line = meter.choose(ways, (*np.array(spans, float).T, *notes), score, down)
+    return finish(spans, ways[way], o, count, line)
 
 
-def finish(spans, way, o):
+def lines_on(notes, times, compound, count):
+    """For the rhythm of before L34 (mt3_run.on_beats), whose beats stay: the beats of a measure and the first beat of one, by
+    meter.py, which has no scores of Beat This! there. None when it is what that rhythm would write anyway: `count`, from the
+    first of times. notes: [(start, end, pitch, level, drum)]."""
+    o = OPTIONS
+    starts, *others = (np.array(v) for v in zip(*sorted(notes)))
+    centers, of = together(starts, o['together'])
+    if len(centers) < 4:
+        return None
+    nats, places, sigma, use = grid(centers, times, compound, o)
+    way = {'times': times, 'compound': compound, 'bpm': 60 / float(np.median(np.diff(times))), 'told': True, 'judge': 0.0, 'net': NO_NET,
+           'nats': nats / len(centers), 'places': places[of], 'sigma': sigma, 'cuts': use}
+    first = math.floor(way['places'].min() + 1e-6)
+    own = 0, count, -first % count
+    _, *new = meter.choose([way], (starts, *others), None, None, own, SURE)
+    return None if tuple(new) == own[1:] else (new[0], first + new[1])
+
+
+def finish(spans, way, o, count=None, line=0):
+    """line: the first beat, from the first note's, which begins a measure."""
     starts, stops = np.array([a for a, _ in spans]), np.array([z for _, z in spans])
     way = dict(way)
     stop = ends(starts, stops, way['places'], way['times'], way['compound'], o)
     first = math.floor(way['places'].min() + 1e-6)
     way['starts'], way['stops'] = way['places'] - first, stop - first
-    way['count'] = mt3_run.bar_beats(spans, way['beats'])
+    way['count'], way['line'] = count or mt3_run.bar_beats(spans, way['beats']), line
     return way
+
+
+def signatures(line, count, compound, early, unit):
+    """(the ticks left out before the first note, the meters of the file [(tick, upper, lower)]). line: the first beat which begins
+    a measure. What comes before it is a measure of its own, shorter, which the importer writes as a pickup
+    (tryCreatePickupMeasure): from the first note, `early` ticks after its beat, or from that beat when what is left is not in
+    sixteenths. A file in 4/4 says nothing."""
+    whole = (3 * count, 8) if compound else (count, 4)
+    if not line:
+        return 0, [] if whole == (4, 4) else [(0, *whole)]
+    skip = 0 if early % (PPQ // 4) else early
+    long = line * unit - skip
+    lower = next(d for d in ((8, 16) if compound else (4, 8, 16)) if long * d % (4 * PPQ) == 0)
+    return skip, [(0, long * lower // (4 * PPQ), lower), (long, *whole)]
 
 
 # ---------------------------------------------------------------- the MIDI
@@ -281,10 +345,10 @@ def write(target, src, notes, others, way):
     out = [[] for _ in src.tracks]
     quarter = float(np.median(np.diff(way['times']))) * PPQ / unit
     out[0].append((0, 0, 0, mido.MetaMessage('set_tempo', tempo=int(round(quarter * 1e6)))))
-    if way['compound'] or way['count'] != 4:
-        upper, lower = (3 * way['count'], 8) if way['compound'] else (way['count'], 4)
-        out[0].append((0, 0, 1, mido.MetaMessage('time_signature', numerator=upper, denominator=lower)))
-    at = lambda beats: int(round(beats * unit))  # noqa: E731
+    skip, meters = signatures(way['line'], way['count'], way['compound'], int(round(way['starts'].min() * unit)), unit)
+    for tick, upper, lower in meters:
+        out[0].append((tick, 0, 1, mido.MetaMessage('time_signature', numerator=upper, denominator=lower)))
+    at = lambda beats: int(round(beats * unit)) - skip  # noqa: E731
     lines = collections.defaultdict(dict)  # {(track, channel, key): {start: (stop, note)}}: one key sounds once at a time
     for note, start, stop in zip(notes, way['starts'], way['stops']):
         line = lines[note[2], note[3].channel, note[3].note]
@@ -315,12 +379,16 @@ def write(target, src, notes, others, way):
     midi.save(target)
 
 
-def on_beats(source, target, score, options=None):
-    """The MIDI source with its notes on the beats and in the figures heard. False, and nothing written, when there are no beats."""
+def on_beats(source, target, scores, options=None):
+    """The MIDI source with its notes on the beats and in the figures heard. False, and nothing written, when there are no beats.
+    scores: of a beat and of a bar line (beats.py); of a beat alone, the meter is the one of before L23k5."""
     src, notes, others = read(source)
+    score, down = scores if np.ndim(scores) == 2 else (scores, None)
     if len(notes) < 4 or score is None or len(score) < FPS:
         return False
-    way = choose([(n[0], n[1]) for n in notes], score, options)
+    more = None if down is None else (np.array([n[3].note for n in notes], float), np.array([n[3].velocity for n in notes], float),
+                                      np.array([n[3].channel == 9 for n in notes], bool), down)
+    way = choose([(n[0], n[1]) for n in notes], score, options, more)
     if way is None:
         return False
     write(target, src, notes, others, way)

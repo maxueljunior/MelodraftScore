@@ -91,7 +91,7 @@ RUN mkdir /ymt3 && chown conv /ymt3
 RUN mkdir /beats && chown conv /beats
 # (these last, L28: a change to the service is then a small download for the server)
 COPY --chmod=755 run-engine.sh /app/
-COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs feedbackFiles.mjs totals.mjs refusals.mjs progress.mjs weights.mjs game.mjs ymt3.mjs beats.mjs probe.py homr_run.py transkun_run.py mt3_run.py mt3_logmel.py both_run.py ymt3_run.py join_notes.py basicpitch_run.py game_run.py audio_in.py confidence.py beats.py rhythm.py /app/
+COPY server.mjs config.mjs address.mjs files.mjs queue.mjs feedback.mjs feedbackFiles.mjs totals.mjs refusals.mjs progress.mjs weights.mjs game.mjs ymt3.mjs beats.mjs probe.py homr_run.py transkun_run.py mt3_run.py mt3_logmel.py both_run.py ymt3_run.py join_notes.py basicpitch_run.py game_run.py audio_in.py confidence.py beats.py rhythm.py meter.py meter.npz /app/
 USER conv
 ENV NODE_ENV=production WORK_DIR=/work FEEDBACK_DIR=/feedback GAME_DIR=/game YMT3_DIR=/ymt3 BEATS_DIR=/beats PORT=8000 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 EXPOSE 8000

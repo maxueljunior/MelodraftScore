@@ -589,7 +589,9 @@ def run(name, tracker, code, notes, opts, sets):
             which = 'fold' if tracker == 'final0' and item['set'].startswith('asap_') else tracker
             found = np.load(beats_path(which, item))
             if opts.get('score'):  # (rhythm.py: the scores of the network, not its beats)
-                mt3_run.on_beats(source, base + '.mid', np.concatenate([np.full(round(before * 50), -5.0), found['beat'].astype(float)]), {k: v for k, v in opts.items() if k != 'score'})
+                scores = np.pad(np.array([found['beat'], found['down']], float), ((0, 0), (round(before * 50), 0)), constant_values=-5.0)
+                scores = scores[0] if item['what'] == 'voice' else scores  # (as the service: L23k5)
+                mt3_run.on_beats(source, base + '.mid', scores, {k: v for k, v in opts.items() if k != 'score'})
                 args.append((base + '.mid', base + '.musicxml'))
                 heard[item['set'], item['name']] = base + '.musicxml'
                 if os.path.exists(base + '.musicxml'):
@@ -696,8 +698,9 @@ def same():
     for key in (('demos', 'cordas'), ('trechos', 'm68_01'), ('metais_reais', 'Drese_JesuGehVoran'), ('simples', 'm3_dona_straight')):
         audio, _ = librosa.load(os.path.join(CACHE, items[key]['audio']), sr=22050, mono=True)
         far = float((LogMelSpect()(torch.from_numpy(audio)) - service.spectrogram(audio)).abs().max())
-        ours, theirs = service.scores(audio), np.load(beats_path('final0', items[key]))['beat'].astype(float)
-        print(*key, f'spectrogram within {far:.5f}, scores within {np.abs(ours - theirs).max():.4f} (kept in 16 bits), the same beats: {np.array_equal(rhythm.steady(ours), rhythm.steady(theirs))}')
+        (ours, down), kept = service.scores(audio), np.load(beats_path('final0', items[key]))
+        theirs, lines = kept['beat'].astype(float), kept['down'].astype(float)
+        print(*key, f'spectrogram within {far:.5f}, scores within {np.abs(ours - theirs).max():.4f} and {np.abs(down - lines).max():.4f} (kept in 16 bits), the same beats: {np.array_equal(rhythm.steady(ours), rhythm.steady(theirs))}')
 
 
 def table(names, sets, columns=None):

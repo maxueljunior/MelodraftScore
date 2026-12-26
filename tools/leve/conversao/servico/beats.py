@@ -2,8 +2,8 @@
 # for the audio programs of the service, and the notes of their MIDI put on them (rhythm.py). For which of them, the service
 # says (BEATS_FOR in config.mjs): it gives the weights to those only.
 #   /opt/mt3/bin/python beats.py <audio> <scores.npy>
-# writes how much the network thinks of each 20 ms that a beat is there. It is a program of its own, in MT3's environment:
-# Transkun's has not what it needs, and when it fails, or its memory ends, the score is still there.
+# writes how much the network thinks of each 20 ms that a beat is there, and that a bar line is (L23k5). It is a program of its
+# own, in MT3's environment: Transkun's has not what it needs, and when it fails, or its memory ends, the score is still there.
 #
 # The code is github.com/CPJKU/beat_this, commit b95c8ab (MIT), in BEATS_SRC, and the weights its "final0" checkpoint, which are
 # MIT too since that commit (its README, "License"). Of its inference.py, the audio is read here by the service's own reader,
@@ -59,8 +59,9 @@ def load():
 
 
 def scores(audio):
-    """The score of a beat in each frame. The audio goes in pieces of 30 s which overlap a little, and the first one's word
-    counts where two meet (inference.py's split_predict_aggregate, keep_first), so that a long one takes no more memory."""
+    """The scores of a beat and of a bar line in each frame, [2, frames]. The audio goes in pieces of 30 s which overlap a
+    little, and the first one's word counts where two meet (inference.py's split_predict_aggregate, keep_first), so that a long
+    one takes no more memory."""
     import numpy as np
     import torch
     import torch.nn.functional as F
@@ -70,13 +71,14 @@ def scores(audio):
     starts = np.arange(-BORDER, frames - BORDER, CHUNK - 2 * BORDER)
     if frames > CHUNK - 2 * BORDER:
         starts[-1] = frames - (CHUNK - BORDER)
-    out = np.full(frames, -1000.0, np.float32)
+    out = np.full((2, frames), -1000.0, np.float32)
     with torch.inference_mode():
         for start in starts[::-1]:
             piece = spect[max(start, 0):min(start + CHUNK, frames)]
             piece = F.pad(piece, (0, 0, max(0, -start), max(0, min(BORDER, start + CHUNK - frames))))
-            heard = model(piece[None])['beat'][0].float().numpy()[BORDER:-BORDER]
-            out[start + BORDER:start + BORDER + len(heard)] = heard
+            both = model(piece[None])
+            heard = np.stack([both[k][0].float().numpy()[BORDER:-BORDER] for k in ('beat', 'downbeat')])
+            out[:, start + BORDER:start + BORDER + heard.shape[1]] = heard
     return out
 
 
@@ -103,9 +105,10 @@ def hear(source):
             return None, type(e).__name__
 
 
-def place(source, midi, before=None):
+def place(source, midi, before=None, meter=True):
     """The notes of the MIDI file put on the beats of the audio. Without the weights, or when it cannot be, `before` does what was
-    done before L34 (None, for a piano: nothing). Says which it was, for the service's log."""
+    done before L34 (None, for a piano: nothing). meter: with the meter and the bar lines of meter.py too (L23k5). Says which it
+    was, for the service's log."""
     import audio_in
 
     if not WEIGHTS and not before:
@@ -117,7 +120,7 @@ def place(source, midi, before=None):
             import rhythm
 
             audio_in.say(step='write')
-            why = None if rhythm.on_beats(midi, midi, heard) else 'no beats'
+            why = None if rhythm.on_beats(midi, midi, heard if meter else heard[0]) else 'no beats'
         except Exception as e:
             why = type(e).__name__
     if why and before:
@@ -146,7 +149,7 @@ def main(argv):
 
     source, target = argv
     audio = read(source)
-    np.save(target, scores(audio) if len(audio) > 1024 else np.zeros(0, np.float32))
+    np.save(target, scores(audio) if len(audio) > 1024 else np.zeros((2, 0), np.float32))
 
 
 if __name__ == '__main__':

@@ -1618,10 +1618,10 @@ describe('the weights of Beat This! (item L34)', () => {
     expect(beats.env('basicpitch')).toEqual({ BEATS_WEIGHTS: '' });
     expect(beats.tell()).toMatchObject({ by: 'before' });
     await beats.open();
-    // the voice alone, until the others are asked for
+    // the voice and the piano (L23k5), until the others are asked for
     const file = path.join(dir, 'beats.ckpt');
-    expect(beats.tell()).toEqual({ by: 'beat_this', for: ['basicpitch'] });
-    expect(['basicpitch', 'transkun', 'mt3'].map((e) => beats.env(e).BEATS_WEIGHTS)).toEqual([file, '', '']);
+    expect(beats.tell()).toEqual({ by: 'beat_this', for: ['basicpitch', 'transkun'] });
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => beats.env(e).BEATS_WEIGHTS)).toEqual([file, file, '']);
     const more = weights(url, { BEATS_DIR: dir, BEATS_FOR: 'voice, piano,others,nobody' });
     await more.open();
     expect(['basicpitch', 'transkun', 'mt3'].map((e) => more.env(e).BEATS_WEIGHTS)).toEqual([file, file, file]);
@@ -1671,12 +1671,13 @@ def place(weights, heard, fits):
     beats.hear = lambda source: heard
     def on_beats(source, target, scores):
         if isinstance(fits, Exception): raise fits
+        assert scores == 'beats' # (of a voice, without the bar lines: L23k5)
         return fits
     sys.modules['rhythm'] = types.SimpleNamespace(on_beats=on_beats)
     del said[:], done[:]
-    beats.place('a.wav', 'a.mid', lambda: done.append('as before'))
+    beats.place('a.wav', 'a.mid', lambda: done.append('as before'), meter=False)
     return [*said, *done]
-print(json.dumps([place('w', ([1], None), True), place('', None, True), place('w', (None, 'killed 9'), True), place('w', ([1], None), False), place('w', ([1], None), ValueError('x'))]))
+print(json.dumps([place('w', (['beats', 'lines'], None), True), place('', None, True), place('w', (None, 'killed 9'), True), place('w', (['beats', 'lines'], None), False), place('w', (['beats', 'lines'], None), ValueError('x'))]))
 del said[:]
 beats.WEIGHTS = ''
 beats.place('a.wav', 'a.mid')
@@ -1701,6 +1702,44 @@ def page(parts, loose=0.0, beats=16, bpm=100, silence=1.23):
 half, four, three = [0, 0.5], [0, 0.25, 0.5, 0.75], [0, 1 / 3, 2 / 3]
 print(json.dumps({'eighths': page([half, [0]]), 'loose eighths': page([half, [0]], 0.03), 'sixteenths': page([four, half, [0]]), 'some thirds': page([half, half, half, three]),
                   'thirds': page([three, three, [0, 2 / 3], [0]]), 'nothing to go by': rhythm.choose([(1.0, 1.5)], np.zeros(3)) is None}))
+`;
+// L23k5: a tune of 12 measures at 100 a minute, bass on the first beat of each and chords on the others, `lead` beats before the
+// first bar line: what the service says of its meter, and the one there was before; the network's numbers are the service's own
+const METER = `
+import contextlib, io, json, sys, types
+import numpy as np
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import meter, mt3_run, rhythm
+AIR = [72, 74, 76, 77, 79, 77, 76, 74, 72, 71, 72, 74]
+def tune(count, lead, thirds=False):
+    notes, total, parts = [], lead + 12 * count, [0, 1 / 3, 2 / 3] if thirds else [0, 0.5]
+    for b in range(total):
+        at, chord = (b - lead) % count, [(48, 64, 67), (53, 65, 69), (55, 65, 71), (48, 64, 67)][max(0, (b - lead) // count) % 4]
+        if at == 0: notes.append((b, min(count, 2), chord[0] - 12, 85))
+        elif b >= lead: notes += [(b, 0.9, p, 60) for p in chord[1:]]
+        for p in [0] if at == 0 or b == total - 1 else parts:
+            notes.append((b + p, 0.9 if at == 0 or b == total - 1 else parts[1], AIR[(b * 2 + (p > 0)) % 12] + 3 * (at == 0), 84 if at == 0 else 74))
+    return total, [(1 + b * 0.6, 1 + (b + d) * 0.6 - 0.02, float(p), float(v), False) for b, d, p, v in sorted(notes)]
+def heard(count, lead, thirds=False):
+    total, notes = tune(count, lead, thirds)
+    beat, line = np.full((2, 50 * (total + 4)), -6.0)
+    beat[np.round(50 * (1 + 0.6 * np.arange(total))).astype(int)] = 4
+    line[np.round(50 * (1 + 0.6 * np.arange(lead, total, count))).astype(int)] = 3
+    spans, (*_, pitch, level, drum) = [n[:2] for n in notes], [np.array(v) for v in zip(*notes)]
+    say = lambda w: [w['count'], w['line'], bool(w['compound'])]
+    return say(rhythm.choose(spans, beat, None, (pitch, level, drum, line))), say(rhythm.choose(spans, beat))
+def before(count, lead):  # (on the beats of before L34, the first of them one before the music)
+    total, notes = tune(count, lead)
+    events = [(s, 0, types.SimpleNamespace(type=t, velocity=int(v), note=int(p), channel=0)) for a, z, p, v, _ in notes for s, t in ((a, 'note_on'), (z, 'note_off'))]
+    return mt3_run.heard_lines(events, 1 + 0.6 * np.arange(-1, total), False, 4)
+out = {'waltz': heard(3, 0), 'waltz from its third beat': heard(3, 1), 'march from its fourth beat': heard(4, 1), 'nine eighths': heard(3, 0, True),
+       'before: waltz from its third beat': before(3, 1), 'before: a measure begins the page': before(4, 3)}
+meter.WEIGHTS = 'nowhere'
+meter.load.cache_clear()
+with contextlib.redirect_stderr(io.StringIO()) as said:
+    out['before: without the numbers'] = [before(3, 1), said.getvalue().strip()]
+out['written'] = [rhythm.signatures(*a) for a in ((0, 4, False, 0, 480), (0, 3, False, 0, 480), (1, 3, False, 0, 480), (1, 4, False, 240, 480), (1, 4, False, 160, 480), (1, 2, True, 480, 720), (3, 4, False, 360, 480))]
+print(json.dumps(out))
 `;
 const numpy = spawnSync(python, ['-c', 'import numpy']).status === 0;
 
@@ -1729,6 +1768,29 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of th
       'nothing to go by': true,
     });
   });
+
+  // Item L23k5
+  it.skipIf(!numpy)('has the meter and the first bar line that were played, a pickup too, and the ones of before when they cannot be told', () => {
+    expect(run(METER)).toEqual({
+      waltz: [[3, 0, false], [4, 0, false]],
+      'waltz from its third beat': [[3, 1, false], [4, 0, false]],
+      'march from its fourth beat': [[4, 1, false], [4, 0, false]],
+      'nine eighths': [[3, 0, true], [4, 0, true]],
+      'before: waltz from its third beat': [3, 2],
+      'before: a measure begins the page': null, // (as it is written anyway)
+      'before: without the numbers': [null, 'the meter as before: FileNotFoundError'],
+      // [the ticks left out, the meters of the file]: the pickup is a shorter measure, from its first note
+      written: [
+        [0, []],
+        [0, [[0, 3, 4]]],
+        [0, [[0, 1, 4], [480, 3, 4]]],
+        [240, [[0, 1, 8], [240, 4, 4]]],
+        [0, [[0, 1, 4], [480, 4, 4]]], // (a third of a beat: from the beat)
+        [480, [[0, 1, 8], [240, 6, 8]]],
+        [360, [[0, 9, 16], [1080, 4, 4]]],
+      ],
+    });
+  });
 });
 
 describe('the image GitHub builds', () => {
@@ -1736,7 +1798,7 @@ describe('the image GitHub builds', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'ymt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'beats.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py', 'beats.py', 'rhythm.py'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'beats.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py', 'beats.py', 'rhythm.py', 'meter.py', 'meter.npz'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too
