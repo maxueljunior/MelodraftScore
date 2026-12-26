@@ -120,6 +120,11 @@ export function refusedOf(refusal: Refusal, files: readonly { name: string }[]):
   }
 }
 
+/** Item L43d: whether the service had an answer for a form that did not come whole (empty, cut, with no file, or a file with
+ *  another size than it has here), and not for what the file is: it made no conversion of it, and it is worth sending again. */
+export const cameBroken = (status: number, error: unknown): boolean =>
+  status === 400 && (error === undefined || error === null || error === 'bad_request' || error === 'no_file');
+
 /** Whether the service counts those (GET /limits, since item L38c): an older one is told nothing. */
 export const countsRefusals = (body: unknown): boolean => (body as { refusals?: unknown } | null)?.refusals === true;
 

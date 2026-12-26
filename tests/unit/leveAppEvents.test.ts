@@ -113,7 +113,7 @@ describe("the app's events", () => {
 
 describe('why a conversion gave no score (item L28b)', () => {
   it('is one of a closed list, whatever the service says', () => {
-    expect(['queue_full', 'daily_limit', 'too_slow', 'too_many_pages', 'internal', 'coral.pdf', 'toString', undefined, 3].map(refusalReason))
-      .toEqual(['cheio', 'limite', 'lento', 'arquivo', 'erro', 'erro', 'erro', 'erro', 'erro']);
+    expect(['queue_full', 'daily_limit', 'too_slow', 'bad_request', 'no_file', 'too_many_pages', 'internal', 'coral.pdf', 'toString', undefined, 3].map(refusalReason))
+      .toEqual(['cheio', 'limite', 'lento', 'envio', 'envio', 'arquivo', 'erro', 'erro', 'erro', 'erro', 'erro']);
   });
 });

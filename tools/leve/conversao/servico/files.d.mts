@@ -6,6 +6,8 @@ export class ServiceError extends Error {
   extra: Record<string, unknown>;
 }
 export interface Part { name: string; filename?: string; data: Buffer }
+export function broken(message: string, why: string): ServiceError & { why: string };
+export function checkSizes(parts: Part[]): void;
 export function parseMultipart(body: Buffer, contentType: string | undefined, maxParts?: number): Part[];
 export function fileType(data: Buffer): 'pdf' | 'png' | 'jpeg' | 'wav' | 'flac' | 'mp3' | null;
 export function categoryOf(type: string | null): 'pdf' | 'image' | 'audio' | null;

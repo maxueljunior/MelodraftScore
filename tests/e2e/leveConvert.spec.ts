@@ -3,12 +3,14 @@
 // converters (tests/unit/conversaoFake.mjs): the whole way of a person through real requests, uploads that are cut, the
 // line, the refusals in words, a conversion cancelled at each moment, the internet gone in the middle, the service down.
 // leve.spec.ts has the dialog's own details, with the service's answers written in the tests.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { createServer as createHttp, request as ask, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer, get, type Server } from 'node:https';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
@@ -43,6 +45,8 @@ test.describe('light version, Convert file with the service', () => {
   let service: ReturnType<typeof createService> | null = null;
   let work = '';
   let requests: string[] = [];
+  /** Item L43d: what is between the app and the service, for the files sent (the first one is 1) */
+  let between: ((sent: { body: Buffer; n: number; again: boolean; pass(body: Buffer): Promise<{ status: number; body: Buffer }>; answer(status: number, body: string | Buffer): void }) => void) | null = null;
 
   test.beforeAll(async () => {
     test.setTimeout(120_000);
@@ -50,7 +54,8 @@ test.describe('light version, Convert file with the service', () => {
     url = app.resolvedUrls!.local[0];
     https = createServer(localCert(HOST), (req, res) => {
       requests.push(`${req.method} ${req.url}`);
-      if (service) service.server.emit('request', req, res);
+      if (service && between && req.method === 'POST' && req.url!.startsWith('/jobs')) void meddle(req, res);
+      else if (service) service.server.emit('request', req, res);
       else req.socket.destroy();
     });
     await new Promise<void>((done) => https.listen(0, '127.0.0.1', done));
@@ -68,11 +73,33 @@ test.describe('light version, Convert file with the service', () => {
     await app?.close();
   });
   test.afterEach(async () => {
+    between = null;
     await service?.close();
     service = null;
     if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     work = '';
   });
+
+  /** Takes a sending whole, and gives it to `between`, which passes it on to the service as it likes. */
+  async function meddle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const got: Buffer[] = [];
+    for await (const part of req) got.push(part as Buffer);
+    const { server } = service!;
+    if (!server.listening) await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const { port } = server.address() as { port: number };
+    const pass = (body: Buffer) => new Promise<{ status: number; body: Buffer }>((done, fail) => {
+      const on = ask({ host: '127.0.0.1', port, path: req.url, method: 'POST', headers: { ...req.headers, 'content-length': body.length } }, async (answer) => {
+        const back: Buffer[] = [];
+        for await (const part of answer) back.push(part as Buffer);
+        done({ status: answer.statusCode!, body: Buffer.concat(back) });
+      });
+      on.on('error', fail).end(body);
+    });
+    between!({
+      body: Buffer.concat(got), n: requests.filter((r) => r.startsWith('POST /jobs')).length, again: req.url!.endsWith('again=1'), pass,
+      answer: (status, body) => void res.writeHead(status, { 'Access-Control-Allow-Origin': new URL(url).origin, 'Content-Type': 'application/json' }).end(body),
+    });
+  }
 
   function serve(env: Record<string, string> = {}): void {
     work = mkdtempSync(join(tmpdir(), 'converter-'));
@@ -89,8 +116,8 @@ test.describe('light version, Convert file with the service', () => {
   const posted = () => requests.filter((r) => r === 'POST /jobs').length;
 
   /** The app open; `phone`: one that never converts by itself, and has a camera. */
-  async function open(phone = false): Promise<{ context: BrowserContext; page: Page; dialog: ReturnType<Page['locator']>; question: ReturnType<Page['locator']>; done(): Promise<void> }> {
-    const context = await browser.newContext({
+  async function open(phone = false, browserNow = browser): Promise<{ context: BrowserContext; page: Page; dialog: ReturnType<Page['locator']>; question: ReturnType<Page['locator']>; done(): Promise<void> }> {
+    const context = await browserNow.newContext({
       ignoreHTTPSErrors: true, locale: 'pt-BR', ...(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } }),
     });
     const page = await context.newPage();
@@ -666,6 +693,193 @@ test.describe('light version, Convert file with the service', () => {
     await on.done();
   });
 
+  // --- Item L43d: a sending that comes broken, as one person's iPad did, in WebKit and in Chromium
+
+  /** WebKit has no way to be told where an address is, so it goes by a proxy which only knows this one. */
+  async function openWebkit(): Promise<{ safari: Browser; close(): Promise<void> }> {
+    const { port } = https.address() as { port: number };
+    const proxy = createHttp((_, res) => res.writeHead(502).end());
+    proxy.on('connect', (req, socket) => {
+      socket.on('error', () => {});
+      if (req.url !== `${HOST}:443`) return void socket.end('HTTP/1.1 502 Not here\r\n\r\n');
+      const to = connect(port, '127.0.0.1', () => {
+        socket.write('HTTP/1.1 200 OK\r\n\r\n');
+        to.pipe(socket).pipe(to);
+      });
+      to.on('error', () => socket.destroy());
+    });
+    await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
+    const safari = await webkit.launch({ proxy: { server: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`, bypass: '127.0.0.1,localhost' } });
+    return {
+      safari,
+      async close() {
+        await safari.close();
+        proxy.closeAllConnections();
+        proxy.close();
+      },
+    };
+  }
+  const BAD = JSON.stringify({ error: 'bad_request', message: '' });
+  const SENDS = ['POST /jobs', 'POST /jobs?again=1'];
+  const sends = () => requests.filter((r) => r.startsWith('POST /jobs'));
+
+  for (const name of ['webkit', 'chromium'] as const) {
+    test(`a first sending that comes broken ends in a score, with nothing done by the person, in ${name} (item L43d)`, async () => {
+      test.setTimeout(180_000);
+      const own = name === 'webkit' ? await openWebkit() : null;
+      serve({ DAILY_JOBS_PER_DEVICE: '20' });
+      const on = await open(true, own?.safari ?? browser);
+      const { page, dialog, question } = on;
+      const jobs = () => service!.jobs.all.size;
+      const said: string[] = [];
+      await page.exposeFunction('heard', (text: string) => said.push(text));
+      await page.evaluate(() => {
+        const status = document.querySelector('#convert-dlg')!;
+        new MutationObserver(() => {
+          for (const s of status.querySelectorAll('[role=status]')) (window as unknown as { heard(t: string): void }).heard(s.textContent!);
+        }).observe(status, { subtree: true, childList: true, characterData: true });
+      });
+      const goes = async (file: Given, tab: string) => {
+        requests = [];
+        said.length = 0;
+        const before = jobs();
+        if (!(await dialog.isVisible())) await command(page);
+        await choose(on, file);
+        await convert(on);
+        await expect(page.getByRole('heading', { level: 1, name: new RegExp(tab) })).toBeVisible({ timeout: 40_000 });
+        await expect(question).toHaveCount(0);
+        expect(sends()).toEqual(SENDS);
+        expect(jobs()).toBe(before + 1);
+        expect(said).toContain(T.sendingAgain);
+        await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+      };
+      // What the first one has: nothing; its first half; a file cut in a form that is whole; and what no service of ours says
+      type Way = (body: Buffer) => Buffer;
+      const cutFile: Way = (body) => {
+        const at = body.indexOf('%PDF-1.7');
+        return Buffer.concat([body.subarray(0, at + 9), body.subarray(body.indexOf('\r\n--', at))]);
+      };
+      const ways: [string, Way][] = [['vazio', () => Buffer.alloc(0)], ['cortado', (body) => body.subarray(0, body.length >> 1)], ['trocado', cutFile]];
+      for (const [tab, way] of ways) {
+        between = async ({ body, n, pass, answer }) => {
+          const { status: code, body: back } = await pass(n === 1 ? way(body) : body);
+          answer(code, back);
+        };
+        await goes(pdf('music', `${tab}.pdf`, 200_000), tab);
+      }
+      between = async ({ body, n, pass, answer }) => (n === 1 ? answer(400, '<html>Bad Request</html>') : pass(body).then((r) => answer(r.status, r.body)));
+      await goes(png('music', 'foto.png'), 'foto');
+      // The first did come, and the app was told it had not: the same conversion, and not two
+      between = async ({ body, n, pass, answer }) => {
+        const real = await pass(body);
+        if (n === 1) answer(400, BAD);
+        else answer(real.status, real.body);
+      };
+      await goes(pdf('music sleep=1500', 'chegou.pdf'), 'chegou');
+      const { recusados, reenvios, envios } = await today();
+      expect([recusados.envio, reenvios, envios]).toEqual([3, { chegou: 4, ja_estava: 1 }, { vazio: 1, quebrado: 1, tamanho: 1 }]);
+      const { today: left } = (await (await fetch(`http://127.0.0.1:${(service!.server.address() as { port: number }).port}/limits`)).json()) as { today: { jobs: number } };
+      expect(left.jobs).toBe(5);
+
+      // Always broken: sent twice and no more, said with what to do, the file still there; and Retry is one more try
+      requests = [];
+      between = ({ answer }) => answer(400, BAD);
+      await command(page);
+      await choose(on, pdf('music', 'nunca.pdf'));
+      await convert(on);
+      await expect(question).toContainText(T.brokenT, { timeout: 20_000 });
+      await expect(question).toContainText(T.broken);
+      expect(sends()).toEqual(SENDS);
+      between = null;
+      await question.getByRole('button', { name: T.retry }).click();
+      await expect(page.getByRole('heading', { level: 1, name: /nunca/ })).toBeVisible({ timeout: 40_000 });
+      expect(sends()).toEqual([...SENDS, 'POST /jobs']);
+      await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+
+      // Refused for what it is: sent once
+      for (const [file, title] of [[pdf('pages=14'), T.tooManyPagesT], [pdf('broken'), T.unreadableT], [{ ...pdf(''), buffer: Buffer.from('a letter') }, T.unsupportedT]] as const) {
+        requests = [];
+        await command(page);
+        await choose(on, file);
+        await convert(on);
+        await expect(question).toContainText(title, { timeout: 20_000 });
+        expect(sends()).toEqual(['POST /jobs']);
+        await question.getByRole('button', { name: T.ok, exact: true }).click();
+        await dialog.locator('.dlg-head .b.ic').click();
+        await question.getByRole('button', { name: T.yesCancel }).click();
+        await expect(dialog).toBeHidden();
+      }
+
+      // A file cut on the disk after it was chosen, which WebKit would send as it is now: nothing goes, and what to do is said
+      requests = [];
+      const disk = join(work, 'na nuvem.pdf');
+      writeFileSync(disk, pdf('music', '', 300_000).buffer);
+      await command(page);
+      await dialog.locator('input[type=file][multiple]').setInputFiles(disk);
+      await expect(dialog).toHaveAttribute('data-page', 'chosen');
+      await page.waitForTimeout(1100);
+      truncateSync(disk, 100_000);
+      await convert(on);
+      await expect(question).toContainText(T.notHandedT, { timeout: 20_000 });
+      await expect(question).toContainText(T.notHanded);
+      expect(sends()).toEqual([]);
+      // (within the phone's screen, the two ways out to the touch)
+      for (const out of await question.getByRole('button').all()) expect((await out.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(dialog.locator('.cv-file')).toHaveCount(1);
+      await on.done();
+      await own?.close();
+    });
+  }
+  /** The sums of the day, as the service has them for who has the token */
+  const today = async () => {
+    await expect.poll(() => existsSync(join(work, 'feedback', 'totais.json')), { timeout: 10_000 }).toBe(true);
+    let last = '';
+    await expect(() => {
+      const now = readFileSync(join(work, 'feedback', 'totais.json'), 'utf8');
+      const same = now === last;
+      last = now;
+      expect(same).toBe(true);
+    }).toPass({ intervals: [6000], timeout: 30_000 });
+    return Object.values(JSON.parse(last))[0] as Record<'recusados' | 'reenvios' | 'envios', Record<string, number>>;
+  };
+
+  test('an answer lost on the way: one conversion, also when the browser sends it again by itself, and Retry finds it there (item L43d)', async () => {
+    serve();
+    const on = await open(true);
+    const { page, question } = on;
+    // Chromium, over a connection it had open, repeats the request: the person sees nothing of it
+    between = async ({ body, n, pass, answer }) => {
+      const real = await pass(body);
+      if (n === 1) https.closeAllConnections();
+      else answer(real.status, real.body);
+    };
+    await choose(on, pdf('music sleep=1000', 'um.pdf'));
+    await convert(on);
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
+    expect(sends()).toEqual(['POST /jobs', 'POST /jobs']);
+    expect(service!.jobs.all.size).toBe(1);
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+    // Broken every time: said, and not sent again by the app
+    requests = [];
+    between = async ({ body, again, pass, answer }) => {
+      const real = await pass(body);
+      if (again) answer(real.status, real.body);
+      else https.closeAllConnections();
+    };
+    await command(page);
+    await choose(on, pdf('music sleep=1000', 'dois.pdf'));
+    await convert(on);
+    await expect(question).toContainText(T.offlineT, { timeout: 20_000 });
+    expect(new Set(sends())).toEqual(new Set(['POST /jobs']));
+    await question.getByRole('button', { name: T.retry }).click();
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
+    expect(sends().at(-1)).toBe(SENDS[1]);
+    expect(service!.jobs.all.size).toBe(2);
+    await on.done();
+  });
+
   test('the internet gone while it converts: said, and the score still comes when it is back', async () => {
     test.setTimeout(120_000);
     serve({ TIMEOUT_MIN_S: '60' });
@@ -1176,7 +1390,7 @@ test.describe('light version, Convert file with the service', () => {
     });
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     await convert(on);
-    await expect(question).toContainText(T.unreadableT, { timeout: 15_000 });
+    await expect(question).toContainText(T.notHandedT, { timeout: 15_000 });
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     expect(posted()).toBe(0);
@@ -1605,6 +1819,11 @@ test.describe('light version, Convert file with the service', () => {
     await expect(slip).toContainText(T.fileNotSent);
     expect(words().filter((w) => w.texto === 'Caiu a rede.')).toHaveLength(1);
     await page.unroute(`https://${HOST}/feedback/files/*`);
+    // (and one that came broken is no lack of room: it can go again too, item L43d)
+    await page.route(`https://${HOST}/feedback/files/*`, (route) => route.fulfill({ status: 400, headers: { 'Access-Control-Allow-Origin': '*' }, json: { error: 'bad_request' } }), { times: 1 });
+    await slip.getByRole('button', { name: T.retry }).click();
+    await expect(notSent).toBeFocused();
+    await expect(slip).toContainText(T.fileNotSent);
     await slip.getByRole('button', { name: T.retry }).click();
     await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeVisible();
     expect(words().filter((w) => w.texto === 'Caiu a rede.')).toHaveLength(1);

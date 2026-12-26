@@ -26,11 +26,12 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, checkFiles, countsRefusals, feedbackFilesOf, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { pagesPicker, type PagesPicker } from './convertPages';
+import { readToSend, stillThere } from './convertRead';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct, sentences } from './convertTexts';
 import { makeTray, type Tray, type TrayNow } from './convertTray';
@@ -99,6 +100,10 @@ interface Conversion {
   brokeHere?: boolean;
   /** the share of the upload sent, 0 to 1 */
   sent: number;
+  /** item L43d: sent once more, after one that came broken or whose end is not known: the service then looks for the first */
+  again?: boolean;
+  /** it came broken the first time, and goes again by itself: said */
+  resent?: boolean;
   job?: Job;
   /** it was in the line for a while (its step stays in the list, item L27) */
   waited?: boolean;
@@ -174,6 +179,8 @@ const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
 let rest: { file: File; pages: number[] } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
+/** Item L43d: the last sending ended with no answer, and may have come: Retry says so to the service */
+let unsure = false;
 /** the progress page's picture and steps, and the slip shown while the window is closed (items L27 and L27b) */
 let view: ProgressView | null = null;
 let tray: Tray | null = null;
@@ -304,8 +311,10 @@ export function serviceWarning(body: Record<string, unknown>): Warning {
       return { title: ct('tooLongT'), text: ct('tooLong', cn('minutes', Math.ceil(num('seconds') / 60)), cn('minutes', Math.floor(num('max_seconds') / 60))) };
     case 'image_too_large':
       return { title: ct('imageTooLargeT'), text: ct('imageTooLarge', Math.floor(num('max_pixels') / 1e6)) };
-    case 'invalid_file':
+    case 'bad_request':
     case 'no_file':
+      return { title: ct('brokenT'), text: ct('broken') };
+    case 'invalid_file':
       return { title: ct('unreadableT'), text: ct('unreadable') };
     case 'one_at_a_time':
       return { title: ct('oneAtATimeT'), text: ct('oneAtATime') };
@@ -337,6 +346,9 @@ function countRefused(refused: Refused): void {
     .then(() => (serviceCounts ? fetch(`${CONVERTER_ADDRESS}/refused`, { method: 'POST', body: JSON.stringify(refused), credentials: 'omit', keepalive: true }) : null))
     .catch(() => {});
 }
+
+/** Item L43d: a file the device does not hand over, which is not one that the converter cannot read. */
+const notHanded = (): Warning => ({ title: ct('notHandedT'), text: ct('notHanded') });
 
 const okButton = () => [{ label: ct('ok'), value: 'ok' as const, primary: true }];
 const warn = (warning: Warning) => ask(warning.title, warning.text, okButton());
@@ -721,6 +733,10 @@ async function pdfToSend(now: NonNullable<typeof chosen>, mine: PagesPicker): Pr
   const taken = await mine.take(pages);
   if (picker !== mine || chosen !== now) return null;
   if (!taken) {
+    if (!(await stillThere(now.files))) {
+      await warn(notHanded());
+      return null;
+    }
     countRefused({ code: 'invalid_file' });
     await warn(serviceWarning({ error: 'invalid_file' }));
     return null;
@@ -1344,7 +1360,7 @@ function progressNow(c: Conversion): ProgressNow {
   if (at === 'open') now.doing = ct('opening');
   else if (at === 'prepare') now.doing = ct('preparing');
   else if (at === 'send') {
-    now.doing = ct('sending');
+    now.doing = ct(c.resent ? 'sendingAgain' : 'sending');
     now.sent = now.share = c.sent;
     details.push(ct('percent', Math.round(c.sent * 100)));
   } else if (at === 'get') {
@@ -1473,8 +1489,9 @@ async function endWithout(c: Conversion, why: Warning, way: WayOut = 'see'): Pro
 }
 
 /** Convert: the files go to the service, and the dialog shows how the conversion goes. */
-async function start(): Promise<void> {
+async function start(again = false): Promise<void> {
   const now = chosen!;
+  unsure = false;
   if (now.category === 'audio' && !now.source) {
     const set = dialog!.body.querySelector<HTMLElement>('.cv-source')!;
     set.dataset.invalid = '';
@@ -1495,7 +1512,7 @@ async function start(): Promise<void> {
     if (!going || chosen !== now || conversion) return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
+  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, name, again, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
   conversion = c;
   chosen = null;
   notice = null;
@@ -1510,7 +1527,7 @@ async function start(): Promise<void> {
   if (conversion !== c) return;
   if (!there) {
     backToChosen(c);
-    await endWithout(c, serviceWarning({ error: 'invalid_file' }));
+    await endWithout(c, notHanded(), 'retry');
     return;
   }
   const where = c.category === 'audio' ? 'service' : await whereFor(c);
@@ -1527,44 +1544,62 @@ function countFailed(c: Conversion, motivo: ConvertFailure): void {
   if (c.where) appEvent('convert_fail', { tipo: eventKind(c), onde: c.where, motivo });
 }
 
-/** Whether the files can still be read (item L23u): one moved, changed or deleted after it was chosen cannot, and would
- *  look like the internet gone. */
-const stillThere = (files: File[]): Promise<boolean> =>
-  Promise.all(files.map((f) => f.slice(0, 1).arrayBuffer())).then(
-    () => true,
-    () => false,
-  );
-
 /** The files chosen again (backToChosen) converted once more, as they are. */
 function retry(): void {
   if (!chosen || conversion) return;
   if (!dialog?.el.open) showConvert(host);
-  void start();
+  void start(unsure);
 }
 
 /** The service's refusals that say nothing of the file. */
 const NO_ROOM = new Set(['busy', 'queue_full', 'low_disk', 'daily_limit', 'one_at_a_time']);
-/** The files to the service, and then its line and the conversion (poll). */
-async function send(c: Conversion): Promise<void> {
-  c.where = 'servico';
-  c.choosing = false;
-  showProgress();
+/** One sending of the files, read to their end first (convertRead.ts); null when the device does not hand one over. */
+async function sendOnce(c: Conversion): Promise<FormAnswer | null> {
+  const files = await readToSend(c.files).catch(() => null);
+  if (!files) return null;
+  if (conversion !== c) return { status: -1, body: null, slow: false };
   const form = new FormData();
   if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
   const chose = c.source === 'other' ? c.instruments?.filter((i) => serviceInstruments?.names.includes(i)) : undefined;
   c.toldInstruments = !!chose?.length;
   if (c.toldInstruments) form.append('instruments', chose!.join(','));
   form.append('device', deviceOfDay());
-  for (const file of c.files) form.append('file', file, file.name);
-  const upload = postForm('/jobs', form, (share) => {
+  // (the service then knows one that came cut in a form that is whole)
+  form.append('bytes', files.map((file) => file.size).join());
+  for (const file of files) form.append('file', file, file.name);
+  const upload = postForm(c.again ? '/jobs?again=1' : '/jobs', form, (share) => {
     c.sent = share;
     showProgress();
   });
   c.xhr = upload.xhr;
   const answer = await upload.answer;
   c.xhr = undefined;
+  return answer;
+}
+
+/** The files to the service, and then its line and the conversion (poll). */
+async function send(c: Conversion): Promise<void> {
+  c.where = 'servico';
+  c.choosing = false;
+  showProgress();
+  let answer = await sendOnce(c);
+  // Item L43d: what came broken goes again by itself, once. Not what was refused for what it is, nor a connection that broke:
+  // that one has its Retry
+  if (conversion === c && answer && cameBroken(answer.status, answer.body?.error)) {
+    c.again = c.resent = true;
+    c.sent = 0;
+    showProgress();
+    answer = await sendOnce(c);
+  }
   if (conversion !== c) return;
+  if (!answer) {
+    backToChosen(c);
+    countFailed(c, 'leitura');
+    await endWithout(c, notHanded(), 'retry');
+    return;
+  }
   if (answer.status === -1) return;
+  const broke = cameBroken(answer.status, answer.body?.error);
   if (answer.status === 202 && answer.body && typeof answer.body.id === 'string') {
     c.job = answer.body as unknown as Job;
     c.answered = Date.now();
@@ -1572,8 +1607,8 @@ async function send(c: Conversion): Promise<void> {
     schedulePoll(c, 1500);
     return;
   }
-  // (no room on the service now, or nothing left there today: here, when this browser can; item L28)
-  if (!c.brokeHere && c.category !== 'audio' && NO_ROOM.has(String(answer.body?.error)) && canConvertHere() && (await homrMissing()) !== null) {
+  // (no room on the service now, or nothing left there today, or twice broken on the way: here, when this browser can; item L28)
+  if (!c.brokeHere && c.category !== 'audio' && (broke || NO_ROOM.has(String(answer.body?.error))) && canConvertHere() && (await homrMissing()) !== null) {
     if (conversion === c) await convertHereByHomr(c);
     return;
   }
@@ -1581,9 +1616,10 @@ async function send(c: Conversion): Promise<void> {
   // Refused or not sent: back to the files chosen, with the reason
   backToChosen(c);
   const { slow } = answer;
-  countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : refusalReason(answer.body?.error));
+  unsure = answer.status === 0 || slow;
+  countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : broke ? 'envio' : refusalReason(answer.body?.error));
   if (answer.status === 0 || slow) await endWithout(c, { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') }, 'retry');
-  else await endWithout(c, serviceWarning(answer.body ?? {}));
+  else await endWithout(c, serviceWarning(broke ? { error: 'bad_request' } : (answer.body ?? {})), broke ? 'retry' : 'see');
 }
 
 /** The answer to a form sent: status 0 when the connection broke, -1 when it was stopped here; `slow`, when the service cut
@@ -2208,7 +2244,7 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
       end(ct('fileSentT'), text(ct('fileSent', day)), mark);
     } else if (answer.status === -1) host.tell(ct('fileNotSentT'));
     else if (answer.slow) failed(ct('slow'), true);
-    else if (answer.status === 0 || answer.body?.error === 'busy') failed(ct('fileNotSent'), true);
+    else if (answer.status === 0 || answer.body?.error === 'busy' || cameBroken(answer.status, answer.body?.error)) failed(ct('fileNotSent'), true);
     else failed(ct('fileNotSentFull'));
   };
 

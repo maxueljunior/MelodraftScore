@@ -16,6 +16,10 @@ export class ServiceError extends Error {
 
 import { formatOf } from './totals.mjs';
 
+// Item L43d: a sending that did not come whole. All are bad_request to who asks, which sends once more; `why` is only for the
+// sums (totals.mjs's UPLOADS), to tell one way of breaking from another.
+export const broken = (message, why) => Object.assign(new ServiceError(400, 'bad_request', message), { why });
+
 const CRLF = Buffer.from('\r\n');
 // Item L23t: a part's headers hold a name and a type; a browser's take a few hundred bytes.
 const PART_HEADER_MAX = 8192;
@@ -24,25 +28,26 @@ const PART_HEADER_MAX = 8192;
 export function parseMultipart(body, contentType, maxParts = 32) {
     const m = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType || '');
     if (!/^multipart\/form-data/i.test(contentType || '') || !m) {
-        throw new ServiceError(400, 'bad_request', 'Send the files as multipart/form-data.');
+        throw broken('Send the files as multipart/form-data.', 'sem_formulario');
     }
+    if (!body.length) throw broken('The form is empty.', 'vazio');
     const boundary = Buffer.from('--' + (m[1] || m[2]));
     const between = Buffer.concat([CRLF, boundary]);
     const parts = [];
     let pos = body.indexOf(boundary);
-    if (pos < 0) throw new ServiceError(400, 'bad_request', 'The form has no parts.');
+    if (pos < 0) throw broken('The form has no parts.', 'sem_partes');
     for (;;) {
         pos += boundary.length;
         if (body[pos] === 0x2d && body[pos + 1] === 0x2d) break; // "--": the end
-        if (body[pos] !== 0x0d || body[pos + 1] !== 0x0a) throw new ServiceError(400, 'bad_request', 'The form is broken.');
+        if (body[pos] !== 0x0d || body[pos + 1] !== 0x0a) throw broken('The form is broken.', 'quebrado');
         pos += 2;
         const headerEnd = body.indexOf('\r\n\r\n', pos);
-        if (headerEnd < 0 || headerEnd - pos > PART_HEADER_MAX) throw new ServiceError(400, 'bad_request', 'The form is broken.');
+        if (headerEnd < 0 || headerEnd - pos > PART_HEADER_MAX) throw broken('The form is broken.', 'quebrado');
         const headers = body.subarray(pos, headerEnd).toString('utf8');
         const next = body.indexOf(between, headerEnd + 4);
-        if (next < 0) throw new ServiceError(400, 'bad_request', 'The form is broken.');
+        if (next < 0) throw broken('The form is broken.', 'quebrado');
         const disposition = /content-disposition:\s*form-data\s*;([^\r\n]*)/i.exec(headers);
-        if (!disposition) throw new ServiceError(400, 'bad_request', 'The form is broken.');
+        if (!disposition) throw broken('The form is broken.', 'quebrado');
         const name = /(?:^|;)\s*name="([^"]*)"/i.exec(disposition[1])?.[1] ?? '';
         const filename = /(?:^|;)\s*filename="([^"]*)"/i.exec(disposition[1])?.[1];
         parts.push({ name, filename, data: body.subarray(headerEnd + 4, next) });
@@ -50,6 +55,15 @@ export function parseMultipart(body, contentType, maxParts = 32) {
         pos = next + 2;
     }
     return parts;
+}
+
+// Item L43d: whether each file has the size the app said it has ("bytes": "1234,567"). WebKit sends a file that changed after it
+// was chosen as it is now, or cut, in a form that is whole. Who does not say (the app before) is not asked.
+export function checkSizes(parts) {
+    const said = parts.find(p => p.name === 'bytes' && p.filename === undefined)?.data.subarray(0, 1000).toString('latin1');
+    if (!said || !/^\d+(,\d+)*$/.test(said)) return;
+    const files = parts.filter(p => p.filename !== undefined && p.name === 'file');
+    if (files.map(f => f.data.length).join() !== said) throw broken('The files did not come whole.', 'tamanho');
 }
 
 // 'pdf', 'png', 'jpeg', 'wav', 'flac', 'mp3' or null, by the first bytes.

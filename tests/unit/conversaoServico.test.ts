@@ -19,9 +19,9 @@ import { INSTRUMENTS, INSTRUMENTS_MAX_BYTES, MOST_INSTRUMENTS, instrumentsIn } f
 import { YMT3, Ymt3Weights } from '../../tools/leve/conversao/servico/ymt3.mjs';
 import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
-import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
+import { checkFiles, checkSizes, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES, type Job } from '../../tools/leve/conversao/servico/queue.mjs';
-import { FILE_CODES, FORMATS, Totals, formatOf, refusal } from '../../tools/leve/conversao/servico/totals.mjs';
+import { AGAIN, FILE_CODES, FORMATS, Totals, UPLOADS, formatOf, refusal } from '../../tools/leve/conversao/servico/totals.mjs';
 import { APP_CODES } from '../../tools/leve/conversao/servico/refusals.mjs';
 import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
@@ -1129,7 +1129,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   const token = 'segredo-dos-testes';
   const D1 = 'aparelho-numero-0001';
   const D2 = 'aparelho-numero-0002';
-  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos' | 'app_codigos' | 'app_formatos', Record<string, number>>;
+  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos' | 'app_codigos' | 'app_formatos' | 'envios' | 'reenvios', Record<string, number>>;
   const totals = async (t: Awaited<ReturnType<typeof start>>) => (await (await t.call('/totals', { headers: { authorization: `Bearer ${token}` } })).json()) as Day[];
 
   it('counts devices, conversions, failures, refusals and waits, keeps only numbers, and goes on after a new start', async () => {
@@ -1260,6 +1260,137 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
     for (const end of FORMATS) expect(formatOf(`Um nome.${end.toUpperCase()}`)).toBe(end);
     expect(['nome.exe', 'nome', 'mp3', undefined, 'a.mp3.exe', 'a.\u212Aar'].map((n) => formatOf(n))).toEqual(Array(6).fill('outra'));
     return sums.close();
+  });
+
+  // Item L43d: a sending that did not come whole
+  describe('a sending that comes broken, and the same once more (item L43d)', () => {
+    const TYPE = 'multipart/form-data; boundary=b';
+    const field = (name: string, value: string) => `--b\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+    const file = (text: string) => `--b\r\ncontent-disposition: form-data; name="file"; filename="Valsa da Maria.pdf"\r\n\r\n%PDF-1.7 ${text}\r\n`;
+    const whole = (text: string, more = '') => Buffer.from(`${field('device', D1)}${more}${file(text)}--b--\r\n`);
+    const go = async (env: Record<string, string> = {}) => {
+      const t = await start({ FEEDBACK_DIR: folder('totals-'), FEEDBACK_TOKEN: token, TOTALS_SAVE_S: '0.02', ...env });
+      const post = async (body: Buffer, again = false, type = TYPE) => {
+        const r = await t.call(again ? '/jobs?again=1' : '/jobs', { method: 'POST', body: new Uint8Array(body), headers: { 'content-type': type } });
+        return { status: r.status, ...((await r.json()) as { error?: string; id?: string; state?: string }) };
+      };
+      const today = async () => (await (await t.call('/limits')).json()).today as { jobs: number; units: number };
+      return { ...t, post, today, day: async () => (await totals(t))[0] };
+    };
+
+    it('tells each way of breaking apart, only in numbers, and none of them costs anything', async () => {
+      const t = await go({ UPLOAD_IDLE_S: '0.4' });
+      const body = whole('pages=2');
+      for (const [sent, type] of [[Buffer.alloc(0)], [Buffer.from('nothing here')], [body.subarray(0, 60)], [body.subarray(0, body.length - 20)], [whole('pages=2', field('bytes', '5000'))], [body, 'text/plain']] as [Buffer, string?][]) {
+        expect(await t.post(sent, false, type ?? TYPE)).toMatchObject({ status: 400, error: 'bad_request' });
+      }
+      // fewer bytes than its own Content-Length says, closed there; and one that stops coming
+      const half = (end: boolean) => new Promise<void>((resolve) => {
+        const req = http.request({ host: '127.0.0.1', port: t.port, method: 'POST', path: '/jobs', headers: { 'x-forwarded-for': CF, 'cf-connecting-ip': '203.0.113.1', 'content-type': TYPE, 'content-length': body.length } });
+        req.on('response', (r) => r.resume().on('end', resolve)).on('error', () => resolve());
+        req.write(body.subarray(0, 50));
+        if (end) setTimeout(() => req.destroy(), 100);
+      });
+      await half(true);
+      await half(false);
+      await expect.poll(async () => (await t.day()).recusados.envio).toBe(8);
+      const day = await t.day();
+      expect(day.envios).toEqual({ vazio: 1, sem_partes: 1, quebrado: 2, tamanho: 1, sem_formulario: 1, cortado: 1, lento: 1 });
+      expect([day.pdf.comecadas, day.codigos, day.reenvios]).toEqual([0, {}, {}]);
+      expect(await t.today()).toMatchObject({ jobs: 0, units: 0 });
+      expect(t.service.jobs.all.size).toBe(0);
+      expect(fs.readdirSync(t.work)).toEqual([]);
+      // whole, once more: one conversion, one of the day
+      const { status, id } = await t.post(whole('pages=2', field('bytes', '16')), true);
+      expect(status).toBe(202);
+      await t.until(id!, '203.0.113.1', ['done']);
+      expect(await t.today()).toMatchObject({ jobs: 1, units: 2 });
+      expect((await t.day()).reenvios).toEqual({ chegou: 1 });
+      await t.service.close();
+      const kept = fs.readFileSync(t.s.totals.file, 'utf8');
+      expect(kept).not.toMatch(/Maria/);
+      expect(kept.replace(/"\d{4}-\d{2}-\d{2}"|"[a-z0-9_]+"/g, '')).toMatch(/^[\d{}[\]:,]+$/);
+      expect(t.lines.join('\n')).not.toMatch(/Maria/);
+    });
+
+    it('gives the job of the first when that one did come, whatever its state, and never counts it twice', async () => {
+      const t = await go({ QUEUE_MAX: '1', DAILY_JOBS_PER_DEVICE: '3' });
+      const slow = whole('sleep=1500 slowprobe=300');
+      // the first still being looked into when the second comes: together, the same job
+      const [a, b] = await Promise.all([t.post(slow), new Promise<void>((r) => setTimeout(r, 100)).then(() => t.post(slow, true))]);
+      expect([a.status, b.status, b.id]).toEqual([202, 202, a.id]);
+      await t.until(a.id!, '203.0.113.1', ['running']);
+      expect((await t.post(slow, true)).id).toBe(a.id);
+      // waiting, and the line full with it: its own place does not refuse it, and one that is new is refused
+      const waiting = await t.post(whole('waits'));
+      expect(waiting.state).toBe('queued');
+      expect(await t.post(whole('waits'), true)).toMatchObject({ status: 202, id: waiting.id });
+      expect(await t.post(whole('new'), true)).toMatchObject({ status: 503, error: 'queue_full' });
+      // done and not fetched yet: the same; once fetched, there is nothing left to give, and it is converted
+      await t.until(waiting.id!, '203.0.113.1', ['done']);
+      expect((await t.post(whole('waits'), true)).id).toBe(waiting.id);
+      await (await t.call(`/jobs/${waiting.id}/result`)).text();
+      expect(await t.today()).toMatchObject({ jobs: 2, units: 2 });
+      const third = await t.post(whole('waits'), true);
+      expect(third.id).not.toBe(waiting.id);
+      expect((await t.day()).reenvios).toEqual({ ja_estava: 4, recusado: 1, chegou: 1 });
+      expect((await t.day()).pdf.comecadas).toBe(3);
+      // the day over for this device: refused also when it says it is once more
+      expect(await t.post(whole('another'), true)).toMatchObject({ status: 429, error: 'daily_limit' });
+    });
+
+    it('knows the request a browser repeated by itself, also when nothing came of it but its headers', async () => {
+      const t = await go({ QUEUE_MAX: '1' });
+      const type = (n: number) => `multipart/form-data; boundary=----WebKitFormBoundaryAbCdEfGh1234567${n}`;
+      const as = (n: number, text: string) => Buffer.from(whole(text).toString().replaceAll('--b', `------WebKitFormBoundaryAbCdEfGh1234567${n}`));
+      const a = await t.post(as(1, 'sleep=1500'), false, type(1));
+      await t.until(a.id!, '203.0.113.1', ['running']);
+      const b = await t.post(as(2, 'waits'), false, type(2));
+      expect(b.state).toBe('queued');
+      // (the line is full with it)
+      for (const body of [as(2, 'waits'), Buffer.alloc(0), as(2, 'waits').subarray(0, 200)]) expect(await t.post(body, false, type(2))).toMatchObject({ status: 202, id: b.id });
+      expect(await t.post(as(3, 'waits'), false, type(3))).toMatchObject({ status: 503, error: 'queue_full' });
+      // from another address the same boundary says nothing
+      const other = await t.call('/jobs', { method: 'POST', body: new Uint8Array(0), headers: { 'content-type': type(1) }, from: '198.51.100.7' });
+      expect(other.status).toBe(503);
+      await t.until(b.id!, '203.0.113.1', ['done']);
+      expect((await t.call('/jobs', { method: 'POST', body: new Uint8Array(0), headers: { 'content-type': type(1) }, from: '198.51.100.7' })).status).toBe(400);
+      expect(await t.today()).toMatchObject({ jobs: 2 });
+      expect((await t.day()).reenvios).toEqual({ ja_estava: 3 });
+    });
+
+    it('takes the same file twice when nobody says it is once more, and never gives a job to another device or for another choice', async () => {
+      const t = await go({ SCORES_AT_ONCE: '1' });
+      const same = whole('sleep=3000');
+      const [first, second] = [await t.post(same), await t.post(same)];
+      expect(second.id).not.toBe(first.id);
+      const other = Buffer.from(same.toString().replace(D1, D2));
+      const others = [other, whole('sleep=3000', field('engine', 'audiveris')), whole('sleep=3001')];
+      const ids = [first.id, second.id];
+      for (const body of others) {
+        const { status, id } = await t.post(body, true);
+        expect(status).toBe(202);
+        expect(ids).not.toContain(id);
+        ids.push(id);
+      }
+      // one cancelled is not given again
+      await t.call(`/jobs/${ids[4]}`, { method: 'DELETE' });
+      expect(ids).not.toContain((await t.post(whole('sleep=3001'), true)).id);
+      expect(JSON.stringify(await (await t.call(`/jobs/${first.id}`)).json())).not.toMatch(/same/);
+    });
+
+    it('knows the sizes the app said, and asks nothing of who says none or says nonsense', () => {
+      const parts = (said?: string) => [...(said === undefined ? [] : [{ name: 'bytes', data: Buffer.from(said) }]), ...['ab', 'cde'].map((x) => ({ name: 'file', filename: 'a.png', data: Buffer.from(x) }))];
+      for (const said of [undefined, '2,3', '', 'x', '2,', '-1']) expect(() => checkSizes(parts(said))).not.toThrow();
+      for (const said of ['2', '2,4', '3,2', '2,3,1', '0']) expect(() => checkSizes(parts(said))).toThrow(/whole/);
+    });
+
+    it('has words in totais.mjs for each, and every way the service names is in the list', () => {
+      const read = (name: string) => fs.readFileSync(`tools/leve/conversao/servico/${name}`, 'utf8');
+      const named = [...`${read('files.mjs')}\n${read('server.mjs')}`.matchAll(/broken\('[^']+', '(\w+)'\)/g)].map((m) => m[1]);
+      expect(new Set([...named, 'lento'])).toEqual(new Set(UPLOADS));
+      for (const name of [...UPLOADS, ...AGAIN]) expect(read('totais.mjs')).toMatch(new RegExp(`\\b${name}: '`));
+    });
   });
 
   it('says why in a few words', () => {

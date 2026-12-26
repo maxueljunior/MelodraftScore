@@ -32,9 +32,9 @@ export interface AppEvents {
 }
 export type AppEvent = keyof AppEvents;
 export type ConvertPlace = 'servico' | 'navegador';
-/** Why a conversion gave no score: the service full, a limit of use, no connection, an upload too slow, a file refused,
- *  no music found, too long a time, the conversion gone from the service, given up by the person, or anything else. */
-export type ConvertFailure = 'cheio' | 'limite' | 'sem_conexao' | 'lento' | 'arquivo' | 'sem_notas' | 'demorou' | 'perdida' | 'cancelada' | 'erro';
+/** Why a conversion gave no score: the service full, a limit of use, no connection, an upload too slow, one that did
+ *  not come whole, also when sent again (item L43d), a file the device did not hand over, a file refused, no music found, too long a time, the conversion gone from the service, given up by the person, or anything else. */
+export type ConvertFailure = 'cheio' | 'limite' | 'sem_conexao' | 'lento' | 'envio' | 'leitura' | 'arquivo' | 'sem_notas' | 'demorou' | 'perdida' | 'cancelada' | 'erro';
 
 /** A refusal of the service (files.mjs's and queue.mjs's codes, as convertFile.ts's serviceWarning) as a reason. */
 const REFUSALS: Record<string, ConvertFailure> = {
@@ -44,6 +44,8 @@ const REFUSALS: Record<string, ConvertFailure> = {
   daily_limit: 'limite',
   one_at_a_time: 'limite',
   too_slow: 'lento',
+  bad_request: 'envio',
+  no_file: 'envio',
   unsupported_format: 'arquivo',
   mixed_file_types: 'arquivo',
   multiple_pdf_files: 'arquivo',
@@ -57,7 +59,6 @@ const REFUSALS: Record<string, ConvertFailure> = {
   too_long: 'arquivo',
   image_too_large: 'arquivo',
   invalid_file: 'arquivo',
-  no_file: 'arquivo',
 };
 export const refusalReason = (error: unknown): ConvertFailure => (typeof error === 'string' && Object.hasOwn(REFUSALS, error) ? REFUSALS[error] : 'erro');
 type Params = Record<string, string>;
