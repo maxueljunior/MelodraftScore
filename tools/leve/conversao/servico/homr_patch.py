@@ -2,7 +2,8 @@
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
-# L33's, the tempo printed over the first staff; and L36's, the light on the page, and a page held at an angle):
+# L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; and L42's, the
+# measures which do not fill their time, read again):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -2554,7 +2555,610 @@ ON_WHITE = '''def on_white(path: str) -> None:  # Melodraft L38b
 
 AUTOCROP_L38B = [('def autocrop_with_offset(', ON_WHITE + 'def autocrop_with_offset(')]
 
-# (file, the text which says the change is there already, its replacements), in this order
+# Item L42 (docs/LEVE-REGISTRO.md, L42): eighths read as sixteenths, and a first note lost under a number printed over it, in
+# measures which then do not fill their time. homr's decoder writes the likeliest symbol after the ones before it and never
+# looks back; how long a measure is, it doesn't know. The change: when the page is read, each measure which doesn't fill the
+# time in force (the signature read, or the length of most of the measures where there is none) is read again by the same
+# decoder, from its first note on, for the likeliest reading which does fill it. That one is taken only if it is nearly as
+# likely as the first (FAR) and ends at the same bar line (NEAR); so a pickup, a measure cut in two by a repeat or a measure
+# which is odd on the page stay as they were read, as filling them costs the decoder much more. The search goes on with the
+# likeliest unfinished reading at each step (uniform-cost search), so the first which fills the time is the likeliest one.
+MARK_L42 = '# Melodraft L42'
+
+MEASURE_READER = r'''# Melodraft L42: the measures which do not fill their time, read once more knowing it (docs/LEVE-REGISTRO.md, L42)
+import heapq
+import itertools
+import re
+from collections import Counter
+from fractions import Fraction
+
+import numpy as np
+import onnxruntime as ort
+
+from homr.music_xml.tokens import group_into_chords, time_signature_length
+from homr.simple_logging import eprint
+from homr.transformer.vocabulary import EncodedSymbol, is_lower_position, is_upper_or_has_no_position
+
+KINDS = ("rhythm", "pitch", "lift", "position", "articulation", "slur")  # in the order of the decoder's outputs
+OUTPUTS = ["out_rhythms", "out_pitchs", "out_lifts", "out_positions", "out_articulations", "out_slurs", "attention"]
+FED = ("rhythms", "pitchs", "lifts", "articulations", "slurs")
+
+FAR = 4.5  # how much less likely (natural logarithm) than the first reading the other one may be
+NEAR = 5.0  # staff spaces between where the two see the bar line: up to 4 at the same one (it moves a little from one
+# processor to another), 6 or more at another
+LOST = 1  # notes which the other reading may leave out: more, and it fills the time by throwing music away
+STEPS = 100  # of the decoder, for one measure
+PAGE_STEPS = 600  # and for a page (half of them take 31 or less; one of 423 would take more)
+CHOICES = 6  # of the next symbol
+ENOUGH = 0.5  # of the measures have to fill the time read from the page, for the others to be read again
+USUAL = 0.6  # of them, the time of most, where the page has none
+
+
+def is_bar(rhythm):
+    return "barline" in rhythm or "repeat" in rhythm
+
+
+def is_played(rhythm):
+    return rhythm.startswith(("note", "rest"))
+
+
+def ends_of(symbols, time=None):
+    """Where the notes of each hand end, in whole notes from the start of the measure. A whole rest alone lasts any time."""
+    hands = {}
+    for group in group_into_chords(symbols):
+        if group.is_notes():
+            for symbol in group.timed():
+                hand = "lower" if is_lower_position(symbol.position) else "upper"
+                hands.setdefault(hand, []).append((symbol.rhythm, group.start + symbol.get_duration().fraction))
+    return {
+        hand: time if time and [rhythm for rhythm, _ in notes] == ["rest_1"] else max(end for _, end in notes)
+        for hand, notes in hands.items()
+    }
+
+
+def fills(symbols, time):
+    ends = ends_of(symbols, time)
+    return bool(ends) and symbols[-1].rhythm != "chord" and all(end == time for end in ends.values())
+
+
+def log_odds(output):
+    """The natural logarithms of the probabilities, from what the decoder gives."""
+    output = output.astype(np.float64)
+    output = output - output.max()
+    return output - np.log(np.exp(output).sum())
+
+
+class State:
+    """The decoder after some symbols: its own cache and the one of the image, which doesn't change."""
+
+    def __init__(self, own, image, length):
+        self.own, self.image, self.length = own, image, length
+
+
+class StaffReader:
+    """The transformer's decoder on one staff image, a symbol at a time, from any place of a reading."""
+
+    def __init__(self, staff2score, context):
+        decoder = staff2score.decoder
+        self.decoder, self.context = decoder, context
+        config = decoder.config
+        self.vocab = [getattr(config, kind + "_vocab") for kind in KINDS]
+        self.words = [{i: word for word, i in vocab.items()} for vocab in self.vocab]
+        rhythms = [self.words[0].get(i, "") for i in range(max(self.words[0]) + 1)]
+        self.note = np.array([r.startswith("note") for r in rhythms])
+        self.played = np.array([is_played(r) for r in rhythms])
+        self.bar = np.array([is_bar(r) for r in rhythms])
+        self.bar[config.eos_token] = True
+        never = ("PAD", "BOS", "keySignature", "timeSignature")  # (in the middle of a measure)
+        self.never = np.array([r == "" or r.startswith(never) or r.endswith("m") for r in rhythms]) | self.bar
+        self.sign = np.array([r.startswith(("octaveShift", "volta")) for r in rhythms])
+        self.nothing = [vocab.get(".") for vocab in self.vocab]
+        self.empty = self.vocab[1]["_"]
+        count = config.decoder_depth * 4
+        self.own = [i for i in range(count) if i % 4 < 2]
+        self.image = [i for i in range(count) if i % 4 >= 2]
+        head = config.decoder_dim // config.decoder_heads
+        kind = np.float16 if decoder.fp16 else np.float32
+        self.none = ort.OrtValue.ortvalue_from_numpy(np.zeros((1, config.decoder_heads, 0, head), dtype=kind), "cpu", 0)
+        self.steps = 0
+
+    def start(self):
+        return State([self.none] * len(self.own), None, 0), (1, 0, 0, 0, 0, 0)
+
+    def step(self, state, last):
+        """The log probabilities of the next symbol after the last one (ids by KINDS), where it looks, and the next state."""
+        binding = self.decoder.net.io_binding()
+        for name, k in zip(FED, (0, 1, 2, 4, 5)):
+            binding.bind_cpu_input(name, np.array([[last[k]]], dtype=np.int64))
+        first = state.length == 0
+        binding.bind_cpu_input("context", self.context if first else self.context[:, :1])
+        binding.bind_cpu_input("cache_len", np.array([state.length], dtype=np.int64))
+        for i, value in zip(self.own, state.own):
+            binding.bind_ortvalue_input(f"cache_in{i}", value)
+        for k, i in enumerate(self.image):
+            binding.bind_ortvalue_input(f"cache_in{i}", self.none if first else state.image[k])
+        names = OUTPUTS + [f"cache_out{i}" for i in (self.own + self.image if first else self.own)]
+        for name in names:
+            binding.bind_output(name, "cpu", 0)
+        self.decoder.net.run_with_iobinding(binding)
+        outputs = binding.get_outputs()
+        self.steps += 1
+        scores = []
+        for output in outputs[:6]:
+            scores.append(log_odds(output.numpy()[0, -1]))
+        own = outputs[7 : 7 + len(self.own)]
+        image = outputs[7 + len(self.own) :] if first else state.image
+        return scores, outputs[6].numpy(), State(own, image, state.length + 1)
+
+    def symbol(self, ids, coordinates=None):
+        rhythm, pitch, lift, position, articulation, slur = (w[i] for w, i in zip(self.words, ids))
+        return EncodedSymbol(rhythm, pitch, lift, articulation, slur, position, coordinates=coordinates)
+
+    def notes(self, read):
+        """How many notes with a pitch there are in some symbols (ids)."""
+        return sum(bool(self.note[ids[0]]) and ids[1] not in (self.nothing[1], self.empty) for ids in read)
+
+    def choices(self, scores, never):
+        """The likeliest next symbols but for those, each rhythm with the likeliest pitch and so on that it can have."""
+        result = []
+        allowed = np.where(never, -np.inf, scores[0])
+        for rhythm in map(int, np.argsort(-allowed)[:CHOICES]):
+            ids, score, odds = [rhythm], scores[0][rhythm], [scores[0][rhythm]]
+            for k in range(1, 6):
+                of_kind = scores[k]
+                if self.played[rhythm]:
+                    of_kind = of_kind.copy()
+                    of_kind[self.nothing[k]] = -np.inf
+                    if k == 1:
+                        if self.note[rhythm]:
+                            of_kind[self.empty] = -np.inf
+                        else:
+                            of_kind[np.arange(len(of_kind)) != self.empty] = -np.inf
+                best = int(of_kind.argmax())
+                ids.append(best)
+                if k < 4:
+                    score += of_kind[best]
+                    odds.append(of_kind[best])
+            result.append((float(score), tuple(ids), np.exp(odds)))
+        return result
+
+    def bar_score(self, scores):
+        return float(np.log(np.exp(scores[0][self.bar]).sum() + 1e-300))
+
+    def filling(self, state, last, time, farthest, want, steps, had, signs):
+        """
+        The likeliest readings of a measure, until its bar line, which fill the time: the most
+        likely first (each step goes on with the likeliest of the unfinished ones). No 8va sign
+        or ending but those the first reading had (had), as another would take the place of a
+        note; and those of them which are printed (signs) have to be there.
+        """
+        never = self.never | self.sign
+        never[had] = False
+        order = itertools.count()
+        unfinished = [(0.0, next(order), False, state, last, (), None)]
+        found, used = [], 0
+        while unfinished and len(found) < want and used < steps:
+            cost, _, ended, state, last, symbols, where = heapq.heappop(unfinished)
+            if cost > farthest:
+                break
+            if ended:
+                found.append((-cost, symbols, where, used))
+                continue
+            scores, looks, following = self.step(state, last)
+            used += 1
+            read = [self.symbol(ids) for ids, _, _ in symbols]
+            if fills(read, time) and not Counter(signs) - Counter(ids[0] for ids, _, _ in symbols):
+                heapq.heappush(unfinished, (cost - self.bar_score(scores), next(order), True, None, None, symbols, looks))
+            for score, ids, odds in self.choices(scores, never):
+                if cost - score > farthest:
+                    continue
+                ends = ends_of([*read, self.symbol(ids)], time) if self.played[ids[0]] else {}
+                if ends and max(ends.values()) > time:
+                    continue
+                item = (cost - score, next(order), False, following, ids, (*symbols, (ids, looks, odds)), None)
+                heapq.heappush(unfinished, item)
+        return found, used
+
+
+class Reading:
+    """
+    A staff as it was read: its image, what the encoder made of it and the staff in it; all the symbols of the decoder
+    (as numbers), with what it kept of each step and its memory at the end; the symbols which go into the score; and
+    where a point of the image is in the photo.
+    """
+
+    def __init__(self, context, read, steps, own, image, staff, place):
+        self.context, self.steps, self.own, self.image, self.staff = context, steps, own, image, staff
+        self.result, self.rhythms = [], [s.rhythm for s in read]
+        self.grand, self.unit, self.place = staff.is_grandstaff, float(staff.average_unit_size), place
+
+    def let_go(self):
+        self.context = self.steps = self.own = None  # (6 MB)
+
+
+class Measure:
+    def __init__(self, symbols, number):
+        self.symbols, self.number, self.time = symbols, number, None
+
+    def length(self):
+        ends = ends_of(self.symbols, self.time)
+        return max(ends.values(), default=Fraction(0))
+
+
+def measures_of(voice, inherited):
+    """The measures of a voice with something to play, and the time each has to fill, if that is sure."""
+    result, symbols, sections = [], [], [(time_signature_length(inherited), [])]
+    for symbol in [*voice, None]:
+        if symbol is not None:
+            symbols.append(symbol)
+            signature = re.match(r"timeSignature(\d*)/(\d+)", symbol.rhythm)
+            if signature:
+                known = Fraction(int(signature[1]), int(signature[2])) if signature[1] else None
+                sections.append((known, []))
+            if not is_bar(symbol.rhythm):
+                continue
+        if any(is_played(s.rhythm) or s.rhythm == "measureRest" for s in symbols):
+            measure = Measure(symbols, len(result))
+            result.append(measure)
+            if any(is_played(s.rhythm) and not s.rhythm.endswith("m") for s in symbols):
+                sections[-1][1].append(measure)
+            symbols = []
+    for time, measures in sections:
+        if not measures:
+            continue
+        if time is None:
+            time, count = Counter(m.length() for m in measures).most_common(1)[0]
+            if count < max(4, USUAL * len(measures)):
+                continue
+        elif sum(fills(m.symbols, time) for m in measures) < ENOUGH * len(measures):
+            continue
+        for measure in measures:
+            measure.time = time
+    return result
+
+
+def misfits(voices, times):
+    """The measures which do not fill their time: (voice, measure), and what the other voices have there."""
+    every = [measures_of(voice, times[i] if times and i < len(times) else None) for i, voice in enumerate(voices)]
+    for i, measures in enumerate(every):
+        for k, measure in enumerate(measures):
+            if measure.time is None or fills(measure.symbols, measure.time):
+                continue
+            others = [m[k].length() for j, m in enumerate(every) if j != i and len(m) == len(measures)]
+            yield i, measure, others
+
+
+def agreed(measure, others):
+    """Whether the page has it so: another part has as much there, and none fills the time."""
+    return measure.length() in others and measure.time not in others
+
+
+def place_in_reading(measure):
+    """The reading of the measure, and from where to where it goes in it (without its clef, key, time and bar line)."""
+    played = [s for s in measure.symbols if hasattr(s, "melodraft_of") and is_played(s.rhythm)]
+    of, steps = {id(s.melodraft_of): s.melodraft_of for s in played}, [s.melodraft_step for s in played]
+    if len(of) != 1 or not steps:
+        return None
+    reading = next(iter(of.values()))
+    rhythms = reading.rhythms
+    start, end = min(steps), max(steps) + 1
+    kept = {getattr(s, "melodraft_step", None) for s in reading.result if is_played(s.rhythm)}
+    while start > 0 and not is_bar(rhythms[start - 1]) and not rhythms[start - 1].startswith(("clef", "key", "time")):
+        start -= 1
+    while end < len(rhythms) and not is_bar(rhythms[end]):
+        end += 1
+    if rhythms[end - 1] == "chord" or any(is_bar(r) for r in rhythms[start:end]):
+        return None
+    if any(start <= step < end for step in kept - {None} - set(steps)):  # (a bar line which the decoder didn't read)
+        return None
+    return reading, start, end
+
+
+class Again:
+    """The decoder on a staff which was read, to read some of its measures again."""
+
+    def __init__(self, reading):
+        from homr.staff_parsing_tromr import inference  # noqa: PLC0415 (it is there after the first staff)
+
+        self.reader, self.reading = StaffReader(inference, reading.context), reading
+        self.start = self.reader.start()
+        self.image = self.reader.step(*self.start)[2].image
+
+    def before(self, start):
+        """The decoder as it was before the symbol: what it kept of the ones before, and the last of them."""
+        if start == 0:
+            return self.start
+        own = [ort.OrtValue.ortvalue_from_numpy(np.ascontiguousarray(v[:, :, :start]), "cpu", 0) for v in self.reading.own]
+        return State(own, self.image, start), self.reading.steps[start - 1][0]
+
+    def signs(self, start, end):
+        """The 8va signs and endings the measure was read with, and those of them which printed_signs.py left."""
+        had = [i for i in range(start, end) if self.reader.sign[self.reading.steps[i][0][0]]]
+        left = {getattr(s, "melodraft_step", -1) for s in self.reading.result}
+        return [self.reading.steps[i][0][0] for i in had], [self.reading.steps[i][0][0] for i in had if i in left]
+
+    def measure(self, start, end, time, far=FAR, want=1, steps=STEPS):
+        """How likely the measure is as it was read, where its bar line is, and the likeliest readings which fill the time."""
+        read = self.reading.steps
+        if end >= len(read):  # (the decoder stopped at its longest reading)
+            return 0.0, None, [], 0
+        _, _, rhythms, looks = read[end]
+        first = sum(step[1] for step in read[start:end]) + self.reader.bar_score([log_odds(rhythms)])
+        had, signs = self.signs(start, end)
+        found, used = self.reader.filling(*self.before(start), time, far - first, want, steps, had, signs)
+        numbers = set(had) - set(signs)
+        found = [(odds, [s for s in symbols if s[0][0] not in numbers], *more) for odds, symbols, *more in found]
+        return first, looks, found, used
+
+
+def new_symbols(reader, reading, found):
+    """The symbols of a measure read again, as the decoder gives them."""
+    result = []
+    for ids, looks, odds in found:
+        symbol = reader.symbol(ids, looks)
+        rhythm = min(1.0, float(odds[0]) / 0.9)
+        symbol.melodraft_sure = [rhythm * float(np.prod(odds[1:])), result[-1].melodraft_sure[-1] if result else 1.0, 1.0, rhythm]
+        if result:
+            result[-1].melodraft_sure[2] = rhythm
+        result.append(symbol)
+    for symbol in result:
+        looks = np.asarray(symbol.coordinates, dtype=np.float64).reshape(-1)
+        if symbol.rhythm != "chord" and len(looks) == 2 and not np.isnan(looks).any():  # noqa: PLR2004
+            symbol.image_coordinates = reading.place((float(looks[0]), float(looks[1])))
+    return [s for s in result if reading.grand or is_upper_or_has_no_position(s.position)]
+
+
+def is_better(first, looks, found, unit, lost):
+    """Whether the reading which fills the time is nearly as likely as the first one, has its notes and ends at the same bar line."""
+    if not found or first - found[0][0] > FAR or lost > LOST:
+        return False
+    return abs(float(np.ravel(looks)[0]) - float(np.ravel(found[0][2])[0])) <= NEAR * unit
+
+
+def complete_measures(voices, times):
+    """
+    Reads the measures which do not fill their time once more. The readings the voices were made of
+    are changed; True if any was.
+    """
+    work = {}
+    for _, measure, others in misfits(voices, times):
+        place = place_in_reading(measure)
+        if place is not None and not agreed(measure, others):
+            work.setdefault(id(place[0]), (place[0], []))[1].append((place[1], place[2], measure))
+    changed, steps = 0, 0
+    for reading, parts in work.values():
+        again = Again(reading)
+        for start, end, measure in sorted(parts, key=lambda part: part[0]):
+            if steps + again.reader.steps >= PAGE_STEPS:
+                break
+            first, looks, found, _ = again.measure(start, end, measure.time)
+            notes = [again.reader.notes(ids for ids, *_ in read) for read in (reading.steps[start:end], found[0][1] if found else [])]
+            if not is_better(first, looks, found, reading.unit, notes[0] - notes[1]):
+                continue
+            result = reading.result
+            old = [i for i, s in enumerate(result) if start <= getattr(s, "melodraft_step", -1) < end]
+            new = new_symbols(again.reader, reading, found[0][1])
+            for symbol in new:
+                symbol.melodraft_step, symbol.melodraft_of = start, reading
+            result[old[0] : old[-1] + 1] = new
+            changed += 1
+        steps += again.reader.steps
+    for symbol in itertools.chain.from_iterable(voices):  # (not until the end of the book)
+        if hasattr(symbol, "melodraft_of"):
+            symbol.melodraft_of.let_go()
+    if work:
+        count = sum(len(parts) for _, parts in work.values())
+        eprint("Measures which do not fill their time:", count, "- read again to fill it:", changed, "- steps:", steps)
+    return changed > 0
+'''
+
+# And, on the same pages of exercises: the number over the first note is read as an 8va sign (an "8", a "9" or a "2") or as the
+# beginning of an ending, with a bracket and a repeat which skips the measure. Both have a line after them; a number doesn't.
+PRINTED_SIGNS = r'''# Melodraft L42: the numbers of a book of exercises, read as 8va signs and as endings (docs/LEVE-REGISTRO.md, L42)
+import cv2
+import numpy as np
+
+from homr.simple_logging import eprint
+
+REACH = 8  # staff spaces after the sign in which its line is looked for
+DASHES = 0.22  # how much of them the dashes of an 8va cover, at the least (0.43 to 0.6, but where the line is shorter)
+BRACKET = 0.8  # and the line of an ending
+
+
+def line_after(image, x, unit, top):
+    """
+    How much of the staff spaces right after x has a thin line, whole or in dashes, at one height
+    above the staff, whose highest line is at top. None at the edge of the image.
+    """
+    left, right = int(x + unit), int(min(image.shape[1], x + (REACH + 1) * unit))
+    low, step = int(top - 0.5 * unit), max(2, round(0.35 * unit))
+    if right - left < 2 * unit or low < 3 * step:
+        return None
+    part = image[: low + step, left:right].astype(np.int16)
+    # darker than what is above and below: whatever the light, the paper and the edge of the page are
+    thin = np.minimum(part[: -2 * step], part[2 * step :]) - part[step:-step] > 20  # noqa: PLR2004
+    thin = (thin[1:] | thin[:-1]).astype(np.uint8)
+    grain = np.ones((1, max(2, round(0.3 * unit))), np.uint8)
+    return float(cv2.morphologyEx(thin, cv2.MORPH_OPEN, grain).mean(axis=1).max())
+
+
+def line_of(reading, symbol):
+    looks = np.asarray(symbol.coordinates, dtype=np.float64).reshape(-1)
+    if len(looks) != 2 or np.isnan(looks).any():  # noqa: PLR2004
+        return None
+    point = min(reading.staff.grid, key=lambda p: abs(p.x - looks[0]))
+    return line_after(reading.image, float(looks[0]), reading.unit, float(min(point.y)))
+
+
+def without(symbols, starts, prefix):
+    """The symbols without these starts of a line, each with the ends after it, up to the next start."""
+    result, dropped = [], False
+    for symbol in symbols:
+        if symbol.rhythm.startswith(prefix):
+            if "Sto" not in symbol.rhythm and "Dis" not in symbol.rhythm:
+                dropped = any(symbol is start for start in starts)
+            if dropped:
+                continue
+        result.append(symbol)
+    return result
+
+
+def are_endings(endings):
+    """
+    Whether the endings read on a page are endings. The line of one is seen, at least (it is over the highest
+    staff alone, and can be out of the image of a staff); or one begins in the middle of the music, with no
+    repeat beginning there; or a third of them come right after another one. The numbers are at new repeats and lines.
+    """
+    if any((line_of(reading, start) or 0) >= BRACKET for reading, start in endings):
+        return True
+    after_another = 0
+    for reading, start in endings:
+        at = next(i for i, s in enumerate(reading.result) if s is start)
+        before = [s.rhythm for s in reading.result[max(0, at - 2) : at]]
+        if before[-1:] in (["barline"], ["doublebarline"], ["repeatEnd"]) and before[0].startswith(("note", "rest")):
+            return True
+        after_another += before == ["voltaStop", "barline"]
+    return 3 * after_another >= len(endings)
+
+
+def is_number(reading, sign):
+    """Whether what was read as an 8va sign is a number: no line after it. Over one note alone the sign has none either."""
+    line = line_of(reading, sign)
+    if line is None or line >= DASHES:
+        return False
+    symbols = reading.result
+    after = symbols[next(i for i, s in enumerate(symbols) if s is sign) :]
+    stop = next((i for i, s in enumerate(after) if s.rhythm == "octaveShiftStop"), None)
+    return stop is None or sum(s.rhythm.startswith("note") for s in after[:stop]) > 1
+
+
+def drop_numbers(readings):
+    """
+    A number printed over the first note of an exercise is read as an 8va sign, which then takes the rest of
+    the line an octave up, or as the beginning of an ending, which is then left out of a repeat. Both signs have
+    a line after them, and a number has none. True if any sign was dropped; the readings are changed.
+    """
+    endings = [(r, s) for r in readings for s in r.result if s.rhythm == "voltaStart"]
+    if are_endings(endings):
+        endings = []
+    dropped = len(endings)
+    for reading in readings:
+        octaves = [s for s in reading.result if s.rhythm == "octaveShift_8va" and is_number(reading, s)]
+        of_here = [s for r, s in endings if r is reading]
+        if octaves or of_here:
+            reading.result[:] = without(without(reading.result, octaves, "octaveShift"), of_here, "volta")
+        dropped += len(octaves)
+    if dropped:
+        eprint("Numbers read as 8va signs or endings:", dropped)
+    return dropped > 0
+'''
+
+DECODER_L42 = [
+    ('''        symbols: list[EncodedSymbol] = []
+
+        for step in range(self.max_seq_len):
+''', '''        symbols: list[EncodedSymbol] = []
+        self.melodraft_steps = []  # Melodraft L42
+
+        for step in range(self.max_seq_len):
+'''),
+    ('''            if rhythm_sample[0][0] == self.eos_token:
+                break
+''', '''            # Melodraft L42: what each step chose (as numbers) and how likely it was, all that the rhythm could have
+            # been, and where it looked: homr/measure_reader.py goes on from there
+            samples = (rhythm_sample, pitch_sample, lift_sample, position_sample, articulation_sample, slur_sample)
+            self.melodraft_steps.append((
+                tuple(int(sample[0][0]) for sample in samples),
+                sum(float(np.log(_probability(output))) for output in (rhythmsp, pitchsp, liftsp, positionsp)),
+                np.array(rhythmsp[0, -1]),
+                attention,
+            ))
+
+            if rhythm_sample[0][0] == self.eos_token:
+                break
+'''),
+    ('            # Melodraft L23o: how sure the decoder was of the symbol, and of the rhythms around it\n',
+     '            symbol.melodraft_step = step  # Melodraft L42\n'
+     '            # Melodraft L23o: how sure the decoder was of the symbol, and of the rhythms around it\n'),
+    ('''        return symbols
+
+    def init_cache(''', '''        # Melodraft L42: the decoder's memory of the symbols (every other two are of the image)
+        self.melodraft_own = [np.array(value.numpy()) for i, value in enumerate(cache) if i % 4 < 2]
+        return symbols
+
+    def init_cache('''),
+]
+
+STAFF2SCORE_L42 = [
+    ('''        eprint(f"Inference Time Tromr: {perf_counter()-t0}")
+''', '''        eprint(f"Inference Time Tromr: {perf_counter()-t0}")
+        self.melodraft_last = context, out, self.decoder.melodraft_steps, self.decoder.melodraft_own  # Melodraft L42
+'''),
+]
+
+STAFF_PARSING_L42 = [
+    ('from homr.debug import Debug\n',
+     'from homr import staff_parsing_tromr  # Melodraft L42\nfrom homr.debug import Debug\n'),
+    ('from homr.model import BarLine, MultiStaff, Staff  # Melodraft L23d3: BarLine\n',
+     'from homr.measure_reader import Reading, complete_measures  # Melodraft L42\n'
+     'from homr.model import BarLine, MultiStaff, Staff  # Melodraft L23d3: BarLine\n'),
+    ('from homr.point_mapping import ', 'from homr.printed_signs import drop_numbers  # Melodraft L42\nfrom homr.point_mapping import '),
+    ('''    result = parse_staff_tromr(staff_image=staff_image, staff=transformed_staff, config=config)
+''', '''    result = parse_staff_tromr(staff_image=staff_image, staff=transformed_staff, config=config)
+    reading = Reading(  # Melodraft L42
+        *staff_parsing_tromr.inference.melodraft_last,
+        staff_image,
+        transformed_staff,
+        lambda point: page_to_input_image(staff_to_page(point)),
+    )
+    for symbol in result:
+        symbol.melodraft_of = reading
+'''),
+    ('''        if center is not None:
+            symbol.image_coordinates = page_to_input_image(staff_to_page(center))
+''', '''        if center is not None:
+            symbol.image_coordinates = page_to_input_image(staff_to_page(center))
+    reading.result = result  # Melodraft L42
+'''),
+    ('''    place_on_page: PointMapping | None = None,  # Melodraft L27
+''', '''    place_on_page: PointMapping | None = None,  # Melodraft L27
+    inherited_times: list[tuple[str, str] | None] | None = None,  # Melodraft L42
+'''),
+    ('''    voices = []
+    for voice in range(number_of_voices):
+        result_for_voice = []
+''', '''    def put_together() -> list[list[EncodedSymbol]]:  # Melodraft L42: twice, if measures are read again
+        return [_clean_up_voice(symbols_of(voice)) for voice in range(number_of_voices)]
+
+    def symbols_of(voice: int) -> list[EncodedSymbol]:
+        result_for_voice = []
+'''),
+    ('''            result_for_voice.append(EncodedSymbol("newline"))
+
+        voices.append(_clean_up_voice(result_for_voice))
+    return voices
+''', '''            result_for_voice.append(EncodedSymbol("newline"))
+        return result_for_voice
+
+    voices = put_together()
+    # Melodraft L42: the numbers read as signs first, as the measures read again keep the signs which are left
+    read_so = {id(s.melodraft_of): s.melodraft_of for symbols in results.values() for s in symbols if hasattr(s, "melodraft_of")}
+    dropped = drop_numbers(list(read_so.values()))
+    if complete_measures(voices, inherited_times) or dropped:
+        voices = put_together()
+    return voices
+'''),
+]
+
+MAIN_L42 = [
+    ('''            place_on_page=None if config.read_staff_positions else place_on_page(image_path),
+''', '''            place_on_page=None if config.read_staff_positions else place_on_page(image_path),
+            inherited_times=inherited_times,  # Melodraft L42
+'''),
+]
+
+# (file, the text which says the change is there already, its replacements), in this order; a text instead of the
+# replacements is a new file
 STEPS = [
     ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
@@ -2597,6 +3201,12 @@ STEPS = [
     ('main.py', MARK_L36, MAIN_L36),
     ('number_recognition.py', MARK_L36, NUMBERS_L36),
     ('autocrop.py', 'def on_white(', AUTOCROP_L38B),
+    ('measure_reader.py', MARK_L42, MEASURE_READER),
+    ('printed_signs.py', MARK_L42, PRINTED_SIGNS),
+    ('transformer/decoder_inference.py', MARK_L42, DECODER_L42),
+    ('transformer/staff2score.py', MARK_L42, STAFF2SCORE_L42),
+    ('staff_parsing.py', MARK_L42, STAFF_PARSING_L42),
+    ('main.py', MARK_L42, MAIN_L42),
 ]
 
 
@@ -2610,6 +3220,11 @@ def main() -> None:
         folder = os.path.dirname(spec.origin)
     for name, mark, replacements in STEPS:
         path = os.path.join(folder, name)
+        if isinstance(replacements, str):
+            with open(path, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(replacements)
+            print(path, 'written')
+            continue
         with open(path, encoding='utf-8', newline='') as f:
             raw = f.read()
         newline = '\r\n' if '\r\n' in raw else '\n'

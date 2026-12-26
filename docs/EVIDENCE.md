@@ -7444,3 +7444,126 @@ Vulpius_ChristusDerIstMeinLeben_2        108   20   4   0   41  25   8   42  17 
 Vulpius_DieHelleSonnLeuchtJetztHerfuer   130   26   7   0   57  36  12   56  35  11
 Vulpius_DieHelleSonnLeuchtJetztHerfuer   130   36  16   2   69  37  19   77  35  20
 ```
+
+### L42: the measures which do not fill their time, read again (2026-12-25)
+
+The code: `MEASURE_READER`, `PRINTED_SIGNS`, `DECODER_L42`, `STAFF2SCORE_L42`, `STAFF_PARSING_L42` and `MAIN_L42` in
+`tools/leve/conversao/servico/homr_patch.py`; what it does and why: `docs/LEVE-REGISTRO.md`, L42. Before is homr as of L36 (commit
+ae9f2c62), whole, in the service's container, with each staff's image and reading kept. After is the new step run on those same
+staffs, in the same container (`rpc.sh`, `replay.py`), which gives the notes of the whole new homr: on 16 pages the whole new homr
+wrote the same notes measure by measure (and on the 5 of them with nothing to change, those of before). That was checked with the
+rule finished. Reading / in place: % of the notes right (pitch and length, F1), by `leitores_eval.py`; better, same and worse by the
+reading.
+
+"Misfits" are the measures which did not fill their time as read, in the score as put together; "right as read" are those of them
+which are right all the same (pickups, measures cut in two by a repeat, measures odd on purpose, or right in a staff whose neighbour
+is not). The rest follows the measures the change touched, each against the reference: right pitch and length of every note. "Same
+music": the notes were right before and after, only a sign changed.
+
+| set | pages | before | after | better / same / worse | worse in place | misfits | right as read | changed | now right | better | no better | right spoiled | same music | not found |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| case | 1 | 78.4 / 78.4 | 100.0 / 100.0 | 1 / 0 / 0 | 0 | 5 | 0 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| hymn | 5 | 99.3 / 99.3 | 99.3 / 99.3 | 0 / 5 / 0 | 0 | 8 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| photo | 7 | 99.7 / 99.7 | 99.7 / 99.7 | 1 / 6 / 0 | 0 | 7 | 4 | 2 | 1 | 0 | 0 | 0 | 1 | 0 |
+| book | 14 | 99.6 / 99.6 | 99.7 / 99.7 | 4 / 10 / 0 | 1 | 23 | 19 | 4 | 3 | 0 | 1 | 0 | 0 | 0 |
+| scan | 7 | 98.8 / 98.8 | 99.4 / 99.4 | 5 / 2 / 0 | 0 | 13 | 2 | 10 | 5 | 1 | 0 | 0 | 1 | 3 |
+| deg | 12 | 96.9 / 96.9 | 96.9 / 96.9 | 0 / 12 / 0 | 0 | 11 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| casev | 11 | 89.0 / 89.0 | 99.5 / 99.5 | 11 / 0 / 0 | 0 | 34 | 2 | 29 | 27 | 0 | 0 | 0 | 2 | 0 |
+| syndev | 36 | 97.6 / 97.6 | 99.3 / 99.3 | 6 / 30 / 0 | 0 | 118 | 108 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| synoct | 9 | 93.9 / 93.9 | 93.9 / 93.9 | 0 / 9 / 0 | 0 | 35 | 18 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **all chosen on** | 102 | 96.7 / 96.7 | 98.7 / 98.7 | 28 / 74 / 0 | 1 | 254 | 165 | 51 | 42 | 1 | 1 | 0 | 4 | 3 |
+| screen | 22 | 97.8 / 97.8 | 98.5 / 98.5 | 4 / 18 / 0 | 0 | 7 | 0 | 7 | 6 | 1 | 0 | 0 | 0 | 0 |
+| clean | 20 | 97.8 / 97.8 | 97.8 / 97.8 | 0 / 20 / 0 | 0 | 6 | 2 | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+| dim | 7 | 99.6 / 99.6 | 99.7 / 99.7 | 2 / 5 / 0 | 0 | 7 | 4 | 3 | 1 | 1 | 0 | 0 | 1 | 0 |
+| bend | 12 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 12 / 0 | 0 | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| book112 | 10 | 97.6 / 97.6 | 97.8 / 97.8 | 1 / 9 / 0 | 0 | 51 | 38 | 4 | 0 | 1 | 3 | 0 | 0 | 0 |
+| dev | 26 | 98.3 / 96.8 | 98.3 / 96.8 | 3 / 23 / 0 | 0 | 59 | 31 | 9 | 4 | 3 | 2 | 0 | 0 | 0 |
+| hold | 56 | 97.7 / 96.7 | 97.7 / 96.7 | 2 / 54 / 0 | 0 | 31 | 25 | 6 | 1 | 1 | 1 | 0 | 2 | 1 |
+| bendhold | 26 | 93.5 / 83.9 | 93.6 / 84.0 | 6 / 18 / 2 | 2 | 66 | 22 | 21 | 4 | 3 | 5 | 3 | 4 | 2 |
+| v3 | 3 | 99.8 / 99.8 | 99.8 / 99.8 | 0 / 3 / 0 | 0 | 12 | 12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| v4 | 5 | 100.0 / 100.0 | 100.0 / 100.0 | 0 / 5 / 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| e3 | 6 | 98.6 / 87.2 | 98.8 / 87.4 | 3 / 3 / 0 | 0 | 16 | 9 | 7 | 4 | 0 | 1 | 0 | 2 | 0 |
+| bl | 6 | 98.1 / 91.2 | 98.2 / 91.2 | 1 / 5 / 0 | 1 | 6 | 1 | 2 | 1 | 0 | 1 | 0 | 0 | 0 |
+| synhold | 48 | 96.4 / 96.2 | 98.2 / 98.2 | 9 / 38 / 1 | 0 | 169 | 150 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| synoct2 | 9 | 93.1 / 92.7 | 94.3 / 94.0 | 1 / 8 / 0 | 0 | 49 | 28 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| new: synthree | 19 | 90.7 / 89.9 | 92.8 / 92.3 | 8 / 11 / 0 | 0 | 60 | 41 | 6 | 6 | 0 | 0 | 0 | 0 | 0 |
+| new: ia | 26 | 94.2 / 76.9 | 94.3 / 77.0 | 5 / 19 / 2 | 2 | 66 | 25 | 17 | 9 | 0 | 1 | 3 | 1 | 3 |
+| new: ib | 20 | 90.8 / 79.8 | 90.8 / 79.9 | 3 / 16 / 1 | 1 | 37 | 19 | 8 | 1 | 3 | 2 | 0 | 0 | 2 |
+| **all held out** | 321 | 96.2 / 92.6 | 96.7 / 93.1 | 48 / 267 / 6 | 6 | 652 | 414 | 97 | 44 | 13 | 16 | 6 | 10 | 8 |
+| **all** | 423 | 96.3 / 93.6 | 97.2 / 94.5 | 76 / 341 / 6 | 7 | 906 | 579 | 148 | 86 | 14 | 17 | 6 | 14 | 11 |
+
+`case` is the page of the report and `casev` 11 variants of it (kept out of Git, as is the page); `syndev`, `synhold`, `synoct`,
+`synoct2` and `synthree` were made by `compassos_make.py` (books of exercises, melodies with pickups and measures cut by repeats,
+measures odd on purpose, piano, 8va lines), clean, as a phone sees them, or small on old paper. `ia` and `ib` are 26 and 20 scanned
+pages of printed music (Internet Archive) that no item had used, drawn by lot, in `ia` the 12 with first and second endings all in.
+The other sets are those of L23o3, L23m3, L23o5, L31, L32 and L36.
+
+The limits were chosen on the nine sets down to "all chosen on". Changed later, after other sets had been seen: three things about
+the signs (no new sign in a measure read again; a printed one is not lost to a note; a repeat before a second ending counts), before
+`synthree` and `ia` were read; NEAR, from 3 to 5, before `ib` was (the container sees the bar line of a measure of `case` 3.01
+spaces away, and this computer 2.74); and LOST, after it. LOST refuses four changes in all the sets, two of them worse and two with
+no reference; with NEAR at 3 and no LOST, five fewer measures of the 403 pages without `ib` change (one now right, one better, one
+the same music, two with no reference).
+
+The references of `ia`, `ib` and `bendhold` have mistakes. The six measures counted as spoiled, looked at in the picture: two are
+right now and the reference is not (`ia`: american-festival-overture m31, whose triplets have a printed "3";
+les-delices-de-suzy-mouton m27, whose dot is printed); one is a misprint, a quarter where only an eighth fits, which now fits and is
+no longer what is printed (`ia`: b1037274x m8); three are really worse: two in angry-ver.-3-p8_angle (a page bent so much that 58%
+of it is read, where 68% of the measures fill their time), and one in air-de-ballet-p68_angle. Asking for 70% of the measures to
+fill the time, instead of half, would have kept those two and lost no measure now right in the first 358 pages; but in the score the reader
+of the report sent, 18 of 27 do (67%), so it stays at half.
+
+Pages worse by the reading: air-de-ballet-p68_angle 97.2 to 96.6, angry-ver.-3-p8_angle 58.4 to 58.1, synhold/book10 85.0 to 84.7
+(with 5 measures wrong instead of 6), ia/les-delices-de-suzy-mouton-p13 97.1 to 96.4 (the dot above), ia/b1037274x-p4 99.8 to 99.2
+(the misprint), ib/b94587796-p3 88.0 to 87.2 (its last measure has eighths on the page, as it is read now; the reference has it
+otherwise). Only in place: book/f02 97.2 to 97.0, bl/7_45 55.0 to 54.6.
+
+How FAR and NEAR were chosen: every misfit of the chosen-on sets was searched to 8 below the first reading. How far below it the
+likeliest reading which fills the time was, and what it was worth (landing within 5 staff spaces of the same bar line):
+
+| at most this far below | now right | better | no better | right spoiled | right spoiled, wherever it ends |
+|---|---|---|---|---|---|
+| 1 | 21 | 0 | 0 | 0 | 0 |
+| 2 | 29 | 0 | 1 | 0 | 0 |
+| 3 | 35 | 0 | 1 | 0 | 0 |
+| 4 | 40 | 1 | 1 | 0 | 0 |
+| **4.5** | 42 | 1 | 1 | 0 | 0 |
+| 5 | 42 | 1 | 1 | 1 | 2 |
+| 5.5 | 43 | 1 | 1 | 2 | 8 |
+| 6 | 44 | 2 | 1 | 8 | 19 |
+| 7 | 46 | 2 | 2 | 11 | 22 |
+| 8 | 46 | 3 | 7 | 38 | 55 |
+
+The first right measure of those sets to be spoiled is at 4.68, the next at 5.40 and 5.73. FAR is 4.5. Under it, the two readings
+saw the same bar line within 2.8 spaces of each other in these sets and 4.0 in the others, and another bar line 9.0 and 6.0 away or
+more. NEAR is 5.
+
+The 8va signs and the endings read. A sign is kept if a thin line covers 0.22 or more of the 8 staff spaces after it (an ending:
+0.8, and one is enough for the page), or if it is closed over a single note:
+
+| | false, before | false, after | printed, before | printed, after |
+|---|---|---|---|---|
+| 8va | 46 (case 2, casev 13, syndev 7, screen 1, synhold 12, synthree 8, bendhold 2, ia 1) | 7 (synhold 2, synthree 2, bendhold 2, ia 1) | 268 | 266 |
+| endings | 193 (case 8, casev 80, syndev 38, synhold 45, synthree 21, e3 1) | 0 | 201 | 201 |
+
+What stays false has a beam, a slur or a line of text at the height of the sign, or one note under it. The two 8va lines lost stood
+over a rest at the start of a line, and both pages are read better without them (82.5 to 93.5 and 91.8 to 94.3).
+
+The search takes 31 steps of the decoder a page in the middle, 123 or less in nine pages of ten; 600 is the most (one page asked for
+1105; what it changed was in the first 434). A changed measure took 17 in the middle, 90 at most. The first version went through the
+staff from its beginning to reach each measure, and took 17 to 27 s more a page in Chrome; now the decoder's own memory is kept from
+the first reading (6 MB a staff, let go at the end of the page), and the search starts at the measure.
+
+As the service runs it (one page, 2 processors, 2 threads), before and after: the page of the report, 28.2 and 27.0 s, 27.4 and 28.4
+s (two runs each); shake15, the most steps of the photos, 28.9 and 37.6 s. The most memory, 1.35 to 1.67 GB before and 1.42 to 1.46
+after (`HOMR_MB` is 1600). In the app, by the converter of the browser (Chrome, this computer, `homr-app-measure.mjs`):
+
+| page | notes right, before | after | seconds, before | after |
+|---|---|---|---|---|
+| case | 78.1 | 100.0 | 74.1 | 81.3 |
+| photo of taint-so-p3 | 99.6 | 100.0 | 82.4 | 86.5 |
+| screen/metais1 | 95.2 | 98.7 | 69.0 | 72.7 |
+| syndev/book1 | 87.2 | 100.0 | 69.7 | 74.3 |
+| synoct/octave4 | 98.5 | 98.5 | 78.8 | 77.7 |
+
+Its peak, with the models just downloaded: 1984 MB before, 1917 after. `homr.zip`: 256,999 bytes before, 273,639 after.
