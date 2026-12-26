@@ -1,0 +1,11 @@
+{"nota":"Últimas, escritas depois de tudo pronto, sem ver o resultado antes (primeira rodada: 28 de 40; a função certa estava na tela em 37; depois entraram algumas palavras que faltavam). Mesma legenda do conjunto A.",
+"frases":[
+["pt","como indico o dedo no violino","ok:fingering-text"],["pt","numerozinho do dedo","ok:fingering-text"],["pt","1 2 3 4 5 dos dedos","ok:fingering-text"],["pt","mostrar pro aluno com qual dedo toca","ok:fingering-text"],["pt","digtação","ok:fingering-text"],
+["pt","colocar dedos na partitura","ok:fingering-text"],["pt","quero marcar o polegar","ok:fingering-text"],["pt","dedo mindinho nessa nota","ok:fingering-text"],
+["en","label fingers for piano","ok:fingering-text"],["en","finguring","ok:fingering-text"],["en","which hand finger plays this","ok:fingering-text"],["en","numbers above notes for fingers","ok:fingering-text"],["en","thumb","ok:fingering-text"],
+["pt","subir meio tom","ok:transpose"],["pt","apagar o compasso vazio","opcoes:time-delete"],["pt","botar mais compasso no fim","ok:append-measures"],["pt","escrever o verso embaixo","ok:lyrics"],["pt","salvar em pdf","ok:file-export"],
+["pt","imprimir","ok:print"],["pt","colocar acorde em cima","ok:chord-text"],["pt","mudar pra 3/4","ok:p-formula"],["pt","nome de quem fez a música","ok:composer-text"],["pt","fazer uma pausa","ok:b-pausa"],["pt","desfazer","ok:action://notation/undo"],["pt","ligar duas notas","opcoes:add-slur"],
+["pt","mudar o tamanho da folha","ok:page-settings"],["pt","tocar a música","ok:b-tocar"],
+["en","three notes in one beat","ok:triplet"],["en","make it quieter","opcoes:add-hairpin-reverse"],["en","print my sheet","ok:print"],["en","repeat this part","ok:p-repeticao"],["en","add more bars","ok:append-measures"],["en","open a pdf","ok:file-convert-to-score"],
+["pt","afinar meu violão","nada"],["pt","quanto custa","nada"],["pt","gravar minha voz","nada"],["pt","mandar no whatsapp","nada"],["pt","kkkkk","nada"],["en","book a flight","nada"],["en","write a song for me","nada"]
+]}

@@ -1,0 +1,18 @@
+{"nota":"Escritas DEPOIS do ajuste feito com o conjunto A, sem ver o resultado delas antes (primeira rodada: 39 de 50). Mesma legenda do conjunto A.",
+"frases":[
+["pt","como colocar os numerinhos dos dedos","ok:fingering-text"],["pt","dedilhdo","ok:fingering-text"],["pt","dedos do piano","ok:fingering-text"],
+["pt","com qual dedo eu toco essa nota","ok:fingering-text"],["pt","diditação","ok:fingering-text"],["pt","numero do dedu","ok:fingering-text"],
+["pt","digitação para violino","ok:fingering-text"],["pt","quero marcar polegar e mindinho","ok:fingering-text"],["pt","dedeira","nao"],
+["pt","preciso por os dedos pro meu aluno","ok:fingering-text"],["pt","sugestão de dedos","ok:fingering-text"],["pt","numrs dos ddos","ok:fingering-text"],
+["en","fingerings for piano","ok:fingering-text"],["en","finger nubmers","ok:fingering-text"],["en","left hand fingering","ok:fingering-text"],
+["en","show which fingers to play","ok:fingering-text"],["en","remove finger numbers","opcoes:fingering-text"],
+["pt","tirar o dedilhado","opcoes:fingering-text"],["pt","romanos","ok:roman-numeral-text"],["pt","colocar ritornelo","ok:p-repeticao"],
+["pt","voltar o que eu fiz","ok:action://notation/undo"],["pt","aumentar o tamanho das notas","ok:page-settings"],["pt","mudar pra clave de fa","ok:p-clave"],
+["pt","adicionar outro instrumento","ok:toggle-instruments"],["pt","abaixar meio tom","ok:transpose"],["pt","gerar um mp3","ok:file-export"],
+["pt","por letra embaixo","ok:lyrics"],["pt","fermata","ok:p-artic"],["pt","numerar os compassos","ok:edit-style"],["pt","quero ouvir","ok:b-tocar"],
+["en","add a flute part","ok:toggle-instruments"],["en","dark mode","ok:preference-dialog"],["en","louder","ok:add-dynamic"],["en","time signiture","ok:p-formula"],
+["pt","ligadura","opcoes:add-slur"],["pt","oitava","opcoes:add-8va"],["pt","compasso","opcoes:append-measures"],
+["pt","comprar um piano","nao"],["pt","me ajuda a passar no vestibular","nao"],["pt","kkkkk","nao"],["pt","link do youtube","nao"],["pt","instalar vst","nao"],
+["pt","quanto custa o melodraft","nao"],["pt","gravar minha voz cantando","nao"],["en","book a flight","nao"],["en","tune my guitar","nao"],
+["en","send to my teacher on whatsapp","nao"],["en","what time is it","nao"],["pt","???","nao"],["pt","aumentar a velocidade da internet","nao"]
+]}

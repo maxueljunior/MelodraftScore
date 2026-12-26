@@ -1,0 +1,15 @@
+{"nota":"Escritas DEPOIS dos ajustes feitos com A e B, sem ver o resultado delas antes (primeira rodada: 31 de 42). Mesma legenda do conjunto A.",
+"frases":[
+["pt","onde ponho o número do dedo","ok:fingering-text"],["pt","dedilhados","ok:fingering-text"],["pt","digitasao","ok:fingering-text"],
+["pt","indicar os dedos na partitura de piano","ok:fingering-text"],["pt","numerar os dedos","ok:fingering-text"],["pt","quero ensinar qual dedo toca cada tecla","ok:fingering-text"],
+["pt","dedilhado para iniciantes","ok:fingering-text"],["pt","dedos","ok:fingering-text"],["pt","dedlhado","ok:fingering-text"],
+["en","finger","ok:fingering-text"],["en","fingring","ok:fingering-text"],["en","where do I put the finger number","ok:fingering-text"],
+["en","number the fingers","ok:fingering-text"],["en","thumb","ok:fingering-text"],["en","finger positions for beginners","ok:fingering-text"],
+["pt","corrigir o número do dedo","ok:fingering-text"],["pt","mudar de dó maior para ré maior","ok:transpose"],["pt","colocar a letra","ok:lyrics"],
+["pt","imprmir","ok:print"],["pt","fazer um pdf","ok:file-export"],["pt","deixar mais lento","ok:tempo"],["pt","sinal de repetição","ok:p-repeticao"],
+["pt","nota pontuada","ok:b-ponto"],["pt","tirar uma foto da folha","ok:file-convert-to-score"],["pt","staccato","ok:p-artic"],
+["en","print the score","ok:print"],["en","repeat sign","ok:p-repeticao"],["en","delete a measure","ok:time-delete"],["en","slow down the tempo","ok:tempo"],
+["en","make the notes bigger","ok:page-settings"],["pt","texto","opcoes:staff-text"],["pt","apagar o texto","opcoes:action://notation/delete"],
+["pt","fazer café","nao"],["pt","jogar xadrez","nao"],["pt","qual o sentido da vida","nao"],["pt","xpto","nao"],["pt","guardar no google drive","nao"],
+["en","make me a sandwich","nao"],["en","compose for me","nao"],["en","blah blah","nao"],["en","share on instagram","nao"],["pt","trocar o pneu do carro","nao"]
+]}

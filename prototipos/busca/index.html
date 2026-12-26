@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>O que você quer fazer?</title>
+<meta name="claude:search" content="Protótipo clicável da busca do Melodraft: a pessoa escreve do jeito dela o que quer fazer na partitura, e a página mostra o nome oficial da função, onde ela fica no menu e ensina a usar numa partitura de exemplo. Só a função Digitação (números dos dedos) está completa. Tela de editor de partituras, em cobalto e papel, em português e inglês.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f3e9e">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<svg class="desenhos" aria-hidden="true"><symbol id="i-logo" viewBox="57 53 400 400"><ellipse cx="138" cy="398" rx="68" ry="48" transform="rotate(-22 138 398)" fill="var(--sticker)" stroke="none"/><g transform="translate(284 232) rotate(35) scale(1.12)" fill="currentColor" stroke="none"><path d="M-38 -14V-153a22 22 0 0 1 22-22H16a22 22 0 0 1 22 22V-14Z"/><path d="M37 -160C48 -126 128 -118 118 -36C115 -10 100 6 86 14C98 -32 78 -68 38 -84Z"/><path fill-rule="evenodd" d="M-50 0H50C50 64 28 116 0 162C-28 116 -50 64 -50 0ZM0 43a15 15 0 1 0 0 30a15 15 0 1 0 0-30ZM-6 76H6L2.5 152H-2.5Z"/></g></symbol><symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></symbol><symbol id="i-play" viewBox="0 0 20 20"><path d="M7 4.5l9.5 5.5L7 15.5z" fill="currentColor"/></symbol><symbol id="i-rewind" viewBox="0 0 20 20"><path d="M5 4.5v11"/><path d="M15.5 4.5L8 10l7.5 5.5z" fill="currentColor"/></symbol><symbol id="i-loop" viewBox="0 0 20 20"><path d="M4 9.5V8a2 2 0 0 1 2-2h9M12.5 3.5L15 6l-2.5 2.5M16 10.5V12a2 2 0 0 1-2 2H5M7.5 11.5L5 14l2.5 2.5"/></symbol><symbol id="i-metro" viewBox="0 0 20 20"><path d="M7.5 3h5L16 17H4zM10 13l4.5-7.5M5.5 12.5h9"/></symbol><symbol id="i-cog" viewBox="0 0 20 20"><path d="M15.45 8.32 17.45 8.49 17.45 11.51 15.45 11.68 15.04 12.66 16.33 14.20 14.20 16.33 12.66 15.04 11.68 15.45 11.51 17.45 8.49 17.45 8.32 15.45 7.34 15.04 5.80 16.33 3.67 14.20 4.96 12.66 4.55 11.68 2.55 11.51 2.55 8.49 4.55 8.32 4.96 7.34 3.67 5.80 5.80 3.67 7.34 4.96 8.32 4.55 8.49 2.55 11.51 2.55 11.68 4.55 12.66 4.96 14.20 3.67 16.33 5.80 15.04 7.34z"/><circle cx="10" cy="10" r="2.4"/></symbol><symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 0 1 0 8H8"/></symbol><symbol id="i-redo" viewBox="0 0 20 20"><path d="M13 5l3 3-3 3M16 8H8a4 4 0 0 0 0 8h4"/></symbol><symbol id="i-export" viewBox="0 0 20 20"><path d="M10 3v10M6 9l4 4 4-4M4 16.5h12"/></symbol><symbol id="i-print" viewBox="0 0 20 20"><path d="M6 7V3h8v4M6 14H3.5V7.5h13V14H14M6 11.5h8V17H6z"/></symbol><symbol id="i-page" viewBox="0 0 20 20"><path d="M5 3h10v14H5zM7.5 7h5M7.5 10h5M7.5 13h3"/></symbol><symbol id="i-pal" viewBox="0 0 20 20"><path d="M4 4h5v5H4zM11 4h5v5h-5zM4 11h5v5H4zM11 11h5v5h-5z"/></symbol><symbol id="i-instr" viewBox="0 0 20 20"><path d="M8 5h9M8 10h9M8 15h9"/><path d="M4 5h.01M4 10h.01M4 15h.01" stroke-width="2.6"/></symbol><symbol id="i-prop" viewBox="0 0 20 20"><path d="M3 6h3M10 6h7M3 14h8M15 14h2"/><circle cx="8" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></symbol><symbol id="i-sel" viewBox="0 0 20 20"><path d="M3 4h14l-5.5 6.5V16l-3-1.5v-4z"/></symbol><symbol id="i-hist" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.76-4.24M3.5 3.5v3h3M10 6.5V10l2.5 1.5"/></symbol><symbol id="i-mixer" viewBox="0 0 20 20"><path d="M5 3v14M10 3v14M15 3v14"/><path d="M3.5 6h3v3h-3zM8.5 11h3v3h-3zM13.5 5h3v3h-3z" fill="currentColor"/></symbol><symbol id="i-piano" viewBox="0 0 20 20"><path d="M3 4h14v12H3zM7.7 11v5M12.3 11v5"/><path d="M6.5 4h2.4v7H6.5zM11.1 4h2.4v7h-2.4z" fill="currentColor"/></symbol><symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.01M10 10h.01M15.5 10h.01" stroke-width="2.8"/></symbol><symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></symbol><symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol><symbol id="i-chevr" viewBox="0 0 20 20"><path d="M8 6l4 4-4 4"/></symbol><symbol id="i-chevl" viewBox="0 0 20 20"><path d="M12 6l-4 4 4 4"/></symbol><symbol id="i-check" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol><symbol id="i-pencil" viewBox="0 0 20 20"><path d="M4 16l1-4 8.5-8.5 3 3L8 15zM11.5 5.5l3 3"/></symbol><symbol id="i-book" viewBox="0 0 20 20"><path d="M10 6a2 2 0 0 0-2-2H3.5v11H8a2 2 0 0 1 2 2 2 2 0 0 1 2-2h4.5V4H12a2 2 0 0 0-2 2zM10 6v11"/></symbol><symbol id="i-right" viewBox="0 0 20 20"><path d="M4 10h12M12 6l4 4-4 4"/></symbol><symbol id="i-left" viewBox="0 0 20 20"><path d="M16 10H4M8 6l-4 4 4 4"/></symbol><symbol id="i-n16" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3c0 2.6 4 3 3.6 6.4M10.3 7c0 2.6 4 3 3.6 6.4"/></symbol><symbol id="i-n8" viewBox="0 0 20 20"><ellipse cx="7.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 7.6 15)" fill="currentColor"/><path d="M10.3 14.5V3c0 3 4.2 3.6 3.6 7.6"/></symbol><symbol id="i-n4" viewBox="0 0 20 20"><ellipse cx="8.6" cy="15" rx="3" ry="2.1" transform="rotate(-22 8.6 15)" fill="currentColor"/><path d="M11.3 14.5V3"/></symbol><symbol id="i-n2" viewBox="0 0 20 20"><ellipse cx="8.6" cy="15" rx="2.7" ry="1.9" transform="rotate(-22 8.6 15)"/><path d="M11.3 14.2V3"/></symbol><symbol id="i-n1" viewBox="0 0 20 20"><ellipse cx="10" cy="11" rx="4" ry="2.7" stroke-width="2"/></symbol><symbol id="i-rest" viewBox="0 0 20 20"><path d="M8 3l4 4.5-3 3 4 4.5c-3-1.2-5 .4-3 3"/></symbol><symbol id="i-sharp" viewBox="0 0 20 20"><path d="M7.5 3.5v14M12.5 2.5v14M4.5 8.2l11-2.4M4.5 14.2l11-2.4"/></symbol><symbol id="i-flat" viewBox="0 0 20 20"><path d="M7 2.5V16c2.5-1 6-3.2 6-5.6 0-2.4-3.5-2.4-6 .400"/></symbol><symbol id="i-nat" viewBox="0 0 20 20"><path d="M7 2.500V14l6-1.600M13 17.500V6L7 7.6"/></symbol><symbol id="i-tie" viewBox="0 0 20 20"><path d="M3 8c3 5 11 5 14 0"/></symbol><symbol id="i-slur" viewBox="0 0 20 20"><path d="M3 14.500C5 5 15 5 17 14.5"/></symbol><symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol><symbol id="i-drum" viewBox="0 0 20 20"><ellipse cx="10" cy="7.5" rx="6.5" ry="2.5"/><path d="M3.5 7.5v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6M6 9.8v5.6M14 9.8v5.6M10 10v6M13.5 2.5 9.6 6.6"/></symbol></svg>
+
+<header class="faixa">
+  <span class="logo"><svg class="i" aria-hidden="true"><use href="#i-logo"/></svg></span>
+  <button class="b tres" id="tres" type="button" aria-haspopup="menu" aria-expanded="false" data-l="menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  <nav class="menus" id="menus" role="menubar" data-l="menus"></nav>
+  <b class="nome-doc" data-t="obra"></b>
+  <button class="campo na-faixa" type="button" data-abre><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span data-t="pergunta"></span></button>
+  <span class="cat" data-t="prototipo"></span>
+  <div class="linguas" role="group" data-l="lingua"><button type="button" data-lang="pt">PT</button><button type="button" data-lang="en">EN</button></div>
+</header>
+
+<div class="barra" id="barra"></div>
+<div class="barra notas" id="notas"></div>
+
+<div class="corpo">
+  <nav class="trilho" id="trilho" data-l="paineis"></nav>
+  <main class="mesa" id="mesa" data-l="partitura">
+    <div class="folha" id="folha"></div>
+    <button class="inteira" id="inteira" type="button" hidden data-t="inteira"></button>
+  </main>
+  <aside class="licao" id="licao" hidden data-l="licao"></aside>
+</div>
+<button class="campo na-base" type="button" data-abre><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span data-t="pergunta"></span></button>
+<footer class="status"><span id="dito" role="status"></span><span data-t="pagina"></span></footer>
+
+<div class="veu" id="veu" hidden></div>
+<section class="painel" id="painel" role="dialog" aria-modal="true" hidden data-l="pergunta">
+  <form class="linha" id="forma" autocomplete="off">
+    <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="pedido" type="text" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="90" data-l="pergunta" data-p="pergunta">
+    <button class="limpar" id="limpar" type="button" hidden data-t="limpar"></button>
+    <button class="b fechar" id="fechar" type="button" data-l="fechar"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </form>
+  <div class="resposta" id="resposta"></div>
+  <p class="so-leitor" id="anuncio" aria-live="polite"></p>
+</section>
+<p class="so-leitor" id="fala" aria-live="polite"></p>
+<div class="recado" id="recado" role="status" hidden></div>
+
+<script src="partitura.js"></script>
+<script src="dados.js"></script>
+<script src="busca.js"></script>
+<script src="textos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

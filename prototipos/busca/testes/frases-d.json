@@ -1,0 +1,15 @@
+{"nota":"Escritas DEPOIS dos ajustes feitos com A, B e C, sem ver o resultado delas antes (primeira rodada: 35 de 40; depois, corrigido um erro do código e duas palavras que faltavam). Mesma legenda do conjunto A.",
+"frases":[
+["pt","botar numero de dedo","ok:fingering-text"],["pt","dedilhar a música","ok:fingering-text"],["pt","em qual dedo cai essa nota","ok:fingering-text"],
+["pt","digitação de piano","ok:fingering-text"],["pt","deidlhado","ok:fingering-text"],["pt","minha professora pediu os dedos","ok:fingering-text"],
+["pt","dedo 1 dedo 2","ok:fingering-text"],["pt","anotar dedilhado do violino","ok:fingering-text"],["pt","digitaçao","ok:fingering-text"],
+["en","fingering numbers violin","ok:fingering-text"],["en","my teacher wants finger marks","ok:fingering-text"],["en","fingeing","ok:fingering-text"],
+["en","delete the fingering","opcoes:fingering-text"],["pt","excluir digitação","opcoes:fingering-text"],
+["pt","trocar de tonalidade","ok:transpose"],["pt","por acento na nota","ok:p-artic"],["pt","abrir um arquivo do computador","ok:file-open"],
+["pt","tercinas","ok:triplet"],["pt","criar uma partitura nova","ok:file-new"],["pt","deixar a folha deitada","ok:page-settings"],
+["pt","aumentar volume do violão","ok:toggle-mixer"],["pt","colocar bemol","ok:b-bemol"],["pt","copiar esse trecho","ok:action://notation/copy"],
+["pt","letra da canção","ok:lyrics"],["en","change the clef","ok:p-clave"],["en","add more bars","ok:append-measures"],["en","export pdf","ok:file-export"],
+["en","chord symbols","ok:chord-text"],["en","mute the piano","ok:toggle-mixer"],["pt","instrumento","opcoes:toggle-instruments"],["pt","volume","opcoes:toggle-mixer"],
+["pt","marcar consulta no médico","nao"],["pt","quem ganhou o jogo ontem","nao"],["pt","jjjjjj","nao"],["pt","sincronizar com a nuvem","nao"],
+["pt","inventar uma melodia","nao"],["en","weather tomorrow","nao"],["en","how old are you","nao"],["en","sync with my phone","nao"],["en","lorem ipsum dolor","nao"]
+]}
