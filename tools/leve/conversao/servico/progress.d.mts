@@ -20,7 +20,9 @@ export interface Told {
 export class Progress {
   /** items L40b and L41: who wrote down the voice, or the other instruments, and why the better program is not in it */
   by: { by: 'game' | 'basicpitch' | 'both' | 'mt3'; why?: string } | null;
-  constructor(options?: { pageS?: number; now?: () => number });
+  /** item L34: whether the notes are on the beats Beat This! found, and why not */
+  beats: { by: 'beat_this' | 'before'; why?: string } | null;
+  constructor(options?: { pageS?: number; seconds?: number; now?: () => number });
   take(text: string, changed?: () => void): string;
   line(line: string): boolean;
   left(): number | null;

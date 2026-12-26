@@ -38,9 +38,12 @@ services:
       # Item L41: the other instruments, by YourMT3+ beside MT3 (the user's decision of 2026-12-25); "mt3" goes back to MT3
       # alone, without a new image
       OTHERS_ENGINE: ${OTHERS_ENGINE:-both}
+      # Item L34: whose rhythm is on the beats Beat This! finds: "voice", "piano", "others", with commas; empty, nobody's, as
+      # before, without a new image
+      BEATS_FOR: ${BEATS_FOR-voice}
     # game: the weights of GAME, which the service takes from its authors' release (game.mjs); they are in no image
-    # ymt3: YourMT3+'s, the same way (724 MiB, ymt3.mjs)
-    volumes: [feedback:/feedback, game:/game, ymt3:/ymt3]
+    # ymt3: YourMT3+'s, the same way (724 MiB, ymt3.mjs); beats: Beat This!'s (77 MiB, beats.mjs)
+    volumes: [feedback:/feedback, game:/game, ymt3:/ymt3, beats:/beats]
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s
@@ -51,5 +54,6 @@ volumes:
   feedback:
   game:
   ymt3:
+  beats:
 networks:
   melodraft: { name: melodraft-converter, external: true }

@@ -1,5 +1,5 @@
 # Item L41: one audio file of "another instrument or voice", heard by MT3 (mt3_run.py) and by YourMT3+ (ymt3_run.py, a process
-# beside it) at the same time, and the notes of the two joined (join_notes.py); then on the beats of the audio, as before.
+# beside it) at the same time, and the notes of the two joined (join_notes.py); then on the beats of the audio (beats.py, L34).
 #   both_run.py <audio> <out.mid> [--threads=N]
 # YourMT3+ runs when the service gives its weights (YMT3_MODEL, ymt3.mjs). Without them, or when it fails, hears nothing or
 # is far behind MT3 (patience), the score is MT3's alone, byte by byte what mt3_run.py writes: a conversion never depends on
@@ -109,6 +109,7 @@ def tuples(ns):
 def main(argv):
     sys.path.insert(0, HERE)
     import audio_in
+    import beats
     import join_notes
     import mt3_run
 
@@ -145,10 +146,7 @@ def main(argv):
     if not mine and by != 'both':
         return 2  # no note
     audio_in.say(by=by, **({'why': why} if why else {}))
-    audio_in.say(step='beat')
-    beats = mt3_run.find_beats(audio)
-    audio_in.say(step='write')
-    mt3_run.on_beats(target, target, beats)
+    beats.place(source, target, lambda: mt3_run.as_before(target, audio))
     return 0
 
 

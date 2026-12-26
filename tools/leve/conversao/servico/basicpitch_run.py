@@ -7,7 +7,8 @@
 #   - one note at a time (one_at_a_time): a voice sings one note; a note that begins while another sounds ends it;
 #   - a MIDI of one track, a voice (program 52, which MT3 gives voices and the importer reads as a voice staff), without
 #     Basic Pitch's pitch bends (a score does not use them; L23e);
-#   - the notes on the beats of the audio, as MT3's since L23k (mt3_run.find_beats, on_beats), when ON_BEATS.
+#   - the notes on the beats of the audio, when ON_BEATS: GAME's by beats.py since L34, and Basic Pitch's as before
+#     (mt3_run.as_before): on its notes, which are less right, the new rhythm was worse (docs/LEVE-REGISTRO.md, L34).
 #   basicpitch_run.py <audio> <out.mid> [--no-beats] [--poly]
 # Exits 2 when no note was found. The audio is decoded by ffmpeg (MP3, WAV or FLAC) into a float WAV, which Basic Pitch
 # reads at 22050 Hz (librosa) and the beats at 16 kHz, as MT3's run reads them.
@@ -59,7 +60,7 @@ def transcribe(wav):
 
 
 def hear(wav):
-    """The notes of the voice, by GAME or by Basic Pitch, one at a time; and says which, for the service's log."""
+    """The notes of the voice, one at a time, and who wrote them, GAME or Basic Pitch; said too, for the service's log."""
     import audio_in
 
     why = None
@@ -70,12 +71,12 @@ def hear(wav):
             notes = game_run.transcribe(wav, os.environ['GAME_MODEL'], audio_in.say)
             if notes:
                 audio_in.say(by='game')
-                return one_at_a_time(notes)
+                return one_at_a_time(notes), 'game'
             why = 'no notes'
         except Exception as e:
             why = type(e).__name__
     audio_in.say(by='basicpitch', **({'why': why} if why else {}))
-    return transcribe(wav)
+    return transcribe(wav), 'basicpitch'
 
 
 def main(argv):
@@ -85,24 +86,29 @@ def main(argv):
     import librosa
 
     import audio_in
+    import beats
     import mt3_run
 
     with tempfile.TemporaryDirectory() as folder:
         wav = os.path.join(folder, 'audio.wav')
         audio_in.decode(source, wav)
         audio_in.say(step='listen', done=0, total=1)  # (L27: Basic Pitch hears it at once, in seconds)
-        notes = hear(wav)
+        notes, by = hear(wav)
         if not notes:
             return 2  # no note
         if '--poly' not in argv:
             notes = one_at_a_time(notes)
         write_midi(notes, target)
         if ON_BEATS and '--no-beats' not in argv:
-            audio, _ = librosa.load(wav, sr=16000)
-            audio_in.say(step='beat')
-            beats = mt3_run.find_beats(audio)
-            audio_in.say(step='write')
-            mt3_run.on_beats(target, target, beats)
+            def before():
+                audio, _ = librosa.load(wav, sr=16000)
+                mt3_run.as_before(target, audio)
+
+            if by == 'game':
+                beats.place(source, target, before)  # (L34)
+            else:
+                audio_in.say(step='beat')
+                before()
     return 0
 
 

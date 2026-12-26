@@ -9,6 +9,7 @@
 #   - the programs with few notes are given to an instrument that stays (merge_programs), one staff per instrument.
 # And, since L23k, the notes are put on the beats of the audio (find_beats, on_beats), so they fall in the measure.
 #   mt3_run.py <audio> <out.mid> [--threads=N]
+# Since L34 by rhythm.py, on the beats of beats.py, when the service says so (BEATS_FOR), and otherwise by the two here.
 # Since L41 the service runs both_run.py, which hears the audio with this and with YourMT3+ beside it.
 # Writes the MIDI (one track per instrument), and exits 2 when no note was found. The audio is decoded by ffmpeg (MP3,
 # WAV or FLAC) into float WAV in its own rate and channels, and librosa.load makes it mono and 16 kHz, as L23h's run did.
@@ -477,6 +478,15 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
     out.save(target)
 
 
+def as_before(target, audio):
+    """The rhythm of before L34, for a file whose steps are told (L27)."""
+    import audio_in
+
+    beats = find_beats(audio)
+    audio_in.say(step='write')
+    on_beats(target, target, beats)
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith('--')]
     threads = int(next((a.split('=')[1] for a in argv if a.startswith('--threads=')), 0)) or None
@@ -486,12 +496,9 @@ def main(argv):
     if not ns.notes:
         return 2  # no note
     write_midi(ns, target)
-    import audio_in
+    import beats
 
-    audio_in.say(step='beat')  # (L27)
-    beats = find_beats(audio)
-    audio_in.say(step='write')
-    on_beats(target, target, beats)
+    beats.place(source, target, lambda: as_before(target, audio))  # (L34)
     return 0
 
 

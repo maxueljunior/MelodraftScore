@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import { GAME, GameWeights, unzip, type Weights } from '../../tools/leve/conversao/servico/game.mjs';
+import { BEATS, BeatsWeights } from '../../tools/leve/conversao/servico/beats.mjs';
 import { YMT3, Ymt3Weights } from '../../tools/leve/conversao/servico/ymt3.mjs';
 import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
@@ -42,7 +43,7 @@ afterEach(async () => {
 
 async function start(env: Record<string, string> = {}) {
   const work = folder('conversao-');
-  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', VOICE_ENGINE: 'basicpitch', ...env });
+  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', VOICE_ENGINE: 'basicpitch', BEATS_FOR: '', ...env });
   s.runner = [process.execPath, fake, 'run'];
   s.probe = [process.execPath, fake, 'probe'];
   const lines: string[] = [];
@@ -132,6 +133,10 @@ describe('how far a conversion is (item L27)', () => {
     const q = new Progress({ now: c.now });
     say(q, { step: 'beat' });
     expect(q.tell()).toEqual({ step: 'beat', left_s: 3 });
+    // by Beat This! (item L34) it is the length of the audio that counts
+    const r = new Progress({ now: c.now, seconds: 600 });
+    say(r, { step: 'beat', long: true });
+    expect(r.tell()).toEqual({ step: 'beat', left_s: 35 });
   });
 
   it('comes in the job’s status while it runs, and /limits says so', async () => {
@@ -514,7 +519,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(direct.status).toBe(403);
     expect((await direct.json()).error).toBe('not_through_cloudflare');
     const health = await fetch(`http://127.0.0.1:${t.port}/health`);
-    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' }, others: { by: 'mt3', why: 'memory' } });
+    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' }, others: { by: 'mt3', why: 'memory' }, beats: { by: 'before', why: 'off' } });
     const app = await t.call('/limits', { origin: 'https://app.melodraft.com' });
     expect(app.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
     expect(app.headers.get('cache-control')).toBe('no-store');
@@ -525,7 +530,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
     const info = await (await t.call('/')).json();
-    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'YourMT3+ Apache-2.0', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)']);
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'YourMT3+ Apache-2.0', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)', 'Beat This! MIT']);
     expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
     expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
   });
@@ -1346,7 +1351,9 @@ def hear(model, game):
         return game
     sys.modules['game_run'] = types.SimpleNamespace(transcribe=transcribe) if game != 'missing' else None
     del said[:]
-    return [n[2] for n in basicpitch_run.hear('a.wav')], said[-1]
+    notes, by = basicpitch_run.hear('a.wav')
+    assert by == said[-1]['by']
+    return [n[2] for n in notes], said[-1]
 notes = [(0.0, 1.0, 72, 0.6), (0.5, 1.5, 74, 0.6)]
 print(json.dumps([hear('', notes), hear('/game', notes), hear('/game', []), hear('/game', RuntimeError('broken')), hear('/game', MemoryError()), hear('/game', 'missing')]))
 `;
@@ -1548,7 +1555,7 @@ class Transcriber:
         say('listen', 0, 2); say('listen', 1, 2)
         return both_run.sequence(heard)
 def write_midi(ns, path): json.dump([[n.pitch, n.program] for n in ns.notes], open(path, 'w'))
-sys.modules['mt3_run'] = types.SimpleNamespace(load_audio=lambda source: 'audio', Transcriber=Transcriber, write_midi=write_midi, find_beats=lambda audio: [], on_beats=lambda source, target, beats: None)
+sys.modules['mt3_run'] = types.SimpleNamespace(load_audio=lambda source: 'audio', Transcriber=Transcriber, write_midi=write_midi, as_before=lambda target, audio: None)
 out = {}
 for how, notes in [('', [60]), ('hears', [60]), ('breaks', [60]), ('silent', [60]), ('strange', [60]), ('exits', [60]), ('slow', [60]), ('hears', []), ('silent', []), ('', [])]:
     os.environ['YMT3_MODEL'], os.environ['YMT3_PATIENCE_S'] = how, '1.5' if how == 'slow' else '20'
@@ -1584,12 +1591,152 @@ print(json.dumps(out))
   }, 60_000);
 });
 
+describe('the weights of Beat This! (item L34)', () => {
+  const file = Buffer.alloc(500_000, 'where the beats are ');
+  const what = { name: 'beats.ckpt', url: '', bytes: file.length, sha256: createHash('sha256').update(file).digest('hex') };
+  const servers: http.Server[] = [];
+  afterEach(() => { for (const s of servers.splice(0)) s.close(); });
+  async function authors(answer: { status: number; asked: number }) {
+    const server = http.createServer((_req, res) => { answer.asked++; res.writeHead(answer.status); res.end(file); });
+    servers.push(server);
+    await new Promise<void>((go) => server.listen(0, '127.0.0.1', go));
+    return `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+  }
+  const weights = (url: string, env: Record<string, string>) => {
+    const beats = new BeatsWeights(settings({ BEATS_URL: url, ...env }), { what });
+    running.push(beats);
+    return beats;
+  };
+
+  it('are the ones that were measured, taken once from their authors, and the rhythm is as before until then', async () => {
+    expect(BEATS).toMatchObject({ bytes: 81058141, sha256: '8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331' });
+    expect(BEATS.url).toMatch(/^https:\/\/cloud\.cp\.jku\.at\/.+\/final0\.ckpt$/);
+    const answer = { status: 200, asked: 0 };
+    const url = await authors(answer);
+    const dir = folder('beats-');
+    const beats = weights(url, { BEATS_DIR: dir });
+    expect(beats.env('basicpitch')).toEqual({ BEATS_WEIGHTS: '' });
+    expect(beats.tell()).toMatchObject({ by: 'before' });
+    await beats.open();
+    // the voice alone, until the others are asked for
+    const file = path.join(dir, 'beats.ckpt');
+    expect(beats.tell()).toEqual({ by: 'beat_this', for: ['basicpitch'] });
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => beats.env(e).BEATS_WEIGHTS)).toEqual([file, '', '']);
+    const more = weights(url, { BEATS_DIR: dir, BEATS_FOR: 'voice, piano,others,nobody' });
+    await more.open();
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => more.env(e).BEATS_WEIGHTS)).toEqual([file, file, file]);
+    await weights(url, { BEATS_DIR: dir }).open();
+    expect(answer.asked).toBe(1);
+    // (the way back, without a new image: nobody is asked for them, and the programs get nothing)
+    const off = weights(url, { BEATS_DIR: folder('beats-'), BEATS_FOR: '' });
+    await off.open();
+    expect([off.tell(), off.env('basicpitch'), answer.asked]).toEqual([{ by: 'before', why: 'off' }, { BEATS_WEIGHTS: '' }, 1]);
+  });
+
+  it('fail no conversion of any audio, and the log says whose beats the rhythm is on', async () => {
+    const answer = { status: 404, asked: 0 };
+    const t = await start({ BEATS_FOR: 'voice,piano', BEATS_DIR: folder('beats-'), BEATS_URL: await authors(answer), BEATS_RETRY_S: '3600' });
+    for (let i = 0; i < 200 && !t.lines.some((l) => l.includes('HTTP 404')); i++) await new Promise((r) => setTimeout(r, 25));
+    expect(t.lines.some((l) => /^Beat This!: its weights are not here \(HTTP 404\); the rhythm of the audio is written as before, /.test(l))).toBe(true);
+    expect((await (await t.call('/health')).json()).beats).toEqual({ by: 'before', why: 'HTTP 404' });
+    const convert = async (text: string, engine: string) => {
+      const { id } = await (await t.send([[wav(text), 'banda.wav']], '203.0.113.1', engine)).json();
+      expect((await t.until(id, '203.0.113.1', ['done', 'failed'])).state).toBe('done');
+      return (await t.call(`/jobs/${id}/result`)).text();
+    };
+    for (const engine of ['transkun', 'basicpitch', 'mt3']) expect(await convert('seconds=5 env=BEATS_WEIGHTS rhythmby=before why=not_ready', engine)).toContain('env=""');
+    expect(t.lines.filter((l) => /done: \w+, rhythm by before \(Beat This! not ready\), /.test(l))).toHaveLength(2);
+    expect(t.lines.some((l) => /done: mt3, \d/.test(l))).toBe(true); // (it was not asked for)
+    await convert('seconds=5 rhythmby=beat_this', 'transkun');
+    expect(t.lines.some((l) => /done: transkun, rhythm by beat_this, /.test(l))).toBe(true);
+    // No beat in the audio: they are not taken again for that. It broke: they are looked at again
+    await convert('seconds=5 rhythmby=before why=no_beats', 'transkun');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(answer.asked).toBe(1);
+    await convert('seconds=5 rhythmby=before why=RuntimeError', 'transkun');
+    for (let i = 0; i < 200 && answer.asked < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(answer.asked).toBe(2);
+  });
+});
+
+// beats.py's place, with stand-ins for Beat This! and for the notes put on its beats
+const PLACE = `
+import json, os, sys, types
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import audio_in, beats
+said, done = [], []
+audio_in.say = lambda **what: said.append(what)
+def place(weights, heard, fits):
+    beats.WEIGHTS = weights
+    beats.hear = lambda source: heard
+    def on_beats(source, target, scores):
+        if isinstance(fits, Exception): raise fits
+        return fits
+    sys.modules['rhythm'] = types.SimpleNamespace(on_beats=on_beats)
+    del said[:], done[:]
+    beats.place('a.wav', 'a.mid', lambda: done.append('as before'))
+    return [*said, *done]
+print(json.dumps([place('w', ([1], None), True), place('', None, True), place('w', (None, 'killed 9'), True), place('w', ([1], None), False), place('w', ([1], None), ValueError('x'))]))
+del said[:]
+beats.WEIGHTS = ''
+beats.place('a.wav', 'a.mid')
+assert said == []
+`;
+// rhythm.py: what the page has of 16 beats of notes at 100 a minute, each beat with the parts said, played this loosely (seconds)
+const RHYTHM = `
+import json, sys
+import numpy as np
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import rhythm
+def page(parts, loose=0.0, beats=16, bpm=100, silence=1.23):
+    rng, step = np.random.default_rng(7), 60 / bpm
+    at = sorted(b + p for b in range(beats) for p in parts[b % len(parts)])
+    spans = [(silence + a * step + rng.normal(0, loose), silence + z * step - 0.03) for a, z in zip(at, at[1:] + [beats])]
+    score = np.full(int(50 * (silence + beats * step + 1)), -6.0)
+    for b in range(beats): score[round(50 * (silence + b * step))] = 4.0
+    way = rhythm.choose(spans, score)
+    unit = 1.5 if way['compound'] else 1
+    return {'cuts': [int(c) for c in way['cuts']], 'compound': bool(way['compound']), 'right': bool(np.allclose(way['starts'], at, atol=1e-6)),
+            'joined': bool(np.allclose(way['stops'][:-1], way['starts'][1:], atol=1e-6)), 'speed': abs(60 / float(np.median(np.diff(way['times']))) - bpm) <= 2}
+half, four, three = [0, 0.5], [0, 0.25, 0.5, 0.75], [0, 1 / 3, 2 / 3]
+print(json.dumps({'eighths': page([half, [0]]), 'loose eighths': page([half, [0]], 0.03), 'sixteenths': page([four, half, [0]]), 'some thirds': page([half, half, half, three]),
+                  'thirds': page([three, three, [0, 2 / 3], [0]]), 'nothing to go by': rhythm.choose([(1.0, 1.5)], np.zeros(3)) is None}))
+`;
+const numpy = spawnSync(python, ['-c', 'import numpy']).status === 0;
+
+describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of the audio (item L34)', () => {
+  const run = (code: string) => JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', code], { encoding: 'utf8' }));
+  it('is on the beats of Beat This! when it is there and finds them, and as before otherwise, never an error', () => {
+    const [beat, write] = [{ step: 'beat', long: true }, { step: 'write' }];
+    expect(run(PLACE)).toEqual([
+      [beat, write, { beats: 'beat_this' }],
+      [{ step: 'beat' }, { beats: 'before', why: 'not ready' }, 'as before'],
+      [beat, { beats: 'before', why: 'killed 9' }, 'as before'],
+      [beat, write, { beats: 'before', why: 'no beats' }, 'as before'],
+      [beat, write, { beats: 'before', why: 'ValueError' }, 'as before'],
+    ]);
+  });
+
+  it.skipIf(!numpy)('has the figures that were played: a loose player gets no finer ones, and the silence before the music is left out', () => {
+    const said = run(RHYTHM);
+    const right = { compound: false, right: true, joined: true, speed: true };
+    expect(said).toEqual({
+      eighths: { ...right, cuts: [1, 2] },
+      'loose eighths': { ...right, cuts: [1, 2] },
+      sixteenths: { ...right, cuts: [1, 2, 4] },
+      'some thirds': { ...right, cuts: [1, 2, 3] },
+      thirds: { ...right, compound: true, cuts: [1, 3] },
+      'nothing to go by': true,
+    });
+  });
+});
+
 describe('the image GitHub builds', () => {
   it('has every file of the service, and homr changed before anything runs it', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'ymt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'beats.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py', 'beats.py', 'rhythm.py'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too
@@ -1609,6 +1756,8 @@ describe('the image GitHub builds', () => {
     // L41: nor YourMT3+'s, whose authors do not answer for the recordings they came from; its code is, at the commit measured
     expect(text.replace(/^#.*$/gm, '')).not.toMatch(/\.ckpt|resolve\/|git-lfs/i);
     expect(text).toContain('git -C /ymt3 checkout ' + /resolve\/([0-9a-f]{40})\//.exec(YMT3.url)![1]);
+    // L34: Beat This!'s code, at the commit whose licence covers its weights too
+    expect(text).toContain('git -C /beats checkout b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c');
     expect(text).toMatch(/^ENTRYPOINT \["tini", "--"\]$/m);
   });
 });

@@ -69,11 +69,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L34. O ritmo do áudio [Opus, xhigh]**: tudo vai para a colcheia; escolher a grade por música, testar o Beat This e medir o ritmo do piano (registro, L30 a L35, L40 e L41: na voz, com as notas certas, só 38% no compasso certo).
-- [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse; provar com `l23k4_meter.py` nos dois conjuntos e nos demos (registro, L23k4).
+- [ ] **L23k5. O que falta do compasso do áudio [Opus, xhigh, ultracode]**: o 2/4 (sai 4/4), o 9/8, o 6/8 contra o 12/8 e a anacruse, também no ritmo novo (`l34_ritmo.py lines`); com `l23k4_meter.py` e provado em música nova. Se o piano deixar de cair na barra, ligá-lo (registro, L23k4 e L34).
 - [ ] **L41b. Escolher os instrumentos antes de converter o áudio [Opus, high]**: pedido de quem usou; com o MT3 e o YourMT3+ juntos (registro, L44 e L41).
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 (coro e teclado) parecem largas demais, e o caso `Dawn`; provar em música nova (registro, L41); e o tempo que falta, que pula no primeiro trecho (L40c).
-- [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34, o L23k5, o L41b e o L43 (só o app; o serviço não muda).
+- [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34 (imagem, volume `beats` e `BEATS_FOR`; perguntar se liga o ritmo novo no piano e nos outros), o L23k5, o L41b e o L43 (só o app). Registro, L34.
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L43c. Juntar as partes de um PDF longo numa partitura só [Opus, high]**: hoje cada escolha de até 10 páginas abre uma; decidir a emenda (tom, compasso, clave, andamento, nomes das partes, números; registro, L43).
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4; e os poucos 8va falsos que sobram (registro, L42).

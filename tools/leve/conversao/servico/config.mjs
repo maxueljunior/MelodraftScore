@@ -35,7 +35,16 @@ export const ENGINES = {
     basicpitch: { name: 'Basic Pitch', version: '0.4.0', license: 'Apache-2.0', source: 'https://github.com/spotify/basic-pitch', reads: ['audio'], gives: 'mid' },
     // Item L40b: the same solo voice, asked for by the same name (basicpitch), when its weights are there (game.mjs).
     game: { name: 'GAME', version: '1.0.3, small', license: 'MIT (code), CC BY-NC-SA 4.0 (weights)', source: 'https://github.com/openvpi/GAME', reads: ['audio'], gives: 'mid' },
+    // Item L34: the beats of an audio, which the notes of the programs above are written on: BEATS_FOR says of which (beats.mjs).
+    beats: { name: 'Beat This!', version: 'final0, b95c8ab', license: 'MIT', source: 'https://github.com/CPJKU/beat_this', reads: ['audio'], gives: 'mid' },
 };
+
+// The engines whose audio Beat This! gives the rhythm of (L34), by the names BEATS_FOR has for them.
+function beatsFor(names) {
+    const engine = { voice: 'basicpitch', piano: 'transkun', others: 'mt3' };
+    const list = names.split(',').map(n => engine[n.trim()]).filter(Boolean);
+    return { for: list, off: list.length ? null : 'off' };
+}
 
 export function settings(env = process.env) {
     const n = (key, fallback) => {
@@ -134,6 +143,10 @@ export function settings(env = process.env) {
         // Item L41: YourMT3+ beside MT3 for the other instruments, with its weights in dir, a volume (ymt3.mjs). off: why it
         // stays out: OTHERS_ENGINE=mt3 (as anything else than "both") goes back to MT3 alone without a new image.
         others: { off: noYmt3, dir: env.YMT3_DIR || '/ymt3', url: env.YMT3_URL || '', retryS: n('YMT3_RETRY_S', 60), timeoutS: n('YMT3_TIMEOUT_S', 3600) },
+        // Item L34: Beat This! for the rhythm of the audios in BEATS_FOR ("voice", "piano", "others", with commas), with its
+        // weights in dir, a volume (beats.mjs). The rest, and all of them when it is empty, have the rhythm of before, without a
+        // new image. Only the voice is on: it is the one no set of music got worse for (docs/LEVE-REGISTRO.md, L34).
+        beats: { ...beatsFor(env.BEATS_FOR ?? 'voice'), dir: env.BEATS_DIR || '/beats', url: env.BEATS_URL || '', retryS: n('BEATS_RETRY_S', 60), timeoutS: n('BEATS_TIMEOUT_S', 1800) },
         // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
         // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with
         // the token (respostas.mjs); without one, nobody reads them through the service.

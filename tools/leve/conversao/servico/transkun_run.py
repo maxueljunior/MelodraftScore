@@ -18,6 +18,7 @@ from transkun.Data import writeMidi
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audio_in
+import beats
 import confidence
 
 
@@ -102,3 +103,7 @@ if not [n for n in notes if n.pitch >= 0]:
 audio_in.say(step='write')
 writeMidi(notes).write(target)
 confidence.write(target, 't', [(n.start, n.pitch, n.confidence) for n in notes if n.pitch >= 0])
+# Item L34: the piano too on the beats of the audio, when the service says so; otherwise the MIDI stays as it was played, and
+# the app's importer finds the beats by itself.
+del model, audio, notes
+beats.place(source, target)

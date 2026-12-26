@@ -2,9 +2,10 @@
 // time, "melodraft: {json}" (homr_patch.py, audio_in.py's say), and only what they really did:
 //   homr:   {step:'page',page,pages}  {step:'turn',turn}  {step:'staffs',count:[1|2...],at:[[x,y...]...]}
 //           {step:'read',staff}  {step:'write'}
-//   audio:  {step:'listen',done,total}  {step:'beat'}  {step:'write'}
+//   audio:  {step:'listen',done,total}  {step:'beat',long?}  {step:'write'}   (long: by Beat This!, L34)
 //   voice:  {by:'game'} or {by:'basicpitch',why}: which of the two wrote the notes, for the service's log (L40b)
 //   others: {by:'both'} or {by:'mt3',why}: whether YourMT3+'s notes are in it beside MT3's, for the same log (L41)
+//   audio:  {beats:'beat_this'} or {beats:'before',why}: whether the notes are on the beats Beat This! found (L34)
 // A Progress takes those lines and tells it all in one piece (tell), with the seconds left by the pace measured so far.
 // Plain logic with the clock passed in: the service has it in server.mjs, and the app for its own homr (homr.worker.ts).
 
@@ -22,15 +23,21 @@ const TAIL_S = 1;
 // 10 minutes of music, and the more the slower the listening was.
 const BEAT_S = 3;
 const BEAT_SHARE = 0.02;
+// The same by Beat This! (L34), by the seconds of audio: 7 s for 33 s, 37 s for 10 minutes, on a computer slower than the server.
+const LONG_BEAT_S = 5;
+const LONG_BEAT_SHARE = 0.05;
 
 export class Progress {
     // pageS: the seconds a page should take, until one was measured
-    constructor({ pageS = PAGE_S, now = () => Date.now() } = {}) {
+    // seconds: how long the audio is
+    constructor({ pageS = PAGE_S, seconds = 0, now = () => Date.now() } = {}) {
         this.pageS = pageS;
+        this.seconds = seconds;
         this.now = now;
         this.at = null;
         this.pageTimes = [];
         this.by = null;
+        this.beats = null;
         this.rest = '';
     }
 
@@ -64,6 +71,10 @@ export class Progress {
             this.by = { by: m.by, why: /^[\w ]{1,40}$/.test(m.why) ? m.why : undefined };
             return true;
         }
+        if (['beat_this', 'before'].includes(m.beats)) {
+            this.beats = { by: m.beats, why: /^[\w ]{1,40}$/.test(m.why) ? m.why : undefined };
+            return true;
+        }
         const now = this.now();
         const a = this.at;
         if (m.step === 'page' && count(m.page) && count(m.pages)) {
@@ -73,7 +84,7 @@ export class Progress {
         } else if (m.step === 'listen' && count(m.done) && count(m.total) && m.total) {
             this.at = { step: 'listen', done: Math.min(m.done, m.total), total: m.total, began: a?.began ?? now, last: now };
         } else if (m.step === 'beat') {
-            this.at = { step: 'beat', began: now, heard: a?.step === 'listen' ? (now - a.began) / 1000 : 0 };
+            this.at = { step: 'beat', began: now, needs: m.long === true ? LONG_BEAT_S + this.seconds * LONG_BEAT_SHARE : BEAT_S + (a?.step === 'listen' ? (now - a.began) / 1000 : 0) * BEAT_SHARE };
         } else if (m.step === 'write') {
             if (a?.step === 'read') a.read.push(a.staff);
             this.at = { ...a, step: 'write', staff: undefined };
@@ -106,7 +117,7 @@ export class Progress {
             return Math.max(1, (a.total - a.done) * pace - (now - a.last) / 1000);
         }
         // (without this the app told the rest of the estimate made before: minutes, after "about 10 seconds")
-        if (a.step === 'beat') return Math.max(1, BEAT_S + a.heard * BEAT_SHARE - (now - a.began) / 1000);
+        if (a.step === 'beat') return Math.max(1, a.needs - (now - a.began) / 1000);
         if (!a.page) return null;
         const pageS = this.pageTimes.length ? this.pageTimes.reduce((x, y) => x + y, 0) / this.pageTimes.length : this.pageS;
         const after = Math.max(0, a.pages - a.page) * pageS;

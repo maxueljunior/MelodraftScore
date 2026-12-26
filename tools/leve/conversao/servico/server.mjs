@@ -34,6 +34,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addressKeyer, clientAddress, deviceKeyer } from './address.mjs';
+import { BeatsWeights } from './beats.mjs';
 import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
 import { Feedback, MAX_TEXT, asksToSendFiles, feedbackRecord } from './feedback.mjs';
 import { CODE_ONLY, FILE_NAME, FeedbackFiles } from './feedbackFiles.mjs';
@@ -46,7 +47,7 @@ import { Ymt3Weights } from './ymt3.mjs';
 
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
 // (basicpitch_run.py's and both_run.py's: the program ran well, and heard nothing or was slow: nothing wrong with its weights)
-const NOT_THE_WEIGHTS = new Set(['no notes', 'too long', 'not ready']);
+const NOT_THE_WEIGHTS = new Set(['no notes', 'no beats', 'too long', 'not ready']);
 const EXT = { pdf: 'pdf', png: 'png', jpeg: 'jpg', wav: 'wav', flac: 'flac', mp3: 'mp3' };
 
 // slow (L23t): { idleS, graceS, minBytesPerS }: an upload that sends nothing for idleS, or that after graceS comes slower
@@ -168,6 +169,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     void game.open();
     const ymt3 = new Ymt3Weights(s, { log });
     void ymt3.open();
+    const beats = new BeatsWeights(s, { log }); // (L34: for the audios BEATS_FOR names)
+    void beats.open();
     const downloaded = { basicpitch: game, mt3: ymt3 }; // engine -> the weights of the better program for it
     const keyOf = addressKeyer();
     const deviceOf = deviceKeyer();
@@ -362,14 +365,14 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...downloaded[job.engine]?.env() }),
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env() }),
         });
         children.set(job, p);
         const began = readUsage();
         job.watch = { peak: began.memory, available: began.available, cpu: began.cpu, at: Date.now() };
         let err = '';
         // Item L27: how far it is, for who asks; the lines that say it stay out of the log
-        if (job.engine !== 'audiveris') job.progress = new Progress({ pageS: s.speed.homrPageS });
+        if (job.engine !== 'audiveris') job.progress = new Progress({ pageS: s.speed.homrPageS, seconds: job.seconds });
         p.stderr.setEncoding('utf8');
         p.stderr.on('data', d => { err = (err + (job.progress ? job.progress.take(d) : d)).slice(-3000); });
         const timer = setTimeout(() => { job.timedOut = true; kill(p); }, timeoutS * 1000);
@@ -438,7 +441,10 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const better = downloaded[job.engine];
             // (GAME or YourMT3+ is tried and breaks: its files are looked at again, and taken again if they are not whole)
             if (better && wrote?.why && !NOT_THE_WEIGHTS.has(wrote.why)) void better.open();
+            const on = s.beats.for.includes(job.engine) && job.progress?.beats;
+            if (on?.why && !NOT_THE_WEIGHTS.has(on.why)) void beats.open();
             log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}${wrote ? ` by ${wrote.by}${wrote.why ? ` (${better?.words.name}: ${wrote.why})` : ''}` : ''}` +
+                (on ? `, rhythm by ${on.by}${on.why ? ` (${beats.words.name} ${on.why})` : ''}` : '') +
                 (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : '') +
                 (st?.container_peak_mb ? `; container peak ${st.container_peak_mb} MB, cpu ${st.container_cpu_pct}%, VPS available down to ${st.vps_available_min_mb} MB` : ''));
         };
@@ -522,7 +528,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const who = clientAddress(req.socket.remoteAddress, req.headers, s.tunnel);
         if (!who.local) brake(keyOf(who.address), (url.pathname === '/jobs' || url.pathname.startsWith('/feedback/')) && req.method === 'POST');
         if (url.pathname === '/health' && req.method === 'GET') {
-            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes(), voice: game.tell(), others: ymt3.tell() })).value);
+            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes(), voice: game.tell(), others: ymt3.tell(), beats: beats.tell() })).value);
         }
         if (s.requireCloudflare && !who.viaCloudflare) throw new ServiceError(403, 'not_through_cloudflare', 'Use the public address of the service.');
         const origin = req.headers.origin;
@@ -643,7 +649,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         clearInterval(sweeper);
         clearInterval(sampler);
         for (const p of children.values()) kill(p);
-        const quiet = Promise.all([game.close(), ymt3.close()]);
+        const quiet = Promise.all([game.close(), ymt3.close(), beats.close()]);
         server.close(() => Promise.all([kept, quiet]).then(() => resolve()));
         server.closeAllConnections?.();
     });

@@ -7615,3 +7615,128 @@ container at 744% of a processor. The web server of the machine, asked each 3 s 
 1191; ten minutes of audio 40 / 107 / 384; the six photos and the audio 42 / 132 / 728; another address at the side 41 / 104 / 1102.
 
 GAME on the server: vocadito_1 (33 s) 8.7 s and 342 MB, 61 of 61 notes; vocadito_10 (9 s) 5.8 s and 365 MB, 27 of 27.
+
+### L34: the rhythm of the audio, by Beat This! and rhythm.py (2026-12-26)
+
+`l34_ritmo.py` (its head says what each number is and how to do it again). The notes are the ones the programs of the service gave
+in L23o, L40b and L41; only the beats and the figures change. Before > after, the mean of the recordings, in %; **bold** where it
+falls. "Before" is the service of L40c: librosa's beats and eighths for the voice and the others, the MIDI as it was played for the
+piano. "After" is `servico/rhythm.py` on Beat This!'s `final0` (for ASAP, the fold which had not seen the piece).
+
+- `steps`: from one note to the next, exactly as long; `unit`: the same, whatever the unit the whole piece is written in.
+- `figure`, `place`: as long; as far from the bar line. `sound`, `sound+len`: the pitch in the measure of the same number, and its length.
+- `lined`: `sound+len` with the best first bar line; `metered`: and the right meter. What is lost to these two is L23k5's.
+
+The rule was chosen on the sets without "(proof)", fixed (sha256 `7654791c...`), and then run once on the others.
+
+The recordings as they are:
+
+| | set | n | steps | unit | figure | place | sound | sound+len | lined | metered | rests and ties for 100 notes (the real score) | steps, better / worse |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| voice | simples | 37 | 16.3 > 41.4 | 38.2 > 50.7 | 18.5 > 46.8 | 7.5 > 38.0 | 32.0 > 48.4 | 11.6 > 36.4 | 14.2 > 39.4 | 9.9 > 45.0 | 35 > 12 (4) | 21 / 8 |
+| voice | vibrato (proof) | 17 | 1.3 > 6.9 | 25.6 > 29.2 | 3.0 > 9.1 | 9.3 > 16.6 | 17.4 > 30.4 | 3.0 > 7.8 | 3.9 > 8.1 | 3.9 > 8.1 | 80 > 50 (14) | 4 / 4 |
+| piano | asap_4 | 16 | 23.2 > 37.6 | 57.1 > 74.5 | 20.3 > 33.0 | 12.8 > 29.3 | 33.8 > 55.4 | 10.4 > 30.1 | 10.8 > 31.4 | 10.5 > 31.3 | 68 > 63 (16) | 6 / 7 |
+| piano | piano_a | 16 | 40.2 > 87.3 | 83.0 > 98.9 | 39.4 > 83.1 | 27.6 > **25.8** | 41.7 > 51.0 | 18.5 > 42.1 | 19.7 > 53.8 | 25.1 > 81.5 | 38 > 15 (14) | 10 / 1 |
+| piano | piano_a_ruim | 16 | 39.9 > 87.4 | 82.6 > 99.0 | 40.1 > 80.1 | 31.2 > **15.9** | 48.9 > **42.9** | 23.6 > 32.6 | 24.4 > 54.1 | 26.6 > 78.4 | 41 > 18 (14) | 10 / 1 |
+| piano | asap_5 (proof) | 13 | 14.3 > 34.9 | 40.6 > 55.4 | 14.8 > 31.7 | 10.6 > 19.3 | 31.7 > 41.1 | 7.2 > 17.7 | 7.7 > 18.7 | 6.7 > 21.4 | 93 > 64 (15) | 8 / 3 |
+| piano | asap_6 (proof) | 14 | 23.1 > 34.1 | 47.6 > 53.2 | 18.4 > 27.5 | 11.3 > 18.3 | 24.0 > 26.1 | 6.1 > 9.4 | 6.4 > 11.5 | 7.9 > 18.0 | 80 > 42 (17) | 7 / 4 |
+| piano | piano_b (proof) | 16 | 49.6 > 74.7 | 93.1 > 98.4 | 50.8 > 71.6 | 22.3 > 25.1 | 40.7 > **38.3** | 24.5 > 25.1 | 25.7 > 38.9 | 39.1 > 70.9 | 23 > 12 (15) | 7 / 3 |
+| piano | piano_b_ruim (proof) | 16 | 49.0 > 92.1 | 92.4 > 98.3 | 50.9 > 84.9 | 22.2 > 30.2 | 38.4 > 49.5 | 22.5 > 38.2 | 24.5 > 50.0 | 36.6 > 85.0 | 31 > 15 (15) | 9 / 0 |
+| piano | rubato_piano (proof) | 6 | 17.8 > 58.6 | 50.7 > 87.8 | 12.2 > 47.5 | 12.3 > 34.1 | 27.7 > 33.1 | 5.0 > 15.9 | 6.0 > 17.4 | 10.3 > 43.0 | 108 > 35 (15) | 4 / 0 |
+| others | demos | 4 | 51.4 > **40.8** | 67.3 > 83.3 | 44.2 > **38.2** | 18.7 > 30.0 | 57.0 > **53.3** | 38.6 > **29.7** | 38.6 > **32.6** | 34.8 > **29.6** | 70 > 54 (31) | 2 / 1 |
+| others | madeiras | 10 | 47.1 > 70.6 | 58.5 > 78.7 | 37.4 > 52.1 | 5.9 > 18.7 | 42.7 > 42.7 | 21.2 > 29.1 | 24.0 > 32.7 | 27.0 > 37.2 | 108 > 69 (9) | 7 / 1 |
+| others | metais_reais | 10 | 52.7 > 60.3 | 60.6 > 68.7 | 35.9 > 42.2 | 8.1 > 10.9 | 38.2 > **37.1** | 21.6 > 22.9 | 24.5 > 27.0 | 28.0 > 32.5 | 77 > 66 (9) | 4 / 4 |
+| others | trechos | 52 | 69.6 > 82.8 | 81.6 > 95.1 | 68.2 > 78.3 | 7.4 > 21.9 | 47.3 > **46.8** | 36.5 > **33.4** | 37.8 > 48.5 | 43.0 > 76.6 | 23 > 19 (17) | 31 / 6 |
+| others | classicos (proof) | 12 | 13.0 > 31.9 | 32.5 > 39.1 | 11.4 > 22.1 | 5.7 > 18.1 | 23.0 > 35.6 | 8.6 > 18.8 | 9.0 > 20.1 | 10.5 > 21.8 | 85 > 60 (16) | 8 / 0 |
+| others | mistura (proof) | 20 | 54.0 > 73.8 | 64.6 > 82.2 | 41.5 > 56.9 | 4.7 > 19.7 | 43.2 > 46.2 | 24.4 > 32.0 | 27.2 > 36.6 | 31.7 > 41.6 | 94 > 59 (9) | 14 / 3 |
+| others | novas_demos (proof) | 5 | 27.5 > **17.3** | 48.3 > 52.5 | 21.3 > **17.1** | 5.8 > 15.3 | 24.7 > **21.9** | 12.3 > **8.5** | 15.8 > **13.6** | 15.8 > **13.6** | 82 > 61 (21) | 1 / 3 |
+| others | novos_trechos (proof) | 49 | 71.6 > 71.9 | 85.2 > 92.9 | 69.5 > 69.5 | 6.8 > 18.7 | 45.4 > **41.8** | 34.3 > **28.5** | 36.8 > 40.1 | 43.4 > 68.0 | 19 > 13 (14) | 25 / 11 |
+| others | orquestra (proof) | 20 | 13.7 > 19.8 | 36.7 > 48.7 | 14.5 > 18.4 | 5.9 > 16.5 | 26.5 > 30.1 | 9.5 > 11.5 | 10.7 > 12.6 | 8.6 > 13.3 | 95 > 51 | 8 / 4 |
+| others | trechos2 (proof) | 49 | 70.7 > **68.8** | 84.7 > 94.3 | 69.5 > **66.0** | 7.4 > 21.9 | 49.0 > **42.5** | 36.6 > **29.7** | 38.7 > 41.7 | 43.6 > 65.4 | 20 > 15 (15) | 21 / 13 |
+
+With 0 to 3 seconds of silence before each (the same for both):
+
+| | set | n | steps | unit | figure | place | sound | sound+len | lined | metered | rests and ties for 100 notes (the real score) | steps, better / worse |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| voice | simples | 37 | 16.2 > 40.0 | 38.3 > 51.0 | 18.7 > 45.4 | 11.6 > 33.9 | 31.2 > 46.8 | 9.4 > 35.5 | 11.0 > 38.8 | 7.2 > 42.1 | 35 > 13 (4) | 20 / 9 |
+| voice | vibrato (proof) | 17 | 1.3 > 6.9 | 25.6 > 29.9 | 3.1 > 9.1 | 8.8 > 16.7 | 12.7 > 30.2 | 2.2 > 8.0 | 2.7 > 8.3 | 3.0 > 8.3 | 81 > 49 (14) | 3 / 4 |
+| piano | asap_4 | 16 | 23.2 > 39.2 | 57.1 > 72.7 | 20.7 > 34.5 | 11.5 > 29.0 | 35.6 > 55.8 | 12.6 > 30.3 | 13.0 > 31.6 | 14.4 > 31.7 | 68 > 62 (16) | 7 / 6 |
+| piano | piano_a | 16 | 45.5 > 87.3 | 87.0 > 98.9 | 44.6 > 83.1 | 29.3 > **25.8** | 41.7 > 51.0 | 20.1 > 42.1 | 21.0 > 53.7 | 28.8 > 81.5 | 33 > 16 (14) | 9 / 1 |
+| piano | piano_a_ruim | 16 | 44.3 > 85.0 | 85.6 > 96.6 | 44.8 > 77.8 | 29.5 > **14.5** | 44.9 > **41.9** | 22.7 > 31.1 | 23.2 > 52.4 | 31.4 > 73.4 | 39 > 18 (14) | 10 / 1 |
+| piano | asap_5 (proof) | 13 | 17.7 > 34.6 | 39.7 > 55.0 | 16.1 > 31.3 | 11.2 > 19.6 | 31.0 > 40.9 | 7.3 > 17.7 | 7.6 > 18.6 | 7.1 > 21.4 | 90 > 64 (15) | 8 / 5 |
+| piano | asap_6 (proof) | 14 | 24.5 > 33.9 | 49.1 > 54.0 | 19.5 > 27.3 | 10.7 > 18.3 | 21.8 > 26.1 | 5.6 > 9.3 | 6.0 > 11.5 | 9.6 > 17.9 | 73 > 42 (17) | 7 / 3 |
+| piano | piano_b (proof) | 16 | 55.8 > 74.6 | 99.3 > **98.7** | 55.3 > 71.8 | 22.0 > 25.0 | 40.9 > **38.2** | 26.4 > **25.1** | 30.3 > 39.1 | 43.7 > 71.0 | 20 > 13 (15) | 7 / 4 |
+| piano | piano_b_ruim (proof) | 16 | 55.2 > 92.1 | 98.5 > **98.3** | 55.4 > 84.9 | 23.3 > 34.9 | 38.4 > 53.0 | 24.2 > 41.7 | 26.2 > 53.5 | 41.1 > 85.0 | 27 > 16 (15) | 9 / 1 |
+| piano | rubato_piano (proof) | 6 | 18.2 > 58.6 | 50.0 > 87.7 | 11.4 > 47.4 | 9.6 > 34.1 | 26.2 > 33.1 | 4.9 > 15.9 | 5.6 > 17.4 | 9.4 > 43.0 | 112 > 35 (15) | 4 / 0 |
+| others | demos | 4 | 51.4 > **40.8** | 67.4 > 83.3 | 43.6 > **38.2** | 14.6 > 30.0 | 40.4 > 53.3 | 24.1 > 29.7 | 24.6 > 32.6 | 25.9 > 29.6 | 86 > 53 (31) | 2 / 1 |
+| others | madeiras | 10 | 47.3 > 68.4 | 58.7 > 76.5 | 37.2 > 51.1 | 8.9 > 18.4 | 40.9 > 42.8 | 18.7 > 28.0 | 19.1 > 31.8 | 22.4 > 36.3 | 111 > 72 (9) | 7 / 1 |
+| others | metais_reais | 10 | 53.4 > 59.2 | 61.3 > 67.6 | 36.2 > 41.6 | 13.9 > **10.7** | 35.3 > 37.1 | 19.0 > 22.6 | 20.6 > 26.7 | 24.5 > 31.8 | 75 > 66 (9) | 3 / 4 |
+| others | trechos | 52 | 68.9 > 82.7 | 80.9 > 95.0 | 67.6 > 78.2 | 16.6 > 22.9 | 36.9 > 48.4 | 24.2 > 35.2 | 26.9 > 51.1 | 27.1 > 76.5 | 21 > 19 (17) | 31 / 6 |
+| others | classicos (proof) | 12 | 13.0 > 31.5 | 32.6 > 39.0 | 11.5 > 22.0 | 8.2 > 18.1 | 21.1 > 34.2 | 7.7 > 18.3 | 8.2 > 20.0 | 9.5 > 21.8 | 83 > 66 (16) | 7 / 1 |
+| others | mistura (proof) | 20 | 54.1 > 73.6 | 65.0 > 81.1 | 41.7 > 56.7 | 7.1 > 14.1 | 39.1 > 45.7 | 21.5 > 31.4 | 22.7 > 35.9 | 27.8 > 40.8 | 92 > 61 (9) | 14 / 3 |
+| others | novas_demos (proof) | 5 | 27.5 > **17.3** | 48.3 > 52.4 | 21.2 > **17.0** | 4.7 > 15.4 | 21.2 > 21.9 | 8.6 > **8.4** | 8.8 > 13.6 | 8.8 > 13.6 | 88 > 61 (21) | 1 / 3 |
+| others | novos_trechos (proof) | 49 | 71.6 > 72.2 | 85.2 > 93.3 | 69.3 > 69.3 | 18.6 > 21.3 | 37.7 > 43.1 | 25.6 > 29.5 | 28.5 > 40.2 | 28.2 > 68.1 | 17 > 13 (14) | 25 / 10 |
+| others | orquestra (proof) | 20 | 13.8 > 20.3 | 37.2 > 49.1 | 14.8 > 18.7 | 9.0 > 16.7 | 20.2 > 30.0 | 7.4 > 11.5 | 7.8 > 12.5 | 6.4 > 13.4 | 94 > 50 | 8 / 4 |
+| others | trechos2 (proof) | 49 | 70.0 > 70.3 | 84.0 > 94.0 | 69.3 > **67.4** | 15.1 > 23.5 | 37.7 > 44.1 | 25.2 > 31.3 | 27.6 > 43.3 | 26.9 > 66.9 | 19 > 15 (15) | 21 / 12 |
+
+The mean gain with its 95% interval (20,000 draws of the recordings), as they are:
+
+| set | n | steps | unit | sound+len |
+|---|---|---|---|---|
+| simples | 37 | +25.1 [+14.5, +35.9] | +12.5 [+7.4, +17.9] | +24.7 [+14.7, +35.3] |
+| vibrato (proof; one song, 17 singers) | 17 | +5.7 [-1.2, +15.2] | +3.6 [-4.0, +11.0] | +4.9 [-3.0, +15.6] |
+| asap_4 | 16 | +14.3 [-1.4, +32.3] | +17.4 [+7.0, +29.4] | +19.7 [+8.2, +31.9] |
+| asap_5 (proof) | 13 | +20.6 [+6.6, +37.6] | +14.7 [+1.3, +29.8] | +10.5 [+4.0, +17.9] |
+| asap_6 (proof) | 14 | +11.0 [-0.8, +24.0] | +5.6 [-8.8, +19.1] | +3.3 [+0.4, +6.2] |
+| rubato_piano (proof) | 6 | +40.8 [+15.7, +66.0] | +37.1 [+13.8, +60.8] | +10.8 [+1.7, +22.8] |
+| piano_b (proof) | 16 | +25.1 [-6.1, +56.3] | +5.3 [-1.2, +17.4] | +0.5 [-10.2, +10.9] |
+| piano_b_ruim (proof) | 16 | +43.1 [+19.5, +67.4] | +5.9 [-2.1, +19.2] | +15.8 [+6.3, +26.4] |
+| classicos (proof) | 12 | +18.9 [+5.9, +34.9] | +6.6 [-3.8, +16.9] | +10.2 [-0.3, +26.6] |
+| orquestra (proof) | 20 | +6.1 [-2.9, +15.1] | +12.0 [+3.9, +20.0] | +2.0 [-4.0, +8.4] |
+| mistura (proof) | 20 | +19.8 [+9.8, +30.9] | +17.6 [+10.4, +24.5] | +7.5 [+1.3, +14.9] |
+| novas_demos (proof) | 5 | -10.2 [-19.6, -0.9] | +4.3 [-5.1, +13.6] | -3.8 [-9.2, +1.5] |
+| trechos2 (proof) | 49 | -1.8 [-15.6, +11.8] | +9.6 [+3.8, +15.5] | -6.9 [-14.5, +0.9] |
+| novos_trechos (proof) | 49 | +0.3 [-14.2, +14.4] | +7.7 [+1.8, +14.0] | -5.8 [-13.2, +2.0] |
+
+The voice's recordings by song: "Dona nobis pacem" (19) steps 24.8 > 64.3, sound 33.3 > 71.8; "Row, row, row your boat" (18) steps
+7.3 > 17.2, sound 30.7 > 23.6; "Caro mio ben" (17) steps 1.3 > 6.9, sound 17.4 > 30.4.
+
+Basic Pitch's notes of the same voices, on which the new rhythm is not used:
+
+| set | n | steps | unit | sound | sound+len | the pitch anywhere |
+|---|---|---|---|---|---|---|
+| simples | 37 | 12.8 > 20.7 | 22.6 > 23.8 | 28.6 > 32.6 | 10.0 > 15.5 | 69.2 > 69.3 |
+| vibrato | 17 | 4.5 > **2.8** | 7.2 > **4.0** | 11.7 > 13.4 | 3.5 > **3.0** | 40.3 > **36.6** |
+
+The right notes of the voices (VocalSet's annotations) by the same way, `bar` / `bar+len` as L40 measured them: simples 38.2 / 15.4 >
+55.1 / 39.8; vibrato 23.1 / 5.9 > 35.0 / 10.9.
+
+What the network's own bar lines would give to L23k5 (`l34_ritmo.py lines`; `sound+len`; the first note at the first bar line, as it is
+now, then with the bar lines the network heard, and the most each could give):
+
+| set | n | now | the first bar by it | the meter by it too | best first bar | best of 2, 3 and 4 |
+|---|---|---|---|---|---|---|
+| trechos | 52 | 33.8 | 41.8 | 34.5 | 49.1 | 70.4 |
+| trechos2 | 49 | 30.1 | 35.5 | 37.6 | 41.6 | 61.2 |
+| novos_trechos | 49 | 28.8 | 36.0 | 34.2 | 40.2 | 63.0 |
+| demos | 4 | 30.2 | 32.7 | 14.7 | 33.0 | 33.0 |
+| metais_reais | 10 | 18.8 | 20.7 | 18.9 | 22.7 | 24.9 |
+| madeiras | 10 | 25.7 | 25.8 | 26.0 | 28.7 | 29.0 |
+| orquestra | 20 | 10.7 | 10.9 | 9.5 | 11.7 | 14.3 |
+| classicos | 12 | 18.3 | 18.5 | 19.8 | 19.4 | 21.0 |
+| novas_demos | 5 | 8.0 | 7.7 | 7.7 | 13.2 | 13.2 |
+| mistura | 20 | 27.5 | 29.4 | 29.2 | 31.4 | 31.7 |
+| simples | 37 | 35.8 | 34.4 | 26.1 | 38.7 | 45.9 |
+| vibrato | 17 | 7.8 | 8.0 | 2.0 | 8.1 | 9.1 |
+| piano_a | 16 | 37.5 | 39.5 | 38.2 | 47.7 | 66.8 |
+| piano_a_ruim | 16 | 27.2 | 38.5 | 36.5 | 43.7 | 56.4 |
+| piano_b | 16 | 22.6 | 30.8 | 41.8 | 33.4 | 62.2 |
+| piano_b_ruim | 16 | 30.8 | 34.5 | 27.9 | 39.4 | 59.7 |
+| asap_4 | 16 | 27.6 | 26.0 | 21.0 | 28.5 | 28.8 |
+| asap_6 | 14 | 8.5 | 9.0 | 11.5 | 9.9 | 15.3 |
+| asap_5 | 13 | 15.4 | 16.1 | 16.9 | 16.3 | 20.2 |
+| rubato_piano | 6 | 5.6 | 6.0 | 8.1 | 6.4 | 14.9 |
+
+The time and the memory of the beats alone, in a container of this computer with 4 processors: Beat This! 4.3 s and 428 MB for 14 s of
+audio, 37.1 s and 593 MB for 10 minutes; librosa 5.1 s and 608 MB for the same 10 minutes. The whole service, 10 minutes as a voice:
+159.7 s, 641 MB the largest process, 909 MB the container.
