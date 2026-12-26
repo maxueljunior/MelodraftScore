@@ -18,6 +18,8 @@ export interface HearingHost {
 /** Milliseconds: the longest an answer may take, and before asking once more. */
 const PATIENCE = 6000;
 const AGAIN = 250;
+/** What the model sometimes begins a phrase with ("RKA4JL Vamos subir"): the mark of whoever revised the subtitles it learned from. */
+const MADE_UP = /^\s*RKA\d+[A-Z]*\b[\s,.:-]*/i;
 /** The least sound worth asking about while the phrase goes on. */
 const LEAST = RATE * 0.12;
 
@@ -119,7 +121,7 @@ export class Remote {
         one.tries = 0;
         one.sent = Math.max(sent, sound.length);
         one.told = well;
-        one.text = answer.said.text ?? '';
+        one.text = (answer.said.text ?? '').replace(MADE_UP, '');
         one.since = answer.said.since ?? 0;
         const all = over && one.sound.length <= one.sent;
         if (all) going.delete(id);

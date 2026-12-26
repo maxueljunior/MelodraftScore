@@ -54,6 +54,17 @@ test('only what is new goes, one request at a time, and the end is told once', a
   expect(said).toEqual([[1, '8000', false], [1, '14400', false], [1, '16000', true]]);
 });
 
+test('a mark the model makes up at the beginning is not shown', async () => {
+  const { remote, said } = listen();
+  const says = (text: string) => (): Response => new Response(JSON.stringify({ text, since: 0.1 }), { status: 200 });
+  server.now.instead = [says('RKA4JL Vamos subir de dó até sol.'), says('RKA22G - Põe um lá.'), says('Põe um RKA4JL.')];
+  remote.hear(1, sound(0.5), 0, 'pt', 'end');
+  remote.hear(2, sound(0.5), 0, 'pt', 'end');
+  remote.hear(3, sound(0.5), 0, 'pt', 'end');
+  await vi.waitFor(() => expect(said).toHaveLength(3));
+  expect(said.map(([, text]) => text)).toEqual(['Vamos subir de dó até sol.', 'Põe um lá.', 'Põe um RKA4JL.']);
+});
+
 test('a pause is told even with nothing new to send, and the end is always asked for: the careful text of the same sound may be another', async () => {
   const { remote, said } = listen();
   remote.hear(1, sound(0.5), 0, 'pt', 'more');

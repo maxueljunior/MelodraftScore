@@ -502,6 +502,31 @@ test('whoever does not use the voice spends nothing with it, and a closed band s
   await close();
 });
 
+test('the band says each note as the score has it: with the sign of the key', async () => {
+  const { page, wrong, dictate, close } = await band({}, undefined, true);
+  await start(page);
+  await dictate('acorde de mi com fá', 'Escrito: mi fá');
+  await dictate('a armadura é de ré maior', 'Armadura: 2 sustenidos.');
+  await dictate('dó ré mi fá', 'Escrito: dó♯, ré, mi, fá♯');
+  await expect(status(page)).toContainText('Altura: F♯4');
+  await dictate('acorde dó mi sol', 'Escrito: dó♯ mi sol');
+  await dictate('dó natural', 'Escrito: dó♮');
+  await dictate('não, era fá', 'Corrigido: fá♯');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
+test('on an instrument that is written in another key too', async () => {
+  const { page, wrong, dictate, close } = await band({}, undefined, ['Saxofone Alto']);
+  await start(page);
+  // (a score in C major is in A major for an alto saxophone, and one in D major in B major)
+  await dictate('dó ré mi fá', 'Escrito: dó♯, ré, mi, fá♯');
+  await dictate('a armadura é de ré maior');
+  await dictate('dó ré mi fá', 'Escrito: dó♯, ré♯, mi, fá♯');
+  expect(wrong).toEqual([]);
+  await close();
+});
+
 test('it says how many notes it took out, and a word left over does not cover what was done', async () => {
   const { page, ear, wrong, dictate, close } = await band();
   await start(page);

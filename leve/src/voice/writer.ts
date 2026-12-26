@@ -121,6 +121,12 @@ interface Said {
   octave: string;
 }
 
+/** The sign a note said without one has in the score, by its pitch there. */
+function signOf(letter: string, pitch: number | null): Accidental {
+  const off = pitch === null ? 0 : (pitch - { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter]! + 120) % 12;
+  return off === 1 ? '#' : off === 11 ? 'b' : '';
+}
+
 /** A note in the score: the steps Undo had with it written, its octave, where it was put, and what it is, with its length and its octave
  *  said in full ("Eb8@4", "C2+E+G@5", "R4"). */
 interface Put {
@@ -128,6 +134,8 @@ interface Put {
   at: number;
   in: Place | null;
   is: string;
+  /** What the band calls it, with the sign it has in the score. */
+  word: string;
 }
 
 /** One phrase written: how to take it back. */
@@ -728,22 +736,32 @@ export class Writer {
     if (one.duration) await this.setDuration(one.duration, one.dots);
     const spots = await this.place(one, this.octaveOf(one.octave));
     if (!spots) return false;
-    this.told.wrote(this.staffNote(one), spots);
+    this.told.wrote(this.drawn, spots);
     return true;
   }
+
+  /** The words of the notes of a phrase that is in the score, one for each; none when it is not. */
+  words(id: number): string[] {
+    return (this.now?.id === id && this.now.phrase?.put.map(({ word }) => word)) || [];
+  }
+
+  /** The note last put in the score, as the band shows it. */
+  private drawn!: StaffNote;
 
   /** Puts a note, a chord or a rest in the score.
    *  @returns where its heads were drawn; null when it was not done */
   private async place(one: Said, octave: number): Promise<(Spot | null)[] | null> {
     const { hands } = this;
     const spots: (Spot | null)[] = [];
+    // (a name said alone takes the sign of the key, or the one before it in the measure: "dó" in D major is C♯, and the band says so)
+    const names = one.names.map((name) => ({ ...name }));
     await this.room();
     const put = hands.input();
     const from = hands.place();
     const written = (): void => {
       const [name = 'R', ...others] = one.names.map(({ letter, accidental }) => letter + accidental);
       const tuplet = one.tuplet ? `t${one.tuplet === 3 ? '' : one.tuplet}` : '';
-      this.put.push({ place: hands.place(), at: this.at, in: put, is: [name + event(this.length) + tuplet, ...others].join('+') + (name === 'R' ? '' : `@${this.at}`) });
+      this.put.push({ place: hands.place(), at: this.at, in: put, is: [name + event(this.length) + tuplet, ...others].join('+') + (name === 'R' ? '' : `@${this.at}`), word: '' });
     };
     await this.articulate(one.marks);
     if (!one.names.length) {
@@ -773,9 +791,12 @@ export class Writer {
           this.at = octave;
           written();
         }
+        if (!accidental) names[i].accidental = signOf(letter, hands.pitch());
         spots.push(await hands.spot());
       }
     }
+    this.drawn = this.staffNote({ ...one, names });
+    this.put.at(-1)!.word = this.drawn.word;
     if (put && same(hands.input(), put)) this.full.set(put.track, put.tick);
     // (the slur is the input's while it goes on; asked for again, it ends)
     if (/[()]/.test(one.marks)) await hands.act('add-slur');
@@ -919,7 +940,7 @@ export class Writer {
     const spots = await this.place(one, octave ? this.octaveOf(octave) : was.at);
     await this.articulate('');
     if (!spots) return false;
-    this.told.fixed(this.staffNote(one), spots, 1);
+    this.told.fixed(this.drawn, spots, 1);
     last.events = last.events.map((event, i) => {
       if (i !== which) return event;
       const renamed = name ? event.replace(NAME, name) : event;
@@ -953,7 +974,7 @@ export class Writer {
     const said: Said = { ...old, names: [{ letter: name[0], accidental: name.slice(1) as Accidental }] };
     const spots = await this.place(said, Number(old.octave) || this.octave);
     const [put] = this.put;
-    const note = this.staffNote(said);
+    const note = this.drawn;
     this.put = kept;
     this.full = new Map(before.full);
     this.at = at;
@@ -965,6 +986,7 @@ export class Writer {
     const event = of.events[which] ?? '';
     this.phrases.push({ from, notes: 0, put: [], events: [`@set:${many}:${name}`], lengths: [length, length], before, to: before.here, set: { one, of, was: one.is, event, name } });
     one.is = put.is;
+    one.word = put.word;
     if (event) of.events[which] = event.replace(NAME, name);
     if (many) this.told.fixed(note, spots, many);
     return true;

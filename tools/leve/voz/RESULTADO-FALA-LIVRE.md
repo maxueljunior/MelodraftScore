@@ -43,7 +43,14 @@ A prova manda a gravação inteira ao servidor. No app, antes disso, o navegador
 
 O custo: com alguém falando ao lado, em alguns casos o fim da frase demora mais a ser percebido. As notas aparecem ao vivo do mesmo jeito.
 
-Depois disso, a prova do caminho inteiro (microfone, corte no navegador, servidor real, partitura): 27 gravações sintéticas naturais (13 em português, 14 em inglês), em sequência, em ordem sorteada e com o volume de cada uma sorteado em até 6 dB para cima ou para baixo. Foram 5 sequências, 65 frases ouvidas, todas atendidas; a primeira resposta aparece com cerca de 1,5 s de fala. As frases já eram conhecidas: isto prova o caminho, não o entendimento.
+Depois disso, a prova do caminho inteiro (microfone, corte no navegador, servidor real, partitura): 27 gravações sintéticas naturais (13 em português, 14 em inglês), em sequência, em ordem sorteada e com o volume de cada uma sorteado em até 6 dB para cima ou para baixo. Foram 5 sequências e 65 frases ouvidas, **59 feitas como pedidas**; a primeira resposta aparece com cerca de 1,5 s de fala. As frases já eram conhecidas: isto prova o caminho, não o entendimento. As outras 6:
+
+| Frases | O que aconteceu |
+|---|---|
+| 2 | "We need an F sharp on that note" escreveu um fá♯ novo em vez de mudar a nota, e perguntou se estava certo |
+| 2 | "Dó" com a partitura em ré maior: saiu dó♯, como com o teclado do MuseScore, mas a faixa dizia "dó". Consertado depois: ela diz o sinal que a nota tem na partitura |
+| 1 | "Essa mesma parte de novo" repetiu só a última nota, porque as notas tinham sido ditas com pausas entre elas |
+| 1 | "Aquele ré era sustenido" sem nenhuma nota escrita: não havia o que corrigir, e a faixa avisou |
 
 Uma vez, numa sessão, a voz parou de responder depois de um pedido de armadura. Não se repetiu em cerca de 1.000 pedidos seguidos, e a causa não foi achada. O que mudou foi não ligar mais o som (10 MB) enquanto o microfone está aberto, que atrasava a frase seguinte.
 

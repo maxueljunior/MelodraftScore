@@ -846,6 +846,7 @@ export class VoicePanel {
     let did = true;
     if (notes.length || turn.mine.length) did = await writer.live(id, notes);
     turn.mine = notes;
+    const inScore = writer.words(id);
     let refused = writer.refused;
     if (step.then.length) {
       this.staff.sketch(id, []);
@@ -889,7 +890,8 @@ export class VoicePanel {
     this.hears(text, events);
     // (another staff, voice or measure: the pen says which)
     const place = did && (track !== writer.track || events.some((event) => event.startsWith('@goto'))) ? await this.pointed() : '';
-    const words = writer.sketch(step.notes).map(({ word }) => word);
+    const said = writer.sketch(step.notes).map(({ word }) => word);
+    const words = inScore.length === said.length ? inScore : said;
     const wrote = step.then.length ? [...words, ...this.notes.slice(words.length)] : words;
     if (!did || refused) {
       this.feel('cannot');
