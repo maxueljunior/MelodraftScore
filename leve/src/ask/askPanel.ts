@@ -121,6 +121,7 @@ export class AskPanel {
       if (event.target === this.dialog) this.dialog.close();
     });
     this.dialog.addEventListener('keydown', (event) => this.key(event));
+    this.dialog.addEventListener('close', () => this.ai.close());
     document.body.append(this.dialog);
   }
 

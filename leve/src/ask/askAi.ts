@@ -7,6 +7,8 @@ import type { Guess } from './askMix';
 export const ASK_STORE = 'leve.askModel';
 /** The search does not wait longer than this for the model: the dictionary answers */
 const PATIENCE_MS = 1500;
+/** With the search closed, the model's memory (some 70 MB) is given back after this; it comes again from the browser's cache */
+const REST_MS = 60_000;
 
 export type AiState = { is: 'off' } | { is: 'coming'; part: number } | { is: 'ready' } | { is: 'failed' };
 
@@ -16,6 +18,7 @@ export class AskAi {
   ms = 0;
   private worker: Worker | null = null;
   private next = 0;
+  private rest = 0;
   private readonly waiting = new Map<number, (guess: Guess | null) => void>();
   private readonly changed: () => void;
   private readonly known = new Map<string, Guess>();
@@ -36,7 +39,14 @@ export class AskAi {
 
   /** The search opened: the model comes, if it is on */
   open(): void {
+    clearTimeout(this.rest);
     if (this.state.is === 'failed' || (this.state.is === 'off' && this.wanted())) this.start();
+  }
+
+  /** The search closed */
+  close(): void {
+    clearTimeout(this.rest);
+    if (this.on) this.rest = window.setTimeout(() => this.stop({ is: 'off' }), REST_MS);
   }
 
   get on(): boolean {

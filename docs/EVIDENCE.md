@@ -7594,3 +7594,21 @@ opened after 1 to 6 other demos, the engine of before gives 6 different orders i
 
 Sizes (Brotli): `leve_engine.edit.wasm` 241,441 to 242,708 bytes (996,689 to 1,002,571 raw); `leve_engine.wasm` 2,565,068 to 2,565,484 (at
 quality 9). `measureBar` 6.34 KB of code and 0.68 KB of CSS with gzip.
+
+### L45: the search "What do you want to do?" (2026-12-26)
+
+`node tools/leve/busca/mede.mjs`, the app's own dictionary, model and mix, on phrases that were in no training set. "On screen" is the right
+function among the one to four shown; the phrases were written by AI, not by musicians.
+
+| set | phrases | on screen | first | off-topic refused |
+|---|---|---|---|---|
+| list | 204 | 186 (91%) | 71% | 5 of 6 |
+| C | 95 | 94% | 73% | 9 of 12 |
+| D, written after the model was final | 168 | 95% | 82% | 6 of 10 |
+| val | | 88% | 70% | 36 of 52 |
+
+In D, when only one answer is shown, it is right 98% of the time. 19 answers of the list and of C were accepted after seeing the result;
+without them the two together are 88% on screen, not 92%.
+
+The model: multilingual-e5-small (471 MB), cut to 6 layers and 19,772 word pieces, in 8 bits: `ask-small.bin`, 16,989,067 bytes with gzip.
+`empacota.py` makes the same bytes again. The TypeScript gives the same answer as the prototype in 739 of 739 phrases.

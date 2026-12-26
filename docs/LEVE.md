@@ -76,7 +76,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L41b. Escolher os instrumentos antes de converter o áudio [Opus, high]**: pedido de quem usou; com o MT3 e o YourMT3+ juntos (registro, L44 e L41).
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 (coro e teclado) parecem largas demais, e o caso `Dawn`; provar em música nova (registro, L41).
 - [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34, o L23k5, o L41b e o L43.
-- [ ] **L45d. A publicação da busca (com o usuário: pedir o ok) [Opus]**: hoje só em `teste.notavia.pages.dev`, do ramo `teste` (registro, L45).
+- [ ] **L45d. A publicação da busca (com o usuário: pedir o ok) [Opus]**: hoje só em `teste.notavia.pages.dev` (registro, L45).
 - [ ] **L45c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L45).
 - [ ] **L45b. A busca nos outros cinco idiomas [Opus, high]**: faltam as frases, as provas e o treino (registro, L45).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
