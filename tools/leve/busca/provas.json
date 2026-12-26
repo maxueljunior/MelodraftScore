@@ -267,7 +267,6 @@
 ["deixar o app escuro", "preference-dialog f-aparencia", "C", "pt"],
 ["quatro vozes, cada uma na sua pauta", "explode", "C", "pt"],
 ["duas flautas numa linha só", "implode", "C", "pt"],
-["faz uma música pra mim", "x-compor", "C", "pt"],
 ["meu amigo editar junto comigo", "x-junto", "C", "pt"],
 ["this is too low for the singer", "transpose", "C", "en"],
 ["I play trumpet but the sheet is for piano", "transpose toggle-instruments instrument-change-text", "C", "en"],

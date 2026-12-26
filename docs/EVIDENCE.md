@@ -7607,10 +7607,21 @@ function among the one to four shown; the phrases were written by AI, not by mus
 | D, written after the model was final | 168 | 95% | 82% | 6 of 10 |
 | val | | 88% | 70% | 36 of 52 |
 
-In D, when only one answer is shown, it is right 98% of the time. 19 answers of the list and of C were accepted after seeing the result;
+After the places were checked against the app (2026-12-26; the fermata had counted as right in Articulations) and the model taught again;
+the model before, on the corrected answers: 184 of 204, 87 of 95, 160 of 168. The one now:
+
+| set | phrases | on screen | first | off-topic refused |
+|---|---|---|---|---|
+| list | 204 | 181 (89%) | 70% | 3 of 6 |
+| C | 94 | 87 (93%) | 78% | 10 of 12 |
+| D | 168 | 161 (96%) | 83% | 8 of 10 |
+| val | 193 | 172 (89%) | 67% | 35 of 52 |
+| E, the five new functions | 15 | 14 | 10 | - |
+
+In the first table's D, when only one answer is shown, it is right 98% of the time. 19 answers of the list and of C were accepted after seeing the result;
 without them the two together are 88% on screen, not 92%.
 
-The model: multilingual-e5-small (471 MB), cut to 6 layers and 19,772 word pieces, in 8 bits: `ask-small.bin`, 16,989,067 bytes with gzip.
+The model: multilingual-e5-small (471 MB), cut to 6 layers and 19,772 word pieces, in 8 bits: `ask-small.bin`, 16,997,467 bytes (16,989,067 the first) with gzip.
 `empacota.py` makes the same bytes again. The TypeScript gives the same answer as the prototype in 739 of 739 phrases.
 
 `measure-app.mjs --play` with `triumph.mscz`: 3.77 MB downloaded to open (325.9 KB of it the app's code), 179 MB after the garbage collection;

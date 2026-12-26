@@ -20,7 +20,7 @@ export function mix(text: string, words: AskWords, byWords: AskAnswer, guess: Gu
   const [top, p] = guess[0];
   let own: string | undefined = answer.found[0]?.id;
   const same = words.exact(text);
-  if (same && answer.kind === 'sure' && same.id === own) return answer;
+  if (same && (answer.kind === 'sure' || answer.kind === 'cannot') && same.id === own) return answer;
   const nothing = guess.find(([id]) => id === NOTHING)?.[1] ?? 0;
   const best = guess.find(([id]) => id !== NOTHING)?.[1] ?? 0;
   // Only a clear match of the dictionary holds an answer the model takes for another subject

@@ -8,6 +8,7 @@ tk=AutoTokenizer.from_pretrained(base); T=torch.load(src); N=T['net']; vocab=jso
 keep=set(); add=lambda t:keep.update(tk(t,add_special_tokens=False)['input_ids'])
 for t,_,_ in json.load(open(AQUI+'/treino.json')):
     for w in (t,t.lower(),t.capitalize(),unicodedata.normalize('NFD',t).encode('ascii','ignore').decode()): add('query: '+w)
+assert os.path.exists(ROOT+'/docs/LEVE.md'),'rode de dentro do projeto: as palavras vem dos textos do app'
 for n in glob.glob(ROOT+'/docs/*.md')+glob.glob(ROOT+'/leve/src/i18n/*.*')+glob.glob(ROOT+'/*.md'):
     x=open(n,encoding='utf-8').read()
     for k in range(0,len(x),2000): add(x[k:k+2000])

@@ -214,10 +214,10 @@ export class AskWords {
     return found.length ? { kind: 'unsure', found } : { kind: 'none', found: [] };
   }
 
-  /** The function that goes by exactly what was said */
+  /** The function, or what the app does not do, that goes by exactly what was said */
   exact(text: string): AskEntry | undefined {
     const whole = fold(text);
-    return this.known.find((k) => !k.entry.cannot && (fold(k.entry.name.pt) === whole || fold(k.entry.name.en) === whole || k.phrases.some((p) => p.text === whole)))?.entry;
+    return this.known.find((k) => (!k.entry.cannot && (fold(k.entry.name.pt) === whole || fold(k.entry.name.en) === whole)) || k.phrases.some((p) => p.text === whole))?.entry;
   }
 
   byId(id: string): AskEntry | undefined {

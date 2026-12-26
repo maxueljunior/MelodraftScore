@@ -9,6 +9,7 @@ import { mayComeAhead } from '../../leve/src/ask/askAhead';
 import { AskModel } from '../../leve/src/ask/askModel';
 import { AskWords, itemSaid } from '../../leve/src/ask/askWords';
 import { paletteOf, placeOf } from '../../leve/src/ask/askPlaces';
+import { ASK_TEXTS } from '../../leve/src/ask/askTexts';
 
 const missing: string[] = [];
 const catalog = buildCatalog(MENUS, (id) => missing.push(id));
@@ -70,6 +71,18 @@ describe('the small model', async () => {
     const answer = ask(text);
     expect(answer.kind).toBe('sure');
     expect(answer.found[0].id).toBe(id);
+  });
+  it('answers every example the search itself gives', () => {
+    const right = ['transpose', 'toggle-mixer', 'parts', 'pr-cor', 'fingering-text', 'x-compor'];
+    for (const { examples } of [ASK_TEXTS.pt, ASK_TEXTS.en]) {
+      expect(examples.length).toBe(right.length);
+      examples.forEach((text, i) => expect(ask(text).found.map((entry) => entry.id), text).toContain(right[i]));
+    }
+  });
+  it.each(['fermata', 'fermatta', 'onde fica a fermata', 'como faz a fermata', 'fermata na pausa', 'add a fermata here', 'pause sign over the note'])('the fermata is not an articulation: "%s"', (text) => {
+    const [found] = ask(text).found;
+    expect(found.id).toBe('p-fermata');
+    expect(found.path.pt).toEqual(['Paletas', 'Adicionar paletas', 'Respirações e pausas', 'Fermata']);
   });
   it('says what the app does not do, and what is not about it', () => {
     expect(ask('faz uma música pra mim').kind).toBe('cannot');

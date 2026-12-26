@@ -9074,11 +9074,12 @@ Itens que o usuário adiou em 2026-12-15: ficam parados até ele pedir. Saíram 
 
 | prova | certa na tela | certa em primeiro | assunto de fora recusado |
 |---|---|---|---|
-| lista (204 frases) | 91% | 71% | 5 de 6 |
-| C (95) | 94% | 73% | 9 de 12 |
-| D, escrita depois do modelo pronto (168) | 95% | 82% | 6 de 10 |
+| lista (204 frases) | 89% | 70% | 3 de 6 |
+| C (94) | 93% | 78% | 10 de 12 |
+| D (168) | 96% | 83% | 8 de 10 |
+| E, das cinco funções novas (15) | 14 de 15 | 10 de 15 | - |
 
-  As frases foram escritas por IA, e 19 respostas foram aceitas depois de ver o resultado: sem elas, a lista e a C juntas têm 88% na tela, e não 92%. **Falta** medir com frases de músicos de verdade (L45c), e o tempo num celular de verdade.
+  As frases foram escritas por IA, e 19 respostas foram aceitas depois de ver o resultado: por isso os números são um pouco otimistas. A versão de antes, medida com as respostas corrigidas (a fermata nas Articulações contava como certa), tinha 90%, 92% e 95% na tela, e não 91%, 94% e 95%. **Falta** medir com frases de músicos de verdade (L45c), e o tempo num celular de verdade.
 - **Os lugares, conferidos um a um** (2026-12-26, depois de os usuários acharem que a fermata ficava nas Articulações, e a busca também dizer isso). A lista era escrita à mão e nenhum teste a comparava com o app: as provas davam a resposta errada como certa. Cada função e cada item foram comparados com os menus, as paletas do motor, as Propriedades, as Preferências, o Estilo e as barras, e o botão de cada função foi apertado no app aberto, no computador e no celular. Corrigido:
   - a **fermata** está em Paletas > Adicionar paletas > Respirações e pausas, e tem resposta própria; rit. e accel. estão em Andamento, não em Linhas; pizzicato, arco e surdina, em Texto; 15ma e âmbito, em Altura; o número da corda, em Digitações;
   - 16 paletas não vêm no painel: o caminho passa por **Adicionar paletas**, e deixa de passar quando a pessoa já a adicionou;
