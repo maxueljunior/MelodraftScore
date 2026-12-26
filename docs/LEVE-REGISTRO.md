@@ -9397,12 +9397,16 @@ O 2/4 que sai 4/4 com as barras no lugar, e o 6/8 contra o 12/8, que nem uma pes
 
 ## L46. As novidades de cada versão: o pedido (2026-12-26)
 
-**Decisão do usuário.** Mostrar às pessoas que o app está vivo e recebe manutenção. É o último item da fila que roda sozinho.
+**Decisão do usuário.** Mostrar às pessoas que o app está vivo e recebe manutenção. É o último item da fila que roda sozinho. O desenho tem de ser **incrível**: palavra dele.
 
-- **O aviso:** pequeno, no canto, sem travar a tela nem pegar o foco; de 2 a 4 frases, com "Ver tudo" e "Fechar". Aparece uma vez por versão e por aparelho. Quem abre o app pela primeira vez não o vê. Não aparece com outro aviso na tela (o de versão nova, o do Analytics), nem durante a escrita, a reprodução ou uma conversão.
-- **A página Ajuda > Novidades** guarda todas as versões, da mais nova para a mais antiga.
-- **Os números:** a primeira é a 1.1; novidade sobe para 1.2, 1.3; conserto pequeno, 1.2.1. Publicação só com ajuste interno não ganha aviso.
+- **O popup:** no meio da tela, na primeira vez que a pessoa entra com uma versão nova; uma vez por versão e por aparelho. Diz o número, de 2 a 4 novidades, e tem "Ver todas" e "Fechar" (também com Esc e tocando fora). Quem abre o app pela primeira vez não o vê. Quem pulou versões vê a mais nova.
+- **Quando não abre:** com outro aviso ou janela na tela (o de versão nova, o do Analytics), durante a escrita, a reprodução ou uma conversão; então espera a próxima entrada. Não atrasa a primeira tela nem a partitura: é baixado depois.
+- **O histórico** fica num lugar só, Ajuda > Novidades, da versão mais nova para a mais antiga.
+- **O número da barra.** O app mostra "MLD 4.7.6" no alto (`leve/index.html`, classe `cat`): é um enfeite de catálogo, e o 4.7.6 é a versão do MuseScore. Passa a ser a do Melodraft ("MLD 1.1"), tirada do mesmo lugar que o popup e a página, para nunca discordarem; tocar nele abre as Novidades, com nome para o leitor de tela. **Só muda o que se vê:** o 4.7.6 gravado dentro dos arquivos e o que o motor usa ficam como estão, porque os outros programas (e o L45) dependem dele.
+- **A landing** tem o mesmo "MLD 4.7.6" (rodapé, faixa do Converter, a tira `obi` nos sete idiomas), e o clipe e as capturas mostram a barra antiga. Neste item, e só para esse número, pode mexer em `landing/`; as capturas e o clipe novos viram tarefa em `docs/LANDING.md`.
+- **Os números:** a primeira é a 1.1; novidade sobe para 1.2, 1.3; conserto pequeno, 1.2.1. Publicação só com ajuste interno não muda o número nem abre popup.
 - **Os textos:** só o que a pessoa percebe, nos sete idiomas; nada de programação, nenhum nome de quem relatou ou sugeriu, nem o nome MuseScore.
+- **O desenho:** com a skill impeccable, e com o 21st.dev para ideias (pedido do usuário). O que se sabe de lá (L23p e antes): os componentes são React com Tailwind, que o app não usa, e muitos não dizem a licença. Então são modelo, refeitos em TypeScript e CSS com a paleta e a letra do Melodraft. Nas três telas, claro e escuro, teclado, leitor de tela e movimento reduzido.
 - **Depois de pronto,** `docs/PUBLICAR.md` diz que toda publicação com novidade leva o texto dela, e um teste falha se faltar algum idioma.
 
 **Novidades a contar, em português** (cada publicação acrescenta aqui as suas, só depois de estarem no ar):
