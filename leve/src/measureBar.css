@@ -1,0 +1,107 @@
+/* The measures to check of a converted score (measureBar.ts, item L42b), downloaded with it: a band under the score, in
+   the place of the notes to check (doubtBar.css), which come after it. The tokens are style.css's. */
+.odd-measures {
+  grid-area: find;
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.odd-measures-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: calc(var(--hit) + 16px);
+  padding: 6px 4px 6px 14px;
+}
+/* (one thing at a time: the search and the tempo to choose over it; the notes to check and "how did it go?" after it) */
+.odd-measures[hidden],
+.app:has(.find:not([hidden])) .odd-measures,
+.app:has(.tempo-ask:not([hidden])) .odd-measures,
+.app:has(.odd-measures:not([hidden])) .doubts,
+body:has(.app[data-area='score'] .odd-measures:not([hidden])) .cv-rate {
+  display: none;
+}
+.odd-measures-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.odd-measures-count {
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.odd-measures-hint {
+  max-width: 90ch;
+  margin-top: 1px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* (Japanese breaks between phrases, not inside a word, where the browser knows how) */
+.odd-measures-text:lang(ja) {
+  word-break: auto-phrase;
+}
+.odd-measures-does {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 65%;
+}
+/* The numbers, in a row that scrolls when they are many; the room around them is for the focus ring */
+.odd-measures-list {
+  display: flex;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: calc(var(--hit) * 2);
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+}
+.odd-measures-list .b {
+  border: 1px solid var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.odd-measures [hidden] {
+  display: none;
+}
+.odd-measures .b[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.odd-measures .btn[aria-busy='true'] {
+  opacity: 0.6;
+}
+/* (narrow, what there is to press under the text; not on a phone on its side, which has the width and no height) */
+@container (max-width: 960px) {
+  @media (min-height: 501px) {
+    .odd-measures-row {
+      flex-wrap: wrap;
+    }
+    .odd-measures-does {
+      order: 1;
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+      max-width: none;
+      padding: 0 6px 4px 0;
+    }
+    .odd-measures-list {
+      order: -1;
+      max-width: calc(100% + 8px);
+    }
+  }
+}
+@media (max-height: 500px) {
+  .odd-measures-row {
+    min-height: calc(var(--hit) + 4px);
+    padding-block: 2px;
+  }
+  .odd-measures-hint {
+    display: none;
+  }
+}

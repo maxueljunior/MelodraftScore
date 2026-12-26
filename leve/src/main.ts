@@ -369,6 +369,8 @@ interface OpenScore {
   review?: import('./doubtBar').Review;
   /** Item L33: it came from a photo or a PDF without a tempo, to be chosen (tempoBar.ts). */
   tempo?: import('./tempoBar').TempoAsk;
+  /** Item L42b: it came from a photo or a PDF, and its measures that don't add up are to be checked (measureBar.ts). */
+  odd?: import('./measureBar').MeasureReview;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -585,6 +587,7 @@ async function openFile(
   original?: import('./original').Original,
   review?: import('./doubtBar').Review,
   tempo?: import('./tempoBar').TempoAsk,
+  odd?: import('./measureBar').MeasureReview,
 ): Promise<void> {
   let suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -736,6 +739,7 @@ async function openFile(
       thumbDone: false,
       original,
       review,
+      odd,
       tempo,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
@@ -3270,7 +3274,9 @@ const convertHost: import('./convertFile').ConvertHost = {
     const review = await loadReview(file).catch(() => undefined);
     // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
     const tempo = from && (await loadTempo(file).catch(() => undefined));
-    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo);
+    // Item L42b: and its measures that don't add up, for the same ones
+    const odd = from && (await loadMeasures().catch(() => undefined));
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd);
     return scores.some((s) => s.id === id);
   },
   tell,
@@ -3503,7 +3509,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
@@ -3680,6 +3686,13 @@ function askScore(source: string, select = false): Promise<unknown> {
   selectionQueue = run.then(() => {}, () => {});
   return run;
 }
+/** The measures of the score shown (the Timeline's), or null with one of its parts shown. */
+async function scoreMeasures(): Promise<import('./protocol').TimelineData | null> {
+  const score = current;
+  if (!score || score.parts.view >= 0) return null;
+  await currentInEngine();
+  return score === current && inEngineScore() === score ? engine.request('timeline', {}) : null;
+}
 async function loadReview(file: File): Promise<import('./doubtBar').Review | undefined> {
   const bytes = await file.arrayBuffer();
   // (what the converters write: doubts.ts)
@@ -3688,25 +3701,21 @@ async function loadReview(file: File): Promise<import('./doubtBar').Review | und
   if (!doubtBar) {
     doubtBar = new DoubtBar({
       view,
-      timeline: async () => {
-        const score = current;
-        if (!score || score.parts.view >= 0) return null;
-        await currentInEngine();
-        return score === current && inEngineScore() === score ? engine.request('timeline', {}) : null;
-      },
+      timeline: scoreMeasures,
       notes: async (measures) => readNotes(await askScore(NOTES(measures))),
       select: async (note) => {
         await askScore(noteScript(note), true);
         view.showRect(note.page, note.x - 4 * note.space, note.y - 6 * note.space, note.w + 8 * note.space, note.h + 12 * note.space);
       },
       close: () => {
-        setReviewOpen(false);
+        if (current?.review) current.review.open = false;
+        showReview();
         doubtsButton.focus();
       },
     });
     app.append(doubtBar.el);
     dockWatch.observe(doubtBar.el);
-    doubtsButton.setAttribute('aria-controls', 'doubts');
+    doubtsButton.setAttribute('aria-controls', measureBar ? 'odd-measures doubts' : 'doubts');
   }
   return makeReview(bytes) ?? undefined;
 }
@@ -3725,18 +3734,50 @@ async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | un
   }
   return { closed: false };
 }
-/** The tempo to choose and the notes to check of the score shown, when it has any and they are not closed; its parts have
- *  none. */
+// Item L42b: the measures of a score converted from a photo or a PDF whose notes don't add up to their time signature
+// (measureBar.ts), in the same place: after the tempo to choose, before the notes to check. Downloaded with such a score.
+let measureBar: import('./measureBar').MeasureBar | null = null;
+async function loadMeasures(): Promise<import('./measureBar').MeasureReview> {
+  const module = await import('./measureBar');
+  if (!measureBar) {
+    measureBar = new module.MeasureBar({
+      view,
+      timeline: scoreMeasures,
+      run: askScore,
+      select: (measure, staff) => selectRequest('selectAction', { code: `timeline 0 cell ${measure} ${staff}` }),
+      double: async (args) => !!(await noteAction('double-measures', args))?.done,
+      found: showReview,
+      tell,
+      leave: () => desk.focus({ preventScroll: true }),
+      close: () => {
+        if (!current?.odd) return;
+        current.odd.open = false;
+        showReview();
+        (doubtsButton.hidden ? desk : doubtsButton).focus({ preventScroll: true });
+      },
+    });
+    app.append(measureBar.el);
+    dockWatch.observe(measureBar.el);
+    doubtsButton.setAttribute('aria-controls', doubtBar ? 'odd-measures doubts' : 'odd-measures');
+  }
+  return module.makeMeasureReview();
+}
+/** The tempo to choose, the measures and the notes to check of the score shown, when it has any and they are not closed;
+ *  its parts have none. */
 function showReview(): void {
-  const review = current && current.parts.view < 0 ? current.review : undefined;
+  const whole = current && current.parts.view < 0 ? current : undefined;
+  const review = whole?.review;
+  const odd = whole?.odd;
+  measureBar?.show(odd?.open ? odd : null);
   tempoBar?.show(current?.tempo && !current.tempo.closed && current.parts.view < 0 ? current.tempo : null);
-  doubtsButton.hidden = !review;
-  doubtsButton.setAttribute('aria-expanded', String(!!review?.open));
+  const measures = !!odd?.left;
+  doubtsButton.hidden = !review && !measures;
+  doubtsButton.setAttribute('aria-expanded', String(!!review?.open || (measures && odd.open)));
   doubtBar?.show(review?.open ? review : null);
 }
 function setReviewOpen(open: boolean): void {
-  if (!current?.review) return;
-  current.review.open = open;
+  if (current?.review) current.review.open = open;
+  if (current?.odd) current.odd.open = open;
   showReview();
 }
 doubtsButton.title = t('doubts');
@@ -3745,7 +3786,7 @@ doubtsButton.addEventListener('click', () => {
   if (tempoBar && !tempoBar.el.hidden) {
     tempoBar.close();
     setReviewOpen(true);
-  } else setReviewOpen(!current?.review?.open);
+  } else setReviewOpen(doubtsButton.getAttribute('aria-expanded') !== 'true');
 });
 
 {

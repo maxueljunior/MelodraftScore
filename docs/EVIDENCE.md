@@ -7567,3 +7567,30 @@ after (`HOMR_MB` is 1600). In the app, by the converter of the browser (Chrome, 
 | synoct/octave4 | 98.5 | 98.5 | 78.8 | 77.7 |
 
 Its peak, with the models just downloaded: 1984 MB before, 1917 after. `homr.zip`: 256,999 bytes before, 273,639 after.
+
+### L42b: the measures which do not add up, told in the app (2026-12-25)
+
+The code: `leve/src/oddMeasures.ts` (which measures), `measureBar.ts` (the band), `doubleMeasures` in
+`tools/leve/engine/leveedit.cpp`. The pages are the 423 of L42 (`.cache/conversao/l42/o/ly`), opened by the light engine in Node; a
+measure is wrong when any of its staves differs from the reference (pitches and lengths).
+
+| rule | told | wrong | right as read | wrong ones not told |
+|---|---|---|---|---|
+| any staff not as long as the time signature | 937 | 245 | - | - |
+| what is short on purpose left out (the one used) | 359 | 167 | 181 | 78 |
+| the same, 302 real pages | 249 | 137 | 103 | - |
+| the same, 121 synthetic pages | 110 | 30 | 78 | - |
+
+The other 11 have no reference. Told on 149 pages: median 2, 9 in 10 pages up to 5, at most 17. Asking for 70% of the measures to
+add up instead of half: 296 told, 146 wrong.
+
+Twice as long notes. Of the staves whose measure lasts half of its time before L42's second reading, 270 are right as read, 35 are
+wrong in another way, and none is right with every note doubled. Offered wherever the sum allows, 17 measures, none right; only where all
+the notes and rests are shorter than a quarter, 5, none right. The case it is for is the report's: eighth notes read as sixteenths.
+
+`check-double-measures.mjs` on `tests/fixtures/odd-measures/odd-measures.musicxml`: all as expected. `compare-engines.mjs`, 3057 files:
+3056 the same (3546 pages); `demos/adeste.mscx` has the same things drawn in another order. Opened alone, both engines draw it the same;
+opened after 1 to 6 other demos, the engine of before gives 6 different orders in 7 openings by itself.
+
+Sizes (Brotli): `leve_engine.edit.wasm` 241,441 to 242,708 bytes (996,689 to 1,002,571 raw); `leve_engine.wasm` 2,565,068 to 2,565,484 (at
+quality 9). `measureBar` 6.34 KB of code and 0.68 KB of CSS with gzip.

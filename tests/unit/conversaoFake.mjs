@@ -6,6 +6,7 @@
 //                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
 //                                a score that opens (item L23u): a MusicXML with a measure for each input, as homr marks
 //                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME why=SOME_WORDS" says who heard the notes (items L40b and L41)
+//                                "oddbars" gives the score of tests/fixtures/odd-measures, whose measures don't all add up (item L42b)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -20,6 +21,7 @@ const XML = n => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version=
 // (the direction homr_patch.py writes for a range, item L33)
 const TEMPO = '<sound tempo="120"/>';
 const RANGE = '<direction placement="above"><direction-type><metronome parentheses="yes"><beat-unit>eighth</beat-unit><per-minute>96 - 126</per-minute></metronome></direction-type><sound tempo="55.5"/></direction>';
+const ODD = tempo => fs.readFileSync(new URL('../fixtures/odd-measures/odd-measures.musicxml', import.meta.url), 'utf8').replace('</attributes>', '$&' + tempo);
 const MIDI = Buffer.from('4d546864000000060000000101e04d54726b0000000d00903c508f00803c0000ff2f00', 'hex');
 
 if (mode === 'probe') {
@@ -52,7 +54,7 @@ if (mode === 'probe') {
         if (code === 0) {
             fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
             const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
-            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('music') ? (ext === 'mid' ? MIDI : XML(inputs.length).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
+            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? MIDI : XML(inputs.length).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
         }
         fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');
         process.exit(code);

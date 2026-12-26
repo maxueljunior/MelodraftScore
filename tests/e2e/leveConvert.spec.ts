@@ -740,6 +740,149 @@ test.describe('light version, Convert file with the service', () => {
     await phone.done();
   });
 
+  test('the measures that don’t add up: gone to in the score and in the photo, doubled in one step, said right, and one band at a time (item L42b)', async () => {
+    test.setTimeout(150_000);
+    serve();
+    /** How long each measure of the flute lasts, in quarters, as the score would be saved */
+    const lasts = async (page: Page) => {
+      const { mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump());
+      const files = unzipSync(Buffer.from(mscz, 'base64'));
+      const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!]);
+      const staff = mscx.match(/<Staff id="1">\s*(?:<VBox>[\s\S]*?<\/VBox>\s*)?<Measure[\s\S]*?<\/Staff>/)![0];
+      return staff.match(/<Measure[\s\S]*?<\/Measure>/g)!.map((m) => m.match(/<durationType>\w+/g)!.map((d) => d.slice(14)).join(' '));
+    };
+    const [band, checks, asks, slip] = ['#odd-measures', '#doubts', '#tempo-ask', '#cv-rate'];
+    const on = await open();
+    const { page } = on;
+    // (a picture the browser can show, so the original is beside the score, with the stand-in's words after its end)
+    const photo = Buffer.from(await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 1000 });
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    const picture = (words: string) => ({ name: 'folha.png', mimeType: 'image/png', buffer: Buffer.concat([photo, Buffer.from(` ${words}`)]) });
+    await choose(on, picture('oddbars notempo'));
+    await convert(on);
+
+    // One at a time: the tempo, then the measures, then the notes to check with "how did it go?"
+    await expect(page.locator(asks)).toBeVisible({ timeout: 40_000 });
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(1);
+    for (const other of [band, checks, slip]) await expect(page.locator(other)).toBeHidden();
+    await page.locator(asks).getByRole('button', { name: 'Fechar sem andamento' }).click();
+    const bar = page.getByRole('region', { name: 'Compassos para conferir' });
+    await expect(bar).toContainText('Confira estes 6 compassos');
+    await expect(bar).toContainText('Pode ser assim no original. Se cada nota durar o dobro, os compassos 1, 2, 5 e 7 fecham.');
+    for (const other of [asks, checks, slip]) await expect(page.locator(other)).toBeHidden();
+    const chips = bar.getByRole('group').getByRole('button');
+    const numbers = ['1', '2', '5', '7', '9', '10'];
+    await expect(chips).toHaveText(numbers);
+    const double = bar.getByRole('button', { name: /^Dobrar a duração/ });
+    const right = bar.getByRole('button', { name: 'Está certo' });
+    await expect(right).toHaveAttribute('aria-disabled', 'true');
+
+    // To a measure, by the keyboard: selected in the score and marked in the photo, on the staff that is short
+    const chip = (n: number) => bar.getByRole('button', { name: `Compasso ${n}`, exact: true });
+    await chip(9).focus();
+    await page.keyboard.press('Enter');
+    await expect(chip(9)).toBeFocused();
+    await expect(chip(9)).toHaveAttribute('aria-pressed', 'true');
+    await expect(bar).toContainText('Compasso 9: as notas somam 3/4, e não 4/4.');
+    await expect(page.locator('#original .or-mark')).toHaveCount(1);
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 9');
+    await expect(double).toBeHidden();
+    await chip(10).click();
+    await expect(bar).toContainText('Compasso 10: as notas somam 5/4, e não 4/4.');
+
+    // One doubled: only it, in one step to undo, which brings it back
+    const before = await lasts(page);
+    await chip(5).click();
+    await expect(double).toHaveAccessibleName('Dobrar a duração: Compasso 5');
+    await double.click();
+    await expect(chips).toHaveText(numbers.filter((n) => n !== '5'));
+    const one = await lasts(page);
+    expect(one[4]).toBe('quarter eighth eighth quarter quarter');
+    expect(one.map((m, i) => (i === 4 ? before[4] : m))).toEqual(before);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(chips).toHaveText(numbers);
+    expect(await lasts(page)).toEqual(before);
+    await expect(page.locator('[data-a="action://notation/undo"]').first()).toHaveAttribute('aria-disabled', 'true');
+
+    // A measure put before the first: they follow, by their new numbers
+    await chip(1).click();
+    await expect(page.locator('#status')).toContainText('Compasso inicial: 1');
+    await command(page, 'insert-measure');
+    await expect(chips).toHaveText(numbers.map((n) => String(Number(n) + 1)));
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(chips).toHaveText(numbers);
+
+    // Closed, the notes to check come; asked for again, none chosen this time, all of them doubled at once
+    await on.done();
+    const again = await open();
+    const there = again.page;
+    await choose(again, picture('oddbars'));
+    await convert(again);
+    const bar2 = there.locator(band);
+    await expect(bar2).toBeVisible({ timeout: 40_000 });
+    const rail = there.locator('#rail-doubts');
+    await expect(rail).toHaveAttribute('aria-expanded', 'true');
+    await bar2.getByRole('button', { name: 'Esconder os compassos para conferir' }).click();
+    await expect(bar2).toBeHidden();
+    await expect(rail).toBeFocused();
+    await expect(there.locator(checks)).toBeVisible();
+    await rail.click();
+    await expect(there.locator(checks)).toBeHidden();
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    await rail.click();
+    await expect(bar2).toBeVisible();
+    await expect(there.locator(checks)).toBeHidden();
+    await bar2.getByRole('button', { name: 'Dobrar a duração: Compasso 1, Compasso 2, Compasso 5, Compasso 7' }).click();
+    await expect(bar2).toContainText('Confira estes 2 compassos');
+    await expect(there.locator('#toast')).toContainText('As notas agora duram o dobro.');
+    await expect(bar2.locator('.btn')).toBeHidden();
+    // Said right, one after the other; the last one gone, the notes to check come, and the keyboard is in the score
+    await bar2.getByRole('button', { name: 'Compasso 9' }).click();
+    const ok = bar2.getByRole('button', { name: 'Está certo' });
+    await ok.click();
+    await expect(bar2).toContainText('Compasso 10: as notas somam 5/4');
+    await ok.click();
+    await expect(bar2).toBeHidden();
+    await expect(there.locator('#score')).toBeFocused();
+    await expect(there.locator(checks)).toBeVisible();
+    await expect(there.locator(slip)).toBeVisible();
+    // What was doubled is undone in one step, and asks again; what was said right does not
+    await there.keyboard.press('Control+z');
+    await expect(bar2.getByRole('group').getByRole('button')).toHaveText(['1', '2', '5', '7']);
+    await again.done();
+
+    // On a phone and on a tablet, by touch, within the screen; and a score that adds up shows nothing
+    const phone = await open(true);
+    await choose(phone, pdf('oddbars'));
+    await convert(phone);
+    const touch = phone.page.locator(band);
+    await expect(touch).toBeVisible({ timeout: 40_000 });
+    for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
+      await phone.page.setViewportSize({ width, height });
+      for (const field of await touch.locator('button:visible').all()) {
+        const box = (await field.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+      }
+      expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await touch.getByRole('button', { name: 'Compasso 7', exact: true }).tap();
+    await touch.getByRole('button', { name: /^Dobrar a duração/ }).tap();
+    await expect(touch.getByRole('group').getByRole('button')).toHaveText(numbers.filter((n) => n !== '7'));
+    await phone.done();
+    const whole = await open();
+    await choose(whole, png('music'));
+    await convert(whole);
+    await expect(whole.page.locator(checks)).toBeVisible({ timeout: 40_000 });
+    await expect(whole.page.locator(band)).toBeHidden();
+    await whole.done();
+  });
+
   test('what lies over the pages follows them when the window changes size, and a phone on its side keeps the score and Play in view', async () => {
     serve();
     const on = await open(true);

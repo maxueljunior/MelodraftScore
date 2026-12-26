@@ -172,6 +172,9 @@ const char JOIN_MEASURES[] = "join-measures";
 const char TIME_DELETE[] = "time-delete";
 const char DEL_EMPTY_MEASURES[] = "del-empty-measures";
 const char ADD_IMAGE[] = "add-image";
+//! Item L42b: the measures of a converted score whose notes last half of their time, with each twice as long (see
+//! doubleMeasures). The desktop has it in steps, and no code for all of them
+const char DOUBLE_MEASURES[] = "double-measures";
 
 //! Item L9r2: registerNoteInputAction("note-input-by-note-name", NoteInputMethod::BY_NOTE_NAME)… (toggleNoteInputMethod,
 //! startNoteInputAllowed)
@@ -2335,6 +2338,125 @@ void swapSelection(Score* score, const std::string& clipboard, leve::ActionOut& 
     seekAndPlaySelectedElement(score, out, false);
 }
 
+//! Item L42b: args "<measure> <first staff> <staff after the last>" for each place, the measures counted from 0 as they
+//! are (not as the multimeasure rests show them). What one does in the desktop with a measure whose notes last half of
+//! its time signature: its actual duration made the nominal one (MeasurePropertiesDialog::apply), its notes selected,
+//! Copy, and "Paste double duration" over them; all of it one step to undo, and the clipboard and the selection filter
+//! left alone. The ties with the measures beside it, which the paste takes off, are put back.
+bool doubleMeasures(Score* score, const std::string& args)
+{
+    UndoStack* stack = score->undoStack();
+    const size_t commands = stack->currentIndex();
+    const SelectionFilter filter = score->selectionFilter();
+    score->selectionFilter() = SelectionFilter();
+
+    const auto put = [score](Note* from, Note* to) {
+        Tie* tie = Factory::createTie(score->dummy());
+        tie->setStartNote(from);
+        tie->setEndNote(to);
+        tie->setTrack(from->track());
+        tie->setTick(from->chord()->segment()->tick());
+        tie->setTicks(to->chord()->segment()->tick() - from->chord()->segment()->tick());
+        score->undoAddElement(tie);
+    };
+    //! The chord of a track that begins, or ends, at a tick of the measure
+    const auto chordAt = [](const Measure* measure, track_idx_t track, const Fraction& tick, bool ends) -> Chord* {
+        for (Segment* s = measure->first(SegmentType::ChordRest); s; s = s->next(SegmentType::ChordRest)) {
+            EngravingItem* e = s->element(track);
+            if (e && e->isChord() && (ends ? toChord(e)->endTick() : s->tick()) == tick) {
+                return toChord(e);
+            }
+        }
+        return nullptr;
+    };
+    struct Tied {
+        track_idx_t track;
+        Note* other;
+        int pitch;
+        bool before;
+    };
+
+    bool done = true;
+    bool any = false;
+    std::istringstream in(args);
+    int index = 0;
+    int first = 0;
+    int last = 0;
+    while (in >> index >> first >> last) {
+        Measure* measure = score->firstMeasure();
+        for (int i = 0; measure && i < index; ++i) {
+            measure = measure->nextMeasure();
+        }
+        if (!measure || first < 0 || last <= first || static_cast<size_t>(last) > score->nstaves()) {
+            done = false;
+            break;
+        }
+        const Fraction whole = measure->timesig();
+        const Fraction half = whole / 2;
+        const Fraction start = measure->tick();
+        std::vector<Tied> ties;
+        for (track_idx_t track = first * VOICES; track < static_cast<track_idx_t>(last) * VOICES; ++track) {
+            if (const Chord* chord = chordAt(measure, track, start, false)) {
+                for (const Note* note : chord->notes()) {
+                    if (const Tie* tie = note->tieBack(); tie && tie->startNote()) {
+                        ties.push_back({ track, tie->startNote(), note->pitch(), true });
+                    }
+                }
+            }
+            if (const Chord* chord = chordAt(measure, track, start + half, true)) {
+                for (const Note* note : chord->notes()) {
+                    if (const Tie* tie = note->tieFor(); tie && tie->endNote() && tie->endNote()->chord()->measure() != measure) {
+                        ties.push_back({ track, tie->endNote(), note->pitch(), false });
+                    }
+                }
+            }
+        }
+
+        score->startCmd(TranslatableString("undoableAction", "Increase duration"));
+        if (measure->ticks() != whole) {
+            measure->adjustToLen(whole);
+        }
+        Segment* from = score->tick2segment(start, true, SegmentType::ChordRest);
+        Segment* to = score->tick2segment(start + half, true, SegmentType::ChordRest);
+        bool pasted = false;
+        if (measure->ticks() == whole && from && to) {
+            score->deselectAll();
+            score->selection().setRange(from, to, static_cast<staff_idx_t>(first), static_cast<staff_idx_t>(last));
+            score->selection().updateSelectedElements();
+            if (score->selection().canCopy()) {
+                const muse::ByteArray data = score->selection().mimeData();
+                const ClipboardMimeData mimeData(score->selection().mimeType().toStdString() + "\n"
+                                                 + std::string(reinterpret_cast<const char*>(data.constData()), data.size()));
+                pasted = score->cmdPaste(&mimeData, nullptr, Fraction(2, 1));
+            }
+        }
+        if (!pasted) {
+            score->endCmd(true);
+            done = false;
+            break;
+        }
+        for (const Tied& tied : ties) {
+            const Chord* chord = chordAt(measure, tied.track, tied.before ? start : start + whole, !tied.before);
+            Note* note = chord ? chord->findNote(tied.pitch) : nullptr;
+            if (note && tied.before && !note->tieBack() && !tied.other->tieFor()) {
+                put(tied.other, note);
+            } else if (note && !tied.before && !note->tieFor() && !tied.other->tieBack()) {
+                put(note, tied.other);
+            }
+        }
+        score->endCmd();
+        any = true;
+    }
+    if (stack->currentIndex() > commands + 1) {
+        stack->mergeCommands(commands);
+    }
+    score->selectionFilter() = filter;
+    leve::noteInputSelectionNotify(score);
+    //! (what the paste did not take, a tuplet cut in two or a local time signature, is told by the page)
+    MScore::setError(MsError::MS_NO_ERROR);
+    return done && any;
+}
+
 //! Item L9r: NotationInteraction::startEdit and apply (Score::startCmd and endCmd, then what the undo stack's
 //! stackChanged does, noteInputSelectionNotify)
 template<typename Change>
@@ -4167,12 +4289,13 @@ static bool l9r5Action(const std::string& code)
            || code == NOTE_ACTION;
 }
 
-//! Item L10b: the measures, the frames, split, join, remove range, remove empty trailing measures and the image
+//! Item L10b: the measures, the frames, split, join, remove range, remove empty trailing measures and the image (item
+//! L42b: and the measures' notes twice as long)
 static bool l10bAction(const std::string& code)
 {
     BoxAction box;
     return boxActionOf(code, box) || code == SPLIT_MEASURE || code == JOIN_MEASURES || code == TIME_DELETE || code == DEL_EMPTY_MEASURES
-           || code == ADD_IMAGE;
+           || code == ADD_IMAGE || code == DOUBLE_MEASURES;
 }
 
 //! Item L9r5: the ones on only when the input's staff is a tablature (NotationActionController::isTablatureStaff)
@@ -9503,6 +9626,8 @@ bool leve::action(Score* score, const std::string& code, const std::string& args
             execute(score, "Remove empty trailing measures", [&]() { score->cmdRemoveEmptyTrailingMeasures(); });
         }
         seekAndPlaySelectedElement(score, out, false);
+    } else if (code == DOUBLE_MEASURES) {
+        done = doubleMeasures(score, args);
     } else if (code == ADD_FRETBOARD_DIAGRAM) {
         addFretboardDiagram(score, out);
     } else if (code == PROJECT_PROPERTIES) {

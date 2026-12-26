@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written for item L42b of docs/LEVE.md: measures that last half of their time (1, 2, 5 and 7), one a quarter short (9) and one a quarter long (10). The note to check is the first of 8 -->
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+  <part-list>
+    <score-part id="P1"><part-name>Flute</part-name></score-part>
+    <score-part id="P2"><part-name>Piano</part-name></score-part>
+  </part-list>
+  <part id="P1">
+    <measure number="1">
+      <!-- imgpage: 0 0 0 0 0 -->
+      <attributes><divisions>24</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+      <barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 120, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 133, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 145, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 158, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 170, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 183, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 195, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 208, 160 --><!-- sure: 990 --></note>
+      <barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>
+    </measure>
+    <measure number="2">
+      <barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 360, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 373, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 385, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 398, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 410, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 423, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 435, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 448, 160 --><!-- sure: 990 --></note>
+      <barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 600, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 650, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 700, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 750, 160 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="4">
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 840, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 890, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 940, 160 --><!-- sure: 990 --></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><tie type="start"/><voice>1</voice><type>quarter</type><notations><tied type="start"/></notations><!-- imgpos: 990, 160 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="5">
+      <print new-system="yes"/>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>12</duration><tie type="stop"/><voice>1</voice><type>eighth</type><notations><tied type="stop"/></notations><lyric><syllabic>single</syllabic><text>la</text></lyric><!-- imgpos: 120, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><notations><slur type="start" number="1"/><articulations><staccato/></articulations></notations><!-- imgpos: 145, 460 --><!-- sure: 990 --></note>      <note><chord/><pitch><step>E</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><!-- imgpos: 158, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><type>16th</type><notations><slur type="stop" number="1"/></notations><!-- imgpos: 158, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><!-- imgpos: 170, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>12</duration><tie type="start"/><voice>1</voice><type>eighth</type><notations><tied type="start"/></notations><!-- imgpos: 195, 460 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="6">
+      <note><pitch><step>A</step><octave>5</octave></pitch><duration>24</duration><tie type="stop"/><voice>1</voice><type>quarter</type><notations><tied type="stop"/></notations><!-- imgpos: 360, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 410, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 460, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 510, 460 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="7">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><notations><tuplet type="start"/></notations><!-- imgpos: 600, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><!-- imgpos: 617, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>8</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><notations><tuplet type="stop"/></notations><!-- imgpos: 633, 460 --><!-- sure: 990 --></note>
+      <note><rest/><duration>12</duration><voice>1</voice><type>eighth</type></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><!-- imgpos: 650, 460 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="8">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 840, 460 --><!-- sure: 400 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 890, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 940, 460 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 990, 460 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="9">
+      <print new-system="yes"/>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 120, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 170, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 220, 760 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="10">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 360, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 410, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 460, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 510, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 560, 760 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="11">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 600, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 650, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 700, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 750, 760 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="12">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 840, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 890, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 940, 760 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><!-- imgpos: 990, 760 --><!-- sure: 990 --></note>
+    </measure>
+  </part>
+  <part id="P2">
+    <measure number="1">
+      <!-- imgpage: 0 0 0 0 0 -->
+      <attributes><divisions>24</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+      <barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 120, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 145, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 170, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 195, 240 --><!-- sure: 990 --></note>
+      <backup><duration>48</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 120, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 145, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 170, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 195, 320 --><!-- sure: 990 --></note>
+      <barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>
+    </measure>
+    <measure number="2">
+      <barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 360, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 385, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 410, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 435, 240 --><!-- sure: 990 --></note>
+      <backup><duration>48</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 360, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 385, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 410, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 435, 320 --><!-- sure: 990 --></note>
+      <barline location="right"><bar-style>light-heavy</bar-style><repeat direction="backward"/></barline>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 600, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 650, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 700, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 750, 240 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 600, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 650, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 700, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 750, 320 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="4">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 840, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 890, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 940, 240 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 990, 240 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 840, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 890, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 940, 320 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 990, 320 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="5">
+      <print new-system="yes"/>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 120, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 170, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 220, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 270, 540 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 120, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 145, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 170, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 195, 620 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="6">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 360, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 410, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 460, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 510, 540 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 360, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 410, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 460, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 510, 620 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="7">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 600, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 625, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 650, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>12</duration><voice>1</voice><type>eighth</type><staff>1</staff><!-- imgpos: 675, 540 --><!-- sure: 990 --></note>
+      <backup><duration>48</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 600, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 625, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 650, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>eighth</type><staff>2</staff><!-- imgpos: 675, 620 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="8">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 840, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 890, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 940, 540 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 990, 540 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 840, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 890, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 940, 620 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 990, 620 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="9">
+      <print new-system="yes"/>
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 120, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 170, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 220, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 270, 840 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 120, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 170, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 220, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 270, 920 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="10">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 360, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 410, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 460, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 510, 840 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 360, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 410, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 460, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 510, 920 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="11">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 600, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 650, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 700, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 750, 840 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 600, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 650, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 700, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 750, 920 --><!-- sure: 990 --></note>
+    </measure>
+    <measure number="12">
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 840, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 890, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 940, 840 --><!-- sure: 990 --></note>
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>quarter</type><staff>1</staff><!-- imgpos: 990, 840 --><!-- sure: 990 --></note>
+      <backup><duration>96</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 840, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 890, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 940, 920 --><!-- sure: 990 --></note>
+      <note><pitch><step>G</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>quarter</type><staff>2</staff><!-- imgpos: 990, 920 --><!-- sure: 990 --></note>
+    </measure>
+  </part>
+</score-partwise>
