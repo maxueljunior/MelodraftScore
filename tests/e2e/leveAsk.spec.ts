@@ -88,6 +88,29 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await page.context().close();
   });
 
+  test('the fermata: in Breaths & pauses, not in Articulations, with the way to a palette that is not in the panel yet', async () => {
+    const { page, errors } = await start({}, true);
+    await open(page);
+    await page.locator('#ask-text').fill('fermata');
+    await expect(name(page)).toHaveText('Fermata');
+    await expect(page.locator('.ask-path li')).toHaveText(['Paletas', 'Adicionar paletas', 'Respirações e pausas', 'Fermata']);
+    await page.getByRole('button', { name: T.openPalette }).click();
+    await expect(page.locator('.pal-found')).toHaveText(['Respirações e pausas']);
+    await expect(page.locator('.pal-pal.pal-open [title^="Fermata"], .pal-pal.pal-open [aria-label^="Fermata"]').first()).toBeAttached();
+    // once it is in the panel, the way to it is shorter
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Adicionar paletas' }).click();
+    await page.getByRole('button', { name: /Respirações e pausas/ }).first().click();
+    await page.keyboard.press('Escape');
+    await open(page);
+    await page.locator('#ask-text').fill('fermata');
+    await expect(page.locator('.ask-path li')).toHaveText(['Paletas', 'Respirações e pausas', 'Fermata']);
+    await page.getByRole('button', { name: T.openPalette }).click();
+    await expect(page.locator('.pal-pal.pal-open').filter({ hasText: 'Respirações e pausas' })).toBeVisible();
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('says what the app does not do and what it did not understand, and the subjects lead to a function', async () => {
     const { page, errors } = await start({});
     await open(page);

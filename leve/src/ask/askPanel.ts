@@ -5,10 +5,10 @@
 import './ask.css';
 import { fold } from './askFold';
 import { AskAi } from './askAi';
-import { buildCatalog, entryOfItem, type AskEntry, type AskLang } from './askCatalog';
+import { buildCatalog, entryOfItem, type AskEntry, type AskLang, type Both } from './askCatalog';
 import { THEMES, type Theme } from './askData';
 import { mix } from './askMix';
-import { placeOf, type AskPlace } from './askPlaces';
+import { paletteOf, placeOf, type AskPlace } from './askPlaces';
 import { ASK_TEXTS } from './askTexts';
 import { AskWords, itemSaid } from './askWords';
 import type { MenuEntry } from '../menuData';
@@ -19,8 +19,12 @@ export interface AskHost {
   /** Why an action cannot run now ('' when it can): its reason, in the app's words */
   why(code: string): string;
   hasScore(): boolean;
-  run(code: string): void;
-  open(place: Exclude<AskPlace, { command: string }>, entry: AskEntry): void;
+  /** (`page`: of Format > Style) */
+  run(code: string, page?: string): void;
+  /** The palette, by its English name, is in the Palettes panel, not only in Add palettes */
+  hasPalette(name: string): boolean;
+  /** (`palette`: its English name, for the Palettes) */
+  open(place: Exclude<AskPlace, { command: string }>, palette: string): void;
   /** Opens the menus along the way and marks the item */
   showInMenu(codes: string[]): void;
 }
@@ -51,6 +55,8 @@ const button = (name: string, run: () => void, ...inside: (Node | string)[]): HT
 const narrow = matchMedia('(max-width: 1100px)');
 const phone = matchMedia('(max-width: 600px)');
 const coarse = matchMedia('(pointer: coarse)');
+/** Without the bottom bar, as style.css has it: what is in it is in the menu button, and the note bar comes with the pencil */
+const noBottomBar = matchMedia('(max-width: 600px), (min-width: 601px) and (max-height: 500px) and (pointer: coarse)');
 
 export class AskPanel {
   private readonly host: AskHost;
@@ -231,12 +237,24 @@ export class AskPanel {
     return button('ask-link ask-last', () => this.themes(), text);
   }
 
-  /** The place by touch, when it is another */
+  /** The place by touch, when it is another ('☰': only in the menu button) */
+  private place(entry: AskEntry): Both<string[]> {
+    return entry.touch && (entry.touch.pt[0] === '☰' ? noBottomBar.matches : coarse.matches || phone.matches) ? entry.touch : entry.path;
+  }
   private way(entry: AskEntry): string[] {
-    return (entry.touch && (coarse.matches || phone.matches) ? entry.touch : entry.path)[this.lang];
+    const place = this.place(entry);
+    const steps = place[this.lang];
+    const first = place.pt;
+    if (first[0] === '☰') return steps.slice(1);
+    // (a palette the person has already added is in the panel)
+    if (first[1] === 'Adicionar paletas' && first.length > 2 && this.host.hasPalette(paletteOf(entry.path.en))) return steps.filter((_, i) => i !== 1);
+    if (first[0] === 'Barra de notas' && noBottomBar.matches) return [this.t.pencil, ...steps];
+    if (first[0] === 'Layout' && phone.matches) return [this.t.more, ...steps];
+    return steps;
   }
   private byMenuButton(entry: AskEntry): boolean {
-    return !!entry.menu && narrow.matches && this.way(entry) === entry.path[this.lang];
+    const [first] = this.place(entry).pt;
+    return first === '☰' || (narrow.matches && this.host.menus.some((menu) => menu.pt.replace('&', '') === first));
   }
 
   private path(entry: AskEntry): HTMLElement {
@@ -295,7 +313,7 @@ export class AskPanel {
     const inMenu = entry.menu && entry.whole;
     const lead = !inMenu ? '' : !asked || asked.split(/\s+/).length > 3 ? t.menuName : fold(asked) === fold(name) ? t.menuSame : t.menuCalls(asked);
     const foot = asked === undefined ? null : this.others(others);
-    const key = asked === undefined ? '' : [entry.id, narrow.matches, coarse.matches, this.host.hasScore()].join();
+    const key = asked === undefined ? '' : [entry.id, narrow.matches, coarse.matches, noBottomBar.matches, this.host.hasScore()].join();
     // The same answer while the person still types: only the sentence and the others change
     if (key && key === this.shown) {
       const line = this.answer.querySelector('.ask-lead');
@@ -383,13 +401,14 @@ export class AskPanel {
     if (code) {
       const why = this.host.why(code);
       if (why) note = this.host.hasScore() ? t.notNow(why) : t.needScore;
-      else buttons.push(button('btn primary', leave(() => this.host.run(code)), t.useNow));
+      else buttons.push(button('btn primary', leave(() => this.host.run(code, place && 'page' in place ? place.page : undefined)), t.useNow));
     } else if (place && !('command' in place)) {
       const panel = 'panel' in place ? place.panel : '';
       if (panel && !this.host.hasScore()) note = t.needScore;
-      else buttons.push(button('btn primary', leave(() => this.host.open(place, entry)), panel === 'palettes' ? t.openPalette : panel ? t.openPanel : t.open));
+      else buttons.push(button('btn primary', leave(() => this.host.open(place, paletteOf(entry.path.en))), panel === 'palettes' ? t.openPalette : panel ? t.openPanel : t.open));
     }
-    if (entry.menu?.length) buttons.push(button(buttons.length ? 'btn' : 'btn primary', leave(() => this.host.showInMenu(entry.menu!)), t.showInMenu));
+    // (not when the way by touch is another: the button would lead somewhere else than the steps above it)
+    if (entry.menu?.length && (this.place(entry) === entry.path || this.byMenuButton(entry))) buttons.push(button(buttons.length ? 'btn' : 'btn primary', leave(() => this.host.showInMenu(entry.menu!)), t.showInMenu));
     return { buttons, note };
   }
 }

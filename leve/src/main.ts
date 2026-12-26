@@ -7301,6 +7301,8 @@ menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
 // --- Item L45: "What do you want to do?" (ask/askPanel.ts): the person says it in their own words, and it shows the function,
 // where it is, and buttons to use it or see it in the menu. Downloaded when first opened; what is typed goes nowhere.
 let askPanel: import('./ask/askPanel').AskPanel | null = null;
+/** The palettes in the panel, by their English names, if the person has changed them (else the default ones: not asked) */
+let palettesInPanel: string[] = [];
 /** An action the search shows: from Home, with a score open, the score's own can run (its area opens first) */
 const inScore = <T>(get: () => T): T => {
   const was = app.dataset.area;
@@ -7324,20 +7326,22 @@ async function openAsk(): Promise<void> {
         return inScore(() => ((command.enabled?.() ?? true) ? '' : (command.why?.() ?? t('notYet'))));
       },
       hasScore: () => !!current,
-      run: (code) => {
+      hasPalette: (name) => palettesInPanel.includes(name),
+      run: (code, page) => {
         const command = COMMANDS[code];
         if (!command) return;
         // (from Home, an action that only runs with the score shown: the score comes first)
         if (command.enabled && !command.enabled()) setArea('score');
-        command.run();
+        if (page) void showStyleDialog(undefined, page);
+        else command.run();
       },
-      open: (place, entry) => {
+      open: (place, palette) => {
         if ('guide' in place) void openGuide();
         else if ('support' in place) openSupport('barra');
         else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
         else {
           setArea('score');
-          if (place.panel === 'palettes') void openPalettes().then((shown) => shown?.reveal(entry.path.en[1]));
+          if (place.panel === 'palettes') void openPalettes().then((shown) => shown?.reveal(palette));
           else if (panel !== place.panel) setPanel(place.panel, true);
         }
       },
@@ -7353,6 +7357,13 @@ async function openAsk(): Promise<void> {
       },
     });
   }
+  let changed = false;
+  try {
+    changed = ['leve.paletteTree', 'leve.palettesShown'].some((key) => localStorage.getItem(key));
+  } catch {
+    // (nothing kept)
+  }
+  palettesInPanel = changed ? await import('./palettes').then((m) => m.palettesShown(), () => []) : [];
   askPanel.open();
 }
 const askOpen = $<HTMLButtonElement>('#ask-open');

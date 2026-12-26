@@ -8,7 +8,7 @@ import { mix, type Guess } from '../../leve/src/ask/askMix';
 import { mayComeAhead } from '../../leve/src/ask/askAhead';
 import { AskModel } from '../../leve/src/ask/askModel';
 import { AskWords, itemSaid } from '../../leve/src/ask/askWords';
-import { placeOf } from '../../leve/src/ask/askPlaces';
+import { paletteOf, placeOf } from '../../leve/src/ask/askPlaces';
 
 const missing: string[] = [];
 const catalog = buildCatalog(MENUS, (id) => missing.push(id));
@@ -89,7 +89,7 @@ describe('what the search can open', () => {
     for (const entry of catalog.filter((e) => !e.whole && !e.cannot)) {
       const place = placeOf(entry.id, entry.path.pt);
       if (place && 'command' in place) expect(main.includes(`'${place.command}'`) || main.includes(`  ${place.command}: {`), place.command).toBe(true);
-      if (place && 'panel' in place && place.panel === 'palettes' && entry.id !== 'p-adicionar') expect(palettes, entry.id).toContain(`['${entry.path.en[1]}', `);
+      if (place && 'panel' in place && place.panel === 'palettes' && entry.id !== 'p-adicionar') expect(palettes, entry.id).toContain(`['${paletteOf(entry.path.en)}', `);
     }
   });
 });

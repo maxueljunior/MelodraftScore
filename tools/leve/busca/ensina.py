@@ -1,5 +1,5 @@
 # Ensina o modelo da busca (item L45): python ensina.py <pasta do multilingual-e5-small> <saida.pt> <epocas> <camadas> [professor.pt]
-# Usa treino.json: [frase, funcao, origem]. Precisa de torch e transformers. Passo a passo: LEIA.md
+# Usa treino.json: [frase, funcao, origem], e provas.json para medir a cada epoca. Precisa de torch e transformers. Passo a passo: LEIA.md
 import copy,json,os,random,re,sys,time,unicodedata
 import numpy as np, torch
 from torch import nn
@@ -8,7 +8,8 @@ AQUI=os.path.dirname(os.path.abspath(__file__))
 base,out,epochs,LAYERS=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]); teacher=torch.load(sys.argv[5]) if len(sys.argv)>5 else None
 random.seed(1);torch.manual_seed(1);torch.set_num_threads(4)
 R=json.load(open(AQUI+'/treino.json')); kinds=sorted({r[1] for r in R}); num={k:i for i,k in enumerate(kinds)}
-meu=[r for r in R if r[2]=='meu']; random.shuffle(meu); hold=meu[:200]; hs={h[0] for h in hold}; data=[(r[0],r[1]) for r in R if r[0] not in hs]
+# (as guardadas: as frases da prova "val", que nunca entram no treino)
+val={p[0] for p in json.load(open(AQUI+'/provas.json')) if p[2]=='val'}; hold=[r for r in R if r[0] in val and r[1]!='nada' and r[2]=='meu']; hs=val; data=[(r[0],r[1]) for r in R if r[0] not in hs]
 PT=['quero ','como faço pra ','como eu ','preciso ','onde fica ','dá pra ','queria ','tem como ','me ajuda a ','como ','onde ','pode ','vou ','eu quero ']
 EN=['how do i ','i want to ','i need to ','where is ','can i ','how to ','please ','is there a way to ','let me ','i would like to ']
 en=re.compile(r"\b(the|a|an|to|of|my|on|in|and|for|note|notes|with|this|it|up|over|bar|bars|score|song|make|add|put)\b")

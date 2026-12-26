@@ -157,6 +157,15 @@ export function headsOfTree(xml: string, tr: (name: string) => string): Head[] |
     }));
 }
 
+/** Item L45: the palettes in the panel, by their English names, as kept (load does the same with their translations) */
+export function palettesShown(): string[] {
+  const xml = stored(TREE_STORE);
+  const kept = xml ? headsOfTree(xml, (name) => name) : null;
+  if (kept?.length) return kept.filter((head) => head.visible).map((head) => head.name);
+  const list = loadList(SHOWN_STORE);
+  return DEFAULT_PALETTES.filter(([, visible], index) => list?.includes(index) ?? visible).map(([name]) => name);
+}
+
 /** Item L10g5: an index of the tree after an edit, for the palettes kept open: null for a palette gone */
 type Remap = (index: number) => number | null;
 /** PaletteTreeModel::moveRows: the palette `from` put at `to` */

@@ -13,8 +13,9 @@ export interface AskItem {
   name: Both;
   /** Its action, when it is an item of the menus */
   code?: string;
-  /** Its place in the menus: the codes from the menu bar down, and their titles */
+  /** Its place in the menus: the codes from the menu bar down */
   menu?: string[];
+  /** Its place, when it is not inside its function's */
   path?: Both<string[]>;
 }
 export interface AskEntry {
@@ -94,11 +95,17 @@ export function buildCatalog(menus: MenuEntry[], missing?: (id: string) => void)
     const items = (itemText || '')
       .split(';')
       .filter(Boolean)
-      .map((text): AskItem | null => (text[0] === '@' ? itemOf(text.slice(1)) : { name: both(text.split('=')[0], text.split('=')[1]) }))
+      .map((text): AskItem | null => {
+        if (text[0] === '@') return itemOf(text.slice(1));
+        const [namePt, nameEn, inPt, inEn] = text.split('=');
+        return { name: both(namePt, nameEn), path: inPt ? both([...inPt.split('>'), namePt], [...inEn.split('>'), nameEn]) : undefined };
+      })
       .filter((item) => item !== null);
     const menu = own?.menu ?? follow(path.pt);
     const name = names.get(id);
-    const phrases = new Set([noDots(path.pt.at(-1)!), noDots(path.en.at(-1)!), ...words(saysPt, saysEn), ...(name ? [name.pt, name.en] : [])]);
+    // (a palette's name is not its sign's: "Text" is not Pizzicato, "Keyboard" is not the pedal; nor is "Load… or Save…" a name)
+    const last = name && (path.pt[0] === 'Paletas' || path.pt.at(-1)!.includes(' ou ')) ? [] : [noDots(path.pt.at(-1)!), noDots(path.en.at(-1)!)];
+    const phrases = new Set([...last, ...words(saysPt, saysEn), ...(name ? [name.pt, name.en] : [])]);
     // (an item's name finds its function, unless another function goes by it)
     for (const item of items) for (const text of [item.name.pt, item.name.en]) if (!known.has(fold(text))) phrases.add(text);
     list.push({
@@ -123,13 +130,16 @@ export function buildCatalog(menus: MenuEntry[], missing?: (id: string) => void)
   return list;
 }
 
+/** (the button of the views has the name of its first item) */
+const inside = (place: Both<string[]>, { name }: AskItem) => (place.pt.at(-1) === name.pt ? place : both([...place.pt, name.pt], [...place.en, name.en]));
+
 /** An item as a function of its own: what the page shows once it is chosen. */
 export const entryOfItem = (entry: AskEntry, item: AskItem): AskEntry => ({
   ...entry,
   id: item.code ?? `${entry.id}:${item.name.en}`,
   name: item.name,
-  path: item.path ?? both([...entry.path.pt, item.name.pt], [...entry.path.en, item.name.en]),
-  touch: item.path || !entry.touch ? undefined : both([...entry.touch.pt, item.name.pt], [...entry.touch.en, item.name.en]),
+  path: item.path ?? inside(entry.path, item),
+  touch: item.path || !entry.touch ? undefined : inside(entry.touch, item),
   menu: item.menu ?? entry.menu,
   whole: !!item.menu,
   items: undefined,

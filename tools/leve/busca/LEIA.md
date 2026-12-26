@@ -15,7 +15,9 @@ frase fala. Ele não escreve nada, não mexe na partitura e roda no aparelho da 
 ## Uma função nova no app
 
 1. Uma linha em `leve/src/ask/askData.ts`. O dicionário já acha a função, e `tests/unit/leveAsk.test.ts` avisa se um item do
-   menu ficou de fora.
+   menu ficou de fora. `tests/unit/leveAskPlaces.test.ts` confere o lugar escrito com o que o app mostra: menus, paletas do
+   motor (`tests/fixtures/palettes/cells.json`), Propriedades, Preferências, Estilo e barras. O nome que ele não acha vai para
+   a lista dos conferidos à mão (`__snapshots__`): só entra nela depois de visto na tela.
 2. Frases dela em `treino.json` (umas 15, em português e inglês, do jeito que se fala) e outras em `provas.json`.
 3. Ensinar de novo (uns 15 minutos cada um, num computador de 4 núcleos, sem placa de vídeo). O professor tem 12 camadas; o
    aluno, 6:
