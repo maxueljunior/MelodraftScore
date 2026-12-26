@@ -9314,3 +9314,19 @@ O 2/4 que sai 4/4 com as barras no lugar, e o 6/8 contra o 12/8, que nem uma pes
 **Testes.** `npm test`: 1562 passam (1 novo) e 1 pulado, o mesmo do L34. `test:linux` é do L40d.
 
 **Não provado:** o tempo e a memória no servidor; a imagem montada do zero; e um piano de verdade gravado por um celular.
+
+## T1 e T2. Duas ideias de um usuário, só para teste (2026-12-26)
+
+**A regra (do usuário).** Se forem feitas, ficam num branch à parte, `teste/ideias`, porque são só para o teste de um usuário específico. Nunca entram no `main` nem no site de todos, a não ser que o dono do projeto mande.
+
+**As ideias.**
+- **T1, Paletas:** dois modos de exibição no painel: em blocos, como hoje (L10g), e em lista, com o ícone e o nome ao lado. Quem sugeriu acha a lista mais didática.
+- **T2, seleção:** a pessoa teve dificuldade para selecionar letras e colar em outra pauta. Sugere que, ao segurar, apareça um botão no início e outro no fim da seleção, para notas e para letras, e que dê para copiar, colar, recortar e também mover o trecho para outra pauta ou para a frente e para trás na música.
+
+**Cuidados para quem fizer.**
+1. Um push no `main` publica sozinho. Um push em `teste/...` não publica nada (`.github/workflows/publish.yml` só ouve `main` e `ci/**`).
+2. **Não usar `npm run deploy:leve`**: ele tem `--branch=main` fixo e publicaria o teste para todos. O endereço de teste sai do `wrangler pages deploy` com `--branch=teste-ideias`. Antes de mandar o link, conferir que `app.melodraft.com` não mudou e se o Converter funciona nesse endereço.
+3. O branch sai do `main` numa pasta à parte (`git worktree`), para não trocar o branch da pasta em que os outros itens trabalham.
+4. No `main` entra só a anotação destes dois arquivos (a fila e esta seção), sem código do teste.
+5. O nome de quem sugeriu não entra em código, commit, documento nem no endereço: o repositório é público, e os branches dele também.
+6. No T2, ver primeiro o que já existe para copiar e colar letras (L10e). Se a dificuldade for um defeito do app, ele vale para todos: anotar como item próprio, fora do teste.

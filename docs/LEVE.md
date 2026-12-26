@@ -90,6 +90,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
+- [ ] **T1. As Paletas também em lista, com ícone e nome [Opus]**: **só no branch `teste/ideias`, nunca no `main`**: é para um usuário testar (antes, ler o registro, "T1 e T2").
+- [ ] **T2. Selecionar notas e letras com um botão no início e no fim [Opus, high]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: no Chromium e no WebKit está visto no site: o aviso (L39d) e a recuperação sozinha (L40c), em 1278 aberturas. Falta o iPhone.
 
 *Adiados pelo usuário em 2026-12-15: 26 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
@@ -106,6 +108,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-25 (usuário): o L41 vai ao ar ligado, aceitando o que cai nas cinco demos (o instrumento exato, de 65,0 para 60,5; registro, L41). A exceção a "não entra se piorar algum" é só esta.
 - 2026-12-26 (usuário): publicar não precisa mais do ok dele, com os testes passando; nas escolhas, seguir a recomendação. "Não entra se piorar algum" e os casos da regra 3 continuam valendo.
 - 2026-12-26 (usuário): quando todos os itens de um relato estiverem no ar, apagar os arquivos que a pessoa mandou, e as cópias (também em `.cache/` e as do "Ruim").
+- 2026-12-26 (usuário): o T1 e o T2 são só um teste de um usuário, em branch à parte; só vão ao `main` se ele mandar.
 
 ## Onde estamos
 
