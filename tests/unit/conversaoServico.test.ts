@@ -121,8 +121,17 @@ describe('how far a conversion is (item L27)', () => {
     say(p, { step: 'listen', done: 1, total: 4 });
     c.to(15);
     expect(p.tell()).toEqual({ step: 'listen', done: 1, total: 4, left_s: 25 });
+    c.to(50);
     say(p, { step: 'beat' });
-    expect(p.tell()).toEqual({ step: 'beat' });
+    expect(p.tell()).toEqual({ step: 'beat', left_s: 4 }); // 3 + 2% of the 50 it was heard in
+    c.to(70);
+    expect(p.tell()).toEqual({ step: 'beat', left_s: 1 });
+    say(p, { step: 'write' });
+    expect(p.tell()).toEqual({ step: 'write' });
+    // (nothing heard before it)
+    const q = new Progress({ now: c.now });
+    say(q, { step: 'beat' });
+    expect(q.tell()).toEqual({ step: 'beat', left_s: 3 });
   });
 
   it('comes in the job’s status while it runs, and /limits says so', async () => {

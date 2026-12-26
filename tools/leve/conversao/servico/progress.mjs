@@ -18,6 +18,10 @@ const PAGE_S = 23;
 const OPEN_S = 6;
 const STAFF_S = 1.8;
 const TAIL_S = 1;
+// What an audio still needs once it was heard (its beat, and the file), measured on the service (L40c): 2 to 4 s for 27 s to
+// 10 minutes of music, and the more the slower the listening was.
+const BEAT_S = 3;
+const BEAT_SHARE = 0.02;
 
 export class Progress {
     // pageS: the seconds a page should take, until one was measured
@@ -69,7 +73,7 @@ export class Progress {
         } else if (m.step === 'listen' && count(m.done) && count(m.total) && m.total) {
             this.at = { step: 'listen', done: Math.min(m.done, m.total), total: m.total, began: a?.began ?? now, last: now };
         } else if (m.step === 'beat') {
-            this.at = { step: 'beat' };
+            this.at = { step: 'beat', began: now, heard: a?.step === 'listen' ? (now - a.began) / 1000 : 0 };
         } else if (m.step === 'write') {
             if (a?.step === 'read') a.read.push(a.staff);
             this.at = { ...a, step: 'write', staff: undefined };
@@ -101,6 +105,8 @@ export class Progress {
             const pace = (a.last - a.began) / 1000 / a.done;
             return Math.max(1, (a.total - a.done) * pace - (now - a.last) / 1000);
         }
+        // (without this the app told the rest of the estimate made before: minutes, after "about 10 seconds")
+        if (a.step === 'beat') return Math.max(1, BEAT_S + a.heard * BEAT_SHARE - (now - a.began) / 1000);
         if (!a.page) return null;
         const pageS = this.pageTimes.length ? this.pageTimes.reduce((x, y) => x + y, 0) / this.pageTimes.length : this.pageS;
         const after = Math.max(0, a.pages - a.page) * pageS;

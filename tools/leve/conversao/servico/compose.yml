@@ -35,9 +35,9 @@ services:
       FEEDBACK_READER_SHA256: 06d4921c7800c25c604ecaa4e667a553d5522074022fc98cce2aafaf914739bb
       # Item L40b: "basicpitch" goes back to Basic Pitch for a solo voice, without a new image
       VOICE_ENGINE: ${VOICE_ENGINE:-game}
-      # Item L41: "both" hears the other instruments with YourMT3+ beside MT3 too, without a new image. MT3 alone until the
-      # user says so: in one of the 19 sets three of the smaller numbers fall (docs/LEVE-REGISTRO.md, L41)
-      OTHERS_ENGINE: ${OTHERS_ENGINE:-mt3}
+      # Item L41: the other instruments, by YourMT3+ beside MT3 (the user's decision of 2026-12-25); "mt3" goes back to MT3
+      # alone, without a new image
+      OTHERS_ENGINE: ${OTHERS_ENGINE:-both}
     # game: the weights of GAME, which the service takes from its authors' release (game.mjs); they are in no image
     # ymt3: YourMT3+'s, the same way (724 MiB, ymt3.mjs)
     volumes: [feedback:/feedback, game:/game, ymt3:/ymt3]

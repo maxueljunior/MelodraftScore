@@ -7594,3 +7594,24 @@ opened after 1 to 6 other demos, the engine of before gives 6 different orders i
 
 Sizes (Brotli): `leve_engine.edit.wasm` 241,441 to 242,708 bytes (996,689 to 1,002,571 raw); `leve_engine.wasm` 2,565,068 to 2,565,484 (at
 quality 9). `measureBar` 6.34 KB of code and 0.68 KB of CSS with gzip.
+
+### L40c: YourMT3+ beside MT3 on the server (2026-12-25)
+
+KVM 8 (8 processors, 32 GB), the container at 7.5 processors and 20 GB, through `https://convert.melodraft.com`. `wall_s`, `cpu_s` and
+the peaks are the service's own (`stats`); the container's peak is of all that ran in it at that time.
+
+| audio | wall s | cpu s | container's peak MB | least available on the machine MB | notes the same as in the local container |
+|---|---|---|---|---|---|
+| Reunion, 50.6 s, MT3 alone (the service before) | 22.9 | 36.7 | 743 | 26,531 | 333 of 333 |
+| Reunion, both, the first after the start | 96.8 | 187.8 | 2626 | 25,338 | 333 of 333 |
+| Reunion, both, again | 46.7 | 119.8 | 2620 | 25,410 | - |
+| Dynamic_Strings, 69.7 s | 56.3 | 191.3 | 2600 | 25,389 | 233 of 233 |
+| SC2_FT_take3, a choir, 27.2 s | 59.5 | 154.3 | 2691 | 25,081 | 161 of 161 |
+| ten minutes of a band | 521.9 | 1979.6 | 4720 (two photos of others beside) | 23,334 | 13,891 of 13,891 |
+| the same, six photos at once for the first 5 minutes | 788.2 | 2215.1 | 10,826 | 17,029 | - |
+
+The photos beside it (`carga-measure.mjs --at-once 6 --seconds 300`): 591 an hour, median 34.6 s, the longest 61.2 s, none failed, the
+container at 744% of a processor. The web server of the machine, asked each 3 s from outside (ms, median / 90% / longest): alone 42 / 96 /
+1191; ten minutes of audio 40 / 107 / 384; the six photos and the audio 42 / 132 / 728; another address at the side 41 / 104 / 1102.
+
+GAME on the server: vocadito_1 (33 s) 8.7 s and 342 MB, 61 of 61 notes; vocadito_10 (9 s) 5.8 s and 365 MB, 27 of 27.
