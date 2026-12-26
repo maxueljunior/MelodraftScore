@@ -1,0 +1,65 @@
+# Publishes the light app of the branch "teste" at the one test address, https://teste.notavia.pages.dev (a preview of the
+# project's Cloudflare Pages, which app.melodraft.com does not follow): anybody with the link can open it. The engine and homr
+# are the ones publish.yml keeps for main; when the branch changes them, this stops and says so.
+name: Publish the test address
+
+on:
+  push:
+    branches: [teste]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-test
+  cancel-in-progress: true
+
+jobs:
+  publish-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.16.0
+          cache: npm
+      # (the same paths and key as publish.yml's ENGINE_FILES and engine-key)
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/leve/engine/leve_engine.js
+            .cache/leve/engine/leve_engine.wasm
+            .cache/leve/engine/split
+            .cache/leve/res
+            .cache/leve/hb
+            .cache/leve/video
+            .cache/leve/ms-audio/build.artifacts/MuseAudio.js
+            .cache/leve/ms/share/sound/MS Basic.sf3
+            .cache/leve/ms/src/playback/qml/MuseScore/Playback/msbasicpresetscategories.h
+          key: engine-${{ hashFiles('tools/leve/setup.sh', 'tools/leve/engine/**', 'tools/leve/hb/**', 'tools/leve/ft/**', 'tools/leve/video/**', 'tools/leve/engine.mjs', 'tools/leve/make-res.mjs', 'tools/leve/braille-tables.mjs', 'tools/leve/fallback-fonts.mjs', 'tools/leve/templates.mjs', 'tools/leve/split-engine.mjs', 'tools/leve/sym-codes.mjs', 'tools/leve/text-subsets.mjs', 'tools/engine-probe/overlay/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/leve/homr
+          key: homr-${{ hashFiles('tools/leve/homr-files.mjs', 'tools/leve/conversao/homr_int8.py', 'tools/leve/conversao/servico/homr_patch.py', 'tools/leve/conversao/homr-web/*.py', 'package-lock.json') }}
+          fail-on-cache-miss: true
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build:leve
+      - run: node tools/leve/check-pages-limits.mjs dist-leve
+      - run: node tools/exposed/check.mjs dist-leve
+      - name: Publish on Cloudflare Pages, as a preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler pages deploy dist-leve --project-name=notavia --branch=teste --commit-hash="$GITHUB_SHA"
+      - name: Check that this build is the one there
+        run: |
+          for try in $(seq 1 20); do
+            if curl -fsS https://teste.notavia.pages.dev/ | cmp -s - dist-leve/index.html; then echo "teste.notavia.pages.dev is this build"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::teste.notavia.pages.dev does not answer with this build"; exit 1
