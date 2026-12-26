@@ -16,7 +16,8 @@
 // the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g), and with it, only
 // if the box is ticked, the file and the score that came out (item L30). On a phone or tablet
 // the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
-// with its small picture, to enlarge, take again, move or remove before Convert. Downloaded the first time it is used,
+// with its small picture, to enlarge, take again, move or remove before Convert. Of a PDF with more pages than one conversion takes,
+// the person chooses which go (convertPages.ts, item L43), and a PDF of those alone is converted. Downloaded the first time it is used,
 // with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
@@ -25,11 +26,12 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
+import { pagesPicker, type PagesPicker } from './convertPages';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
-import { cn, ct } from './convertTexts';
+import { cn, ct, sentences } from './convertTexts';
 import { makeTray, type Tray, type TrayNow } from './convertTray';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
@@ -45,8 +47,8 @@ import { Progress, type Told } from '../../tools/leve/conversao/servico/progress
 /** What the app gives the dialog. */
 export interface ConvertHost {
   /** Opens the converted file in a new tab, next to what it came from when that has pages (item L23n); true when the tab
-   *  is there. */
-  open(file: File, from?: { files: File[]; kind: 'pdf' | 'image' }): Promise<boolean>;
+   *  is there. `pages`: which pages of a longer PDF those are, from 0 (item L43). */
+  open(file: File, from?: { files: File[]; kind: 'pdf' | 'image'; pages?: number[] }): Promise<boolean>;
   /** A short message in the app's toast. */
   tell(text: string): void;
   /** The keyboard goes back to the score. */
@@ -61,9 +63,21 @@ export interface ConvertHost {
 type Source = 'piano' | 'voice' | 'other';
 const ENGINE: Record<Source, string> = { piano: 'transkun', voice: 'basicpitch', other: 'mt3' };
 
+/** Item L43: the pages chosen of a PDF with more than one conversion takes, from 0, and the PDF made of them, which is what
+ *  is converted, drawn and sent; the whole one is only for choosing again. */
+interface FromPages {
+  whole: File;
+  total: number;
+  pages: number[];
+  taken: File;
+}
+
 /** One conversion, from the files chosen to the score given back. */
 interface Conversion {
   files: File[];
+  from?: FromPages;
+  /** the pages of the PDF, once counted here */
+  pages?: number;
   category: Category;
   source?: Source;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
@@ -144,7 +158,14 @@ let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.15, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null; from?: FromPages } | null = null;
+/** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
+ *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
+let picker: PagesPicker | null = null;
+let readying = false;
+const converted = new Map<string, Set<number>>();
+const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
+let rest: { file: File; pages: number[] } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
 /** the progress page's picture and steps, and the slip shown while the window is closed (items L27 and L27b) */
@@ -202,7 +223,8 @@ function askLimits(): Promise<void> {
     .then((body: unknown) => {
       limits = limitsFrom(body);
       readToday(body);
-      if (dialog && (page === 'select' || page === 'chosen')) render();
+      if (picker) picker.refresh();
+      else if (dialog && (page === 'select' || page === 'chosen')) render();
     })
     .catch(() => {
       limitsAsked = null;
@@ -419,6 +441,7 @@ function build(): void {
       chosen = null;
       page = 'select';
     }
+    dropPicker();
   });
   document.body.append(d.el);
   dialog = d;
@@ -460,6 +483,7 @@ function render(): void {
   d.body.replaceChildren();
   d.foot.replaceChildren();
   saveAsField = null;
+  if (page !== 'chosen' || picker?.file !== chosen?.files[0]) dropPicker();
   if (page === 'select' || page === 'chosen') {
     const testing = document.createElement('p');
     testing.id = testing.className = 'cv-testing';
@@ -592,7 +616,7 @@ function renderSelect(): void {
   tip.className = 'cv-zone-tip';
   tip.innerHTML = CAMERA_ICON;
   // (item L23x: and that a photo of a computer's screen comes out worse; in a script without spaces, none between the two)
-  tip.append(`${ct('photoTip')}${/^(ja|zh)/.test(langTag) ? '' : ' '}${ct('screenTip')}`);
+  tip.append(sentences(ct('photoTip'), ct('screenTip')));
   const input = filePicker(true, ALL_SUFFIXES);
   // Item L23r: on a phone or tablet the camera first, then Select for what is already there
   const shoot = hasCamera() ? cameraButton(ct('takePhoto'), 'btn primary cv-shoot') : null;
@@ -610,6 +634,7 @@ function renderSelect(): void {
   youtube.textContent = ct(can === 'no' ? 'ytNotePhone' : 'ytNote');
   d.body.append(youtube);
   if (can !== 'no') d.body.append(recordPanel(can));
+  if (rest) d.body.prepend(restPanel(rest));
 
   const note = document.createElement('p');
   note.className = 'dlg-where';
@@ -617,6 +642,83 @@ function renderSelect(): void {
   const cancel = button(ct('cancel'), 'btn');
   cancel.addEventListener('click', () => d.el.close());
   d.foot.append(note, cancel);
+}
+
+/** Item L43: the pages still to convert of the PDF converted in part, to go on without looking for the file again. */
+function restPanel({ file, pages }: NonNullable<typeof rest>): HTMLElement {
+  const panel = document.createElement('div');
+  panel.className = 'cv-tab';
+  const icon = document.createElement('span');
+  icon.className = 'cv-kind';
+  icon.innerHTML = ICONS.pdf;
+  const text = document.createElement('p');
+  text.textContent = ct('pagesRest', file.name, pagesText(pages));
+  const go = button(ct('pagesGo'), 'btn cv-tab-go');
+  go.addEventListener('click', () => void add([file]));
+  panel.append(icon, text, go);
+  return panel;
+}
+
+// --- The pages of a PDF (item L43: convertPages.ts)
+
+function dropPicker(): void {
+  picker?.drop();
+  picker = null;
+}
+
+/** The PDF chosen, opened to count its pages; the same one while it stays chosen, however often the page is drawn. */
+function pickerFor(now: NonNullable<typeof chosen>): PagesPicker {
+  if (picker) return picker;
+  const [file] = now.files;
+  const mine = pagesPicker(file, {
+    most: () => limits.pdf.maxPages,
+    time(pages) {
+      const seconds = serviceStartS + pages * servicePageS;
+      return seconds < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(seconds));
+    },
+    day: () => limits.perDay.units,
+    scroller: dialog!.body,
+    done: converted.get(pdfKey(file)) ?? new Set(),
+    chosen: now.from?.pages,
+  });
+  void mine.ready.then(async (state) => {
+    if (picker !== mine || chosen !== now || state !== 'locked') return;
+    countRefused({ code: 'invalid_file' });
+    chosen = null;
+    page = 'select';
+    render();
+    await warn({ title: ct('lockedT'), text: ct('locked') });
+    if (page === 'select') focusPage();
+  });
+  picker = mine;
+  return mine;
+}
+
+/** What goes of the PDF chosen when Convert is pressed: all of it, or a PDF of the pages chosen; null when it does not go
+ *  yet (its pages are to be chosen, or it cannot be read, which was said). */
+async function pdfToSend(now: NonNullable<typeof chosen>, mine: PagesPicker): Promise<Pick<Conversion, 'files' | 'from' | 'pages'> | null> {
+  const { from } = now;
+  const same = (pages: number[]) => pages.length === from?.pages.length && pages.every((p, i) => p === from.pages[i]);
+  // (the same pages once more, as Retry sends them: they are there already)
+  if (from && (!mine.state || same(mine.pages))) return { files: [from.taken], from, pages: from.pages.length };
+  const seen = mine.state === 'choose';
+  const state = await mine.ready;
+  if (picker !== mine || chosen !== now || state === 'locked') return null;
+  if (state !== 'choose') return { files: now.files, pages: mine.total || undefined };
+  if (!seen) {
+    mine.focus();
+    return null;
+  }
+  const pages = mine.check();
+  if (!pages) return null;
+  const taken = await mine.take(pages);
+  if (picker !== mine || chosen !== now) return null;
+  if (!taken) {
+    countRefused({ code: 'invalid_file' });
+    await warn(serviceWarning({ error: 'invalid_file' }));
+    return null;
+  }
+  return { files: [taken], from: { whole: now.files[0], total: mine.total, pages, taken }, pages: pages.length };
 }
 
 // --- The sound of a tab (item L23f), in place of the desktop's link (ConvertFromLinkPanel and LinkEntryPage)
@@ -1062,9 +1164,11 @@ function renderChosen(): void {
   });
   check();
   convert.addEventListener('click', () => void start());
+  convert.toggleAttribute('data-convert', true);
   d.body.append(box);
   if (now.category === 'audio') d.body.append(sourceChoice(now));
   d.body.append(field);
+  if (now.category === 'pdf') d.body.append(pickerFor(now).el);
   d.foot.append(cancel, back, convert);
 }
 
@@ -1090,7 +1194,7 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
     let text = ct('audioService');
     if (now.source && typeof seconds === 'number') {
       const take = serviceStartS + seconds * audioFactor[now.source];
-      text += ' ' + (take < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(take)));
+      text = sentences(text, take < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(take)));
     }
     where.textContent = text;
   };
@@ -1160,7 +1264,7 @@ function audioSeconds(file: File): Promise<number | null> {
 function renderProgress(): void {
   const d = dialog!;
   const c = conversion!;
-  view = progressView(c.files, c.category, c.name, ICONS[c.category], (picture) => tray?.picture(picture, ICONS[c.category]));
+  view = progressView(c.files, c.category, c.name, ICONS[c.category], (picture) => tray?.picture(picture, ICONS[c.category]), c.from?.pages);
   const note = document.createElement('p');
   note.className = 'cv-note';
   note.textContent = ct('background');
@@ -1205,7 +1309,7 @@ function progressNow(c: Conversion): ProgressNow {
   const going: Going = {
     at,
     category: c.category,
-    pages: c.job?.pages ?? (c.category === 'image' ? c.files.length : 1),
+    pages: c.job?.pages ?? (c.category === 'image' ? c.files.length : (c.pages ?? 1)),
     here: !!c.here,
     waited: !!c.waited,
     downloaded: !!c.here?.downloaded,
@@ -1364,8 +1468,20 @@ async function start(): Promise<void> {
     set.querySelector<HTMLInputElement>('input')!.focus();
     return;
   }
+  if (readying) return;
+  let going: Pick<Conversion, 'files' | 'from' | 'pages'> | null = { files: now.files };
+  if (now.category === 'pdf' && picker) {
+    readying = true;
+    const press = dialog!.foot.querySelector('[data-convert]');
+    press?.setAttribute('aria-busy', 'true');
+    going = await pdfToSend(now, picker).finally(() => {
+      readying = false;
+      press?.removeAttribute('aria-busy');
+    });
+    if (!going || chosen !== now || conversion) return;
+  }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
+  const c: Conversion = { ...going, category: now.category, source: now.source, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
   conversion = c;
   chosen = null;
   notice = null;
@@ -1509,7 +1625,7 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
     homrMissing(),
     query('/health'),
     query('/limits'),
-    c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b)), () => 1) : Promise.resolve(c.files.length),
+    c.pages ? Promise.resolve(c.pages) : c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b)), () => 1) : Promise.resolve(c.files.length),
   ]);
   if (limitsNow) readToday(limitsNow);
   // (since L23h2 the service says the wait of its score lane, which an audio file does not hold up; before, its line)
@@ -1590,7 +1706,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
-  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded };
+  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded, from: c.from };
   page = 'chosen';
   showProgress();
   if (dialog?.el.open) render();
@@ -1706,7 +1822,7 @@ async function openResult(c: Conversion): Promise<void> {
   const file = c.result!;
   c.opening = true;
   showProgress();
-  const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category }).catch(() => false);
+  const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category, pages: c.from?.pages }).catch(() => false);
   c.opening = false;
   // (not opened, and the service no longer has it: kept, to try again; item L23u)
   if (!opened && conversion === c) {
@@ -1720,12 +1836,22 @@ async function openResult(c: Conversion): Promise<void> {
   if (dialog?.el.open) dialog.el.close();
   showProgress();
   if (opened) {
+    if (c.from) keepRest(c.from);
     rate(eventKind(c), converterOf(c), { files: c.files, score: file, photo: c.category === 'image' });
     if (c.category === 'audio') return;
     const xml = await file.text();
     if (c.category === 'image' && c.files.length > 1 && (await tellLeftOut(c, xml))) return;
     await tellMisread(c, xml);
   }
+}
+
+/** Item L43: the pages converted, and the ones of that PDF still to convert, when there are some. */
+function keepRest({ whole, pages, total }: FromPages): void {
+  const key = pdfKey(whole);
+  const done = new Set([...(converted.get(key) ?? []), ...pages]);
+  converted.set(key, done);
+  const left = Array.from({ length: total }, (_, i) => i).filter((i) => !done.has(i));
+  rest = left.length ? { file: whole, pages: left } : null;
 }
 
 /** Item L23r: a photo where the converter found no staff is not in the score, and it says nothing: the app does, with
@@ -1761,9 +1887,10 @@ async function tellMisread(c: Conversion, xml: string): Promise<void> {
   const bad = pagesMisread(xml);
   if (!bad.length) return;
   const image = c.category === 'image';
-  const several = (xml.match(/<!--\s*imgpage: (?!0 )/) ?? []).length > 0;
+  // (of a long PDF, by the numbers its pages have there: item L43)
+  const several = !!c.from || (xml.match(/<!--\s*imgpage: (?!0 )/) ?? []).length > 0;
   const text = ct(image ? 'misread' : 'misreadPdf');
-  const answer = await ask(ct('misreadT'), several ? `${pageList(bad)}: ${text}` : text, [
+  const answer = await ask(ct('misreadT'), several ? `${pageList(bad.map((i) => c.from?.pages[i] ?? i))}: ${text}` : text, [
     { label: ct('ok'), value: 'ok', primary: !image },
     ...(image ? [{ label: ct('redoOne'), value: 'again', primary: true }] : []),
   ]);

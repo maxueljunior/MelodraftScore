@@ -16,6 +16,7 @@ import { createService } from '../../tools/leve/conversao/servico/server.mjs';
 import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
 import { headerComplaint, test } from './leveCsp';
 import { localCert } from './localCert';
+import { manyPages, numbersIn } from '../manyPages.mjs';
 
 const HOST = 'convert.melodraft.com';
 const FAKE = resolve('tests/unit/conversaoFake.mjs');
@@ -1035,6 +1036,196 @@ test.describe('light version, Convert file with the service', () => {
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     expect(posted()).toBe(0);
+    await on.done();
+  });
+
+  // --- Item L43: a PDF with more pages than one conversion takes
+
+  const PDFIUM = existsSync('dist-leve/homr/pdfium.wasm');
+  const book = (count: number, does = 'music', name = 'livro.pdf') => ({ name, mimeType: 'application/pdf', buffer: manyPages(count, does) });
+  /** The pages of the PDF the service is converting now, by the numbers written in them */
+  const atService = (): number[] => {
+    const pdfs = readdirSync(join(work, 'jobs'), { recursive: true }).map(String).filter((f) => f.endsWith('.pdf'));
+    return pdfs.length ? numbersIn(readFileSync(join(work, 'jobs', pdfs[0]))) : [];
+  };
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  test('a PDF of 14 pages on a phone: the pages chosen by their pictures or written, a score of those, and then the others (item L43)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(180_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    const field = dialog.getByLabel(T.pagesField);
+    const said = dialog.locator('.cv-pages-said');
+    const sheet = (n: number) => dialog.getByRole('checkbox', { name: T.page.replace('%1', String(n)), exact: true });
+    const chosen = () => dialog.locator('.cv-sheet input').evaluateAll((all) => all.flatMap((box, i) => ((box as HTMLInputElement).checked ? [i + 1] : [])));
+    await choose(on, book(14, 'music_sleep=2500'));
+
+    // How many it has, the first ten chosen, how long they take and what is left today; each page with its picture
+    await expect(dialog.getByRole('group', { name: 'Este PDF tem 14 páginas' })).toBeVisible();
+    await expect(dialog).toContainText('Escolha até 10 para converter agora.');
+    await expect(dialog).toContainText('Cada página conta no limite do dia, que é de 150 páginas ou minutos de música.');
+    await expect(field).toHaveValue('1-10');
+    await expect(said).toHaveText('10 páginas escolhidas. A conversão deve levar menos de um minuto, mais a fila, se houver.');
+    expect(await chosen()).toEqual(range(1, 10));
+    await expect(dialog.locator('.cv-sheet canvas').first()).toBeAttached();
+    await expect.poll(() => dialog.locator('.cv-sheet canvas').first().evaluate((c: HTMLCanvasElement) => {
+      const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] < 128) ink += 1;
+      return ink > 50;
+    })).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // One more than fits, by touch: said, and Convert goes nowhere
+    await sheet(12).tap();
+    await expect(said).toHaveText('São 11 páginas escolhidas, e dá para converter até 10 de cada vez. Tire 1.');
+    await expect(field).toHaveValue('1-10, 12');
+    await convert(on);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    // None, a page that is not there, and what is not a number
+    await dialog.getByRole('button', { name: T.pagesClear }).tap();
+    await expect(said).toHaveText(T.pagesNone);
+    expect(await chosen()).toEqual([]);
+    await field.fill('11-15');
+    await field.press('Enter');
+    await expect(said).toHaveText('Este PDF vai da página 1 à página 14.');
+    await field.fill('tudo');
+    await field.blur();
+    await expect(said).toHaveText(T.pagesWrong);
+    await convert(on);
+    expect(posted()).toBe(0);
+    // Written: the pictures follow
+    await field.fill('14, 11-12');
+    expect(await chosen()).toEqual([11, 12, 14]);
+    await field.blur();
+    await expect(field).toHaveValue('11-12, 14');
+    await sheet(13).tap();
+    await expect(field).toHaveValue('11-14');
+
+    // Only those go; the original beside the score has them, with the numbers of the whole PDF
+    await convert(on);
+    await expect(dialog).toHaveAttribute('data-page', 'progress');
+    await expect.poll(atService, { timeout: 15_000 }).toEqual([11, 12, 13, 14]);
+    const pane = page.locator('#original');
+    await expect(pane).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
+    await expect(pane.locator('.or-page')).toHaveCount(4);
+    await expect(pane.locator('.or-page').first()).toHaveAttribute('aria-label', 'Página 11 do original');
+    await expect(pane.locator('.or-name')).toHaveText('Páginas 11-14 de livro.pdf');
+
+    // The others, offered without looking for the file again, and the ones done said
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+    await command(page);
+    await expect(dialog).toContainText('livro.pdf: falta converter as páginas 1-10.');
+    await dialog.getByRole('button', { name: T.pagesGo }).tap();
+    await expect(field).toHaveValue('1-10');
+    await expect(dialog).toContainText('Já convertidas: 11-14.');
+    await convert(on);
+    await expect.poll(atService, { timeout: 15_000 }).toEqual(range(1, 10));
+    await expect(pane.locator('.or-page')).toHaveCount(10, { timeout: 60_000 });
+    // All of it converted: nothing more is offered
+    await command(page);
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    await expect(dialog.getByRole('button', { name: T.pagesGo })).toHaveCount(0);
+    await expect(question).toBeHidden();
+    await on.done();
+  });
+
+  test('a long PDF with the keyboard; a conversion that fails keeps the pages, and Bad sends only the ones converted (item L43)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page, dialog, question } = on;
+    const field = dialog.getByLabel(T.pagesField);
+    const name = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    await choose(on, book(300, 'music_exit=3'));
+    await expect(field).toHaveValue('1-10');
+    // Only the pictures near what is seen are there, also after going to the end
+    await expect(dialog.locator('.cv-sheet')).toHaveCount(300);
+    await expect.poll(() => dialog.locator('.cv-sheet canvas').count()).toBeGreaterThan(4);
+    expect(await dialog.locator('.cv-sheet canvas').count()).toBeLessThan(60);
+    // One stop of Tab, then the arrows
+    await field.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    expect(await name()).toBe('Página 1');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Space');
+    await expect(field).toHaveValue('1, 3-10');
+    await page.keyboard.press('End');
+    expect(await name()).toBe('Página 300');
+    await page.keyboard.press('Space');
+    await expect(field).toHaveValue('1, 3-10, 300');
+    await expect(dialog.locator('.cv-sheet').last().locator('canvas')).toBeVisible();
+    await expect(dialog.locator('.cv-sheet').first().locator('canvas')).toHaveCount(0);
+    expect(await dialog.locator('.cv-sheet canvas').count()).toBeLessThan(60);
+    await page.keyboard.press('ArrowUp');
+    expect(Number((await name())!.slice(7))).toBeLessThan(300);
+    // The page the arrows reach is never under the pages written, which stay in view
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('ArrowUp');
+      expect(await page.evaluate(() => document.activeElement!.getBoundingClientRect().top - document.querySelector('.cv-pages-bar')!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(0);
+    }
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe(T.cancel);
+
+    // It fails: the pages are the same, and Retry sends them again
+    await field.fill('7, 300');
+    await convert(on);
+    await expect(question).toContainText(T.failedT, { timeout: 30_000 });
+    await question.getByRole('button', { name: T.retry }).click();
+    await expect.poll(posted).toBe(2);
+    await expect(question).toContainText(T.failedT, { timeout: 30_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(field).toHaveValue('7, 300');
+
+    // Another one that converts: the file sent with Bad has only its pages
+    await dialog.getByRole('button', { name: T.back }).click();
+    await question.getByRole('button', { name: T.yesBack }).click();
+    await choose(on, book(20));
+    await field.fill('19-20');
+    await convert(on);
+    const slip = page.locator('#cv-rate');
+    await slip.getByRole('button', { name: T.bad }).click({ timeout: 60_000 });
+    await slip.getByRole('textbox').fill('Duas páginas.');
+    await box(page).check();
+    await submit(page).click();
+    await expect(slip.getByRole('heading', { name: T.fileSentT })).toBeVisible({ timeout: 15_000 });
+    expect(numbersIn(sent((await slip.locator('strong').textContent())!)['original-01.pdf'])).toEqual([19, 20]);
+    await on.done();
+  });
+
+  test('a PDF that fits goes as it is, one with a password is said at once, and without PDFium the service still says how many pages are too many (item L43)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page, dialog, question } = on;
+    const locked = { name: 'fechado.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/locked.pdf') };
+    await dialog.locator('input[type=file][multiple]').setInputFiles(locked);
+    await expect(question).toContainText(T.lockedT, { timeout: 15_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    expect(posted()).toBe(0);
+
+    const short = book(3, 'music_sleep=2500', 'curto.pdf');
+    await choose(on, short);
+    await page.waitForTimeout(1000);
+    await expect(dialog.locator('.cv-sheets')).toHaveCount(0);
+    await convert(on);
+    await expect.poll(atService, { timeout: 15_000 }).toEqual([1, 2, 3]);
+    await expect(page.locator('#original .or-name')).toHaveText('curto.pdf', { timeout: 60_000 });
+
+    await page.route('**/homr/files.json*', (route) => route.fulfill({ status: 404 }));
+    await command(page);
+    await choose(on, book(14));
+    await convert(on);
+    await expect(question).toContainText(T.tooManyPagesT, { timeout: 40_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
     await on.done();
   });
 

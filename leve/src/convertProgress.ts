@@ -95,8 +95,9 @@ const pointsOf = (outline: number[]): string => {
   return points.join(' ');
 };
 
-/** `seen` is told of the picture each time it changes (null: none), for the slip (convertTray.ts). */
-export function progressView(files: File[], category: Category, name: string, icon: string, seen: (picture: HTMLCanvasElement | SVGSVGElement | null) => void): ProgressView {
+/** `seen` is told of the picture each time it changes (null: none), for the slip (convertTray.ts). `numbers`: the pages
+ *  these are in the PDF they were chosen from, from 0 (item L43). */
+export function progressView(files: File[], category: Category, name: string, icon: string, seen: (picture: HTMLCanvasElement | SVGSVGElement | null) => void, numbers?: number[]): ProgressView {
   const el = document.createElement('div');
   el.className = 'cvp';
   el.dataset.kind = category;
@@ -304,7 +305,8 @@ export function progressView(files: File[], category: Category, name: string, ic
 
       // The picture: the page the converter is on, turned as it read it, its staffs; the audio heard
       const pages = told?.pages ?? 1;
-      pageText.textContent = category !== 'audio' && pages > 1 && told?.page ? ct('pageOf', told.page, pages) : '';
+      const number = told?.page && numbers?.[told.page - 1];
+      pageText.textContent = category === 'audio' || !told?.page ? '' : number !== undefined ? `${ct('page', Number(number) + 1)}${pages > 1 ? ` (${told.page}/${pages})` : ''}` : pages > 1 ? ct('pageOf', told.page, pages) : '';
       void picture((told?.page ?? 1) - 1, told?.turn ?? (shown.page === (told?.page ?? 1) - 1 ? shown.turn : 0));
       drawStaffs(told);
       const heard = category === 'audio' && told?.step === 'listen' && (told.total ?? 0) > 1 ? (told.done ?? 0) / told.total! : null;

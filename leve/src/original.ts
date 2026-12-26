@@ -5,6 +5,7 @@
 // Downloaded when a photo or a PDF has been converted; the pages are read or drawn only near what is in view, and the
 // files live with the score's tab, in memory.
 import './original.css';
+import { pagesText } from './convertRules';
 import { ot } from './originalTexts';
 import { follow, placeAt, readPlaces, shapesOf, type Followed, type Places, type Quad } from './originalPlaces';
 import type { PdfAnswer, PdfRequest } from './pdfPages.worker';
@@ -15,6 +16,8 @@ import type { TimelineData } from './protocol';
 export interface Original extends Followed {
   files: File[];
   kind: 'pdf' | 'image';
+  /** The pages these are in the longer PDF they were chosen from, from 0 (item L43). */
+  pages?: number[];
   open: boolean;
   zoom: number;
   scroll: [left: number, top: number];
@@ -25,9 +28,10 @@ const placesOf = (xml: ArrayBuffer, kind: 'pdf' | 'image', count: number): Place
   readPlaces(new TextDecoder().decode(xml), kind === 'image' && count === 1);
 /** `xml`: the score as the converter wrote it, before fitSystems.ts changed its line breaks, which say where the systems
  *  of the original begin. */
-export const makeOriginal = (files: File[], kind: 'pdf' | 'image', xml?: ArrayBuffer): Original => ({
+export const makeOriginal = (files: File[], kind: 'pdf' | 'image', xml?: ArrayBuffer, pages?: number[]): Original => ({
   files,
   kind,
+  pages,
   places: xml && placesOf(xml, kind, files.length),
   open: true,
   zoom: 1,
@@ -148,8 +152,10 @@ export class OriginalPane {
       original.places = xml ? placesOf(xml, original.kind, original.files.length) : null;
     }
     const others = original.files.length - 1;
-    this.name.textContent = others ? `${original.files[0].name} +${others}` : original.files[0].name;
-    this.name.title = original.files.map((f) => f.name).join('\n');
+    const { name } = original.files[0];
+    const some = original.pages && ot('somePages', name, pagesText(original.pages));
+    this.name.textContent = some ?? (others ? `${name} +${others}` : name);
+    this.name.title = some ?? original.files.map((f) => f.name).join('\n');
     this.hint.hidden = !original.places || this.taught;
     this.el.dataset.state = 'opening';
     this.say(ot('loading'));
@@ -218,7 +224,7 @@ export class OriginalPane {
       if (worker !== this.worker) return;
       if (data.type === 'pages') this.lay(original, data.sizes);
       else if (data.type === 'error') this.fail(original, data.message);
-      else this.drawn(data);
+      else if (data.type === 'drawn') this.drawn(data);
     };
     worker.postMessage({ type: 'open', bytes } satisfies PdfRequest, [bytes]);
   }
@@ -242,7 +248,7 @@ export class OriginalPane {
       const el = document.createElement('div');
       el.className = 'or-page';
       el.setAttribute('role', 'img');
-      el.setAttribute('aria-label', ot('page', i + 1));
+      el.setAttribute('aria-label', ot('page', (original.pages?.[i] ?? i) + 1));
       const marks = document.createElementNS(SVG, 'svg');
       // (the size the positions of the page count in)
       const size = original.places?.pages.get(i);

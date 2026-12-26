@@ -1,0 +1,144 @@
+/* The pages of a long PDF, to choose which go (convertPages.ts, item L43): how many there are, the pages written with what
+   the choice means under them, and their small pictures. The window scrolls, not a box inside it, and the pages written
+   stay in view at its top. The tokens are style.css's. */
+.cv-pages:not([role='group']) .cv-pages-said:empty {
+  display: none;
+}
+/* (nothing to say of a PDF that fits: no gap for it either) */
+.cv-pages:not([role='group']):has(.cv-pages-said:empty) {
+  display: none;
+}
+.cv-pages-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 62ch;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.cv-pages-head h3 {
+  margin: 0;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  font-variant-numeric: tabular-nums;
+}
+.cv-pages-head p {
+  margin: 0;
+}
+.cv-pages-day {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cv-pages-bar {
+  position: sticky;
+  z-index: 1;
+  /* (over the window's own margin, where the pages would show above it) */
+  top: -20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  margin-top: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.cv-pages-bar label {
+  grid-column: 1 / -1;
+  font-weight: 700;
+}
+.cv-pages-bar input {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.cv-pages-bar input[aria-invalid='true'] {
+  /* (not an outline, which is the keyboard's: a wrong field is where it goes) */
+  box-shadow: inset 0 0 0 2px var(--sticker-rim);
+}
+.cv-pages-said {
+  grid-column: 1 / -1;
+  min-height: 1.45em;
+  margin: 0;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.cv-pages-said[data-wrong] {
+  font-weight: 700;
+}
+.cv-sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px 10px;
+  padding-top: 14px;
+}
+.cv-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.cv-sheet-pic {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+/* (a page of any shape in the middle of a box that is the same for all) */
+.cv-sheet-pic canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cv-sheet:hover .cv-sheet-pic {
+  border-color: var(--ink);
+}
+/* (over the page, which Safari draws above an outline) */
+.cv-sheet:has(input:checked) .cv-sheet-pic::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 3px solid var(--accent-ink);
+}
+.cv-sheet input {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  /* (reached with the arrows: not under the pages written, and with its page in view) */
+  scroll-margin: 150px 0 160px;
+  /* (over white paper in every theme, also the dark one) */
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+.cv-sheet-no {
+  font-variant-numeric: tabular-nums;
+}
+.cv-sheet:has(input:checked) .cv-sheet-no {
+  font-weight: 800;
+}
+@media (max-width: 600px) {
+  .cv-pages-bar {
+    top: -16px;
+  }
+}
+/* (a phone on its side has no room for the pages under a bar that stays) */
+@media (max-height: 500px) {
+  .cv-pages-bar {
+    position: static;
+  }
+}
