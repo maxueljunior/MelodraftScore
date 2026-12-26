@@ -90,9 +90,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
+- [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: no Chromium e no WebKit está visto no site: o aviso (L39d) e a recuperação sozinha (L40c), em 1278 aberturas. Falta o iPhone.
 - [ ] **T1. As Paletas também em lista, com ícone e nome [Opus]**: **só no branch `teste/ideias`, nunca no `main`**: é para um usuário testar (antes, ler o registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim [Opus, high]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
-- [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: no Chromium e no WebKit está visto no site: o aviso (L39d) e a recuperação sozinha (L40c), em 1278 aberturas. Falta o iPhone.
 
 *Adiados pelo usuário em 2026-12-15: 26 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
 
