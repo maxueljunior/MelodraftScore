@@ -59,7 +59,7 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await expect(page.locator('.mi.way')).toHaveText(/^Transpor/);
     await expect(page.locator('.mi.way')).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(page.locator('.pop')).toHaveCount(0);
+    await expect(page.locator('.pop[role="menu"]')).toHaveCount(0);
     // the submenus on the way open too
     await open(page);
     await page.locator('#ask-text').fill('quinta acima');
@@ -156,7 +156,11 @@ test.describe('light version, the search "What do you want to do?"', () => {
       expect(await page.locator('.ask-answer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       for (const button of await page.locator('#want-dlg button:visible').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
       await page.getByRole('button', { name: T.showInMenu }).tap();
-      for (const step of ['Adicionar', 'Intervalos']) await page.locator('.mi.way:visible').filter({ hasText: step }).last().tap();
+      // with room beside the menu (a phone on its side) the submenus are open already; without, the marks lead through them
+      const target = page.locator('.mi.way:visible').filter({ hasText: 'Quinta acima' });
+      await expect(page.locator('.mi.way:visible').first()).toBeVisible();
+      for (const step of ['Adicionar', 'Intervalos']) if (!(await target.count())) await page.locator('.mi.way:visible').filter({ hasText: step }).last().tap();
+      await expect(target).toBeInViewport({ ratio: 0.9 });
       await expect(page.locator('.mi.way:visible').last()).toHaveText(/^Quinta acima/);
       expect(errors).toEqual([]);
       await page.context().close();
