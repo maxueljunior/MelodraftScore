@@ -7612,3 +7612,7 @@ without them the two together are 88% on screen, not 92%.
 
 The model: multilingual-e5-small (471 MB), cut to 6 layers and 19,772 word pieces, in 8 bits: `ask-small.bin`, 16,989,067 bytes with gzip.
 `empacota.py` makes the same bytes again. The TypeScript gives the same answer as the prototype in 739 of 739 phrases.
+
+`measure-app.mjs --play` with `triumph.mscz`: 3.77 MB downloaded to open (325.9 KB of it the app's code), 179 MB after the garbage collection;
+the model's file (17.0 MB) comes 20 s after the page, by itself. On https://teste.notavia.pages.dev, from a cloud machine: the score open in
+some 4 s, the AI ready 1.1 to 1.8 s after the search opens. No phone was measured.
