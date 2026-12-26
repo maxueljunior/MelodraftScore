@@ -9330,3 +9330,14 @@ O 2/4 que sai 4/4 com as barras no lugar, e o 6/8 contra o 12/8, que nem uma pes
 4. No `main` entra só a anotação destes dois arquivos (a fila e esta seção), sem código do teste.
 5. O nome de quem sugeriu não entra em código, commit, documento nem no endereço: o repositório é público, e os branches dele também.
 6. No T2, ver primeiro o que já existe para copiar e colar letras (L10e). Se a dificuldade for um defeito do app, ele vale para todos: anotar como item próprio, fora do teste.
+
+## L43c. O PDF longo inteiro, numa partitura só: o pedido (2026-12-26)
+
+**Decisão do usuário.** O limite de 10 páginas por conversão fica, porque o servidor é dividido com outros sistemas. A pessoa manda o PDF inteiro uma vez, o app converte de 10 em 10 páginas sozinho e entrega uma partitura só. O item vem logo depois do L40d.
+
+**O que ter em conta.**
+1. Hoje (L43) cada escolha de até 10 páginas abre uma partitura, e "Continuar" pede as seguintes. Escolher só algumas páginas tem de continuar possível.
+2. Entre uma parte e a seguinte o app volta para a fila do serviço, para as outras pessoas serem atendidas.
+3. O limite de conversões por dia e o de 75 MB continuam. Se o do dia acabar no meio, o que já foi convertido não se perde: a pessoa recebe a partitura até ali, com o aviso das páginas que faltam. O mesmo vale se uma parte falhar, se a rede cair ou se a pessoa cancelar.
+4. A emenda: tom, compasso, clave, andamento, nomes das partes, números dos compassos, e as partes que mudam de uma página para outra. Provar com PDFs cuja partitura inteira se conhece, comparando com a conversão das mesmas páginas de uma vez (até 10).
+5. O original ao lado, o aviso de página mal lida e a faixa dos compassos (L42b) seguem com os números do PDF inteiro.
