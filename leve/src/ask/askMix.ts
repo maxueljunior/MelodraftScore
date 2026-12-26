@@ -1,0 +1,44 @@
+// "What do you want to do?" (item L45): the dictionary's answer (askWords.ts) and the small model's (askModel.ts), made
+// into one. Neither does anything to the score: they only choose what to show. Measured in tools/leve/busca/.
+import type { AskEntry } from './askCatalog';
+import type { AskAnswer, AskWords } from './askWords';
+
+/** The model's kinds with their probability, the likeliest first */
+export type Guess = [id: string, p: number][];
+/** What the model answers for a text that is not about the app */
+export const NOTHING = 'nada';
+
+/** From here up the model answers alone */
+const SURE = 0.7;
+/** The text is not about the app: "nothing" weighs this much, or the best function no more than this */
+const OFF = 0.1;
+const WEAK = 0.12;
+
+export function mix(text: string, words: AskWords, byWords: AskAnswer, guess: Guess | null): AskAnswer {
+  let answer = byWords;
+  if (!guess?.length || answer.kind === 'empty' || answer.deleting) return answer;
+  const [top, p] = guess[0];
+  let own: string | undefined = answer.found[0]?.id;
+  const same = words.exact(text);
+  if (same && answer.kind === 'sure' && same.id === own) return answer;
+  const nothing = guess.find(([id]) => id === NOTHING)?.[1] ?? 0;
+  const best = guess.find(([id]) => id !== NOTHING)?.[1] ?? 0;
+  // Only a clear match of the dictionary holds an answer the model takes for another subject
+  if (answer.kind !== 'sure' && (top === NOTHING || nothing >= OFF || best < WEAK)) return { kind: 'none', found: [], model: true };
+  // "line" is not "link": what the app does not do is said only when the model sees it too
+  if (answer.kind === 'cannot' && !guess.slice(0, 4).some(([id]) => id === own)) {
+    answer = { kind: 'none', found: [] };
+    own = undefined;
+  }
+  const entry = words.byId(top);
+  if (entry?.cannot && (p >= SURE || (answer.kind === 'cannot' && own === top))) return { kind: 'cannot', found: [entry], model: true };
+  if (answer.kind === 'cannot' && p < SURE) return answer;
+  const list = guess.map(([id]) => words.byId(id)).filter((e): e is AskEntry => !!e && !e.cannot);
+  const firm = answer.kind === 'sure' || answer.kind === 'cannot';
+  if (entry && ((p >= SURE && (!firm || own === top)) || (firm && own === top))) {
+    return { kind: 'sure', found: [entry], others: list.filter((e) => e !== entry).slice(0, 3), model: true };
+  }
+  const mine = answer.found.filter((e) => !e.cannot);
+  const order = firm ? [list[0], mine[0], ...list.slice(1)] : [list[0], mine[0], list[1], mine[1], ...list.slice(2)];
+  return { kind: 'unsure', found: [...new Set(order.filter(Boolean))].slice(0, 4), model: true };
+}

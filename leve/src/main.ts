@@ -35,7 +35,7 @@ import { followTextEdit, primeTextEdit, setupTextEdit } from './textEdit';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, languageCode, localizeMenus, menuTitle, pick, pickCounted, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
-import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
+import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, showWay, type MenuItem, type MenuNode } from './menus';
 import {
   EMPTY_SELECTION,
   NOT_YET_FORMATS,
@@ -96,6 +96,7 @@ import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
+import { askTitle } from './ask/askOpen';
 
 // Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
 // does not come is asked for again here, and said (pieces.ts, notice.ts)
@@ -7216,9 +7217,9 @@ function toNode(entry: MenuEntry): MenuItem {
   if (entry.c === 'menu-workspaces') return { label, sub: workspaceItems };
   if (Array.isArray(entry.sub)) {
     const items = entry.sub;
-    return { label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
+    return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
   }
-  return itemFor(entry.c, label, entry.k, entry.check === 1);
+  return { code: entry.c, ...itemFor(entry.c, label, entry.k, entry.check === 1) };
 }
 
 // The menu bar: its eight titles now, its items when first opened (menuData.ts is downloaded on its own).
@@ -7269,6 +7270,8 @@ function topItems(index: number): MenuNode[] {
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
+    // Item L45: and "What do you want to do?", in the languages it knows
+    if (askTitle(lang)) nodes.splice(at + 1, 0, { label: askTitle(lang)!, run: () => void openAsk() });
   }
   // Item L10q: the enabled plugins, after Manage plugins…
   if (TOP[index] === 'menuPlugins') nodes.push(...pluginMenuItems(pluginsHost));
@@ -7287,12 +7290,77 @@ for (const [index, button] of menuBar.buttons.entries()) {
 // The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
 menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
 menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
-  ...TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
+  ...TOP.map((key, index): MenuItem => ({ code: menuData?.[index].c, label: t(key), sub: () => topItems(index) })),
   // Item L10m: without the status bar (a phone has none), its Concert pitch and zoom list are here, with a score shown
   ...(current && app.dataset.area === 'score' && !$('footer.stat').checkVisibility()
     ? (['sep', commandItem('concert-pitch'), { label: viewModeTitle().replace(/&/g, '&&'), sub: viewModeItems }, { label: t('zoom'), sub: zoomListItems }] as MenuNode[])
     : []),
 ]);
+
+// --- Item L45: "What do you want to do?" (ask/askPanel.ts): the person says it in their own words, and it shows the function,
+// where it is, and buttons to use it or see it in the menu. Downloaded when first opened; what is typed goes nowhere.
+let askPanel: import('./ask/askPanel').AskPanel | null = null;
+/** An action the search shows: from Home, with a score open, the score's own can run (its area opens first) */
+const inScore = <T>(get: () => T): T => {
+  const was = app.dataset.area;
+  if (!current || was === 'score') return get();
+  app.dataset.area = 'score';
+  try {
+    return get();
+  } finally {
+    app.dataset.area = was;
+  }
+};
+async function openAsk(): Promise<void> {
+  if (!askPanel) {
+    const [{ AskPanel }, menus] = await first('ask', () => Promise.all([import('./ask/askPanel'), loadMenus()]));
+    askPanel ??= new AskPanel({
+      lang: lang === 'pt' ? 'pt' : 'en',
+      menus,
+      why: (code) => {
+        const command = COMMANDS[code];
+        if (!command) return t('notYet');
+        return inScore(() => ((command.enabled?.() ?? true) ? '' : (command.why?.() ?? t('notYet'))));
+      },
+      hasScore: () => !!current,
+      run: (code) => {
+        const command = COMMANDS[code];
+        if (!command) return;
+        // (from Home, an action that only runs with the score shown: the score comes first)
+        if (command.enabled && !command.enabled()) setArea('score');
+        command.run();
+      },
+      open: (place, entry) => {
+        if ('guide' in place) void openGuide();
+        else if ('support' in place) openSupport('barra');
+        else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
+        else {
+          setArea('score');
+          if (place.panel === 'palettes') void openPalettes().then((shown) => shown?.reveal(entry.path.en[1]));
+          else if (panel !== place.panel) setPanel(place.panel, true);
+        }
+      },
+      showInMenu: (codes) => {
+        const index = menus.findIndex((menu) => menu.c === codes[0]);
+        if (menuBar.el.checkVisibility()) {
+          menuBar.show(index, 'none');
+          showWay(codes.slice(1));
+        } else {
+          $('#menu1').click();
+          showWay(codes);
+        }
+      },
+    });
+  }
+  askPanel.open();
+}
+const askOpen = $<HTMLButtonElement>('#ask-open');
+if (askTitle(lang)) {
+  askOpen.querySelector('span')!.textContent = askOpen.title = askTitle(lang)!;
+  askOpen.setAttribute('aria-label', askTitle(lang)!);
+  askOpen.hidden = false;
+  askOpen.addEventListener('click', () => void openAsk());
+}
 
 // --- Item L10s: Playback setup and the workspaces (playbackSetup.ts, workspaces.ts, workspacesDialog.ts)
 

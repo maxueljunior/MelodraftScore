@@ -1,0 +1,19 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the search's catalog > has every action of the menus that works (what is left out, by name) 1`] = `
+[
+  "file-save-to-cloud",
+  "file-share-audio",
+  "check-update",
+  "ask-help",
+  "diagnostic-save-diagnostic-files",
+  "playback-reload-cache",
+  "diagnostic-show-paths",
+  "diagnostic-show-graphicsinfo",
+  "diagnostic-show-profiler",
+  "about-qt",
+  "about-musicxml",
+  "accessibility-statement",
+  "revert-factory",
+]
+`;

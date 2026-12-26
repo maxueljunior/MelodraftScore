@@ -1,0 +1,22 @@
+(module (memory (export "mem") 1)
+ (func (export "lin") (param $x i32) (param $n i32) (param $w i32) (param $b i32) (param $e i32) (param $s i32) (param $y i32)
+  (local $t i32) (local $i i32) (local $p i32) (local $q i32) (local $fim i32) (local $a v128) (local $c v128) (local $d v128) (local $f v128)
+  (loop $T
+   (local.set $q (local.get $w)) (local.set $i (i32.const 0))
+   (loop $I
+    (local.set $p (local.get $x)) (local.set $fim (i32.add (local.get $x) (i32.shl (local.get $e) (i32.const 2))))
+    (local.set $a (v128.const f32x4 0 0 0 0)) (local.set $c (local.get $a)) (local.set $d (local.get $a)) (local.set $f (local.get $a))
+    (loop $J
+     (local.set $a (f32x4.add (local.get $a) (f32x4.mul (v128.load (local.get $q)) (v128.load (local.get $p)))))
+     (local.set $c (f32x4.add (local.get $c) (f32x4.mul (v128.load offset=16 (local.get $q)) (v128.load offset=16 (local.get $p)))))
+     (local.set $d (f32x4.add (local.get $d) (f32x4.mul (v128.load offset=32 (local.get $q)) (v128.load offset=32 (local.get $p)))))
+     (local.set $f (f32x4.add (local.get $f) (f32x4.mul (v128.load offset=48 (local.get $q)) (v128.load offset=48 (local.get $p)))))
+     (local.set $q (i32.add (local.get $q) (i32.const 64)))
+     (br_if $J (i32.lt_u (local.tee $p (i32.add (local.get $p) (i32.const 64))) (local.get $fim))))
+    (local.set $a (f32x4.add (f32x4.add (local.get $a) (local.get $c)) (f32x4.add (local.get $d) (local.get $f))))
+    (f32.store (local.get $y) (f32.add (f32.load (i32.add (local.get $b) (i32.shl (local.get $i) (i32.const 2))))
+      (f32.add (f32.add (f32x4.extract_lane 0 (local.get $a)) (f32x4.extract_lane 1 (local.get $a))) (f32.add (f32x4.extract_lane 2 (local.get $a)) (f32x4.extract_lane 3 (local.get $a))))))
+    (local.set $y (i32.add (local.get $y) (i32.const 4)))
+    (br_if $I (i32.lt_u (local.tee $i (i32.add (local.get $i) (i32.const 1))) (local.get $s))))
+   (local.set $x (local.get $fim))
+   (br_if $T (i32.lt_u (local.tee $t (i32.add (local.get $t) (i32.const 1))) (local.get $n))))))

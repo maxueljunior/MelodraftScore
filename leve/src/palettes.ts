@@ -1279,6 +1279,25 @@ export class Palettes {
     this.layoutAll();
   }
 
+  /** Item L45: a palette by its English name, opened and in view; one that is not in the panel is searched by its name. False
+   *  when there is no such palette (then the panel alone was shown). */
+  async reveal(name: string): Promise<boolean> {
+    await this.refresh();
+    const title = this.tr(name);
+    if (this.searching) this.endSearch();
+    const shown = this.mainShown().find((s) => this.heads[s.index]?.name === title);
+    if (shown) {
+      this.setExpanded(shown, true);
+      this.focusHeader(shown.index);
+      shown.section.scrollIntoView({ block: 'start' });
+      return true;
+    }
+    if (!DEFAULT_PALETTES.some(([known]) => known === name)) return false;
+    this.searchField.value = title;
+    this.startSearch();
+    return true;
+  }
+
   get isSearching(): boolean {
     return this.searching;
   }

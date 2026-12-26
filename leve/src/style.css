@@ -333,6 +333,35 @@ input {
   padding: 0 9px;
   font-size: calc(13.5px * var(--ui-scale, 1));
 }
+/* Item L45: "What do you want to do?", a box in the band, a button with its icon where the menus are one button */
+.ask-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: min(300px, 24vw);
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--on-jacket-soft);
+  background: var(--jacket-deep);
+  color: var(--on-jacket);
+  font-size: calc(13px * var(--ui-scale, 1));
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.ask-open[hidden] {
+  display: none;
+}
+.ask-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-open:hover {
+  background: var(--card);
+  color: var(--ink);
+}
 .cat {
   font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 700;
@@ -1697,6 +1726,14 @@ body.dropping .drop {
 html:is(:lang(ja), :lang(zh)) .m-badge {
   letter-spacing: 0;
 }
+/* Item L45: the way to an item, as the search shows it (menus.ts, showWay) */
+.mi.way:not([aria-disabled='true']) {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.mi.way {
+  font-weight: 700;
+}
 /* A submenu opened in its menu's place (a phone): the first row, with the submenu's title, goes back. */
 .mi.back {
   font-weight: 700;
@@ -2638,6 +2675,17 @@ body.mnemonics .menubar u {
   .menu1,
   .t-only {
     display: inline-flex;
+  }
+  .ask-open {
+    justify-content: center;
+    width: var(--hit);
+    height: var(--hit);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ask-open span {
+    display: none;
   }
   .tool .title-sel {
     display: inline-flex;

@@ -1,0 +1,164 @@
+// "What do you want to do?" (item L45 of docs/LEVE.md; leve/src/ask/): the search in the built page, on a computer, a tablet and
+// a phone: what it shows, the buttons that use a function or lead to it in the menus, the dictionary alone when the small
+// model does not come, and that nothing typed leaves the page.
+import { existsSync } from 'node:fs';
+import { chromium, expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { preview, type PreviewServer } from 'vite';
+import { ASK_TEXTS } from '../../leve/src/ask/askTexts';
+import { test } from './leveCsp';
+
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
+const T = ASK_TEXTS.pt;
+
+test.describe('light version, the search "What do you want to do?"', () => {
+  test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
+  let app: PreviewServer;
+  let url = '';
+  let browser: Browser;
+
+  test.beforeAll(async () => {
+    app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4177, strictPort: false, open: false } });
+    url = app.resolvedUrls!.local[0];
+    browser = await chromium.launch({ executablePath });
+  });
+  test.afterAll(async () => {
+    await browser?.close();
+    await app?.close();
+  });
+
+  async function start(options: BrowserContextOptions, score = false, before?: (page: Page) => Promise<unknown>): Promise<{ page: Page; asked: string[]; errors: string[] }> {
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1600, height: 1000 }, ...options });
+    const page = await context.newPage();
+    const asked: string[] = [];
+    const errors: string[] = [];
+    page.on('request', (request) => asked.push(`${request.url()} ${request.postData() ?? ''}`));
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await before?.(page);
+    await page.goto(url);
+    if (score) {
+      await page.locator('#file').setInputFiles(TRIUMPH);
+      await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
+      await expect(page.locator('#play')).toBeEnabled();
+    }
+    return { page, asked, errors };
+  }
+  const open = async (page: Page, foot: string | RegExp = T.modelReady) => {
+    await page.locator('#ask-open').click();
+    await expect(page.locator('.ask-foot')).toContainText(foot, { timeout: 60_000 });
+  };
+  const name = (page: Page) => page.locator('#want-dlg .ask-name');
+
+  test('on a computer: the function in the person\'s words, used from there, or shown in the menu', async () => {
+    const { page, asked, errors } = await start({}, true);
+    await open(page);
+    await page.locator('#ask-text').fill('tá alto demais pra eu cantar');
+    await expect(name(page)).toHaveText('Transpor');
+    await expect(page.locator('.ask-path li')).toHaveText(['Ferramentas', 'Transpor…']);
+    await page.getByRole('button', { name: T.showInMenu }).click();
+    await expect(page.locator('#want-dlg')).toBeHidden();
+    await expect(page.locator('.mi.way')).toHaveText(/^Transpor/);
+    await expect(page.locator('.mi.way')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.pop')).toHaveCount(0);
+    // the submenus on the way open too
+    await open(page);
+    await page.locator('#ask-text').fill('quinta acima');
+    await expect(name(page)).toHaveText('Quinta acima');
+    await page.getByRole('button', { name: T.showInMenu }).click();
+    await expect(page.locator('.mi.way')).toHaveText([/^Intervalos/, /^Quinta acima/]);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    // a panel that is not in the menus: the palette opened in it
+    await open(page);
+    await page.locator('#ask-text').fill('clave');
+    await expect(name(page)).toHaveText('Claves');
+    await page.getByRole('button', { name: T.openPalette }).click();
+    await expect(page.locator('.pal-pal.pal-open').filter({ hasText: 'Claves' })).toBeVisible();
+    // used from there
+    await open(page);
+    await page.locator('#ask-text').fill('cada músico com a sua folha');
+    await expect(name(page)).toHaveText('Partes');
+    await page.getByRole('button', { name: T.useNow }).click();
+    await expect(page.locator('dialog[open]')).not.toHaveId('want-dlg');
+    await expect(page.locator('dialog[open]')).toBeVisible();
+    // what was typed is in no request, and every request is the app's own
+    expect(asked.filter((line) => /cantar|musico|m%C3%BAsico|clave/i.test(decodeURIComponent(line)))).toEqual([]);
+    expect(asked.filter((line) => !line.startsWith(url) && !line.startsWith('blob:') && !line.startsWith('data:'))).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('says what the app does not do and what it did not understand, and the subjects lead to a function', async () => {
+    const { page, errors } = await start({});
+    await open(page);
+    await page.locator('#ask-text').fill('faz uma música pra mim');
+    await expect(page.locator('#want-dlg h2')).toHaveText(T.cannot);
+    await page.locator('#ask-text').fill('que horas são');
+    await expect(page.locator('#want-dlg h2')).toHaveText(T.unknown);
+    await page.getByRole('button', { name: T.themes.som }).click();
+    await page.locator('.ask-op').filter({ hasText: 'Mixer' }).click();
+    await expect(name(page)).toHaveText('Mixer');
+    // (no score open: it says what is missing, and has no button that would do nothing)
+    await expect(page.locator('.ask-note')).toHaveText(T.needScore);
+    await expect(page.getByRole('button', { name: T.useNow })).toHaveCount(0);
+    await page.getByRole('button', { name: T.backThemes }).click();
+    await expect(page.locator('#want-dlg h2')).toHaveText(T.themes.som);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#want-dlg')).toBeHidden();
+    await expect(page.locator('#ask-open')).toBeFocused();
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('without the small model the dictionary answers, and the choice of not using it is kept', async () => {
+    const { page } = await start({}, false, (p) => p.route('**/ask-small-*.bin', (route) => route.abort()));
+    await page.locator('#ask-open').click();
+    await page.locator('#ask-text').fill('digitaçao');
+    await expect(name(page)).toHaveText('Digitação');
+    await page.unrouteAll();
+    await page.getByRole('switch').click();
+    await expect(page.locator('.ask-foot')).toContainText(T.modelOff);
+    await page.reload();
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(request.url()));
+    await page.locator('#ask-open').click();
+    await expect(page.locator('.ask-foot')).toContainText(T.modelOff);
+    await page.locator('#ask-text').fill('transpor');
+    await expect(name(page)).toHaveText('Transpor');
+    expect(asked.filter((line) => line.includes('ask-small'))).toEqual([]);
+    await page.context().close();
+  });
+
+  for (const [width, height] of [[390, 844], [820, 1180], [844, 390]]) {
+    test(`by touch, ${width}×${height}: the menus lead to the function, one after the other`, async () => {
+      const { page, errors } = await start({ viewport: { width, height }, hasTouch: true, isMobile: true }, true);
+      await page.locator('#ask-open').tap();
+      await expect(page.locator('.ask-foot')).toContainText(T.modelReady, { timeout: 60_000 });
+      await page.locator('#ask-text').fill('quinta acima');
+      await expect(name(page)).toHaveText('Quinta acima');
+      const box = (await page.locator('#want-dlg').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await page.locator('.ask-answer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      for (const button of await page.locator('#want-dlg button:visible').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+      await page.getByRole('button', { name: T.showInMenu }).tap();
+      for (const step of ['Adicionar', 'Intervalos']) await page.locator('.mi.way:visible').filter({ hasText: step }).last().tap();
+      await expect(page.locator('.mi.way:visible').last()).toHaveText(/^Quinta acima/);
+      expect(errors).toEqual([]);
+      await page.context().close();
+    });
+  }
+
+  test('in English too, and not offered yet in the other languages', async () => {
+    const { page } = await start({ locale: 'en-US' });
+    await open(page, ASK_TEXTS.en.modelReady);
+    await page.locator('#ask-text').fill('the piano is louder than the voice');
+    await expect(name(page)).toHaveText('Mixer');
+    await page.context().close();
+    const other = await start({ locale: 'es-ES' });
+    await expect(other.page.locator('#menubar .b').first()).toBeVisible();
+    await expect(other.page.locator('#ask-open')).toBeHidden();
+    await other.page.context().close();
+  });
+});
