@@ -5,7 +5,8 @@
 //   run <engine> <dir> <input>.. waits "sleep=MS", exits "exit=N" (0 writes out/result.<ext> and stats.txt); "env=NAME"
 //                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
 //                                a score that opens (item L23u): a MusicXML with a measure for each input, as homr marks
-//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME why=SOME_WORDS" says who heard the notes (items L40b and L41); "rhythmby=NAME why=SOME_WORDS", whose beats they are on (item L34)
+//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME why=SOME_WORDS" says who heard the notes (items L40b and L41); "rhythmby=NAME why=SOME_WORDS", whose beats they are on (item L34);
+//                                "chose=used out=N" or "chose=aside", what came of the instruments chosen (item L41b)
 //                                "oddbars" gives the score of tests/fixtures/odd-measures, whose measures don't all add up (item L42b)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,6 +52,9 @@ if (mode === 'probe') {
     if (by) process.stderr.write(`melodraft: ${JSON.stringify({ by: by[1], why: by[2]?.replaceAll('_', ' ') })}\n`);
     const rhythm = /rhythmby=(\w+)(?: why=(\w+))?/.exec(text);
     if (rhythm) process.stderr.write(`melodraft: ${JSON.stringify({ beats: rhythm[1], why: rhythm[2]?.replaceAll('_', ' ') })}\n`);
+    // (item L41b: "chose=used out=N" or "chose=aside", what came of the instruments chosen, when some were)
+    const chose = /chose=(\w+)(?: out=(\d+))?/.exec(text);
+    if (chose && process.env.INSTRUMENTS) process.stderr.write(`melodraft: ${JSON.stringify({ choice: chose[1], left_out: chose[2] ? Number(chose[2]) : undefined })}\n`);
     const name = /env=(\w+)/.exec(text)?.[1];
     setTimeout(() => {
         const code = num(text, 'exit', 0);

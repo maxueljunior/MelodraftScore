@@ -319,6 +319,7 @@ export class Jobs {
             if (job.progress) out.progress = job.progress.tell();
         }
         if (job.state === 'done') out.result = { name: job.resultName, bytes: job.resultBytes, deleted: !job.resultPath };
+        if (job.choice) out.instruments = job.choice; // (L41b: { used, left_out })
         if (job.error) out.error = job.error;
         if (job.reason) out.reason = job.reason;
         if (job.stats) out.stats = job.stats;

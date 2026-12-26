@@ -25,7 +25,7 @@ const REASONS = {
     no_file: 'sem arquivo', too_many_parts: 'partes demais no envio', body_too_large: 'envio grande demais', unsupported_format: 'formato não aceito',
     mixed_file_types: 'tipos misturados', multiple_pdf_files: 'mais de um PDF', too_many_audio_files: 'mais de um áudio', too_many_images: 'imagens demais',
     file_too_large: 'PDF grande demais', audio_file_too_large: 'áudio grande demais', combined_image_too_large: 'imagens grandes demais juntas',
-    bad_engine: 'programa que não lê esse tipo', invalid_file: 'não deu para ler', too_many_pages: 'páginas demais', image_too_large: 'imagem com pixels demais',
+    bad_engine: 'programa que não lê esse tipo', bad_instruments: 'instrumentos fora da lista', invalid_file: 'não deu para ler', too_many_pages: 'páginas demais', image_too_large: 'imagem com pixels demais',
     too_long: 'música longa demais', outro: 'outro motivo',
 };
 const most = (o, name = k => k) => Object.entries(o ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${name(k)}`).join(', ');

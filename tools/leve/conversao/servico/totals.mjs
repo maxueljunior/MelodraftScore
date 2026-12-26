@@ -36,7 +36,7 @@ export function refusal(code) {
 }
 /** Item L38: the codes of the refusals that are `arquivo` (files.mjs and server.mjs); another counts as `outro`. */
 export const FILE_CODES = ['no_file', 'too_many_parts', 'body_too_large', 'unsupported_format', 'mixed_file_types', 'multiple_pdf_files',
-    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine',
+    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine', 'bad_instruments',
     'invalid_file', 'too_many_pages', 'image_too_large', 'too_long'];
 // (in a day, only the ones that happened are kept: most never do)
 const SPARSE = { codigos: [...FILE_CODES, 'outro'], formatos: [...FORMATS, 'outra'], app_codigos: [...APP_CODES, 'outro'], app_formatos: [...FORMATS, 'outra'] };

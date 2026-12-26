@@ -13,7 +13,8 @@ import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
 import { createService } from '../../tools/leve/conversao/servico/server.mjs';
-import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
+import { INSTRUMENTS } from '../../tools/leve/conversao/servico/instruments.mjs';
+import { CONVERT_TEXTS, INSTRUMENT_NAMES } from '../../leve/src/convertTexts';
 import { headerComplaint, test } from './leveCsp';
 import { localCert } from './localCert';
 import { manyPages, numbersIn } from '../manyPages.mjs';
@@ -269,6 +270,149 @@ test.describe('light version, Convert file with the service', () => {
     await expect(page.getByRole('tab', { name: /^a\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
     await expect(page.locator('#original .or-page')).toHaveCount(0);
     await on.done();
+  });
+
+  // Item L41b: the instruments that play in an audio, said before converting it
+  test('an audio of other instruments: converted at once as before, or with the instruments said, and what came of them is told (item L41b)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    // (what the service was asked for, by its own reading of the form)
+    const asked = () => [...service!.jobs.all.values()].map((j) => (j as unknown as { instruments: string[] | null }).instruments);
+    const on = await open();
+    const { page, dialog, question } = on;
+    const N = INSTRUMENT_NAMES.pt;
+    const toggle = dialog.getByRole('button', { name: T.insAsk });
+    const other = dialog.getByRole('radio', { name: T.sourceOther });
+    const one = (name: string) => dialog.getByRole('checkbox', { name, exact: true });
+    const again = async (text: string, name: string) => {
+      await command(page);
+      await choose(on, wav(text, name));
+      await other.check();
+    };
+    await expect.poll(() => requests.includes('GET /limits')).toBe(true);
+
+    // Only for the other instruments, and closed: who just wants to convert does
+    await choose(on, wav('music chose=used out=3', 'um.wav'));
+    await expect(other).toBeVisible();
+    await expect(toggle).toHaveCount(0);
+    await dialog.getByRole('radio', { name: T.sourcePiano }).check();
+    await expect(toggle).toHaveCount(0);
+    await other.check();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toContainText(T.insNone);
+    await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+    await convert(on);
+    await expect(dialog).toBeHidden({ timeout: 60_000 });
+    await expect(page.locator('#cv-rate')).toBeVisible();
+    await expect(question).toHaveCount(0);
+    expect(asked()).toEqual([null]);
+
+    // By the keyboard: opened, two marked, one of them unmarked and marked again
+    await again('music chose=used', 'dois.wav');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(dialog.getByRole('group', { name: T.insWoodwinds })).toBeVisible();
+    await expect(dialog.getByRole('checkbox')).toHaveCount(INSTRUMENTS.length);
+    await page.keyboard.press('Tab');
+    await expect(one(N.voice)).toBeFocused();
+    await one(N.cello).focus();
+    await page.keyboard.press('Space');
+    await one(N.violin).focus();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Space');
+    await expect(toggle).toContainText(`${N.violin}, ${N.cello}`);
+    // (kept while the person looks at the other kinds, which are sent without them)
+    await dialog.getByRole('radio', { name: T.sourceVoice }).check();
+    await expect(toggle).toHaveCount(0);
+    await other.check();
+    await expect(one(N.violin)).toBeChecked();
+    await convert(on);
+    await expect(dialog).toBeHidden({ timeout: 60_000 });
+    await expect(page.locator('#cv-rate')).toBeVisible();
+    await expect(question).toHaveCount(0);
+    expect(asked().at(-1)).toEqual(['violin', 'cello']);
+
+    // Drum notes heard and the drums not marked: said, with how many, and the audio back to mark them
+    await again('music chose=used out=3', 'tres.wav');
+    await toggle.click();
+    await one(N.flute).check();
+    await convert(on);
+    await expect(question).toContainText(T.insOutT, { timeout: 60_000 });
+    await expect(question).toContainText(T.insOutDrums[1].replace('%n', '3'));
+    await question.getByRole('button', { name: T.insAgain }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'chosen');
+    await expect(other).toBeChecked();
+    await expect(toggle).toContainText(N.flute);
+    await toggle.click();
+    await one(N.flute).uncheck();
+    await one(N.drums).check();
+    await convert(on);
+    await expect(question).toContainText(T.insOutOthers[1].replace('%n', '3'), { timeout: 60_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    expect(asked().slice(-2)).toEqual([['flute'], ['drums']]);
+
+    // At most fifteen, and the drums besides; cleared, it goes without a choice
+    await again('music chose=used', 'quatro.wav');
+    await toggle.click();
+    const boxes = dialog.getByRole('checkbox');
+    for (let i = 0; i < 15; i++) await boxes.nth(i).check();
+    await expect(dialog.getByText(T.insFull[1].replace('%n', '15'))).toBeVisible();
+    await expect(one(N.tuba)).toBeDisabled();
+    await one(N.drums).check();
+    await dialog.getByRole('button', { name: T.insClear }).click();
+    await expect(one(N.voice)).toBeFocused();
+    await expect(one(N.tuba)).toBeEnabled();
+    await expect(toggle).toContainText(T.insNone);
+    await convert(on);
+    await expect(dialog).toBeHidden({ timeout: 60_000 });
+    expect(asked().at(-1)).toBeNull();
+    await on.done();
+  });
+
+  test('the instruments of an audio on a phone and a tablet, and with a service from before them (item L41b)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const N = INSTRUMENT_NAMES.pt;
+    for (const [width, height, old] of [[390, 844, false], [820, 1180, false], [390, 844, true]] as const) {
+      const on = await open(true);
+      const { page, dialog, question } = on;
+      await page.setViewportSize({ width, height });
+      if (old) {
+        await page.route(`https://${HOST}/limits`, async (route) => {
+          const answer = await route.fetch();
+          await route.fulfill({ response: answer, json: { ...(await answer.json()), instruments: undefined } });
+        });
+        await page.reload();
+        await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+        await command(page);
+      }
+      await choose(on, wav('music chose=aside'));
+      await dialog.getByRole('radio', { name: T.sourceOther }).tap();
+      const toggle = dialog.getByRole('button', { name: T.insAsk });
+      if (old) {
+        await page.waitForTimeout(500);
+        await expect(toggle).toHaveCount(0);
+        await convert(on);
+        await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 60_000 });
+        await expect(question).toHaveCount(0);
+        await on.done();
+        continue;
+      }
+      // (closed, Convert is in view as it was without it)
+      await expect(dialog.getByRole('button', { name: T.convert, exact: true })).toBeInViewport({ ratio: 1 });
+      await toggle.tap();
+      const rows = await dialog.locator('.cv-ins-one').evaluateAll((all) => all.map((el) => ({ high: el.getBoundingClientRect().height, wide: el.scrollWidth - el.clientWidth })));
+      expect(rows).toHaveLength(INSTRUMENTS.length);
+      expect(Math.min(...rows.map((r) => r.high))).toBeGreaterThanOrEqual(44);
+      expect(Math.max(...rows.map((r) => r.wide))).toBe(0);
+      await dialog.locator('.cv-ins-one', { hasText: N['english-horn'] }).tap();
+      await expect(toggle).toContainText(N['english-horn']);
+      await convert(on);
+      await expect(question).toContainText(T.insAside, { timeout: 60_000 });
+      await question.getByRole('button', { name: T.ok, exact: true }).tap();
+      await expect(question).toHaveCount(0);
+      await on.done();
+    }
   });
 
   test('the steps of a conversion on a phone, as the service says them (item L27)', async () => {

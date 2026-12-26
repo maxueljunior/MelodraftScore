@@ -5,6 +5,8 @@
 //   audio:  {step:'listen',done,total}  {step:'beat',long?}  {step:'write'}   (long: by Beat This!, L34)
 //   voice:  {by:'game'} or {by:'basicpitch',why}: which of the two wrote the notes, for the service's log (L40b)
 //   others: {by:'both'} or {by:'mt3',why}: whether YourMT3+'s notes are in it beside MT3's, for the same log (L41)
+//   others: {choice:'used',left_out} or {choice:'aside'}: whether the notes went to the instruments the person chose, and
+//           how many had no place in them (L41b)
 //   audio:  {beats:'beat_this'} or {beats:'before',why}: whether the notes are on the beats Beat This! found (L34)
 // A Progress takes those lines and tells it all in one piece (tell), with the seconds left by the pace measured so far.
 // Plain logic with the clock passed in: the service has it in server.mjs, and the app for its own homr (homr.worker.ts).
@@ -38,6 +40,7 @@ export class Progress {
         this.pageTimes = [];
         this.by = null;
         this.beats = null;
+        this.choice = null;
         this.rest = '';
     }
 
@@ -73,6 +76,10 @@ export class Progress {
         }
         if (['beat_this', 'before'].includes(m.beats)) {
             this.beats = { by: m.beats, why: /^[\w ]{1,40}$/.test(m.why) ? m.why : undefined };
+            return true;
+        }
+        if (['used', 'aside'].includes(m.choice)) {
+            this.choice = m.choice === 'used' ? { used: true, left_out: count(m.left_out) ? m.left_out : 0 } : { used: false };
             return true;
         }
         const now = this.now();

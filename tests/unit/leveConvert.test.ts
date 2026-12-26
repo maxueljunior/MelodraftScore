@@ -4,9 +4,11 @@
 // languages. The dialog itself is tested in the browser (tests/e2e/leve.spec.ts).
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, refusedOf, unsupported, hereSeconds, firstPages, limitsFrom, pagesText, pdfPagesGuess, readPages, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
+  DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, instrumentsOf, refusedOf, unsupported, hereSeconds, firstPages, limitsFrom, pagesText, pdfPagesGuess, readPages, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
   whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
-import { CONVERT_TEXTS } from '../../leve/src/convertTexts';
+import { readFileSync } from 'node:fs';
+import { INSTRUMENTS } from '../../tools/leve/conversao/servico/instruments.mjs';
+import { CONVERT_TEXTS, INSTRUMENT_NAMES } from '../../leve/src/convertTexts';
 import { pageScale } from '../../leve/src/homrTypes';
 
 const MiB = 1024 * 1024;
@@ -103,6 +105,28 @@ describe('the steps of a conversion (item L27)', () => {
     expect(tellsProgress({ progress: true })).toBe(true);
     expect(tellsProgress({ pdf: {} })).toBe(false);
     expect(tellsProgress(null)).toBe(false);
+  });
+
+  it('knows whether the service takes a choice of instruments, and only from an answer that is one (item L41b)', () => {
+    expect(instrumentsOf({ instruments: { names: INSTRUMENTS, max: 15 } })).toEqual({ names: INSTRUMENTS, max: 15 });
+    expect(instrumentsOf({ instruments: { names: ['violin', 3, null], max: 2 } })).toEqual({ names: ['violin'], max: 2 });
+    for (const other of [null, {}, { instruments: true }, { instruments: { names: 'violin', max: 2 } }, { instruments: { names: [], max: 2 } }, { instruments: { names: ['violin'], max: 0 } }]) expect(instrumentsOf(other)).toBeNull();
+  });
+
+  it('has the service’s instruments, each once, with a name of its own in the seven languages and no other program’s name (item L41b)', () => {
+    const source = readFileSync('leve/src/convertInstruments.ts', 'utf8');
+    const shown = [...source.slice(source.indexOf('FAMILIES = {'), source.indexOf('} as const')).matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+    expect([...shown].sort()).toEqual([...INSTRUMENTS].sort());
+    for (const [language, names] of Object.entries(INSTRUMENT_NAMES)) {
+      expect(Object.keys(names).sort(), language).toEqual([...INSTRUMENTS].sort());
+      expect(new Set(Object.values(names)).size, language).toBe(INSTRUMENTS.length);
+    }
+    for (const texts of Object.values(CONVERT_TEXTS)) {
+      const said = Object.entries(texts).filter(([key]) => key.startsWith('ins'));
+      expect(said).toHaveLength(16);
+      expect(said.flat(2).join(' ')).not.toMatch(/MuseScore/);
+      for (const key of ['insFull', 'insOutDrums', 'insOutOthers'] as const) for (const text of texts[key]) expect(text).toContain('%n');
+    }
   });
 
   it('on this computer, with the download only when there is one', () => {

@@ -182,6 +182,8 @@ export interface Job {
   result?: { name: string; bytes: number; deleted: boolean };
   error?: { code: string; message?: string };
   reason?: string;
+  /** what came of the instruments chosen, once done (item L41b): used, with the notes that had no place in them, or not */
+  instruments?: { used?: boolean; left_out?: number };
 }
 
 /** What the progress shows for a job: waiting (with how many go first and the seconds until it starts), converting (the
@@ -260,6 +262,14 @@ export function shareOf(told: Told | undefined): number | null {
 
 /** Whether the service says how far a conversion is (GET /limits, since item L27). */
 export const tellsProgress = (body: unknown): boolean => (body as { progress?: unknown } | null)?.progress === true;
+
+/** Item L41b: the instruments the service takes a choice of, and how many at a time (GET /limits); null from one older than that. */
+export function instrumentsOf(body: unknown): { names: string[]; max: number } | null {
+  const i = (body as { instruments?: { names?: unknown; max?: unknown } } | null)?.instruments;
+  if (!i || !Array.isArray(i.names) || typeof i.max !== 'number' || !(i.max > 0)) return null;
+  const names = i.names.filter((n): n is string => typeof n === 'string');
+  return names.length ? { names, max: i.max } : null;
+}
 
 /** Whether the service takes the file and the score with what is written after "Bad" (GET /limits, since item L30), for how
  *  many days and up to how many bytes; null from a service that does not, or has no room now: it is then not offered. */

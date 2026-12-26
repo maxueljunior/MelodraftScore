@@ -256,14 +256,16 @@ def one_track_each(notes):
     return keep
 
 
-def write_midi(ns, target, merge=True):
+def write_midi(ns, target, merge=True, chosen=False):
+    """chosen: the programs are a person's choice (L41b), and stay however few notes they have."""
     import note_seq
 
     if merge:
-        target_of = merge_programs([(n.program, n.is_drum, n.pitch) for n in ns.notes])
-        for n in ns.notes:
-            if not n.is_drum:
-                n.program = target_of[n.program]
+        if not chosen:
+            target_of = merge_programs([(n.program, n.is_drum, n.pitch) for n in ns.notes])
+            for n in ns.notes:
+                if not n.is_drum:
+                    n.program = target_of[n.program]
         keep = [(n.program, n.is_drum, n.pitch, n.start_time, n.end_time, n.velocity) for n in one_track_each(list(ns.notes))]
         instruments = {(d, p): i for i, (d, p) in enumerate(sorted({(d, p) for p, d, *_ in keep}))}
         del ns.notes[:]

@@ -7886,3 +7886,59 @@ spanners or events, which two readings by the engine of before also do. `compare
 | MIDI | 419 / 388 | 71 / 71 |
 | MEI | 247 / 180 | 106 / 106 |
 | MNX | 485 / 484 (22 do not open or are not written) | 107 / 107 |
+
+### L41b: the instruments a person says play in an audio (2026-12-26)
+
+`servico/choose.py`: the notes are the ones written without a choice (L41's join, both gates as they were); only whose they are changes.
+No model is run again. `l41b_escolha.py` on the notes the two programs gave in L41, all 19 sets, mean of the recordings in %, without a
+choice > with the right one (each instrument of the reference by its name). F50 and F200: the note alone, 50 and 200 ms; family and
+exact: with its family, and with its very instrument. * = L41's new sets. One extra: the right ones and one that does not play, each of
+eight in turn. One forgotten: each in turn, against no choice on the same recordings (those with two or more).
+
+| set | n | F50 | F200 | family200 | exact50 | exact200 | one extra, exact200 | one forgotten, exact200 (n) |
+|---|---|---|---|---|---|---|---|---|
+| demos | 6 | 84.8 > 84.8 | 85.9 > 85.9 | 70.0 > 70.0 | 62.2 > 63.0 | 63.0 > 63.7 | 63.5 | 56.6 > 46.7 (5) |
+| trechos | 52 | 96.1 > 96.1 | 96.2 > 96.2 | 96.2 > 96.2 | 0.0 > 96.1 | 0.0 > 96.2 | 95.9 | - |
+| trechos2 | 49 | 96.9 > 96.9 | 97.1 > 97.1 | 97.1 > 97.1 | 0.0 > 96.9 | 0.0 > 97.1 | 96.8 | - |
+| conjuntos | 9 | 81.9 > 81.9 | 88.2 > 88.2 | 86.0 > 87.0 | 70.9 > 73.5 | 75.8 > 78.8 | 78.7 | 73.4 > 50.5 (8) |
+| sala | 9 | 43.6 > 43.6 | 57.1 > 57.1 | 49.4 > 55.7 | 30.6 > 37.0 | 39.2 > 48.4 | 46.5 | 34.9 > 30.3 (8) |
+| metais_reais | 10 | 44.6 > 44.6 | 66.4 > 66.4 | 62.2 > 66.4 | 26.4 > 31.2 | 37.0 > 44.6 | 42.9 | 37.0 > 36.7 (10) |
+| madeiras | 10 | 50.1 > 50.1 | 79.9 > 79.9 | 25.3 > 74.5 | 6.9 > 25.8 | 12.4 > 39.4 | 32.0 | 12.4 > 36.5 (10) |
+| orquestra | 20 | 41.2 > 41.2 | 56.8 > 56.8 | 46.3 > 47.8 | 24.4 > 26.7 | 32.3 > 35.5 | 35.4 | 32.3 > 32.9 (20) |
+| classicos | 12 | 37.0 > 37.0 | 60.0 > 60.0 | 52.7 > 54.4 | 28.9 > 30.0 | 44.9 > 47.4 | 47.1 | 40.3 > 30.8 (11) |
+| coro2 | 20 | 17.8 > 17.9 | 47.4 > 47.6 | 41.9 > 47.6 | 15.6 > 17.9 | 41.9 > 47.6 | 43.7 | - |
+| coro | 3 | 18.1 > 18.1 | 46.5 > 46.5 | 46.4 > 46.5 | 18.1 > 18.1 | 46.4 > 46.5 | 45.0 | - |
+| banda | 10 | 42.6 > 42.6 | 49.2 > 49.2 | 34.7 > 36.4 | 23.4 > 25.5 | 26.6 > 29.5 | 29.1 | 26.6 > 24.1 (10) |
+| novos_trechos* | 49 | 96.8 > 96.8 | 97.0 > 97.0 | 97.0 > 97.0 | 0.0 > 96.8 | 0.0 > 97.0 | 96.7 | - |
+| novo_classico* | 12 | 51.0 > 51.0 | 75.8 > 75.8 | 71.9 > 73.0 | 39.6 > 47.4 | 56.4 > 68.2 | 66.5 | 49.2 > 44.7 (10) |
+| novo_jazz* | 11 | 49.6 > 49.6 | 60.8 > 60.8 | 50.8 > 56.8 | 37.1 > 46.4 | 45.5 > 56.4 | 54.9 | 50.0 > 38.4 (10) |
+| nova_banda* | 10 | 45.2 > 45.2 | 53.3 > 53.3 | 36.7 > 40.7 | 26.9 > 32.5 | 29.0 > 36.1 | 35.3 | 29.0 > 28.5 (10) |
+| novas_demos* | 5 | 83.4 > 83.4 | 85.0 > 85.0 | 79.1 > 83.2 | 71.5 > 80.2 | 72.7 > 81.6 | 80.6 | 42.1 > 49.4 (2) |
+| novo_coro* | 14 | 20.9 > 21.0 | 45.3 > 45.5 | 29.7 > 45.5 | 13.9 > 21.0 | 29.7 > 45.5 | 40.3 | - |
+| mistura* | 20 | 51.8 > 51.8 | 78.4 > 78.4 | 45.6 > 54.3 | 16.0 > 24.9 | 22.1 > 37.0 | 34.8 | 22.1 > 33.9 (20) |
+
+- **No number of any set falls**, the family at 50 ms included. General MIDI's two double basses (32 and 43) count as one instrument, with
+  and without a choice.
+- All wrong (as many instruments, none of them right): F50 and F200 stay to 0.2, exact 0. The notes are never lost: those not there are two of the
+  same pitch at the same moment that fell on one staff (two choirs only: 0.9% and 0.6% of the notes, 7% in the worst recording).
+- **The proof was opened before the rule was final.** The rule was frozen on the 12 old sets, then the seven new ones were opened: notes and
+  exact instrument fell in none, the family fell in two (novo_classico 71.9 > 70.7, novo_jazz 50.8 > 49.5, at 200 ms). Two causes: the
+  measure took the plucked and the bowed double bass for two instruments, and the rule did not count a cello heard as part of the
+  "string section" chosen (it went to the bassoon). Both corrected, with no number tuned; the table is from after it.
+- novas_demos: two of its five scores play every string part with the sound of a whole section. Here the reference has the instrument of
+  each part, as the score does. By the sounds alone (choice: "string section"): exact200 61.8 > 80.2, and measure+staff 21.5 > 21.2,
+  because the three staves asked as one come as one.
+- Tried and left out: starting again from what each program heard, with no join (F50 fell a little in some sets); smoothing by the notes
+  around; not trusting what was heard on a chosen instrument. No steady gain.
+
+The score (`l41_outros.py sheets`), measure / measure+staff / staves: demos 56.5 / 26.7 > 27.0 / 2.0 > 2.2 (3.5 in the score); metais_reais
+38.5 / 20.7 > 23.2 / 3.8 > 3.5 (4); madeiras 44.4 / 22.3 > 25.7 / 4.9 > 3.3 (4); novas_demos 24.7 / 21.5 > 22.4 / 1.6 > 3.4 (3.8); mistura
+43.2 / 21.8 > 23.4 / 3.8 > 3.9 (4); the three sets of one instrument, equal.
+
+**Through the service [run]** (its own code of before and of now in the image of L23o6 with YourMT3+'s libraries and weights, 6
+processors, 6 GB): a wind quartet of 15 s and a band of 60 s. Without a choice, the same bytes from both. Winds, 134 notes: violin, viola,
+cello, trumpet, saxophone, clarinet > oboe 12, bassoon 34, clarinet 85, flute 3 (134). Band, 1248 pitched and 970 drums: three chosen without the
+drums > 1248 on those three, "left out 970"; only the drums > 970, "left out 1248". Only the drums, where none play: the file without a
+choice, byte by byte, and "aside".
+
+Size (Brotli 11): the Converter's own code 61.5 > 66.4 KB, downloaded when it is opened; the page's, unchanged.

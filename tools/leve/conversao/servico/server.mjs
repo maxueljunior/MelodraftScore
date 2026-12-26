@@ -10,9 +10,11 @@
 //   GET    /limits           the limits, and what is left today for the one asking
 //   POST   /jobs             multipart/form-data: "file" (one PDF, up to 15 images, or one audio file), "engine" optional
 //                            (homr or audiveris for a PDF), "device" optional (L28: the app's number for the device, for
-//                            the limits); 202 with the job, its place in line and the expected wait
+//                            the limits), "instruments" optional (L41b: with engine mt3, the ones that play in the
+//                            audio, "violin,cello", of the list in instruments.mjs); 202 with the job, its place in line
+//                            and the expected wait
 //   GET    /jobs/<id>        the job: queued (ahead, wait_s), running (elapsed_s, and since L27 progress: progress.mjs),
-//                            done, failed (error) or cancelled
+//                            done, failed (error) or cancelled; with "instruments", what came of the choice (L41b)
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
 //   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it); and
@@ -25,7 +27,7 @@
 //   *      /feedback/files/  the file and the score of who chose to send them too (L30, feedbackFiles.mjs)
 //
 // Errors answer { error: <code>, message, ... } (files.mjs). Nothing is logged about who asked or what was sent: only
-// the engine, the result, the time and the memory of each conversion.
+// the engine, the result, the time and the memory of each conversion, and whether instruments were chosen (not which).
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -40,6 +42,7 @@ import { Feedback, MAX_TEXT, asksToSendFiles, feedbackRecord } from './feedback.
 import { CODE_ONLY, FILE_NAME, FeedbackFiles } from './feedbackFiles.mjs';
 import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
 import { GameWeights } from './game.mjs';
+import { INSTRUMENTS, INSTRUMENTS_MAX_BYTES, MOST_INSTRUMENTS, instrumentsIn } from './instruments.mjs';
 import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
 import { Totals, formatOf } from './totals.mjs';
@@ -152,6 +155,16 @@ async function readStats(dir) {
     } catch { return undefined; }
 }
 
+// Item L41b: the instruments chosen, from the form: null when none were. Whatever is not wholly of the list is refused, and
+// so is a choice for a program that makes none.
+function chosenInstruments(parts, engine) {
+    const said = parts.filter(p => p.name === 'instruments');
+    if (!said.length) return null;
+    const named = said.length === 1 && said[0].filename === undefined && said[0].data.length <= INSTRUMENTS_MAX_BYTES ? instrumentsIn(said[0].data.toString('latin1')) : null;
+    if (!named || (named.length && engine !== 'mt3')) throw new ServiceError(422, 'bad_instruments', 'These instruments cannot be chosen for this file.');
+    return named.length ? named : null;
+}
+
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
     // Deletes a job's folder; one that could not be deleted now is tried again by the sweeper (L23t).
@@ -240,6 +253,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress, files: feedbackFiles.limits() },
             progress: true, // (L27: a running job says how far it is)
             refusals: true, // (L38c: the app says what it refused alone, POST /refused)
+            instruments: { names: INSTRUMENTS, max: MOST_INSTRUMENTS }, // (L41b: what a choice before mt3 can have)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
                 transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
                 basicpitch_per_audio_second: s.speed.basicpitchFactor },
@@ -292,6 +306,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const key = deviceOf(field('device')) ?? from; // (L28: the app before it sends none)
             const { category, files } = checkFiles(parts, s.limits);
             const engine = chooseEngine(category, asked);
+            const instruments = chosenInstruments(parts, engine);
             jobs.admit(key, from, sending() - 1); // again: the line may have grown during the upload
             const id = randomBytes(16).toString('base64url');
             dir = path.join(s.workDir, id);
@@ -309,7 +324,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 if (e.code === 'unsupported_format') e.format = formatOf(first);
                 throw e;
             });
-            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0 };
+            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0, instruments };
             const l = s.limits;
             if (category === 'audio') {
                 job.seconds = Number(p.seconds);
@@ -365,7 +380,9 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env() }),
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env(),
+                // (L41b: always said, so that nothing of the service's own environment stands for a choice)
+                INSTRUMENTS: job.instruments?.join(',') ?? '' }),
         });
         children.set(job, p);
         const began = readUsage();
@@ -424,6 +441,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                     job.resultBytes = bytes;
                     job.resultType = path.extname(result).slice(1);
                     job.resultName = job.resultName.replace(/\.[^.]+$/, '.' + job.resultType);
+                    if (job.instruments) job.choice = job.progress?.choice ?? { used: false };
                     jobs.finish(job, 'done');
                 } else {
                     const error = job.timedOut
@@ -444,6 +462,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const on = s.beats.for.includes(job.engine) && job.progress?.beats;
             if (on?.why && !NOT_THE_WEIGHTS.has(on.why)) void beats.open();
             log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}${wrote ? ` by ${wrote.by}${wrote.why ? ` (${better?.words.name}: ${wrote.why})` : ''}` : ''}` +
+                (job.choice ? `, instruments chosen (${job.choice.used ? 'used' : 'left aside'})` : '') +
                 (on ? `, rhythm by ${on.by}${on.why ? ` (${beats.words.name} ${on.why})` : ''}` : '') +
                 (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : '') +
                 (st?.container_peak_mb ? `; container peak ${st.container_peak_mb} MB, cpu ${st.container_cpu_pct}%, VPS available down to ${st.vps_available_min_mb} MB` : ''));

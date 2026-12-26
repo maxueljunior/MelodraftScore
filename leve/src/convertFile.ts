@@ -26,9 +26,10 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
+import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { pagesPicker, type PagesPicker } from './convertPages';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct, sentences } from './convertTexts';
@@ -80,6 +81,9 @@ interface Conversion {
   pages?: number;
   category: Category;
   source?: Source;
+  /** the instruments the person said play in it (item L41b), kept to choose again, and whether they went with the file */
+  instruments?: Instrument[];
+  toldInstruments?: boolean;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
   recorded?: boolean;
   /** where it goes, once chosen: for the events of item L28b, one when it begins and one when it ends */
@@ -151,6 +155,8 @@ let servicePageS = 20;
 let serviceTells = false;
 /** whether the service takes the file with what is written after "Bad", and for how long it keeps it (item L30) */
 let feedbackFiles: ReturnType<typeof feedbackFilesOf> = null;
+/** Item L41b: the instruments the service takes a choice of */
+let serviceInstruments: ReturnType<typeof instrumentsOf> = null;
 /** Item L38c: whether the service counts what is refused here */
 let serviceCounts = false;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
@@ -158,7 +164,7 @@ let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.15, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null; from?: FromPages } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; instruments?: Instrument[]; recorded?: boolean; seconds?: number | null; from?: FromPages } | null = null;
 /** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
  *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
 let picker: PagesPicker | null = null;
@@ -236,6 +242,7 @@ function readToday(body: unknown): void {
   today = todayFrom(body);
   serviceTells = tellsProgress(body);
   serviceCounts = countsRefusals(body);
+  serviceInstruments = instrumentsOf(body);
   feedbackFiles = feedbackFilesOf(body);
   const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
   const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
@@ -1223,6 +1230,7 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
       error.textContent = '';
       delete set.dataset.invalid;
       tell();
+      offer();
     });
     const text = document.createElement('span');
     const strong = document.createElement('strong');
@@ -1234,7 +1242,13 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
     label.append(input, text);
     list.append(label);
   }
-  set.append(legend, list, error, where);
+  // (item L41b: only for the program that can use it, and closed, out of the way of who just wants to convert)
+  const which = serviceInstruments && instrumentsPicker(now, serviceInstruments);
+  const offer = () => {
+    if (which) which.hidden = now.source !== 'other';
+  };
+  offer();
+  set.append(legend, list, error, ...(which ? [which] : []), where);
   return set;
 }
 
@@ -1481,7 +1495,7 @@ async function start(): Promise<void> {
     if (!going || chosen !== now || conversion) return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { ...going, category: now.category, source: now.source, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
+  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
   conversion = c;
   chosen = null;
   notice = null;
@@ -1537,6 +1551,9 @@ async function send(c: Conversion): Promise<void> {
   showProgress();
   const form = new FormData();
   if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
+  const chose = c.source === 'other' ? c.instruments?.filter((i) => serviceInstruments?.names.includes(i)) : undefined;
+  c.toldInstruments = !!chose?.length;
+  if (c.toldInstruments) form.append('instruments', chose!.join(','));
   form.append('device', deviceOfDay());
   for (const file of c.files) form.append('file', file, file.name);
   const upload = postForm('/jobs', form, (share) => {
@@ -1706,7 +1723,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
-  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded, from: c.from };
+  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, from: c.from };
   page = 'chosen';
   showProgress();
   if (dialog?.el.open) render();
@@ -1838,7 +1855,10 @@ async function openResult(c: Conversion): Promise<void> {
   if (opened) {
     if (c.from) keepRest(c.from);
     rate(eventKind(c), converterOf(c), { files: c.files, score: file, photo: c.category === 'image' });
-    if (c.category === 'audio') return;
+    if (c.category === 'audio') {
+      await tellChoice(c);
+      return;
+    }
     const xml = await file.text();
     if (c.category === 'image' && c.files.length > 1 && (await tellLeftOut(c, xml))) return;
     await tellMisread(c, xml);
@@ -1868,13 +1888,26 @@ async function tellLeftOut(c: Conversion, xml: string): Promise<boolean> {
   takeAgain(c);
   return true;
 }
+/** Item L41b: a choice of instruments the score could not follow, or that left notes with no place in it, is said, with the
+ *  audio chosen again to change it. */
+async function tellChoice(c: Conversion): Promise<void> {
+  if (!c.toldInstruments) return;
+  const { used, left_out: out = 0 } = c.job?.instruments ?? {};
+  if (used && !out) return;
+  const text = !used ? ct('insAside') : cn(c.instruments!.includes('drums') ? 'insOutOthers' : 'insOutDrums', out);
+  const answer = await ask(ct(used ? 'insOutT' : 'insAsideT'), text, [
+    { label: ct('insAgain'), value: 'again' },
+    { label: ct('ok'), value: 'ok', primary: true },
+  ]);
+  if (answer === 'again') takeAgain(c);
+}
 const pageList = (pages: number[]): string =>
   new Intl.ListFormat(langTag, { style: 'narrow', type: 'conjunction' }).format(pages.map((i) => ct('page', i + 1)));
 
-/** The photos chosen again, to take one of them anew. */
+/** The photos chosen again, to take one of them anew; or the audio, to choose its instruments. */
 function takeAgain(c: Conversion): void {
   if (conversion) return;
-  chosen = { files: c.files, category: c.category, name: c.name };
+  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded };
   page = 'chosen';
   render();
   dialog!.el.showModal();
