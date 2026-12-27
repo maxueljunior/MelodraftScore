@@ -3,7 +3,8 @@
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
 # L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; L42's, the
-# measures which do not fill their time, read again; and L43c's, the time signature a score goes on in):
+# measures which do not fill their time, read again; L43c's, the time signature a score goes on in; and L44's,
+# the measures left blank in one staff, and the two hands of a piano whose brace can't be seen):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -3201,6 +3202,384 @@ RELIEUR_L43C = [
 '''),
 ]
 
+# Item L44 (docs/LEVE-REGISTRO.md, L44): the staffs of a system have the same measures, and homr reads each one by itself.
+# (1) A measure left blank in one staff, with no rest printed: the reading has two bar lines in a row there, or only one,
+# and the staff went on a measure ahead of the others to the end of the score. The bar lines of the system, where they are
+# on the page, say how many measures there are; each measure read goes to its place, and one which is left over gets a
+# whole-measure rest, only if there is next to nothing on the paper there. (2) The two hands of a piano under voices, when the brace can't be
+# seen (there is none, or something is drawn over it): the bar lines go through both, and through no other two staffs.
+MARK_L44 = '# Melodraft L44'
+
+STAFFS_TOGETHER = r'''# Melodraft L44: the staffs of a system kept together (docs/LEVE-REGISTRO.md, L44)
+"""The staffs of a system kept together: a measure left blank in one of them, and the two hands of a piano without a brace."""
+
+import itertools
+
+import cv2
+import numpy as np
+
+from homr.model import BarLine, MultiStaff, Staff
+from homr.simple_logging import eprint
+from homr.staff_relations import _merge_grand_staff
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+THROUGH = 0.85  # how much of the way from one staff to the next a bar line which goes through both has ink
+APART = 2.0  # staff spaces within which two bar lines are the same one
+BLANK = 1.5  # staff spaces: the marks there may be in a blank measure, all together (a rest that was not read is as wide)
+MOST = 4.0  # and the most that they count for, as what is out of its place does
+CLEAR = 1.0  # by how much the best way to put the measures in their places has to be better than the next one
+SIGNS = 5.0  # staff spaces at the end of a measure where a clef for the next one may be, and the least a measure has
+
+
+def _bars(staff: Staff) -> list[float]:
+    """Where the bar lines of a staff are, from left to right."""
+    result: list[float] = []
+    for x in sorted(float(s.center[0]) for s in staff.symbols if isinstance(s, BarLine)):
+        if not result or x - result[-1] > APART * staff.average_unit_size:
+            result.append(x)
+    return result
+
+
+def _ink_down(gray: NDArray, top: tuple[float, float], bottom: tuple[float, float], unit: float) -> float:
+    """How much of the way between two points has ink, along the best straight line close to them."""
+    rows = np.arange(int(top[1]) + 2, int(bottom[1]) - 1)
+    if len(rows) < 2:  # noqa: PLR2004
+        return 0.0
+    share = (rows - rows[0]) / (rows[-1] - rows[0])
+    room = max(2, int(0.35 * unit))
+    across = np.arange(-4 * room, 4 * room + 1)
+    x = np.clip((top[0] + share * (bottom[0] - top[0])).round().astype(int)[:, None] + across, 0, gray.shape[1] - 1)
+    strip = gray[np.clip(rows, 0, gray.shape[0] - 1)[:, None], x].astype(float)
+    dark = strip < 0.75 * np.maximum(np.percentile(strip, 80, axis=1, keepdims=True), 1)
+    dark[:, 1:-1] = dark[:, 1:-1] | dark[:, :-2] | dark[:, 2:]
+    every, best = np.arange(len(rows)), 0.0
+    for first in range(-room, room + 1):
+        for last in range(-room, room + 1):
+            best = max(best, float(dark[every, (4 * room + first + share * (last - first)).round().astype(int)].mean()))
+    return best
+
+
+def _joined(upper: Staff, lower: Staff, gray: NDArray) -> bool | None:
+    """Whether the bar lines go on from one staff to the next: all of them, or most do not. None where that isn't clear."""
+    unit, below, seen = float(upper.average_unit_size), _bars(lower), []
+    for x in _bars(upper):
+        other = min(below, key=lambda one: abs(one - x), default=None)
+        ends = upper.get_at(x), None if other is None else lower.get_at(other)
+        if ends[0] is None or ends[1] is None or abs(other - x) > APART * unit:
+            continue
+        seen.append(_ink_down(gray, (x, ends[0].y[-1]), (other, ends[1].y[0]), unit) > THROUGH)
+    if len(seen) < 2:  # noqa: PLR2004
+        return None
+    return True if all(seen) else False if sum(seen) <= len(seen) / 2 else None
+
+
+def _ends_in_a_piano(row: MultiStaff, gray: NDArray) -> bool | None:
+    """Whether the bar lines go through the last two staffs of a system, and not through the ones above them."""
+    if row.staffs[-1].is_grandstaff:
+        return True
+    last = _joined(row.staffs[-2], row.staffs[-1], gray)
+    above = [_joined(a, b, gray) for a, b in zip(row.staffs[:-2], row.staffs[1:-1])]
+    if last is False or True in above:
+        return False
+    return None if last is None or None in above else True
+
+
+def join_piano_hands(staffs: list[MultiStaff], image: NDArray) -> list[MultiStaff]:
+    """
+    The two hands of a piano under one or more voices, when homr's model takes them for two staffs of the system because
+    their brace can't be seen: the bar lines go through both, and through no others, in every system of the page where
+    that is clear. (In a system of two staffs that says nothing: two instruments may have it so.)
+    """
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    single = [len(row.staffs) > 1 and not any(staff.is_grandstaff for staff in row.staffs) for row in staffs]
+    if not any(one and len(row.staffs) > 2 for one, row in zip(single, staffs)):  # noqa: PLR2004
+        return staffs
+    seen = [_ends_in_a_piano(row, gray) if len(row.staffs) > 1 else None for row in staffs]
+    clear = [s for s, row in zip(seen, staffs) if len(row.staffs) > 2]  # noqa: PLR2004
+    if True not in clear or False in seen:
+        return staffs
+    eprint("The bar lines go through the last two staffs of the systems, and no others: the hands of a piano")
+    return [
+        MultiStaff([*row.staffs[:-2], _merge_grand_staff(*row.staffs[-2:])], row.connections, row.certain) if one else row
+        for one, row in zip(single, staffs)
+    ]
+
+
+def _is_bar(rhythm: str) -> bool:
+    return "barline" in rhythm or "repeat" in rhythm
+
+
+def _is_played(rhythm: str) -> bool:
+    return rhythm.startswith(("note", "rest", "measureRest"))
+
+
+class _Measure:
+    """The symbols first to last (its bar line, if it has one) of a staff's reading."""
+
+    def __init__(self, first: int, last: int, symbols: list[EncodedSymbol]):
+        self.first, self.last = first, last
+        self.closed = _is_bar(symbols[last].rhythm)
+        played = [s.rhythm for s in symbols[first : last + 1] if _is_played(s.rhythm)]
+        self.count = 0 if not played else int(played[0][5:-1] or 1) if len(played) == 1 and played[0].endswith("m") else 1
+
+
+def _measures(symbols: list[EncodedSymbol]) -> list[_Measure]:
+    result, first = [], 0
+    for i, symbol in enumerate(symbols):
+        if _is_bar(symbol.rhythm) or i == len(symbols) - 1:
+            result.append(_Measure(first, i, symbols))
+            first = i + 1
+    return result
+
+
+class _Row:
+    """A staff of a system, its reading and where that is on the page."""
+
+    def __init__(self, staff: Staff, symbols: list[EncodedSymbol], lean: float):
+        self.staff, self.symbols, self.lean = staff, symbols, lean
+        self.unit = float(staff.average_unit_size) if not staff.is_grandstaff else float(
+            np.median([np.median(np.diff(p.y[:5])) for p in staff.grid])
+        )
+        self.measures = _measures(symbols)
+        self.count = sum(m.count for m in self.measures)
+
+    def level(self, x: float) -> float:
+        """x without the lean of the page: the same along a bar line through the whole system."""
+        point = min(self.staff.grid, key=lambda p: abs(p.x - x))
+        return x + self.lean * (point.y[0] + point.y[-1]) / 2
+
+
+def _lean(staffs: list[Staff]) -> float:
+    """How much the staff lines go down for each step to the right."""
+    return float(np.median([(s.grid[-1].y[0] - s.grid[0].y[0]) / max(1.0, s.grid[-1].x - s.grid[0].x) for s in staffs]))
+
+
+def _bar_lines(rows: list[_Row]) -> list[list[float | None]]:
+    """The bar lines of a system, each with where it is on every staff (None: not seen there); no line at its left end."""
+    unit, seen = rows[0].unit, sorted((row.level(x), i, x) for i, row in enumerate(rows) for x in _bars(row.staff))
+    lines: list[tuple[list[float], list[float | None]]] = []
+    for level, i, x in seen:
+        if not lines or level - float(np.mean(lines[-1][0])) > APART * unit:
+            lines.append(([], [None] * len(rows)))
+        lines[-1][0].append(level)
+        if lines[-1][1][i] is None:
+            lines[-1][1][i] = x
+    start = min(row.level(float(row.staff.grid[0].x)) for row in rows)
+    return [at for levels, at in lines if 2 * sum(x is not None for x in at) >= len(rows) and np.mean(levels) - start > 2 * APART * unit]
+
+
+def _ink(staff: Staff, unit: float, left: float, right: float, gray: NDArray) -> float:
+    """What there is between the lines of the staff from left to right, but for a clef or a sign at the end: how long it is."""
+    right -= max(0.8 * unit, min(SIGNS * unit, 0.35 * (right - left)))
+    left += 0.8 * unit
+    first, last = max(0, int(left)), min(gray.shape[1], int(right))
+    if last - first < 2 * unit:
+        return MOST
+    points = [p for p in staff.grid if left - 4 * unit <= p.x <= right + 4 * unit] or staff.grid
+    x, most, wide = np.arange(first, last), 0.0, int(8 * unit) | 1
+    for k in range(0, len(points[0].y), 5):  # (the staffs of a piano, one by one)
+        top = np.interp(x, [p.x for p in points], [p.y[k] for p in points]) - 0.5 * unit
+        bottom = np.interp(x, [p.x for p in points], [p.y[k + 4] for p in points]) + 0.5 * unit
+        start = max(0, int(top.min()))
+        strip = gray[start : int(bottom.max()) + 1, first:last]
+        if not strip.size:
+            return MOST
+        light = cv2.blur(np.percentile(strip, 80, axis=0)[None].astype(np.float32), (wide, 1))
+        dark = (strip < 0.75 * light).astype(np.uint8)
+        # the staff lines are longer than any note is wide
+        lines = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((1, int(2 * unit)), np.uint8))
+        dark[cv2.dilate(lines, np.ones((3, 3), np.uint8)) > 0] = 0
+        rows = np.arange(start, start + len(strip))[:, None]
+        dark[(rows < top) | (rows > bottom)] = 0
+        most = max(most, float((dark.sum(0) > 0.3 * unit).sum()) / unit)
+    return min(MOST, most)
+
+
+def _rest(grand: bool) -> list[EncodedSymbol]:
+    if not grand:
+        return [EncodedSymbol("measureRest", position="upper")]
+    return [EncodedSymbol("measureRest", position="upper"), EncodedSymbol("chord"), EncodedSymbol("measureRest", position="lower")]
+
+
+def _with_rests(row: _Row, blank: set[int]) -> list[EncodedSymbol]:
+    """The reading with a rest in each of its blank measures (by their place in the system)."""
+    result: list[EncodedSymbol] = []
+    grand, left, place = row.staff.is_grandstaff, set(blank), 0
+    for measure in row.measures:
+        symbols = row.symbols[measure.first : measure.last + 1]
+        signs = 0
+        # (the signs at the beginning stay there, but a clef only at that of the line: in others it is the next measure's)
+        begin = ("key", "time", "volta") if result else ("clef", "key", "time", "volta", "chord")
+        while signs < len(symbols) and symbols[signs].rhythm.startswith(begin):
+            signs += 1
+        if measure.count == 0:  # (homr writes nothing for a measure where it read only a bar line)
+            if place in left and measure.closed:
+                symbols[signs:signs] = _rest(grand)
+                left.remove(place)
+                place += 1
+            result.extend(symbols)
+            continue
+        result.extend(symbols[:signs])
+        while place in left:
+            result.extend([*_rest(grand), EncodedSymbol("barline")])
+            left.remove(place)
+            place += 1
+        result.extend(symbols[signs:])
+        place += measure.count
+        if left and not measure.closed:
+            result.append(EncodedSymbol("barline"))
+    for _ in left:
+        result.extend([*_rest(grand), EncodedSymbol("barline")])
+    return result
+
+
+def _after_signs(row: _Row) -> float:
+    """Where the first measure of the line begins, after its clef, key and time."""
+    start = result = float(row.staff.grid[0].x)
+    for i, symbol in enumerate(row.symbols):
+        if _is_played(symbol.rhythm):
+            result = min(result, max(start, (_place(row, i) or result) - row.unit))
+        if not symbol.rhythm.startswith(("clef", "key", "time", "chord")):
+            break
+        at = _place(row, i)
+        if at is not None and symbol.rhythm != "chord" and at - start < 4 * SIGNS * row.unit:
+            many = abs(int(symbol.rhythm.split("_")[1])) if symbol.rhythm.startswith("key") else 1
+            result = max(result, at + (many / 2 + 1) * row.unit)
+    return result
+
+
+def _off(row: _Row, measure: _Measure, left: float, right: float) -> float:
+    """How far what was read in a measure is from being between two bar lines, in staff spaces."""
+    symbols = row.symbols[measure.first : measure.last + 1]
+    played = [_place(row, measure.first + i) for i, s in enumerate(symbols) if _is_played(s.rhythm)]
+    x = [at for at in played if at is not None]
+    if not x:
+        return 0.0
+    middle = float(np.median(x))
+    result = min(MOST, max(left - middle, middle - right, 0.0) / row.unit)
+    end = _place(row, measure.last) if measure.closed else None
+    if end is not None:  # (homr looks a little to the left of a bar line)
+        result += min(MOST, abs(end + 1.5 * row.unit - right) / row.unit) / 2
+    return result
+
+
+def _places(row: _Row, edges: list[float], gray: NDArray) -> set[int] | None:
+    """
+    Which of the system's measures the row leaves blank: each of its measures goes to one of them, in order, by where it
+    was read, and the others are blank in the picture. None if that isn't clear.
+    """
+    size, played = len(edges) - 1, [m for m in row.measures if m.count]
+    if len(played) >= size or any(m.count > 1 for m in played):
+        return None
+    ink = [_ink(row.staff, row.unit, edges[k], edges[k + 1], gray) for k in range(size)]
+    ways = []
+    read = {k for k, m in enumerate(row.measures) if not m.count} if len(row.measures) == size else set()
+    for blank in itertools.combinations(range(size), size - len(played)):
+        rest = [k for k in range(size) if k not in blank]
+        cost = sum(_off(row, m, edges[k], edges[k + 1]) for m, k in zip(played, rest))
+        # (homr itself may have read a bar line after nothing there)
+        ways.append((cost + 2 * sum(ink[k] for k in blank) + (0 if set(blank) == read else CLEAR), blank))
+    ways.sort()
+    if max(ink[k] for k in ways[0][1]) > BLANK or (len(ways) > 1 and ways[1][0] - ways[0][0] < CLEAR):
+        return None
+    return set(ways[0][1])
+
+
+def _blank_by_the_page(rows: list[_Row], gray: NDArray) -> dict[int, set[int]]:
+    """The blank measures of each row, by the bar lines of the system."""
+    lines = _bar_lines(rows)
+    size = len(lines)
+    counts = {row.count for row in rows}
+    if min(counts) >= size or (max(counts) > size and size not in counts) or size > 12:  # noqa: PLR2004
+        return {}
+    found: dict[int, set[int]] = {}
+    for i, row in enumerate(rows):
+        if row.count < size:
+            near = [line[i] if line[i] is not None else next(x for x in line if x is not None) for line in lines]
+            places = _places(row, [_after_signs(row), *near], gray)
+            if places is not None:
+                found[i] = places
+    if size not in counts and len(found) < len(rows):
+        return {}
+    if len(found) == len(rows) and set.intersection(*found.values()):  # (no music at all there: no measure)
+        return {}
+    return found
+
+
+def _blank_by_the_reading(rows: list[_Row]) -> dict[int, set[int]]:
+    """Those where homr read two bar lines, far apart, and nothing between them, if all the other rows have one more there."""
+    result: dict[int, set[int]] = {}
+    for i, row in enumerate(rows):
+        others = {other.count for other in rows if other is not row}
+        if len(others) != 1 or row.count >= max(others):
+            continue
+        blank, place, before = set(), 0, None
+        for measure in row.measures:
+            at = _place(row, measure.last) if measure.closed else None
+            start = float(row.staff.grid[0].x) if before is None else before
+            if measure.count == 0 and at is not None and at - start > SIGNS * row.unit:
+                blank.add(place)
+                place += 1
+            place += measure.count
+            before = at if at is not None else before
+        if row.count + len(blank) == max(others):
+            result[i] = blank
+    return result
+
+
+def _place(row: _Row, index: int) -> float | None:
+    """Where a symbol is on the page, from left to right."""
+    symbol = row.symbols[index]
+    of = next((s.melodraft_of.staff for s in row.symbols if hasattr(s, "melodraft_of")), None)
+    looks = None if symbol.coordinates is None else np.asarray(symbol.coordinates, dtype=np.float64).reshape(-1)
+    if of is None or looks is None or not len(looks) or np.isnan(looks[0]) or len(of.grid) != len(row.staff.grid):
+        return None
+    return float(np.interp(looks[0], [p.x for p in of.grid], [p.x for p in row.staff.grid]))
+
+
+def fill_blank_measures(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> None:
+    """
+    A measure left blank, without a rest, is lost in the reading of its staff, and the staff would go on a measure ahead of
+    the others: it gets a rest. The readings are changed in place.
+    """
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    for system in systems:
+        if len(system) < 2:  # noqa: PLR2004
+            continue
+        lean = _lean([staff for staff, _ in system])
+        rows = [_Row(staff, symbols, lean) for staff, symbols in system]
+        blank = _blank_by_the_page(rows, gray) or _blank_by_the_reading(rows)
+        for i, places in blank.items():
+            eprint("Staff", i, "of a system has", rows[i].count, "measures, and these are blank:", sorted(places))
+            rows[i].symbols[:] = _with_rests(rows[i], places)
+'''
+
+STAFF_PARSING_L44 = [
+    ('from homr.system_repair import _layout\n',
+     'from homr.staffs_together import fill_blank_measures  # Melodraft L44\nfrom homr.system_repair import _layout\n'),
+    ('    def put_together() ->', '''    fill_blank_measures(  # Melodraft L44
+        [
+            [(row.staffs[k], results[(i, v)]) for k, v in enumerate(parts[i]) if (i, v) in results]
+            for i, row in enumerate(staffs)
+        ],
+        image,
+    )
+
+    def put_together() ->'''),
+    ('if symbol.rhythm.startswith(("note", "rest")) and not in_measure:',
+     'if symbol.rhythm.startswith(("note", "rest", "measureRest")) and not in_measure:  # Melodraft L44'),
+]
+
+MAIN_L44 = [
+    ('repair_systems(debug, group_staffs(single.predictions, staffs))  # Melodraft L23x: before the title', '''join_piano_hands(  # Melodraft L44
+        repair_systems(debug, group_staffs(single.predictions, staffs)),  # Melodraft L23x: before the title
+        single.predictions.preprocessed,
+    )'''),
+    ('from homr.system_repair import repair_systems\n',
+     'from homr.staffs_together import join_piano_hands  # Melodraft L44\nfrom homr.system_repair import repair_systems\n'),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -3253,6 +3632,9 @@ STEPS = [
     ('main.py', MARK_L42, MAIN_L42),
     ('main.py', MARK_L43C, MAIN_L43C),
     ('relieur.py', 'Melodraft L43c', RELIEUR_L43C),
+    ('staffs_together.py', MARK_L44, STAFFS_TOGETHER),
+    ('staff_parsing.py', MARK_L44, STAFF_PARSING_L44),
+    ('main.py', MARK_L44, MAIN_L44),
 ]
 
 

@@ -8098,3 +8098,76 @@ first guess is "nothing of the app", it now wins over a like word of the diction
 refused and 4 come as "the closest in Melodraft" (nothing in the dictionary, the model under 0.4). In the test sets of Portuguese, English, Spanish and French, that
 last case holds 18 of the 28 off-topic phrases still answered with options, and 121 of the 534 where the right function is among them: so they stay on screen.
 Besides, `ask-small.bin` and `ask-small-es.bin` are the same files.
+
+### L44: the staves of a system kept together (2026-12-27)
+
+The code: `STAFFS_TOGETHER`, `STAFF_PARSING_L44` and `MAIN_L44` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why:
+`docs/LEVE-REGISTRO.md`, L44. Before is homr as of L43c, in the service's container.
+
+Our own scores (`vazios_make.py`, `vazios_draw.mjs`): voices with a piano, or voices only (`choir`), with measures left blank; `struck`, a
+thick line drawn over the piano's brace; `bare`, no brace; `rests`, every rest printed. `pdf` is the engine's PDF, `scan` its pages as
+pictures at 200 dpi, `photo` the first page as a phone sees it. 6 files in each row. `dev` (seed 44) is what the rule was tuned on; `new` (seed 144)
+was read once, with the rule finished. The whole new homr read all of `new` and, of `dev`, `bare` and `struck`; the others of `dev`, and before in
+`new` for `blank`, `choir` and `rests`, are the recorded staves put together again (in the 42 files of `new` read both ways, the same numbers).
+Parts: files with the right parts and staves. Measures: files where every part has the score's number. Notes: % in the right measure of the right staff.
+
+| kind | form | dev: parts | measures | notes | new: parts | measures | notes |
+|---|---|---|---|---|---|---|---|
+| blank | pdf | 6 -> 6 | 0 -> 6 | 51.2 -> 99.5 | 6 -> 6 | 0 -> 5 | 66.0 -> 89.5 |
+| blank | scan | 6 -> 6 | 0 -> 6 | 51.1 -> 99.7 | 6 -> 6 | 0 -> 6 | 66.8 -> 100.0 |
+| blank | photo | 6 -> 6 | 1 -> 6 | 93.5 -> 100.0 | 6 -> 6 | 3 -> 6 | 94.8 -> 100.0 |
+| struck | scan | 3 -> 6 | 0 -> 6 | 52.4 -> 99.4 | 1 -> 6 | 0 -> 6 | 53.4 -> 100.0 |
+| struck | photo | 6 -> 6 | 0 -> 6 | 67.3 -> 100.0 | 1 -> 6 | 1 -> 6 | 75.6 -> 100.0 |
+| bare | pdf | 0 -> 6 | 0 -> 6 | 63.1 -> 98.4 | 0 -> 6 | 0 -> 5 | 62.3 -> 97.6 |
+| bare | photo | 0 -> 6 | 1 -> 6 | 84.5 -> 100.0 | 0 -> 6 | 0 -> 6 | 82.4 -> 100.0 |
+| choir | pdf | 6 -> 6 | 0 -> 5 | 67.9 -> 99.5 | 6 -> 6 | 0 -> 5 | 76.4 -> 97.2 |
+| choir | photo | 6 -> 6 | 2 -> 6 | 88.0 -> 99.7 | 6 -> 6 | 4 -> 6 | 99.1 -> 100.0 |
+| rests | pdf | 6 -> 6 | 6 -> 6 | 99.5 -> 99.5 | 6 -> 6 | 6 -> 6 | 98.9 -> 98.9 |
+| rests | photo | 6 -> 6 | 6 -> 6 | 100.0 -> 100.0 | 6 -> 6 | 6 -> 6 | 100.0 -> 100.0 |
+| **all** | 66 | 51 -> 66 | 16 -> 65 | 74.4 -> 99.6 | 44 -> 66 | 20 -> 63 | 79.6 -> 98.5 |
+
+No file is worse; 44 of `dev` and 42 of `new` are better. The four with a wrong count are misreadings, not blanks: a staff
+read only halfway (one in each set), two measures read as one, and a voice's staff that homr did not find. In `dev`, the systems whose staves differ go from 112 to 2 of 255.
+
+The sets that were there already (L42's 423 pages): the recorded staves put together by both, notes by `leitores_eval.py`, reading / in place, and
+pages better / same / worse. The MusicXML of the 423 is the same, byte for byte. The piano rule fires on none of them, run on their recorded
+systems. Of their 554 systems of two staves or more, 8 have staves which differ, and still do: a bar line lost or made up, not a blank (L44c).
+
+| set | pages | before | after | better / same / worse |
+|---|---|---|---|---|
+| case | 1 | 100.0 / 100.0 | 100.0 / 100.0 | 0 / 1 / 0 |
+| hymn | 5 | 99.3 / 99.3 | 99.3 / 99.3 | 0 / 5 / 0 |
+| photo | 7 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 7 / 0 |
+| book | 14 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 14 / 0 |
+| scan | 7 | 99.4 / 99.4 | 99.4 / 99.4 | 0 / 7 / 0 |
+| screen | 22 | 98.5 / 98.5 | 98.5 / 98.5 | 0 / 22 / 0 |
+| clean | 20 | 97.8 / 97.8 | 97.8 / 97.8 | 0 / 20 / 0 |
+| dim | 7 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 7 / 0 |
+| bend | 12 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 12 / 0 |
+| book112 | 10 | 97.8 / 97.8 | 97.8 / 97.8 | 0 / 10 / 0 |
+| deg | 12 | 96.9 / 96.9 | 96.9 / 96.9 | 0 / 12 / 0 |
+| dev | 26 | 98.3 / 96.8 | 98.3 / 96.8 | 0 / 26 / 0 |
+| hold | 56 | 97.7 / 96.7 | 97.7 / 96.7 | 0 / 56 / 0 |
+| bendhold | 26 | 93.6 / 84.0 | 93.6 / 84.0 | 0 / 26 / 0 |
+| v3 | 3 | 99.8 / 99.8 | 99.8 / 99.8 | 0 / 3 / 0 |
+| v4 | 5 | 100.0 / 100.0 | 100.0 / 100.0 | 0 / 5 / 0 |
+| e3 | 6 | 98.8 / 87.4 | 98.8 / 87.4 | 0 / 6 / 0 |
+| bl | 6 | 98.2 / 91.2 | 98.2 / 91.2 | 0 / 6 / 0 |
+| casev | 11 | 99.5 / 99.5 | 99.5 / 99.5 | 0 / 11 / 0 |
+| syndev | 36 | 99.3 / 99.3 | 99.3 / 99.3 | 0 / 36 / 0 |
+| synhold | 48 | 98.2 / 98.2 | 98.2 / 98.2 | 0 / 48 / 0 |
+| synoct | 9 | 93.9 / 93.9 | 93.9 / 93.9 | 0 / 9 / 0 |
+| synoct2 | 9 | 94.3 / 94.0 | 94.3 / 94.0 | 0 / 9 / 0 |
+| synthree | 19 | 92.8 / 92.3 | 92.8 / 92.3 | 0 / 19 / 0 |
+| ia | 26 | 94.3 / 77.0 | 94.3 / 77.0 | 0 / 26 / 0 |
+| ib | 20 | 90.8 / 79.9 | 90.8 / 79.9 | 0 / 20 / 0 |
+| **all** | 423 | 97.2 / 94.5 | 97.2 / 94.5 | 0 / 423 / 0 |
+
+L43c's long PDFs (`cordas`, `cordas2`, `dawn`, `graca` whole, and the first 10 of `goldberg`'s 119 pages; 61 pages), read by the whole new homr and
+put together by both: the same, byte for byte.
+
+How much of the way between two staves the bar lines have ink (2012 bars of grand staffs on the recorded pages): over 0.9 in 97.9%; between voices,
+close to 0. The slowest page: 0.2 s for the two hands. `homr.zip`: 274,133 to 280,186 bytes.
+
+In the app's own converter (Chrome, `homr-app-measure.mjs`), one file of `dev` of each kind, 2 pages each: `struck1` 105 s and 2193 MB at the peak (the
+first, with the 100 MB of models), `bare2` 97 s and 2060 MB, `blank3` 74 s and 1640 MB; all three with the parts, the measures and the notes right.

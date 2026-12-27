@@ -71,7 +71,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L44. O piano que se desencontra das vozes [Opus, high]**: um compasso vazio, sem pausa, some da pauta, e o resto toca um compasso antes; e a mão esquerda vira outra parte (registro, L44).
 - [ ] **L44b. As pausas de vários compassos [Opus, high]**: somem, e a parte sai com menos compassos (dois relatos; registro, L44).
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4; e os poucos 8va falsos que sobram (registro, L42).
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
@@ -85,6 +84,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila; e a parte que só aparece depois da 1ª página some (registro, L32 e L43c; um caso de usuário: L44).
+- [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: não por um compasso vazio, mas por uma barra que o homr perdeu ou inventou; 8 de 554 sistemas dos conjuntos (registro, L44).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas (e 2 sem barra); e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
