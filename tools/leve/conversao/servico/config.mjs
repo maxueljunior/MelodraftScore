@@ -146,6 +146,7 @@ export function settings(env = process.env) {
         // Item L34: Beat This! for the rhythm of the audios in BEATS_FOR ("voice", "piano", "others", with commas), with its
         // weights in dir, a volume (beats.mjs). The rest, and all of them when it is empty, have the rhythm of before, without a
         // new image. The voice and, since L23k5, the piano are on: no set of music got worse for them (docs/LEVE-REGISTRO.md).
+        // The others are off (L23k6): 17 sets of 20 get better and 3 get worse.
         beats: { ...beatsFor(env.BEATS_FOR ?? 'voice,piano'), dir: env.BEATS_DIR || '/beats', url: env.BEATS_URL || '', retryS: n('BEATS_RETRY_S', 60), timeoutS: n('BEATS_TIMEOUT_S', 1800) },
         // What went wrong, in the words of who rated a score "Bad" (L23g, feedback.mjs): kept in dir (a volume of
         // Coolify), up to perAddress a day for each address and perDay in all, maxBytes kept, for keepMonths. Read with

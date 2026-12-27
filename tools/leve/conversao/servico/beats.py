@@ -105,10 +105,11 @@ def hear(source):
             return None, type(e).__name__
 
 
-def place(source, midi, before=None, meter=True):
+def place(source, midi, before=None, meter=True, others=None):
     """The notes of the MIDI file put on the beats of the audio. Without the weights, or when it cannot be, `before` does what was
     done before L34 (None, for a piano: nothing). meter: with the meter and the bar lines of meter.py too (L23k5). Says which it
-    was, for the service's log."""
+    was, for the service's log. others: what hears the beats of before (mt3_run.find_beats), for the engines of every instrument:
+    those beats are then asked too (L23k6)."""
     import audio_in
 
     if not WEIGHTS and not before:
@@ -120,7 +121,7 @@ def place(source, midi, before=None, meter=True):
             import rhythm
 
             audio_in.say(step='write')
-            why = None if rhythm.on_beats(midi, midi, heard if meter else heard[0]) else 'no beats'
+            why = None if rhythm.on_beats(midi, midi, heard if meter else heard[0], before=others and others()) else 'no beats'
         except Exception as e:
             why = type(e).__name__
     if why and before:

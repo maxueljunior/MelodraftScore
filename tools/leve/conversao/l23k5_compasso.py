@@ -2,10 +2,11 @@
 # mt3_run.py) and the app's MIDI importer: l34_ritmo.py's measures, on its recordings and on new ones.
 #   python -I tools/leve/conversao/l23k5_compasso.py make <scores|asap|musicnet|voice> ...     the new music, <L23K5>/proof/items.json
 #   python -I tools/leve/conversao/l23k5_compasso.py beats                   what Beat This! and librosa say of each, once
-#   python -I tools/leve/conversao/l23k5_compasso.py run <before|l34|now> <seen|proof> <name> [set,...]      <L23K5>/out/<name>/
+#   python -I tools/leve/conversao/l23k5_compasso.py run <before|l34|now|k6> <seen|proof> <name> [set,...]      <L23K5>/out/<name>/
 #       before: the rhythm of before L34 (the piano as it was played); l34: L34's, for all; now: what the service writes, the
 #       voice as l34, the piano with the new meter, and the others with it on librosa's beats (--net: all three with the new
-#       meter on Beat This!'s)
+#       meter on Beat This!'s); k6: the same, with the others as BEATS_FOR=others has them since L23k6 (proof6 and dev6 are its
+#       music: l23k6_outros.py)
 #   python -I tools/leve/conversao/l23k5_compasso.py verdict <before> <after> [piano|voice|others]      each set, before>after, * a fall
 #   python -I tools/leve/conversao/l23k5_compasso.py kinds <before> <after> [piano|voice|others]        by meter, and the pickups
 # It runs with .cache/conversao/pyt. L23K5 is .cache/leve/l23k5. The network was taught by l23k5_treino.py.
@@ -40,6 +41,7 @@ import l23k5_treino as T  # noqa: E402
 import l34_ritmo as L  # noqa: E402
 
 CACHE, ROOT = L.CACHE, T.ROOT
+K6 = os.path.join(CACHE, 'leve', 'l23k6')  # (l23k6_outros.py's)
 OUT = os.path.join(ROOT, 'proof')
 METERS = [(2, 4), (3, 4), (4, 4), (6, 8), (9, 8), (12, 8)]
 MEASURES = ['steps', 'unit', 'figure', 'place', 'both', 'sound', 'sound+len', 'bar', 'bar+len', 'lined', 'metered', 'precision', 'recall', 'same size', 'right']
@@ -67,11 +69,12 @@ def keyboard(p):
     return all(not d and 0 <= (g or 0) < 8 for g, d, *_ in t) and p['src'] == 'pdmx' and len(t) <= 2
 
 
-def scores():
+def scores(kinds=('novo_piano', 'novo_outros'), used=()):
+    """used: the plain titles which are not to be taken again."""
     import soundfile
     found = [p for p in T.pieces('proof') if p['sig'] in METERS]
-    items, taken = [], set()
-    for kind, test in (('novo_piano', lambda p: keyboard(p) and np.mean(p['notes'][:, 2] < 55) > 0.1), ('novo_outros', lambda p: not keyboard(p) and len(set(p['notes'][:, 5])) > 1)):
+    items, taken = [], {(t, kind) for t in used for kind in kinds}
+    for kind, test in zip(kinds, (lambda p: keyboard(p) and np.mean(p['notes'][:, 2] < 55) > 0.1, lambda p: not keyboard(p) and len(set(p['notes'][:, 5])) > 1)):
         for sig in METERS:
             ways = sorted([p for p in found if p['sig'] == sig and test(p)], key=lambda p: key(p['id']))
             size = sig[0] * 4 / sig[1]
@@ -89,7 +92,7 @@ def scores():
             for p in picks:
                 rng = np.random.default_rng(int(key(p['id'])[:8], 16))
                 q = p
-                if kind == 'novo_piano':
+                if kind == kinds[0]:
                     q = {**p, 'notes': p['notes'].copy()}
                     q['notes'][:, 3] = 0
                 got = T.play(q, rng, seconds=45, begin=p['bars'][0])
@@ -102,7 +105,7 @@ def scores():
                 soundfile.write(wav, T.sound(got['events'], 'basic', 44100), 44100, subtype='PCM_16')
                 end = got['end'] + 1e-3
                 ref = save(f'{kind}/{name}', sig, [b for b in p['bars'] if b <= end], [(o, d, x) for o, d, x, g, dr, t in p['notes'] if not dr and o <= end])
-                items.append({'set': kind, 'name': name, 'what': 'piano' if kind == 'novo_piano' else 'others', 'audio': rel(wav), 'score': ref, 'sig': list(sig), 'pickup': bool(p['bars'][1] - p['bars'][0] < size - 0.01),
+                items.append({'set': kind, 'name': name, 'what': 'piano' if kind == kinds[0] else 'others', 'audio': rel(wav), 'score': ref, 'sig': list(sig), 'pickup': bool(p['bars'][1] - p['bars'][0] < size - 0.01),
                               'title': p['title'], 'composer': p['composer'], 'id': p['id'], 'src': p['src']})
             print(kind, sig, len(picks), 'of', len(ways), 'with pickup', up)
     return items
@@ -134,8 +137,12 @@ def asap():
     return items
 
 
-def musicnet():
-    import io, urllib.request, mido, soundfile
+MOST = {(2, 4): 9, (3, 4): 9, (4, 4): 6, (2, 2): 4, (6, 8): 9, (9, 8): 9, (12, 8): 9, (3, 8): 4}
+
+
+def musicnet(kind='novo_musicnet', what='others', want=MOST, used=(), left_out=lambda r: False):
+    """used: the works, (composer, composition, movement), which are not to be taken again."""
+    import urllib.request, mido, soundfile
     meta = {r['id']: r for r in csv.DictReader(open(os.path.join(ROOT, 'src', 'musicnet_metadata.csv'), encoding='utf-8'))}
     there = json.load(open(os.path.join(ROOT, 'musicnet', 'files.json')))
     groups = collections.defaultdict(list)
@@ -143,9 +150,12 @@ def musicnet():
         i = os.path.basename(f).split('_')[0]
         r = meta[i]
         where = next((w for w in ('test', 'train') if f'data/{w}/{i}.wav' in there), None)
-        if r['ensemble'] == 'Solo Piano' or not where:
+        if (r['ensemble'] == 'Solo Piano') != (what == 'piano') or not where or left_out(r):
             continue
-        m = mido.MidiFile(f)
+        try:
+            m = mido.MidiFile(f)
+        except OSError:  # (one of the piano's is not a MIDI)
+            continue
         ts = []
         for t in m.tracks:
             k = 0
@@ -159,8 +169,7 @@ def musicnet():
         main = ts[1][1:] if len(ts) > 1 and ts[1][0] < 4.01 else ts[0][1:]
         work = (r['composer'], r['composition'], r['movement'][:2])
         groups[main].append((key(i), i, where, ts, work))
-    items, works = [], set()
-    want = {(2, 4): 9, (3, 4): 9, (4, 4): 6, (2, 2): 4, (6, 8): 9, (9, 8): 9, (12, 8): 9, (3, 8): 4}
+    items, works = [], set(used)
     for sig, most in want.items():
         n = 0
         for _, i, where, ts, work in sorted(groups[sig]):
@@ -169,7 +178,7 @@ def musicnet():
             works.add(work)
             n += 1
             base = f'https://huggingface.co/datasets/DreamyWanderer/MusicNet/resolve/main/data/{where}/{i}'
-            wav = os.path.join(OUT, 'audio', 'novo_musicnet', i + '.wav')
+            wav = os.path.join(OUT, 'audio', kind, i + '.wav')
             os.makedirs(os.path.dirname(wav), exist_ok=True)
             label = os.path.join(ROOT, 'musicnet', i + '.csv')
             if not os.path.exists(label):
@@ -190,10 +199,10 @@ def musicnet():
                 now += ts[k][1] * 4 / ts[k][2]
             first = max(b for b in bars if b <= notes[0][0] + 1e-3)
             bars = [b for b in bars if b >= first - 1e-6]
-            ref = save('novo_musicnet/' + i, sig, bars, notes)
+            ref = save(f'{kind}/{i}', sig, bars, notes)
             r = meta[i]
-            items.append({'set': 'novo_musicnet', 'name': i, 'what': 'others', 'audio': rel(wav), 'score': ref, 'sig': list(sig), 'title': f"{r['composer']}: {r['composition']}, {r['movement']} ({r['ensemble']})"})
-        print('novo_musicnet', sig, n, 'of', len(groups[sig]), flush=True)
+            items.append({'set': kind, 'name': i, 'what': what, 'audio': rel(wav), 'score': ref, 'sig': list(sig), 'title': f"{r['composer']}: {r['composition']}, {r['movement']} ({r['ensemble']})"})
+        print(kind, sig, n, 'of', len(groups[sig]), flush=True)
     return items
 
 
@@ -202,8 +211,9 @@ ODD = {'en019', 'en030', 'en038', 'en040', 'en041'}  # O holy night, We wish you
 
 def voice():
     import mido, soundfile
+    kind, folder = 'novo_voz', os.path.join(ROOT, 'csd', 'CSD', 'english')
     items = []
-    for f in sorted(glob.glob(os.path.join(ROOT, 'csd', 'CSD', 'english', 'mid', '*a.mid'))):
+    for f in sorted(glob.glob(os.path.join(folder, 'mid', '*a.mid'))):
         name = os.path.basename(f)[:5]
         if name in ODD:
             continue
@@ -229,15 +239,13 @@ def voice():
             out.append((grid(s), max(0.25, grid(e) - grid(s)), p))
         size = sig[0] * 4 / sig[1]
         bars = [b * size for b in range(int(out[0][0] // size), int(out[-1][0] // size) + 1)]
-        raw = open(os.path.join(ROOT, 'csd', 'CSD', 'english', 'wav', name + 'a.wav'), 'rb').read()
-        at = raw.index(b'data') + 8
-        ch, sr = int.from_bytes(raw[22:24], 'little'), int.from_bytes(raw[24:28], 'little')
-        x = np.frombuffer(raw[at:at + (len(raw) - at) // (2 * ch) * 2 * ch], '<i2').reshape(-1, ch).mean(1) / 32768
-        wav = os.path.join(OUT, 'audio', 'novo_voz', name + '.wav')
+        x, sr = soundfile.read(os.path.join(folder, 'wav', name + 'a.wav'), dtype='int16', always_2d=True)
+        x = x.mean(1) / 32768
+        wav = os.path.join(OUT, 'audio', kind, name + '.wav')
         os.makedirs(os.path.dirname(wav), exist_ok=True)
         soundfile.write(wav, x[:60 * sr], sr, subtype='PCM_16')
-        items.append({'set': 'novo_voz', 'name': name, 'what': 'voice', 'audio': rel(wav), 'score': save('novo_voz/' + name, sig, bars, out), 'sig': list(sig), 'pickup': out[0][0] % size > 0.01})
-    print('novo_voz', len(items), collections.Counter(tuple(i['sig']) for i in items), 'with pickup', sum(i['pickup'] for i in items))
+        items.append({'set': kind, 'name': name, 'what': 'voice', 'audio': rel(wav), 'score': save(f'{kind}/{name}', sig, bars, out), 'sig': list(sig), 'pickup': out[0][0] % size > 0.01})
+    print(kind, len(items), collections.Counter(tuple(i['sig']) for i in items), 'with pickup', sum(i['pickup'] for i in items))
     return items
 
 
@@ -254,19 +262,21 @@ def make(parts):
 
 
 def beats_path(item, tracker):
+    if 'beats' in item:
+        return os.path.join(CACHE, item['beats'], tracker, item['set'], item['name'] + '.npz')
     if not item['set'].startswith('novo_'):
         return L.beats_path('fold' if tracker == 'net' and item['set'].startswith('asap_') else 'final0' if tracker == 'net' else 'librosa', item)
     return os.path.join(OUT, 'beats' if tracker == 'net' else 'librosa', *([('fold' if item['set'] == 'novo_asap' else 'final0')] if tracker == 'net' else []), item['set'], item['name'] + '.npz')
 
 
-def beats():
-    """ASAP's by the model of Beat This! which had not seen the piece."""
+def beats(which='proof', sets=None):
+    """ASAP's by the model of Beat This! which had not seen the piece (and RWC's: l23k6_outros.py)."""
     import librosa
 
     import mt3_run
 
     listener, folds = None, {}
-    for i in items_of('proof'):
+    for i in items_of(which, sets):
         path = beats_path(i, 'net')
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if not os.path.exists(path):
@@ -355,7 +365,8 @@ def measured(job):
 # ---------------------------------------------------------------- a run
 
 def items_of(which, sets=None):
-    return [i for i in json.load(open(os.path.join(L.L34 if which == 'seen' else OUT, 'items.json'))) if not sets or i['set'] in sets]
+    where = {'seen': L.L34, 'proof': OUT, 'proof6': os.path.join(K6, 'proof'), 'dev6': os.path.join(K6, 'dev')}[which]
+    return [i for i in json.load(open(os.path.join(where, 'items.json'))) if not sets or i['set'] in sets]
 
 
 def written(job):
@@ -371,7 +382,8 @@ def written(job):
     elif how != 'before':
         f = np.load(beats_path(item, 'net'))
         both = np.array([f['beat'], f['down']], float)
-        if rhythm.on_beats(source, target, both[0] if how == 'l34' or how == 'now' and item['what'] == 'voice' else both):
+        opinion = np.load(beats_path(item, 'librosa'))['beats'] if how == 'k6' and item['what'] == 'others' else None
+        if rhythm.on_beats(source, target, both[0] if how == 'l34' or how in ('now', 'k6') and item['what'] == 'voice' else both, before=opinion):
             return
         how = 'before'
     if how == 'before' and item['what'] == 'voice':
@@ -422,11 +434,11 @@ def kind_of(row):
 def kinds(before, after, what=None):
     a, b = rows_of(before, what), rows_of(after, what)
     groups = collections.defaultdict(list)
-    for i in items_of('proof'):
+    for i in (i for which in ('proof', 'proof6', 'dev6') for i in items_of(which)):
         k = i['set'], i['name']
         if k in b:
             bars = np.diff(json.load(open(os.path.join(CACHE, i['score']['path'])))['bars']) if i['score']['kind'] == 'piece' else L.reference(i).bars
-            for g in (i['set'], '%d/%d' % tuple(i['sig']) if i['sig'] else 'people, piano', 'pickup' if bars[0] < bars[1] - 0.01 else 'no pickup'):
+            for g in (i['set'], '%d/%d' % tuple(i['sig']) if i.get('sig') else 'people, piano', 'pickup' if bars[0] < bars[1] - 0.01 else 'no pickup'):
                 groups[g].append(k)
     names = ('exact', 'half', 'double', 'out')
     print(f'{"":16}{"n":>4}' + ''.join(f'{n:>12}' for n in names))

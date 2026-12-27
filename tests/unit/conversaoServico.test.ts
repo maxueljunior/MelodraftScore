@@ -1980,18 +1980,19 @@ sys.path.insert(0, 'tools/leve/conversao/servico')
 import audio_in, beats
 said, done = [], []
 audio_in.say = lambda **what: said.append(what)
-def place(weights, heard, fits):
+def place(weights, heard, fits, others=None):
     beats.WEIGHTS = weights
     beats.hear = lambda source: heard
-    def on_beats(source, target, scores):
+    def on_beats(source, target, scores, before=None):
         if isinstance(fits, Exception): raise fits
+        assert before == (others and others()) # (the beats of before, for the engines of every instrument: L23k6)
         assert scores == 'beats' # (of a voice, without the bar lines: L23k5)
         return fits
     sys.modules['rhythm'] = types.SimpleNamespace(on_beats=on_beats)
     del said[:], done[:]
-    beats.place('a.wav', 'a.mid', lambda: done.append('as before'), meter=False)
+    beats.place('a.wav', 'a.mid', lambda: done.append('as before'), meter=False, others=others)
     return [*said, *done]
-print(json.dumps([place('w', (['beats', 'lines'], None), True), place('', None, True), place('w', (None, 'killed 9'), True), place('w', (['beats', 'lines'], None), False), place('w', (['beats', 'lines'], None), ValueError('x'))]))
+print(json.dumps([place('w', (['beats', 'lines'], None), True), place('', None, True), place('w', (None, 'killed 9'), True), place('w', (['beats', 'lines'], None), False), place('w', (['beats', 'lines'], None), ValueError('x')), place('w', (['beats', 'lines'], None), True, lambda: [1, 2])]))
 del said[:]
 beats.WEIGHTS = ''
 beats.place('a.wav', 'a.mid')
@@ -2042,12 +2043,30 @@ def heard(count, lead, thirds=False):
     spans, (*_, pitch, level, drum) = [n[:2] for n in notes], [np.array(v) for v in zip(*notes)]
     say = lambda w: [w['count'], w['line'], bool(w['compound'])]
     return say(rhythm.choose(spans, beat, None, (pitch, level, drum, line))), say(rhythm.choose(spans, beat))
+def asked(count, lead, bpm, four, thirds=False):  # (L23k6: the beats of before L34, this fast, as a second opinion; none with 0)
+    total, notes = tune(count, lead, thirds)
+    beat, line = np.full((2, 50 * (total + 4)), -6.0)
+    beat[np.round(50 * (1 + 0.6 * np.arange(total))).astype(int)] = 1
+    spans, (*_, pitch, level, drum) = [n[:2] for n in notes], [np.array(v) for v in zip(*notes)]
+    way = rhythm.choose(spans, beat, None, (pitch, level, drum, line), (bpm and np.arange(1, 1 + 0.6 * total, 60 / bpm) if bpm else None, False, four))
+    return [round(way['bpm']), way['count'], way['line'], bool(way['compound'])]
 def before(count, lead):  # (on the beats of before L34, the first of them one before the music)
     total, notes = tune(count, lead)
     events = [(s, 0, types.SimpleNamespace(type=t, velocity=int(v), note=int(p), channel=0)) for a, z, p, v, _ in notes for s, t in ((a, 'note_on'), (z, 'note_off'))]
     return mt3_run.heard_lines(events, 1 + 0.6 * np.arange(-1, total), False, 4)
 out = {'waltz': heard(3, 0), 'waltz from its third beat': heard(3, 1), 'march from its fourth beat': heard(4, 1), 'nine eighths': heard(3, 0, True),
        'before: waltz from its third beat': before(3, 1), 'before: a measure begins the page': before(4, 3)}
+out['asked: waltz from its third beat'] = [asked(3, 1, bpm, 4) for bpm in (100, 200, 50, 0)] # (what is heard is plain)
+out['asked: nine eighths'] = asked(3, 0, 100, 4, True)
+def taken(bpm, lead, parts=(0, 0.5), compound=False): # which way comes first, when meter.py has it likelier than the one at 100 by lead
+    way = lambda name, bpm, parts, compound: {'name': name, 'bpm': bpm, 'compound': compound, 'nats': 1, 'times': np.arange(40) * 60 / bpm, 'places': np.array([b + p for b in range(16) for p in parts])}
+    said = np.full((2, 9), -9.0)
+    said[0, 6], said[1, 6] = 0, lead # (four beats, from the second one)
+    after = rhythm.after_before(said, [way('1', 100, (0, 0.5), False), way('1' if compound else 'x', bpm, parts, compound)], [(0, 1)], (np.arange(16) * 0.6, False, 4))
+    return int(after.max(1).argmax())
+out['taken'] = [taken(50, 3), taken(50, 5), taken(200, 1), taken(200, 2), taken(100, 2, (0, 1 / 3, 2 / 3), True), taken(100, 3, (0, 1 / 3, 2 / 3), True)]
+thirds = [{'name': '1', 'bpm': 80, 'compound': c, 'nats': 1, 'times': np.arange(40) * 0.75, 'places': np.array([b + p for b in range(16) for p in (0, 1 / 3, 2 / 3)])} for c in (False, True)]
+out['only thirds'] = int(rhythm.after_before(np.array([[0.0] * 9, [-6.0] * 9]), thirds, [(0, 1)], (None, False, 4)).max(1).argmax())
 meter.WEIGHTS = 'nowhere'
 meter.load.cache_clear()
 with contextlib.redirect_stderr(io.StringIO()) as said:
@@ -2067,6 +2086,7 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of th
       [beat, { beats: 'before', why: 'killed 9' }, 'as before'],
       [beat, write, { beats: 'before', why: 'no beats' }, 'as before'],
       [beat, write, { beats: 'before', why: 'ValueError' }, 'as before'],
+      [beat, write, { beats: 'beat_this' }],
     ]);
   });
 
@@ -2083,7 +2103,7 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of th
     });
   });
 
-  // Item L23k5
+  // Items L23k5 and L23k6
   it.skipIf(!numpy)('has the meter and the first bar line that were played, a pickup too, and the ones of before when they cannot be told', () => {
     expect(run(METER)).toEqual({
       waltz: [[3, 0, false], [4, 0, false]],
@@ -2093,6 +2113,12 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of th
       'before: waltz from its third beat': [3, 2],
       'before: a measure begins the page': null, // (as it is written anyway)
       'before: without the numbers': [null, 'the meter as before: FileNotFoundError'],
+      // L23k6: the beats of before are a second opinion. What the notes and Beat This! say plainly stays; another speed or another
+      // cut of the beat has to be likelier by more; and beats which are always in thirds are dotted ones
+      'asked: waltz from its third beat': [[100, 3, 1, false], [100, 3, 1, false], [100, 3, 1, false], [100, 3, 1, false]],
+      'asked: nine eighths': [100, 3, 0, true],
+      taken: [0, 1, 0, 1, 0, 1],
+      'only thirds': 1,
       // [the ticks left out, the meters of the file]: the pickup is a shorter measure, from its first note
       written: [
         [0, []],

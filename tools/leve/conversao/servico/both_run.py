@@ -181,7 +181,7 @@ def main(argv):
     audio_in.say(by=by, **({'why': why} if why else {}))
     if said:
         audio_in.say(**said)
-    beats.place(source, target, lambda: mt3_run.as_before(target, audio))
+    beats.place(source, target, lambda: mt3_run.as_before(target, audio), others=lambda: mt3_run.find_beats(audio))
     if out:
         try:
             choose.take_out(target, drums=out[0])

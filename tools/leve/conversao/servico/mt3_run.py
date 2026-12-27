@@ -398,6 +398,25 @@ def subdivision(spans, beats, near=0.05):
     return thirds, quarters, float(phase if phase < 0.5 else phase - 1)
 
 
+def beats_written(events, beats, grid=BEAT_GRID, meter=True):
+    """The beats on_beats writes the notes on, from the ones heard: (those beats, the parts of each one, whether it is in three,
+    how many a measure has). events: (seconds, track, message) as on_beats reads them."""
+    import numpy as np
+
+    beats, grid = beat_level(events, np.asarray(beats, dtype=float), grid)
+    count, compound = 4, False
+    if meter:
+        spans = note_spans(events)
+        count = bar_beats(spans, beats)
+        if grid == BEAT_GRID:  # (not when beat_level took every other beat: the beat is then a quarter)
+            thirds, quarters, phase = subdivision(spans, beats)
+            if thirds >= TERNARY_MIN and thirds >= TERNARY_RATIO * quarters:
+                # the beats onto the notes: a third of a beat leaves less room than an eighth (47.0 -> 47.2, 50.0 -> 50.4)
+                compound, grid = True, 3
+                beats = beats + phase * float(np.median(np.diff(beats)))
+    return beats, grid, compound, count
+
+
 def heard_lines(events, beats, compound, count):
     """Item L23k5: what the network of meter.py says of the meter on these beats, which stay (rhythm.lines_on): (the beats of a
     measure, one which begins a measure). None when that is what is written anyway, or when it cannot say.
@@ -456,17 +475,8 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True, lines=T
             # (the meter is on_beats' own since L23k4: note_seq and pretty_midi write a 4/4 that would come first)
             if not (msg.is_meta and msg.type in ('end_of_track', 'time_signature')):
                 events.append((t, ti, msg))
-    beats, grid = beat_level(events, np.asarray(beats, dtype=float), grid)
-    count, unit = 4, ppq  # beats in a measure, ticks of a beat
-    if meter:
-        spans = note_spans(events)
-        count = bar_beats(spans, beats)
-        if grid == BEAT_GRID:  # (not when beat_level took every other beat: the beat is then a quarter)
-            thirds, quarters, phase = subdivision(spans, beats)
-            if thirds >= TERNARY_MIN and thirds >= TERNARY_RATIO * quarters:
-                # the beats onto the notes: a third of a beat leaves less room than an eighth (47.0 -> 47.2, 50.0 -> 50.4)
-                unit, grid = ppq * 3 // 2, 3
-                beats = beats + phase * float(np.median(np.diff(beats)))
+    beats, grid, compound, count = beats_written(events, beats, grid, meter)
+    unit = ppq * 3 // 2 if compound else ppq  # ticks of a beat
     first, d0, d1 = beats[0], beats[1] - beats[0], beats[-1] - beats[-2]
     start = min([first] + [t for t, _, _ in events])
     before = int(np.ceil((first - start) / d0 - 1e-9)) if start < first else 0  # whole beats, so tick 0 is a beat
@@ -536,7 +546,7 @@ def main(argv):
     write_midi(ns, target)
     import beats
 
-    beats.place(source, target, lambda: as_before(target, audio))  # (L34)
+    beats.place(source, target, lambda: as_before(target, audio), others=lambda: find_beats(audio))  # (L34, L23k6)
     return 0
 
 

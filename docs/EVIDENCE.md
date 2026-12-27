@@ -7942,3 +7942,51 @@ drums > 1248 on those three, "left out 970"; only the drums > 970, "left out 124
 choice, byte by byte, and "aside".
 
 Size (Brotli 11): the Converter's own code 61.5 > 66.4 KB, downloaded when it is opened; the page's, unchanged.
+
+### L23k6: the other instruments on Beat This!'s beats, with the beats of before as a second opinion (2026-12-27)
+
+`l23k5_compasso.py` (`run now` > `run k6`), the measures as in L23k5; `better, worse`: the recordings which change by more than 2 on the
+mean of the first eleven. **Bold** where it falls. The code was fixed (sha256 of `rhythm.py` `e8f835ad...`) before the proof was measured,
+once: 152 new recordings (`l23k6_outros.py`; sha256 of `items.json` `9868bb5d...`). The other sets were known, and chose the rule; the four
+`r_` ones (RWC, L41's) had not been measured for the rhythm before. **Off**: three sets fall in L34's eleven (p6_lied, novas_demos,
+r_nova_banda), and classicos in `same size`.
+
+| set | n | steps | unit | figure | place | both | sound | sound+len | bar | bar+len | lined | metered | precision | recall | same size | right | better, worse |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| trechos | 52 | 69.6 > 83.5 | 81.6 > 94.2 | 68.2 > 79.3 | 11.1 > 62.3 | 8.4 > 57.1 | 49.0 > 71.8 | 38.2 > 61.8 | 48.7 > 71.5 | 36.8 > 61.3 | 39.4 > 66.8 | 44.6 > 74.6 | 21.5 > 73.8 | 15.3 > 72.4 | 50.0 > 73.1 | 3.8 > 53.8 | 39, 6 |
+| trechos2 | 49 | 70.7 > 88.3 | 84.7 > 95.9 | 69.5 > 82.4 | 10.7 > 57.4 | 8.8 > 53.0 | 50.9 > 71.5 | 38.6 > 60.5 | 50.5 > 71.1 | 37.2 > 60.0 | 40.6 > 69.0 | 44.7 > 74.8 | 17.8 > 68.3 | 15.0 > 62.8 | 53.1 > 75.5 | 4.1 > 51.0 | 36, 6 |
+| novos_trechos | 49 | 71.6 > 79.5 | 85.2 > 95.1 | 69.5 > 75.5 | 11.7 > 56.8 | 9.1 > 51.4 | 48.3 > 69.9 | 37.4 > 58.6 | 48.2 > 69.8 | 36.0 > 58.3 | 39.7 > 64.2 | 45.8 > 71.5 | 17.5 > 66.9 | 14.3 > 67.5 | 55.1 > 75.5 | 6.1 > 49.0 | 33, 7 |
+| demos | 4 | 51.4 > 64.0 | 67.3 > 83.1 | 44.2 > 51.3 | 18.7 > 59.1 | 9.0 > 47.6 | 57.0 > 60.4 | 38.6 > 45.7 | 53.5 > 57.5 | 31.6 > 43.6 | 38.6 > 45.7 | 34.8 > 45.7 | 26.8 > 79.3 | 25.3 > 79.5 | 75.0 > 100.0 | 0.0 > 50.0 | 3, 0 |
+| metais_reais | 10 | 52.7 > 63.8 | 60.6 > 78.8 | 35.9 > 43.1 | 8.1 > 16.6 | 4.0 > 13.2 | 38.2 > 40.8 | 21.6 > 26.6 | 32.9 > 34.7 | 17.0 > 21.4 | 24.5 > 27.1 | 28.0 > 30.7 | 15.0 > 26.4 | 19.5 > 42.1 | 50.0 > 50.0 | 0.0 > 10.0 | 9, 0 |
+| madeiras | 10 | 47.1 > 78.9 | 58.5 > 87.0 | 37.4 > 57.5 | 5.7 > 25.5 | 3.1 > 22.4 | 42.7 > 48.7 | 21.2 > 33.5 | 29.0 > 29.1 | 12.3 > 18.9 | 24.0 > 34.0 | 27.0 > 39.2 | 10.1 > 33.9 | 13.9 > 47.7 | 50.0 > 60.0 | 0.0 > 20.0 | 9, 1 |
+| orquestra | 20 | 13.7 > 23.0 | 36.7 > 50.6 | 14.5 > 21.0 | 5.9 > 24.3 | 1.8 > 11.5 | 26.5 > 35.0 | 9.5 > 15.0 | 27.3 > 35.7 | 8.3 > 11.5 | 10.7 > 15.9 | 8.6 > 15.3 | 28.9 > 67.5 | 29.0 > 68.7 | 20.0 > 45.0 | 0.0 > 25.0 | 15, 4 |
+| classicos | 12 | 13.0 > 32.0 | 32.5 > 43.6 | 11.4 > 19.7 | 5.7 > 15.6 | 1.4 > 7.6 | 23.0 > 32.6 | 8.6 > 12.6 | 23.3 > 31.6 | 8.5 > 12.4 | 9.0 > 13.4 | 10.5 > 16.2 | 22.5 > 42.3 | 34.4 > 49.3 | 66.7 > **50.0** | 0.0 > 0.0 | 8, 0 |
+| novas_demos | 5 | 27.5 > 31.1 | 48.3 > 54.4 | 21.3 > 22.4 | 5.8 > 25.1 | 0.9 > 13.4 | 24.7 > **23.5** | 12.3 > **10.8** | 26.6 > **25.1** | 13.8 > **12.0** | 15.8 > 16.1 | 15.8 > 16.1 | 17.2 > 45.5 | 20.5 > 53.6 | 100.0 > 100.0 | 0.0 > 0.0 | 3, 0 |
+| mistura | 20 | 54.0 > 76.8 | 64.6 > 88.8 | 41.5 > 57.9 | 4.6 > 22.8 | 1.5 > 19.1 | 43.2 > 48.7 | 24.4 > 32.4 | 34.2 > 36.7 | 17.7 > 24.1 | 27.2 > 33.2 | 31.7 > 39.1 | 11.4 > 30.5 | 11.6 > 43.1 | 45.0 > 50.0 | 0.0 > 15.0 | 16, 1 |
+| novo_outros | 60 | 42.3 > 56.7 | 60.9 > 75.2 | 29.7 > 36.8 | 9.4 > 36.2 | 5.2 > 23.9 | 34.3 > 50.0 | 15.5 > 28.1 | 32.9 > 45.1 | 15.2 > 26.3 | 17.5 > 30.9 | 21.0 > 35.1 | 24.3 > 58.0 | 24.9 > 63.7 | 31.7 > 60.0 | 1.7 > 33.3 | 40, 11 |
+| novo_musicnet | 49 | 24.6 > 36.1 | 47.9 > 63.4 | 17.1 > 24.1 | 9.7 > 19.9 | 3.1 > 9.1 | 26.7 > 28.8 | 3.6 > 5.9 | 25.4 > 28.0 | 3.6 > 5.5 | 3.8 > 6.3 | 4.7 > 8.9 | 24.3 > 47.9 | 20.9 > 40.4 | 30.6 > 38.8 | 0.0 > 10.2 | 24, 9 |
+| r_banda | 10 | 28.6 > 30.5 | 34.0 > 35.8 | 9.3 > 11.7 | 14.6 > 27.6 | 4.4 > 8.7 | 41.2 > 43.1 | 10.5 > 15.0 | 40.8 > 41.1 | 10.8 > 15.8 | 10.8 > 15.1 | 10.8 > 15.1 | 38.6 > 70.9 | 39.4 > 77.0 | 100.0 > 100.0 | 20.0 > 30.0 | 6, 2 |
+| r_classico | 12 | 17.0 > 32.7 | 33.0 > 41.8 | 8.7 > 19.6 | 4.5 > 19.6 | 0.5 > 5.5 | 31.9 > 39.7 | 6.7 > 13.1 | 31.9 > 38.3 | 6.4 > 13.1 | 7.9 > 13.5 | 7.9 > 13.2 | 28.6 > 63.4 | 17.9 > 43.1 | 41.7 > 58.3 | 0.0 > 25.0 | 8, 1 |
+| r_jazz | 11 | 19.2 > 19.9 | 26.5 > 30.6 | 8.0 > 10.5 | 3.9 > 22.4 | 0.2 > 6.0 | 43.9 > 45.9 | 7.8 > 11.7 | 39.6 > 39.9 | 6.6 > 10.4 | 9.1 > 12.3 | 8.6 > 12.1 | 14.2 > 70.2 | 19.2 > 67.0 | 72.7 > 72.7 | 0.0 > 36.4 | 6, 2 |
+| r_nova_banda | 10 | 29.8 > **29.0** | 36.4 > **34.7** | 14.5 > 16.5 | 13.4 > 27.4 | 3.8 > 11.8 | 41.9 > 46.7 | 14.3 > 20.2 | 42.6 > 46.8 | 14.3 > 20.0 | 16.3 > 20.4 | 17.5 > 20.4 | 34.7 > 70.3 | 34.3 > 71.8 | 90.0 > 100.0 | 10.0 > 30.0 | 5, 0 |
+| p6_outros (proof) | 52 | 51.2 > 59.8 | 63.3 > 77.3 | 37.7 > 42.5 | 10.7 > 44.3 | 6.8 > 33.2 | 36.3 > 53.5 | 19.4 > 35.6 | 34.5 > 50.3 | 18.7 > 35.4 | 21.6 > 36.7 | 29.2 > 40.3 | 22.1 > 67.9 | 19.6 > 67.3 | 36.5 > 57.7 | 1.9 > 42.3 | 33, 8 |
+| p6_musicnet (proof) | 40 | 39.8 > 52.7 | 53.1 > 66.9 | 27.1 > 32.4 | 11.7 > 33.1 | 4.7 > 16.6 | 34.3 > 47.7 | 4.7 > 7.8 | 34.0 > 46.1 | 4.7 > 7.3 | 4.9 > 8.3 | 5.5 > 10.6 | 28.3 > 58.0 | 25.1 > 51.9 | 55.0 > 67.5 | 5.0 > 15.0 | 29, 5 |
+| p6_rwc (proof) | 36 | 20.8 > 26.1 | 29.1 > 34.0 | 10.0 > 14.6 | 6.3 > 21.4 | 1.2 > 7.3 | 40.5 > 43.1 | 11.1 > 15.8 | 39.1 > 40.7 | 10.4 > 15.6 | 11.3 > 16.9 | 11.1 > 16.3 | 20.4 > 61.9 | 18.2 > 62.5 | 77.8 > 86.1 | 8.3 > 25.0 | 23, 4 |
+| p6_lied (proof) | 24 | 9.8 > **7.1** | 16.4 > **12.8** | 7.8 > **6.0** | 3.6 > 5.5 | 1.3 > 2.0 | 18.1 > 19.0 | 7.2 > **6.7** | 19.4 > 20.0 | 8.7 > **7.8** | 7.8 > **7.2** | 8.1 > **6.6** | 23.9 > 31.5 | 26.7 > 34.6 | 29.2 > 37.5 | 0.0 > 0.0 | 3, 7 |
+
+- The proof, 152: the eleven are better in 88 and worse in 24 (by more than 10: 52 and 6); `steps` 73 and 47, `figure` 65 and 34, `place` 103
+  and 13, `sound` 72 and 36, `recall` 116 and 19. `right`: 6 > 37, none of the 6 lost. `steps` from 50 or more to under 10 in four
+  recordings (24_pd_canaanamospilsbury, 34_pd_holdenwilliambilli, 34_pd_hurshathaekalyptus, 128_pd_5dandinisaria), and from under 10 to 50
+  or more in four.
+- The known, 383: better in 260 and worse in 50 (by more than 10: 176 and 13); `steps` 204 and 68; `right` 11 > 128, one lost. The worst:
+  bach_07 -41.3, bach_04 -35.5, m44_01 -27.5, 128_pd_bohmiensenvoyage -20.1, m68_05 -19.7, MusicNet 2148 -18.9.
+- By the page's meter, every bar line right in the proof: 2/4 0 > 10 (and 10 > 37 with every other one), 3/4 10 > 33, 4/4 6 > 38, 6/8 0 > 27,
+  9/8 0 > 25, 12/8 0 > 0 (5 pieces), 2/2 0 > 11; with a pickup 0 > 39, without 5 > 22; p6_lied 0 > 0.
+- The rule: `after_before` in `servico/rhythm.py`. Thousands of settings were tried on the known sets, and none left every set without a
+  fall. With no second opinion (L23k5's way, on the new grid) `demos` falls by up to 28.
+- With `BEATS_FOR=voice,piano` the 673 recordings of L34 and L23k5 come out byte for byte as before (340 others, 234 of the piano, 99 of the
+  voice), and the piano and the voice also with `others` on.
+- Time, 10 minutes of a band (ten recordings of r_banda in a row, 14,258 notes), a container of this computer with 4 processors: the
+  rhythm 5.1 s > 53.9 s (Beat This! 42.1, librosa 4.5, the rest 7.2); 609 MB in the process there was, 640 MB in Beat This!'s. The whole
+  conversion, with the two programs that listen, was not measured again.
+- Not done: the piano played by people (L23k7) and the voice (L23k8). p6_piano (48) and p6_mn_piano (47) were chosen, and nothing heard them.
