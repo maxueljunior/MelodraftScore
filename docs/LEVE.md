@@ -69,9 +69,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L23k7. A barra do piano tocado por gente [Opus, xhigh]**: fora do lugar em 7 de 10. A prova está separada e ninguém a ouviu: `p6_mn_piano` e `p6_piano` (registro, L23k6).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
+- [ ] **L23k7b. A batida do piano tocado por gente [Opus, xhigh]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 (coro e teclado) parecem largas demais, e o caso `Dawn`; provar em música nova (registro, L41); e o tempo que falta, que pula no primeiro trecho (L40c).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4; e os poucos 8va falsos que sobram (registro, L42).

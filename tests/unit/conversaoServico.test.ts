@@ -2080,6 +2080,50 @@ with contextlib.redirect_stderr(io.StringIO()) as said:
 out['written'] = [rhythm.signatures(*a) for a in ((0, 4, False, 0, 480), (0, 3, False, 0, 480), (1, 3, False, 0, 480), (1, 4, False, 240, 480), (1, 4, False, 160, 480), (1, 2, True, 480, 720), (3, 4, False, 360, 480))]
 print(json.dumps(out))
 `;
+// L23k7: a person holds the music for a beat, and Beat This! hears one beat too many there; or one is lost. In which measure the
+// bass of each measure is written (0, 1, 2... when every bar line is right), with PIANO_BARS on, with bars.npz away, and off;
+// and the likeliest way to count six beats, by bars.py, against all the ways there are, one by one
+const BARS = `
+import contextlib, io, itertools, json, os, sys
+import numpy as np
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import bars, rhythm
+os.environ['PIANO_BARS'] = '1'
+AIR = [72, 74, 76, 77, 79, 77, 76, 74, 72, 71, 72, 74]
+def held(count, more, lost, at=6):
+    clock, notes = lambda b: 1 + 0.6 * (b + (more if b >= at * count else 0)), []
+    beat, line = np.full((2, 50 * (12 * count + 6)), -6.0)
+    for b in range(12 * count):
+        k, chord = b % count, [(48, 64, 67), (53, 65, 69), (55, 65, 71), (48, 64, 67)][b // count % 4]
+        notes += [(clock(b), clock(b) + 1.16, chord[0] - 12, 85)] if k == 0 else [(clock(b), clock(b) + 0.54, p, 60) for p in chord[1:]]
+        notes += [(clock(b) + p, clock(b) + p + (0.54 if k == 0 else 0.28), AIR[(b * 2 + (p > 0)) % 12] + 3 * (k == 0), 84 if k == 0 else 74) for p in ([0] if k == 0 else [0, 0.3])]
+        if b != lost: beat[round(50 * clock(b))] = 4
+        if k == 0: line[round(50 * clock(b))] = 3
+    if more: beat[round(50 * (clock(at * count) - 0.6))] = 4
+    s, e, p, v = (np.array(x, float) for x in zip(*sorted(notes)))
+    way = rhythm.choose(list(zip(s, e)), beat, None, (p, v, p < 0, line))
+    return [way['count'], [round(float(x), 2) for x in ((way['starts'] - way['line']) / way['count'])[p < 48]]]
+out = {'held': held(4, 1, None), 'held, in three': held(3, 1, None), 'steady': held(4, 0, None)}
+rng = np.random.default_rng(3)
+places, breaks, opening = rng.normal(0, 2, (6, 9)), -np.abs(rng.normal(0, 2, (6, 2))), rng.normal(0, 1, 9)
+off = []
+for count in (2, 3, 4):
+    ways = {}
+    for first in range(count):
+        for kinds in itertools.product((0, 1, -1), repeat=5):
+            broken = [(t + 1, kind) for t, kind in enumerate(kinds) if kind]
+            ways[first, tuple(broken)] = bars.score(places, breaks, opening, count, first, broken)
+    first, broken = bars.path(places, breaks, opening, count)
+    off.append(max(ways.values()) - ways[first, tuple(broken)])
+out['the likeliest'] = bool(max(off) < 1e-9)
+bars.WEIGHTS = 'nowhere'
+bars.load.cache_clear()
+with contextlib.redirect_stderr(io.StringIO()) as said:
+    out['without the numbers'] = [held(4, 1, None), said.getvalue().strip()]
+    del os.environ['PIANO_BARS']
+    out['off'] = [held(4, 1, None), said.getvalue().count('\\n')]
+print(json.dumps(out))
+`;
 const numpy = spawnSync(python, ['-c', 'import numpy']).status === 0;
 
 describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of the audio (item L34)', () => {
@@ -2139,12 +2183,27 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of th
   });
 });
 
+describe.skipIf(!numpy)('the bar lines of a piano played by a person (item L23k7)', () => {
+  it('follow the music where the count of the beats breaks, with PIANO_BARS on, and are the ones of before when it is off or they cannot be told', () => {
+    const right = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const broken = right.map((x) => (x < 6 ? x - 0.25 : x)); // (one first bar line for the whole piece: a beat out until there)
+    expect(JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', BARS], { encoding: 'utf8' }))).toEqual({
+      held: [4, right],
+      'held, in three': [3, right],
+      steady: [4, right],
+      'the likeliest': true,
+      'without the numbers': [[4, broken], 'the bar lines as before: FileNotFoundError'],
+      off: [[4, broken], 1],
+    });
+  });
+});
+
 describe('the image GitHub builds', () => {
   it('has every file of the service, and homr changed before anything runs it', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'ymt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'beats.mjs', 'instruments.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'choose.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py', 'beats.py', 'rhythm.py', 'meter.py', 'meter.npz'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'beats.mjs', 'instruments.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'choose.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py', 'beats.py', 'rhythm.py', 'meter.py', 'meter.npz', 'bars.py', 'bars.npz'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too

@@ -7990,3 +7990,45 @@ r_nova_banda), and classicos in `same size`.
   rhythm 5.1 s > 53.9 s (Beat This! 42.1, librosa 4.5, the rest 7.2); 609 MB in the process there was, 640 MB in Beat This!'s. The whole
   conversion, with the two programs that listen, was not measured again.
 - Not done: the piano played by people (L23k7) and the voice (L23k8). p6_piano (48) and p6_mn_piano (47) were chosen, and nothing heard them.
+
+### L23k7: the bar lines of a piano played by a person, where the count of the beats breaks (2026-12-27)
+
+`l23k5_compasso.py run now` with `PIANO_BARS=0` (what is on the site, byte for byte) > `1`; the measures as in L23k5; `exact`, `out`: how many
+recordings (`kinds`); `better, worse`: the ones which change by more than 2 on the mean of the first eleven. **Bold** where it falls by more
+than 0.05. The code was fixed at 16:16 (sha256 of `bars.py` `21c6e7ae...`, `bars.npz` `e0ea0701...`, `rhythm.py` `0058b3fe...`) before the proof
+was measured, once: 95 new recordings, chosen in L23k6. The other sets were known, and chose the network and the margin. **Off**: four sets
+fall somewhere, by 0.6 at most.
+
+| set | n | steps | unit | figure | place | both | sound | sound+len | bar | bar+len | lined | metered | precision | recall | same size | right | exact | out | better, worse |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| asap_4 | 16 | 32.4 > 32.5 | 78.7 > 78.7 | 29.5 > 29.5 | 27.6 > 36.8 | 17.6 > 24.6 | 46.2 > 48.5 | 23.3 > 25.1 | 45.8 > 48.0 | 23.6 > 25.4 | 24.6 > 25.3 | 28.4 > 29.1 | 57.9 > 68.7 | 63.8 > 74.6 | 62.5 > 62.5 | 12.5 > 25.0 | 3 > 6 | 7 > 4 | 2, 0 |
+| asap_5 | 13 | 41.3 > 41.6 | 66.5 > 66.4 | 35.6 > 35.8 | 33.0 > 34.4 | 20.1 > 21.4 | 46.2 > **46.1** | 13.7 > 13.8 | 45.2 > **45.0** | 14.5 > 14.5 | 16.0 > 16.1 | 27.1 > **26.6** | 59.6 > 61.5 | 72.5 > 76.5 | 38.5 > 38.5 | 15.4 > 15.4 | 4 > 4 | 8 > 7 | 1, 0 |
+| asap_6 | 14 | 32.4 > 32.5 | 59.6 > 60.1 | 27.3 > 27.7 | 30.3 > 37.2 | 13.7 > 19.6 | 33.6 > 34.1 | 14.7 > 15.3 | 33.1 > 33.6 | 15.2 > 15.9 | 16.2 > 17.9 | 18.3 > 20.0 | 61.1 > 70.2 | 69.9 > 80.3 | 57.1 > 57.1 | 21.4 > 35.7 | 3 > 5 | 6 > 3 | 2, 0 |
+| rubato_piano | 6 | 87.3 > 87.6 | 87.3 > 87.6 | 62.5 > **62.3** | 74.6 > 86.7 | 50.5 > 60.7 | 63.9 > 69.2 | 44.5 > 48.8 | 63.2 > 68.4 | 43.5 > 47.8 | 46.2 > 50.5 | 46.2 > 50.5 | 82.1 > 95.3 | 84.9 > 98.3 | 100.0 > 100.0 | 66.7 > 83.3 | 4 > 5 | 2 > 0 | 1, 0 |
+| novo_asap | 67 | 48.4 > 48.4 | 72.6 > **72.5** | 41.7 > 41.8 | 28.1 > 31.2 | 19.0 > 21.3 | 40.8 > 42.4 | 20.4 > 21.1 | 40.3 > 41.9 | 20.7 > 21.4 | 21.1 > 21.8 | 33.4 > 33.7 | 48.7 > 54.1 | 55.3 > 61.5 | 49.3 > 49.3 | 11.9 > 17.9 | 9 > 13 | 46 > 37 | 7, 1 |
+| novo_piano | 54 | 72.6 > 72.6 | 89.3 > 89.4 | 53.9 > 53.9 | 43.8 > 44.6 | 31.9 > 32.0 | 62.9 > 63.4 | 41.5 > 41.6 | 62.4 > 62.7 | 43.0 > 43.2 | 44.6 > 44.7 | 50.6 > 50.6 | 60.0 > 60.9 | 59.8 > 60.7 | 68.5 > 68.5 | 35.2 > 35.2 | 22 > 22 | 26 > 26 | 1, 0 |
+| piano_a | 16 | 93.0 > 93.0 | 98.9 > 98.9 | 83.9 > 83.9 | 71.5 > 71.5 | 62.9 > 62.9 | 78.9 > 78.9 | 67.2 > 67.2 | 78.6 > 78.6 | 66.5 > 66.5 | 70.9 > 70.9 | 75.6 > 75.6 | 77.2 > 77.2 | 75.8 > 75.8 | 87.5 > 87.5 | 56.2 > 56.2 | 9 > 9 | 4 > 4 | 0, 0 |
+| piano_a_ruim | 16 | 99.2 > 99.2 | 99.2 > 99.2 | 88.6 > 88.6 | 83.5 > 83.5 | 75.1 > 75.1 | 84.9 > 84.9 | 74.9 > 74.9 | 84.8 > 84.8 | 74.5 > 74.5 | 78.6 > 78.6 | 80.7 > 80.7 | 89.0 > 89.0 | 87.1 > 87.1 | 87.5 > 87.5 | 75.0 > 75.0 | 12 > 12 | 2 > 2 | 0, 0 |
+| piano_b | 16 | 85.6 > 85.6 | 97.9 > 97.9 | 81.0 > 81.0 | 71.1 > 71.1 | 64.2 > 64.2 | 75.8 > 75.8 | 66.4 > 66.4 | 75.3 > 75.3 | 66.0 > 66.0 | 72.2 > 72.2 | 79.5 > 79.5 | 76.0 > 76.0 | 75.2 > 75.2 | 81.2 > 81.2 | 62.5 > 62.5 | 10 > 10 | 6 > 6 | 0, 0 |
+| piano_b_ruim | 16 | 98.3 > 98.3 | 98.3 > 98.3 | 89.3 > 89.3 | 85.3 > 85.3 | 78.0 > 78.0 | 87.2 > 87.2 | 77.9 > 77.9 | 86.9 > 86.9 | 77.3 > 77.3 | 80.1 > 80.1 | 89.0 > 89.0 | 89.2 > 89.2 | 87.1 > 87.1 | 87.5 > 87.5 | 81.2 > 81.2 | 13 > 13 | 2 > 2 | 0, 0 |
+| p6_mn_piano (proof) | 47 | 35.4 > 35.4 | 64.7 > **64.5** | 30.6 > 30.7 | 23.7 > 25.8 | 13.1 > 14.1 | 33.8 > **33.5** | 2.2 > 2.2 | 32.9 > **32.5** | 2.3 > 2.3 | 2.6 > 2.6 | 4.4 > 4.4 | 54.6 > 58.5 | 47.6 > 51.0 | 46.8 > 46.8 | 6.4 > 8.5 | 3 > 4 | 31 > 29 | 3, 1 |
+| p6_piano (proof) | 48 | 86.6 > 86.6 | 94.1 > 94.1 | 65.4 > 65.5 | 53.2 > 54.1 | 44.3 > 45.1 | 68.9 > 69.1 | 52.5 > 52.8 | 68.7 > 69.0 | 52.3 > 52.6 | 56.2 > 56.5 | 62.6 > 62.9 | 68.4 > 69.4 | 66.9 > 67.8 | 72.9 > 72.9 | 45.8 > 47.9 | 24 > 25 | 18 > 17 | 1, 0 |
+
+- The proof, 95: 13 change; `precision` and `recall` better in 8 and worse in 3, `place` 8 and 1. By recording, the mean of the eleven:
+  44_pd_doorbell +14.3, MusicNet 2443 +6.5, 2607 +2.9, 2488 +2.3; 2528 -2.0 (`sound` -13.0, `bar` -15.2), 2594 -1.2 (its bar lines 45 > 85).
+- The known, 234: 32 change; better by more than 2 in 14, worse in 1 (Schubert, Moment musical 1, -7.9; the next ones -1.0 and -0.8). The
+  best: Schubert D.733 no. 1 +26, Bach BWV 848 +22, Schubert Impromptu op. 142 no. 1 +20, Beethoven op. 78 +19.
+- `right`: 11 more (9 known, 2 of the proof), none lost; `exact` neither. The 116 known ones by people: exact 23 > 33, half 6 > 7, double
+  18 > 25, out 69 > 51. p6_mn_piano: exact 3 > 4, half 8 > 10, double 5 > 4, out 31 > 29.
+- The margin (`SURE`, nats, over meter.py's own reading), on the known sets: at 4 or less 14 falls or more, summing -42 or worse (whole
+  recordings of piano_a_ruim, m68_03 and m98_02, lose lines which were right); at 6 three (five by the whole path, the table above); at 8 as many, with about a third less gain. A
+  price on each break, or only the breaks which take a beat out, left one or two falls at best. No setting left none.
+- One network, 5 epochs. Three more by the last version of `l23k7_piano.py`, the last two with other weights in the loss (precision, recall and share exact on 500 played ones it was not
+  taught on, at a margin of 5): 68.5, 69.1, 36.0; 69.7, 70.4, 37.8; 69.4, 69.9, 38.0; as it is today, 62.5, 63.1, 27.0. On the known sets
+  they and the means of two to four gave as much or less, most with more falls.
+- Letting the network choose the beat and the count anew took the known recordings by people from 17 to 29% exact, but 44 cells fell. With
+  the best way and count for each, its bar lines would be exact in 60 of the 110 ASAP recordings (19 today): that is what is left (L23k7b).
+- The other instruments (535 recordings) and the voice (99) come out byte for byte as by the commit before, with `PIANO_BARS=1`; the piano (329)
+  with it off.
+- Time, 10 minutes of piano (ten recordings of asap_4 in a row, 4,208 notes), a container of this computer with 4 processors, twice each: the
+  rhythm 3.6, 3.6 s > 3.7, 3.8 s; 53 > 52 MB. Beat This! and Transkun do not change; the server was not measured.
