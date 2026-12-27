@@ -331,7 +331,199 @@ export default {
   guides: {
     heading: 'Singles',
     intro: 'Eine Frage pro Seite.',
+    plates: {
+      scan: {
+        label: 'Ein Foto einer Seite und die Partitur daraus, Takt für Takt',
+        photo: 'Foto',
+        score: 'Partitur',
+        again: 'Noch einmal lesen',
+        previous: 'Voriger Takt',
+        next: 'Nächster Takt',
+        bar: 'Takt {n} von {total}',
+        captionLead: 'Wählen Sie einen Takt, im Foto oder in der Partitur.',
+        caption:
+          'Er leuchtet in beiden auf, wie in der App. Das Foto der gedruckten Seite ist simuliert; die Partitur ist das, was die Konvertierung aus genau diesem Bild geschrieben hat, nicht korrigiert.',
+      },
+      audio: {
+        label: 'Eine Klavieraufnahme und die Partitur daraus',
+        play: 'Abspielen',
+        pause: 'Pause',
+        position: 'Position in der Aufnahme',
+        clock: '{now} von {total}',
+        captionLead: 'Drücken Sie „Abspielen“: Jede Note wird geschrieben, wenn sie erklingt.',
+        caption:
+          'Die Aufnahme ist ein Menuett von Petzold, gespielt vom Klavier der App; die Partitur ist das, was die Konvertierung aus genau dieser Datei geschrieben hat, nicht korrigiert.',
+      },
+      online: {
+        label: 'Ein Notensystem und ein Klavier zum Ausprobieren',
+        hear: 'Anhören',
+        stop: 'Stopp',
+        again: 'Neu beginnen',
+        keys: 'Klaviertasten',
+        written: '{note}: Note {n} von {total}',
+        names: ['C', 'D', 'E', 'F', 'G', 'A', 'H'],
+        captionLead: 'Drücken Sie die Tasten und schreiben Sie.',
+        caption:
+          'Nach der ersten Taste gehen auch die Buchstaben A bis G Ihrer Tastatur; B steht dabei für das H. Die blassen Noten sind die „Ode an die Freude“: Folgen Sie ihnen oder schreiben Sie Ihre eigene Musik. Das ganze Programm ist einen Klick entfernt.',
+      },
+    },
     pages: {
+      scan: {
+        title: 'PDF oder Foto in Noten umwandeln, kostenlos | Melodraft',
+        description:
+          'Aus einem PDF oder Foto gedruckter Noten wird mit KI eine Partitur zum Bearbeiten, Abspielen und Exportieren als MusicXML, im Browser. Kostenlos, ohne Anmeldung.',
+        heading: 'Aus PDF oder Foto werden Noten',
+        lead: 'Die KI liest die gedruckte Seite und schreibt die Noten, bereit zum Prüfen, Abspielen und Ändern.',
+        link: 'PDF oder Foto in Noten umwandeln',
+        facts: [
+          { term: 'Nimmt', value: 'PDF, JPG, PNG' },
+          { term: 'Ergibt', value: 'Partitur zum Bearbeiten' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Melodraft nach der Konvertierung eines Fotos von „Für Elise“: die Partitur in der Mitte, daneben das Foto im Bereich für das Original, und derselbe Takt in beiden markiert.',
+          caption: 'In der App: die Partitur, daneben das Original, und ein Takt, in beiden markiert.',
+        },
+        entries: [
+          {
+            heading: 'So geht es',
+            steps: [
+              'Öffnen Sie Melodraft und drücken Sie „Eine Datei umwandeln“.',
+              'Drücken Sie „Auswählen“ und nehmen Sie ein PDF oder bis zu 10 Fotos der Seiten. Auf dem Handy öffnet „Foto aufnehmen“ die Kamera.',
+              'Drücken Sie „Konvertieren“. Die Partitur öffnet sich in einem neuen Tab, mit dem Original daneben.',
+            ],
+          },
+          {
+            heading: 'Mit der Seite vergleichen',
+            body: [
+              'Einige Noten trifft die KI falsch. Wählen Sie einen Takt in der Partitur oder im Original aus, und er ist in beiden markiert: So findet sich ein Fehler schnell. Korrigieren Sie ihn an Ort und Stelle und hören Sie sich das Ergebnis an.',
+            ],
+          },
+          {
+            heading: 'Was sie liest',
+            body: [
+              'Gedruckte Noten: Noten und Pausen, Schlüssel, Vorzeichen und Taktart, den Titel und ein gedrucktes Tempo. Liedtext liest sie noch nicht, den tippen Sie selbst ein.',
+              'Für ein gutes Foto: die ganze Seite, gerade von oben, bei gutem Licht. Das Foto eines Bildschirms gelingt schlechter als das eines Blatts.',
+            ],
+          },
+          {
+            heading: 'Wohin Ihre Datei geht',
+            body: [
+              'An den Konvertierungsdienst von Melodraft. Dort wird sie nach der Konvertierung gelöscht, es sei denn, Sie senden sie uns, um bei der Verbesserung zu helfen. Sie trainiert keine KI. In Chrome und Edge auf einem Computer kann ein Foto oder ein PDF stattdessen im Browser konvertiert werden.',
+              'Es gibt kein Konto und nichts zu bezahlen, nur eine Grenze für Konvertierungen pro Tag.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Wie wird aus einem PDF eine MusicXML-Datei?',
+          a: 'Konvertieren Sie das PDF, prüfen Sie die Partitur, drücken Sie „Export“ und wählen Sie MusicXML. Im selben Fenster gibt es sie auch als MIDI, MP3 oder sauberes PDF.',
+        },
+      },
+      audio: {
+        title: 'Audio in Noten umwandeln mit KI, kostenlos | Melodraft',
+        description:
+          'Aus einer Aufnahme von Klavier, Gesang oder anderen Instrumenten werden mit KI Noten zum Bearbeiten, im Browser. MP3, WAV oder FLAC. Kostenlos, ohne Anmeldung.',
+        heading: 'Aus Audio werden Noten',
+        lead: 'Die KI hört die Aufnahme und schreibt die Noten: ein erster Entwurf zum Korrigieren, Abspielen und Drucken.',
+        link: 'Audio in Noten umwandeln',
+        facts: [
+          { term: 'Nimmt', value: 'MP3, WAV, FLAC' },
+          { term: 'Länge', value: 'Bis 10 min' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Das Fenster von Melodraft, das Audio in Noten umwandelt: die gewählte Datei und zur Frage, was im Audio zu hören ist, drei Antworten: Klavier, Gesang und andere Instrumente.',
+          caption: 'In der App: die Datei und was darin zu hören ist.',
+        },
+        entries: [
+          {
+            heading: 'So geht es',
+            steps: [
+              'Öffnen Sie Melodraft und drücken Sie „Eine Datei umwandeln“.',
+              'Drücken Sie „Auswählen“ und nehmen Sie eine MP3-, WAV- oder FLAC-Datei von höchstens 10 Minuten.',
+              'Sagen Sie, was darin zu hören ist, „Klavier“, „Gesang“ oder „Andere Instrumente“, und drücken Sie „Konvertieren“. Die Partitur öffnet sich in einem neuen Tab.',
+            ],
+          },
+          {
+            heading: 'Was am besten gelingt',
+            body: [
+              'Klavier ist am genauesten und ergibt Klaviernoten. Gesang meint eine Person, die allein singt, ohne Begleitung.',
+              'Andere Instrumente bekommen je ein System: Streicher, Bläser, ein Chor oder eine Band. Je weniger es sind, desto besser das Ergebnis.',
+            ],
+          },
+          {
+            heading: 'Ein Entwurf, nicht das letzte Wort',
+            body: [
+              'Die Konvertierung von Audio ist eine Beta, und einige Noten und Rhythmen trifft die KI falsch. Die Partitur öffnet sich in einem vollwertigen Programm: Hören Sie sie an, vergleichen Sie sie mit der Aufnahme und korrigieren Sie, was nötig ist.',
+              'Wenn alles stimmt, drucken Sie sie oder exportieren Sie sie als PDF, MusicXML oder MIDI.',
+            ],
+          },
+          {
+            heading: 'Wohin Ihre Datei geht',
+            body: [
+              'An den Konvertierungsdienst von Melodraft. Dort wird sie nach der Konvertierung gelöscht, es sei denn, Sie senden sie uns, um bei der Verbesserung zu helfen. Sie trainiert keine KI.',
+              'Es gibt kein Konto und nichts zu bezahlen, nur eine Grenze für Konvertierungen pro Tag.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Kann ich ein YouTube-Video in Noten umwandeln?',
+          a: 'Einen Link zum Einfügen gibt es nicht. Nehmen Sie eine Audiodatei, die Sie schon haben, oder in Chrome oder Edge auf einem Computer „Tab aufnehmen“: Damit nehmen Sie den Ton des Tabs auf, in dem das Video läuft.',
+        },
+      },
+      online: {
+        title: 'Noten online schreiben, kostenlos, ohne Konto | Melodraft',
+        description:
+          'Noten online schreiben in einem vollwertigen Notensatzprogramm: Noten, Liedtext, Akkorde, Stimmen und Wiedergabe, im Browser. Kostenlos, ohne Installation.',
+        heading: 'Noten online schreiben',
+        lead: 'Probieren Sie es gleich hier. Danach öffnen Sie das ganze Programm: kostenlos und ohne Konto.',
+        link: 'Noten online schreiben',
+        facts: [
+          { term: 'Läuft', value: 'Im Browser' },
+          { term: 'Speichert', value: '.mscz' },
+          { term: 'Preis', value: 'Kostenlos' },
+          { term: 'Anmeldung', value: 'Keine' },
+        ],
+        figure: {
+          alt: 'Melodraft mit den ersten Noten der „Ode an die Freude“ in einer neuen Partitur: die Leiste mit den Notenwerten, die Paletten und das Notensystem mit dem Eingabecursor.',
+          caption: 'Dieselben ersten Noten, in der App.',
+        },
+        entries: [
+          {
+            heading: 'Ihre erste Partitur',
+            steps: [
+              'Öffnen Sie Melodraft und drücken Sie „Neue Partitur“. Wählen Sie eine Vorlage oder Ihre Instrumente.',
+              'Drücken Sie N, wählen Sie einen Notenwert und tippen Sie die Noten, A bis G; B steht für das H. Auf Handy oder Tablet tippen Sie auf die Buchstaben.',
+              'Starten Sie die Wiedergabe und hören Sie zu.',
+            ],
+          },
+          {
+            heading: 'Ein vollwertiges Programm',
+            body: [
+              'N-tolen, Dynamik, Liedtext, Akkordsymbole, Tabulatur und Stimmen, mit Wiedergabe und Mischpult. Melodraft ist aus dem Quellcode von MuseScore Studio 4.7.6 gebaut, mit denselben Menüs und Tastenkürzeln.',
+              'Neu im Notensatz? Ein Leitfaden von etwa fünf Minuten führt Sie durch Ihre erste Partitur, direkt in der App.',
+            ],
+          },
+          {
+            heading: 'Ihre Musik bleibt bei Ihnen',
+            body: [
+              'Was Sie schreiben, bleibt auf Ihrem Gerät: Nichts wird hochgeladen. Speichern Sie es als .mscz, drucken Sie es oder exportieren Sie es als PDF, MusicXML, MIDI oder MP3.',
+            ],
+          },
+          {
+            heading: 'Auf jedem Bildschirm',
+            body: [
+              'Es ist dasselbe Programm auf Computer, Tablet und Handy. Der erste Besuch lädt etwa 5 MB, die Klänge beim ersten Abspielen etwa 11 MB mehr.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Gibt es eine Grenze für Partituren?',
+          a: 'Nein. Die Partituren sind Dateien auf Ihrem eigenen Gerät, Sie schreiben also so viele, wie Sie möchten. Melodraft ist kostenlos und Open Source, und es gibt kein Konto anzulegen.',
+        },
+      },
       mscz: {
         title: '.mscz-Datei im Browser öffnen, kostenlos | Melodraft',
         description:

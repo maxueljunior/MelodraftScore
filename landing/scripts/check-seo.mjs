@@ -36,6 +36,9 @@ const LANG_TAGS = { en: 'en', 'pt-br': 'pt-BR', es: 'es', fr: 'fr', de: 'de', ja
 const PAGES = ['', 'open-source', 'privacy', 'cookie-policy'];
 // The guide pages (tasks L40 and L41).
 const GUIDES = [
+  'pdf-photo-to-sheet-music',
+  'audio-to-sheet-music',
+  'write-sheet-music-online',
   'open-mscz-file',
   'sheet-music-editor-chromebook',
   'sheet-music-editor-ipad-tablet',

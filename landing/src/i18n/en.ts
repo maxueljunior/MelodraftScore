@@ -348,7 +348,198 @@ const en = {
   guides: {
     heading: 'Singles',
     intro: 'One question to a page.',
+    plates: {
+      scan: {
+        label: 'A photo of a page and the score made from it, bar by bar',
+        photo: 'Photo',
+        score: 'Score',
+        again: 'Read it again',
+        previous: 'Previous bar',
+        next: 'Next bar',
+        bar: 'Bar {n} of {total}',
+        captionLead: 'Choose a bar in the photo or in the score.',
+        caption:
+          'It lights up in both, as in the app. The photo of a printed page is simulated; the score is what the Converter wrote from that very picture, not corrected.',
+      },
+      audio: {
+        label: 'A piano recording and the score made from it',
+        play: 'Play',
+        pause: 'Pause',
+        position: 'Position in the recording',
+        clock: '{now} of {total}',
+        captionLead: 'Press play: each note is written as you hear it.',
+        caption:
+          'The recording is a minuet by Petzold, played by the app’s own piano; the score is what the Converter wrote from that very file, not corrected.',
+      },
+      online: {
+        label: 'A staff and a piano to try',
+        hear: 'Hear it',
+        stop: 'Stop',
+        again: 'Start again',
+        keys: 'Piano keys',
+        written: '{note}: note {n} of {total}',
+        captionLead: 'Press the keys and write.',
+        caption:
+          'After the first key, the letters A to G on your keyboard work too. The pale notes are “Ode to Joy”: follow them, or write your own. The full editor is one click away.',
+      },
+    },
     pages: {
+      scan: {
+        title: 'PDF or photo to editable sheet music, free | Melodraft',
+        description:
+          'Turn a PDF or a photo of printed sheet music into a score you can edit, play and export to MusicXML, with AI, in your browser. Free, no sign-up.',
+        heading: 'PDF or photo to sheet music',
+        lead: 'The AI reads the printed page and writes the notes, ready to check, play and change.',
+        link: 'Turn a PDF or photo into a score',
+        facts: [
+          { term: 'Takes', value: 'PDF, JPG, PNG' },
+          { term: 'Gives', value: 'A score to edit' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'Melodraft after converting a photo of “Für Elise”: the score in the middle, the photo beside it in the Original panel, and the same bar marked in both.',
+          caption: 'In the app: the score, the original beside it, and one bar marked in both.',
+        },
+        entries: [
+          {
+            heading: 'How to convert it',
+            steps: [
+              'Open Melodraft and press “Convert a file”.',
+              'Press “Select” and choose a PDF, or up to 10 photos of the pages. On a phone, “Take a photo” opens the camera.',
+              'Press “Convert”. The score opens in a new tab, with the original beside it.',
+            ],
+          },
+          {
+            heading: 'Check it against the page',
+            body: [
+              'The AI gets some notes wrong. Select a bar in the score or in the original and it is marked in both, so a mistake is easy to find. Correct it right there, and press play to hear the result.',
+            ],
+          },
+          {
+            heading: 'What it reads',
+            body: [
+              'Printed scores: the notes and rests, the clefs, the key and time signatures, the title and a printed tempo. It does not read lyrics yet, so you type those in.',
+              'For a good photo, get the whole page in, from right above, in good light. A photo of a screen comes out worse than one of paper.',
+            ],
+          },
+          {
+            heading: 'Where your file goes',
+            body: [
+              'To Melodraft’s conversion service, where it is deleted once converted, unless you choose to send it to us to help improve it. It trains no AI. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
+              'There is no account and nothing to pay, only a limit of conversions per day.',
+            ],
+          },
+        ],
+        question: {
+          q: 'How do I turn a PDF into MusicXML?',
+          a: 'Convert the PDF, check the score, then press “Export” and choose MusicXML. From the same window, the score also goes out as MIDI, MP3 or a clean PDF.',
+        },
+      },
+      audio: {
+        title: 'Audio to sheet music with AI, free | Melodraft',
+        description:
+          'Turn a piano recording, a voice or other instruments into sheet music you can edit, with AI, in your browser. MP3, WAV or FLAC. Free, no sign-up.',
+        heading: 'Turn a recording into sheet music',
+        lead: 'The AI listens to it and writes the notes: a first draft to correct, play and print.',
+        link: 'Turn audio into sheet music',
+        facts: [
+          { term: 'Takes', value: 'MP3, WAV, FLAC' },
+          { term: 'Length', value: 'Up to 10 min' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'The Convert audio to score window of Melodraft: the file chosen and, under “What plays in this audio?”, three answers: Piano, Voice and Other instruments.',
+          caption: 'In the app: the file, and what plays in it.',
+        },
+        entries: [
+          {
+            heading: 'How to convert it',
+            steps: [
+              'Open Melodraft and press “Convert a file”.',
+              'Press “Select” and choose an MP3, WAV or FLAC file of up to 10 minutes.',
+              'Say what plays in it, “Piano”, “Voice” or “Other instruments”, and press “Convert”. The score opens in a new tab.',
+            ],
+          },
+          {
+            heading: 'What comes out best',
+            body: [
+              'Piano is the most accurate, and comes out as a piano score. Voice is for one person singing alone, without accompaniment.',
+              'Other instruments get one staff each: strings, winds, a choir or a band. The fewer there are, the better it comes out.',
+            ],
+          },
+          {
+            heading: 'A draft, not the last word',
+            body: [
+              'Converting audio is a beta, and the AI gets some notes and rhythms wrong. The score opens in a full editor: listen to it, compare it with the recording and correct what you need.',
+              'When it is right, print it or export it as PDF, MusicXML or MIDI.',
+            ],
+          },
+          {
+            heading: 'Where your file goes',
+            body: [
+              'To Melodraft’s conversion service, where it is deleted once converted, unless you choose to send it to us to help improve it. It trains no AI.',
+              'There is no account and nothing to pay, only a limit of conversions per day.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Can I turn a YouTube video into sheet music?',
+          a: 'There is no link to paste. Choose an audio file you already have or, in Chrome or Edge on a computer, use “Record a tab” to record the sound of the tab where the video plays.',
+        },
+      },
+      online: {
+        title: 'Write sheet music online, free, no sign-up | Melodraft',
+        description:
+          'Write sheet music online in a full score editor: notes, lyrics, chords, parts and playback, in your browser. Free, no sign-up, nothing to install.',
+        heading: 'Write sheet music online',
+        lead: 'Try it right here. Then open the full editor: free, with no account.',
+        link: 'Write sheet music online',
+        facts: [
+          { term: 'Runs in', value: 'The browser' },
+          { term: 'Saves', value: '.mscz' },
+          { term: 'Price', value: 'Free' },
+          { term: 'Sign-up', value: 'None' },
+        ],
+        figure: {
+          alt: 'Melodraft writing the first notes of “Ode to Joy” in a new score: the toolbar with the durations, the palettes, and the staff with the input cursor.',
+          caption: 'The same first notes, in the app.',
+        },
+        entries: [
+          {
+            heading: 'Your first score',
+            steps: [
+              'Open Melodraft and press “New score”. Choose a template, or your instruments.',
+              'Press N, choose a duration and type the notes, A to G. On a phone or a tablet, tap the letters.',
+              'Press play to hear it.',
+            ],
+          },
+          {
+            heading: 'A full editor',
+            body: [
+              'Tuplets, dynamics, lyrics, chord symbols, tablature and parts, with playback and a mixer. Melodraft is built from the source code of MuseScore Studio 4.7.6, and the menus and shortcuts are the same.',
+              'New to notation? A guide of about five minutes takes you through your first score, in the app itself.',
+            ],
+          },
+          {
+            heading: 'Your music stays yours',
+            body: [
+              'What you write stays on your device: nothing is uploaded. Save it as .mscz, print it, or export it as PDF, MusicXML, MIDI or MP3.',
+            ],
+          },
+          {
+            heading: 'On any screen',
+            body: [
+              'It is the same editor on a computer, a tablet and a phone. The first visit downloads about 5 MB, and the sounds about 11 MB more on the first play.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Is there a limit of scores?',
+          a: 'No. The scores are files on your own device, so you write as many as you like. Melodraft is free and open source, and there is no account to create.',
+        },
+      },
       mscz: {
         title: 'Open a .mscz file in your browser, free | Melodraft',
         description:

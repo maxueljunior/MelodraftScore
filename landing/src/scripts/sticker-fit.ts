@@ -86,6 +86,10 @@ function fit(el: HTMLElement) {
   if (fits(el)) return;
   el.dataset.loose = '';
   shrink(el, LEAST);
+  // Where it was the verb that asked for that size (the German UMWANDELN on the smallest stamp), the phrases now have the
+  // room to stay whole.
+  delete el.dataset.loose;
+  if (!fits(el)) el.dataset.loose = '';
 }
 
 const faces = [...document.querySelectorAll<HTMLElement>('.sticker, .stamp')];

@@ -1,7 +1,9 @@
 // The focus rings against what they are drawn on (docs/LANDING.md, task L30; WCAG 1.4.11 and 2.4.7).
 // Expects `npm run preview` (port 4321) running in landing/, or a server that answers an unknown address with the
 // 404 page (the Docker image). Run from the repository root:
-//   node landing/scripts/check-focus.mjs [base url] [locale,locale,...] [out dir for crops]
+//   node landing/scripts/check-focus.mjs [base url] [locale,locale,...] [out dir for crops, or -] [page,page,...]
+// A whole language takes minutes: name the pages ("home", or a guide's address) to run it in parts. Each page's problems
+// are printed under it, and all of them again at the end.
 // On the five pages (home, open-source, privacy, cookie-policy, and the 404 at an address that does not exist) and the guides, at 1440 x 900 and
 // 390 x 844, it Tabs through every focusable element and, for each one, takes the screen around it focused and again
 // with the focus taken away (and given back). The pixels that differ are the ring (in as many tones as it has: the
@@ -24,7 +26,8 @@ const { PNG } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle'
 
 const base = process.argv[2] ?? 'http://localhost:4321';
 const locales = (process.argv[3] ?? 'en,pt-br,es,fr,de,ja,zh-cn').split(',');
-const out = process.argv[4] ? resolve(process.argv[4]) : null;
+const out = process.argv[4] && process.argv[4] !== '-' ? resolve(process.argv[4]) : null;
+const only = process.argv[5]?.split(',');
 if (out) mkdirSync(out, { recursive: true });
 const pre = (l) => (l === 'en' ? '/' : `/${l}/`);
 
@@ -178,7 +181,8 @@ async function run(page, stem, { pulled = false } = {}) {
 
 for (const vp of VIEWPORTS) {
   for (const l of locales) {
-    for (const p of [...PAGES, ...GUIDE_PAGES]) {
+    for (const p of [...PAGES, ...GUIDE_PAGES].filter((p) => !only || only.includes(p.name))) {
+      const before = problems.length;
       const context = await browser.newContext({ ...vp, deviceScaleFactor: 1 });
       const page = await context.newPage();
       page.on('pageerror', (e) => problems.push(`${vp.name} ${l} ${p.name}: page error ${e.message}`));
@@ -197,13 +201,13 @@ for (const vp of VIEWPORTS) {
         await run(page, `${stem} pulled`, { pulled: true });
         extra = ' + pulled';
       }
-      console.log(`${stem}: ${count} focusable${extra}`);
+      console.log(`${stem}: ${count} focusable${extra}${problems.length > before ? `\n  ${problems.slice(before).join('\n  ')}` : ', ok'}`);
       await context.close();
     }
   }
 }
 // Reduced motion: the app already out, the clip buttons in the page's own order.
-for (const l of locales.filter((l) => ['en', 'de', 'ja'].includes(l))) {
+for (const l of locales.filter((l) => ['en', 'de', 'ja'].includes(l) && (!only || only.includes('home')))) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.route(/melodraft\.com/, (route) => route.abort());

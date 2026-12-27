@@ -1,0 +1,58 @@
+---
+// The live plate of the "write online" guide (task L69): a staff and a piano, to write the first notes before opening
+// anything. The pale notes are "Ode to Joy"; every key pressed prints the next one, with the app's own piano. After
+// 21st.dev's Keys (a piano that plays with the pointer, a glide, touch and the computer's keyboard), written for Astro.
+// Moved by scripts/plate-pen.ts; the staff is drawn by scripts/pen-staff.ts.
+import type { PenPlateText } from '../../i18n/guides';
+import sounds from '../../assets/plates/keys.mp3?url';
+import { HIGHEST, LOWEST, isSharp, letterOf, nameOf, staffSvg } from '../../scripts/pen-staff';
+
+interface Props {
+  text: PenPlateText;
+}
+const { text } = Astro.props;
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const whites = Array.from({ length: HIGHEST - LOWEST + 1 }, (_, i) => LOWEST + i).filter((midi) => !isSharp(midi));
+/** The key's name in this language, under the letter that types it, where they differ (Do under C; in German, H under B). */
+const small = (midi: number) => {
+  const name = text.names?.[LETTERS.indexOf(letterOf(midi))];
+  return name === letterOf(midi) ? undefined : name;
+};
+---
+
+<div class="lp lp--pen" data-plate-pen data-src={sounds} data-written={text.written} data-names={text.names?.join('|')} role="group" aria-label={text.label}>
+  <div class="lp__deck">
+    <button class="lp__pill" type="button" data-hear data-label-play={text.hear} data-label-pause={text.stop} aria-label={text.hear} hidden>
+      <svg class="lp__play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8v14.4L17 10z"></path></svg>
+      <svg class="lp__pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z"></path></svg>
+      <span data-label>{text.hear}</span>
+    </button>
+    <button class="lp__plain" type="button" data-again aria-label={text.again} hidden>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-2-4.7M15 1.8v4h-4"></path></svg>
+      <span>{text.again}</span>
+    </button>
+  </div>
+  <div class="lp__score" data-sheet>
+    <Fragment set:html={staffSvg('wide')} />
+    <Fragment set:html={staffSvg('narrow')} />
+  </div>
+  <div class="pen__keys" role="group" aria-label={text.keys} data-keys>
+    {
+      whites.map((midi, i) => (
+        <span class="pen__key">
+          <button class="pen__white" type="button" data-midi={midi} tabindex={i ? -1 : 0} aria-label={nameOf(midi, text.names)} disabled>
+            <span aria-hidden="true">{letterOf(midi)}{small(midi) && <small>{small(midi)}</small>}</span>
+          </button>
+          {midi < HIGHEST && isSharp(midi + 1) && (
+            <button class="pen__black" type="button" data-midi={midi + 1} tabindex="-1" aria-label={nameOf(midi + 1, text.names)} disabled />
+          )}
+        </span>
+      ))
+    }
+  </div>
+  <p class="sr-only" role="status" data-said></p>
+</div>
+
+<script>
+  import '../../scripts/plate-pen';
+</script>
