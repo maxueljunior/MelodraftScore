@@ -46,6 +46,9 @@ Mudar ou reiniciar o serviço perde as conversões em andamento e as da fila: co
   - **Conferir:** `/limits` traz `"instruments":{"names":[...],"max":15}`; sem isso, o app nem mostra a escolha.
   - No log: `instruments chosen (used)`, ou `(left aside)`: nada do que foi ouvido servia, ou deu erro (a linha `the choice left aside: <o erro>`), e a partitura saiu como sem escolha. O log não diz quais foram.
   - **Voltar atrás:** a imagem anterior; o app esconde a escolha sozinho.
+- **O PDF longo inteiro (L43c).** O app manda 10 páginas de cada vez e junta as partes no aparelho; para o serviço, cada pedaço é uma conversão comum, no fim da fila e na conta do dia do aparelho. Do segundo pedaço em diante o app manda `times` ("6/8,6/8,-": o compasso em que cada parte ficou), e o homr continua nele em vez de adivinhar; outra coisa nesse campo é recusada (422 `bad_times`). Não há variável nova.
+  - **Conferir:** `/limits` traz `"continues":true`; sem isso, o app não manda `times`, e na emenda deixa de lado o compasso que o homr adivinhou.
+  - **Voltar atrás:** a imagem anterior; o app novo funciona com ela.
 - **O ritmo do áudio (L34).** O Beat This! diz onde estão as batidas, e `rhythm.py` escolhe as figuras. Só para o que estiver em `BEATS_FOR`: `voice` e `piano` (o padrão, desde o L23k5) e `others`, com vírgulas. O resto sai com as batidas de antes.
   - **O compasso e a primeira barra (L23k5)** vêm de uma rede pequena nossa, dentro da imagem (`meter.py` e `meter.npz`, 250 KB; sem download): também nas batidas de antes, dos outros instrumentos. Se ela falhar, o log diz `the meter as before: <o erro>` e a partitura sai como antes, byte a byte.
   - Os pesos (MIT, 77 MiB) não estão na imagem nem no repositório, pelo mesmo motivo dos do YourMT3+. O serviço os baixa sozinho, uma vez, dos autores (cloud.cp.jku.at) para o volume `beats`, e só os usa se o sha256 bater (`beats.mjs`).

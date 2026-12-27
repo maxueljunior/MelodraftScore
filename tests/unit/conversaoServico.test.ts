@@ -524,6 +524,40 @@ describe('the service', { timeout: 30_000 }, () => {
     }
   });
 
+  it('tells homr the meter a conversion goes on in, written only as a meter, and reads no title then (L43c)', async () => {
+    const own = process.env.HOMR_TIMES;
+    process.env.HOMR_TIMES = '7/8'; // (a value of the service's own environment is no one's)
+    try {
+      const t = await start({ DAILY_JOBS: '100' });
+      expect((await (await t.call('/limits')).json()).continues).toBe(true);
+      let n = 0;
+      const ask = async (page: string, engine: string, ...said: (string | Blob)[]) => {
+        const from = `203.0.113.${++n}`;
+        const form = new FormData();
+        form.append('engine', engine);
+        for (const s of said) typeof s === 'string' ? form.append('times', s) : form.append('times', s, 'a.pdf');
+        form.append('file', new Blob([new Uint8Array(engine === 'homr' ? pdf(page) : wav(page))]), 'a');
+        const r = await t.call('/jobs', { method: 'POST', body: form, from });
+        const body = await r.json();
+        if (r.status !== 202) return [r.status, body.error];
+        await t.until(body.id, from, ['done']);
+        return /env="([^"]*)"/.exec(await (await t.call(`/jobs/${body.id}/result`, { from })).text())?.[1];
+      };
+      expect(await ask('env=HOMR_TIMES', 'homr')).toBe('');
+      expect(await ask('env=HOMR_TIMES', 'homr', '6/8,-,12/16')).toBe('6/8,-,12/16');
+      expect(await ask('env=HOMR_TITLE', 'homr')).toBe('1');
+      expect(await ask('env=HOMR_TITLE', 'homr', '4/4')).toBe('0');
+      const no = [422, 'bad_times'];
+      for (const bad of ['', '6/8,', ',', '6', '6/8;rm -rf /', '6/8\n', ' 6/8', '123/4', '../..', '4/4,'.repeat(200) + '4/4']) expect(await ask('', 'homr', bad)).toEqual(no);
+      expect(await ask('', 'homr', '6/8', '6/8')).toEqual(no);
+      expect(await ask('', 'homr', new Blob(['6/8']))).toEqual(no);
+      expect(await ask('', 'mt3', '6/8')).toEqual(no);
+    } finally {
+      if (own === undefined) delete process.env.HOMR_TIMES;
+      else process.env.HOMR_TIMES = own;
+    }
+  });
+
   it('reads the instruments chosen each once, in the order of the list, at most fifteen and the drums (L41b)', () => {
     expect(instrumentsIn('')).toEqual([]);
     expect(instrumentsIn('drums,violin,violin')).toEqual(['violin', 'drums']);

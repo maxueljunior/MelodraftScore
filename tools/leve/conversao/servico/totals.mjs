@@ -37,7 +37,7 @@ export function refusal(code) {
 }
 /** Item L38: the codes of the refusals that are `arquivo` (files.mjs and server.mjs); another counts as `outro`. */
 export const FILE_CODES = ['no_file', 'too_many_parts', 'body_too_large', 'unsupported_format', 'mixed_file_types', 'multiple_pdf_files',
-    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine', 'bad_instruments',
+    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine', 'bad_instruments', 'bad_times',
     'invalid_file', 'too_many_pages', 'image_too_large', 'too_long'];
 /** Item L43d: how a sending broke (files.mjs's and server.mjs's `why`): nothing in it, no part, a part cut or wrong, fewer bytes
  *  than its own Content-Length or closed in the middle, a file with another size than the app said, no form at all, too slow. */

@@ -1356,7 +1356,7 @@ test.describe('light version', () => {
     await expect(requirements).toHaveAttribute('aria-expanded', 'false');
     await requirements.click();
     await expect(requirements).toHaveAttribute('aria-expanded', 'true');
-    await expect(dialog).toContainText('Até 10 páginas');
+    await expect(dialog).toContainText('Até 30 páginas por dia');
     await expect(dialog).toContainText('Recomendado só para arranjos solo');
 
     // A file that cannot be converted: the desktop's warning, and the first page again

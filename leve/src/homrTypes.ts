@@ -7,6 +7,8 @@ export interface HomrRequest {
   threads: number;
   /** the most pages it converts (the service's limit for homr) */
   maxPages: number;
+  /** The meter each part was in at the end of the conversion before this one, of the same long PDF (item L43c). */
+  times?: string;
 }
 
 export type HomrAnswer =

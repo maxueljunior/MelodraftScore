@@ -322,14 +322,14 @@ async function convert(request: HomrRequest): Promise<void> {
       // (each page handed over, not copied: at 40 megapixels it is 120 MB)
       pages.forEach(([path], i) => py.FS.writeFile(path, raws[i], { canOwn: true }));
       raws.length = 0;
-      xml = await module.convert_pdf.callPromising('/work/in0.pdf', py.toPy(pages));
+      xml = await module.convert_pdf.callPromising('/work/in0.pdf', py.toPy(pages), request.times ?? '');
     } else {
       for (const [i, { name, bytes }] of request.files.entries()) {
         const path = `/work/in${i}${/\.png$/i.test(name) ? '.png' : '.jpg'}`;
         py.FS.writeFile(path, new Uint8Array(bytes));
         paths.push(path);
       }
-      xml = await module.convert.callPromising(py.toPy(paths));
+      xml = await module.convert.callPromising(py.toPy(paths), request.times ?? '');
     }
   } catch (error) {
     const text = String(error);

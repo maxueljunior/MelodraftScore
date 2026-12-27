@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** What the app never causes, or that nothing can be said of but that it went wrong */
-const GENERAL = ['not_found', 'not_through_cloudflare', 'forbidden_origin', 'bad_engine', 'bad_instruments', 'too_many_parts', 'internal'];
+const GENERAL = ['not_found', 'not_through_cloudflare', 'forbidden_origin', 'bad_engine', 'bad_instruments', 'bad_times', 'too_many_parts', 'internal'];
 /** Of the written feedback and the file sent with it (item L30), which have their own texts */
 const FEEDBACK = ['no_text', 'text_too_long', 'feedback_limit', 'feedback_full', 'feedback_unavailable', 'feedback_files_gone', 'feedback_files_full'];
 

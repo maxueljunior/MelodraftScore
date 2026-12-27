@@ -1,6 +1,7 @@
-// File > Convert file…, a PDF of more pages than one conversion takes (item L43 of docs/LEVE.md): the person chooses which
-// pages go, by their small pictures or by writing them ("1-5, 8"), and what is converted is a new PDF of those pages only,
-// made here (pdfPages.worker.ts's `take`), so the service and the converter in the browser stay as they are. Every PDF is
+// File > Convert file…, a PDF of more pages than one conversion takes (item L43 of docs/LEVE.md): the person sees which
+// pages go, all of them at first (item L43c), and can choose only some, by their small pictures or by writing them ("1-5, 8").
+// What is converted is a new PDF of those pages only, a few at a time (convertFile.ts), made here (pdfPages.worker.ts's
+// `take`), so the service and the converter in the browser stay as they are. Every PDF is
 // opened here when it is chosen, to count its pages; one that fits shows nothing, one PDFium cannot open goes on as it did
 // before (the converter says what is wrong with it), and one with a password is said at once. The pictures are drawn one
 // at a time and only near what is in view, and given back when they leave it: a book of hundreds of pages on a phone.
@@ -14,8 +15,8 @@ import type { PdfAnswer, PdfRequest } from './pdfPages.worker';
 export type PdfState = 'whole' | 'choose' | 'locked' | 'unknown';
 
 export interface PagesHost {
-  /** the pages one conversion takes now */
-  most(): number;
+  /** the pages one conversion takes now; a longer PDF goes in several, and its pages can be chosen */
+  atOnce(): number;
   /** how long `pages` pages take, in words; and the pages (or minutes of music) a person can convert in a day */
   time(pages: number): string;
   day(): number;
@@ -51,6 +52,26 @@ const QUIET_MS = 400;
 /** The pictures' size: the box they fit in (convertPages.css), as sharp as a phone's memory likes. */
 const [WIDE, TALL] = [112, 149];
 const SHARP = Math.min(2, globalThis.devicePixelRatio || 1);
+
+/** Item L43c: a PDF of those pages of `file`, made with no choice open (the pieces of a long one after the first); null when
+ *  it cannot be made. The worker ends with it: PDFium keeps tens of megabytes. */
+export function takePages(file: File, pages: number[]): Promise<File | null> {
+  return new Promise((resolve) => {
+    const worker = new Worker(new URL('./pdfPages.worker.ts', import.meta.url), { type: 'module', name: 'pdf-pages' });
+    const end = (bytes: ArrayBuffer | null) => {
+      clearTimeout(waiting);
+      worker.terminate();
+      resolve(bytes && new File([bytes], file.name, { type: 'application/pdf' }));
+    };
+    const waiting = window.setTimeout(() => end(null), WAIT_MS * 3);
+    worker.onerror = () => end(null);
+    worker.onmessage = ({ data }: MessageEvent<PdfAnswer>) => {
+      if (data.type === 'count') worker.postMessage({ type: 'take', pages } satisfies PdfRequest);
+      else end(data.type === 'taken' ? data.bytes : null);
+    };
+    worker.postMessage({ type: 'open', file } satisfies PdfRequest);
+  });
+}
 
 export function pagesPicker(file: File, host: PagesHost): PagesPicker {
   const el = document.createElement('div');
@@ -101,7 +122,7 @@ export function pagesPicker(file: File, host: PagesHost): PagesPicker {
   worker.onmessage = ({ data }: MessageEvent<PdfAnswer>) => {
     if (data.type === 'count') {
       total = data.count;
-      become(!total ? 'unknown' : total > host.most() ? 'choose' : 'whole');
+      become(!total ? 'unknown' : total > host.atOnce() ? 'choose' : 'whole');
     } else if (data.type === 'taken') taking?.(data.bytes);
     else if (data.type === 'drawn') {
       put(data);
@@ -264,7 +285,7 @@ export function pagesPicker(file: File, host: PagesHost): PagesPicker {
     el.replaceChildren(head, bar, grid);
     near = new IntersectionObserver(seen, { root: host.scroller, rootMargin: '50% 0px' });
     for (const cell of cells) near.observe(cell.el);
-    choose(host.chosen ?? firstPages(total, host.most(), host.done));
+    choose(host.chosen ?? firstPages(total, host.day(), host.done));
     refresh();
   }
 
@@ -281,7 +302,7 @@ export function pagesPicker(file: File, host: PagesHost): PagesPicker {
   }
   /** How many are chosen and how long they take, or what is wrong. */
   function tell(): void {
-    const most = host.most();
+    const most = host.day();
     const over = pages.length - most;
     const text = wrong
       ? ct(wrong === 'none' ? 'pagesNone' : wrong === 'text' ? 'pagesWrong' : 'pagesMissing', total)
@@ -294,11 +315,11 @@ export function pagesPicker(file: File, host: PagesHost): PagesPicker {
     if (said.textContent !== text) said.textContent = text;
   }
   function refresh(): void {
-    if (state === 'whole' && total > host.most()) become('choose');
+    if (state === 'whole' && total > host.atOnce()) become('choose');
     if (!about) return;
-    about.textContent = cn('pagesHow', host.most());
+    about.textContent = ct('pagesHow', host.atOnce());
     day!.textContent = ct('pagesDay', host.day());
-    if (!touched) choose(firstPages(total, host.most(), host.done));
+    if (!touched) choose(firstPages(total, host.day(), host.done));
     else if (!wrong) tell();
   }
 
@@ -317,7 +338,7 @@ export function pagesPicker(file: File, host: PagesHost): PagesPicker {
     ready,
     check() {
       tell();
-      if (!wrong && pages.length <= host.most()) return pages;
+      if (!wrong && pages.length <= host.day()) return pages;
       field!.focus();
       return null;
     },

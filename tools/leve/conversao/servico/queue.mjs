@@ -213,7 +213,8 @@ export class Jobs {
     }
 
     withTitle(job, others) {
-        return this.fits({ ...job, title: true }, others);
+        // (L43c: one that goes on from another has no title to read)
+        return !job.times && this.fits({ ...job, title: true }, others);
     }
 
     // A running job was cancelled: it is so for who asks, but its lane is free only when its program ended (finish), or

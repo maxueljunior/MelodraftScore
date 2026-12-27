@@ -127,6 +127,8 @@ export const cameBroken = (status: number, error: unknown): boolean =>
 
 /** Whether the service counts those (GET /limits, since item L38c): an older one is told nothing. */
 export const countsRefusals = (body: unknown): boolean => (body as { refusals?: unknown } | null)?.refusals === true;
+/** Item L43c: whether a conversion can be told the meter it goes on in, of the one before it. */
+export const goesOnFrom = (body: unknown): boolean => (body as { continues?: unknown } | null)?.continues === true;
 
 /** The name the score gets by default: the first file's, without its suffix (ConvertFileToScoreModel::defaultSaveAsName). */
 export const baseName = (name: string): string => name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');

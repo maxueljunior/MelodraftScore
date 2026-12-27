@@ -167,6 +167,17 @@ function chosenInstruments(parts, engine) {
     return named.length ? named : null;
 }
 
+// Item L43c: the meter each part was in at the end of the conversion before, of the same long PDF ("6/8,6/8,-"), so that this
+// one goes on from there (homr_patch.py): only for homr, and only written so. It goes into a program's environment.
+const TIMES = /^(?:\d{1,2}\/\d{1,2}|-)(?:,(?:\d{1,2}\/\d{1,2}|-)){0,99}$/;
+function timesBefore(parts, engine) {
+    const said = parts.filter(p => p.name === 'times');
+    if (!said.length) return null;
+    const times = said.length === 1 && said[0].filename === undefined && said[0].data.length <= 700 ? said[0].data.toString('latin1') : '';
+    if (engine !== 'homr' || !TIMES.test(times)) throw new ServiceError(422, 'bad_times', 'This is not how a conversion goes on.');
+    return times;
+}
+
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
     // Deletes a job's folder; one that could not be deleted now is tried again by the sweeper (L23t).
@@ -177,8 +188,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     // browser whose connection broke may send the same request again by itself (Chromium does), and then the boundary of the
     // form, which it draws for each one, is the same, also when nothing comes of the form itself.
     const sameKey = randomBytes(32);
-    const sameOf = (key, engine, instruments, files) => {
-        const h = createHmac('sha256', sameKey).update(JSON.stringify([key, engine, instruments, files.map(f => f.data.length)]));
+    const sameOf = (key, engine, instruments, times, files) => {
+        const h = createHmac('sha256', sameKey).update(JSON.stringify([key, engine, instruments, times, files.map(f => f.data.length)]));
         for (const f of files) h.update(f.data);
         return h.digest('base64url');
     };
@@ -272,6 +283,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress, files: feedbackFiles.limits() },
             progress: true, // (L27: a running job says how far it is)
             refusals: true, // (L38c: the app says what it refused alone, POST /refused)
+            continues: true, // (L43c: a conversion can go on from another, with `times`)
             instruments: { names: INSTRUMENTS, max: MOST_INSTRUMENTS }, // (L41b: what a choice before mt3 can have)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
                 transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
@@ -345,7 +357,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const { category, files } = checkFiles(parts, s.limits);
             const engine = chooseEngine(category, asked);
             const instruments = chosenInstruments(parts, engine);
-            const same = sameOf(key, engine, instruments, files);
+            const times = timesBefore(parts, engine);
+            const same = sameOf(key, engine, instruments, times, files);
             const once = again ? same : form;
             while (looking.has(once)) await looking.get(once);
             const before = there(j => j.same === same && (again || (form && j.form === form)));
@@ -370,7 +383,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 if (e.code === 'unsupported_format') e.format = formatOf(first);
                 throw e;
             });
-            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0, instruments, same, form };
+            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0, instruments, times, same, form };
             const l = s.limits;
             if (category === 'audio') {
                 job.seconds = Number(p.seconds);
@@ -428,7 +441,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env(),
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0', HOMR_TIMES: job.times ?? '' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env(),
                 // (L41b: always said, so that nothing of the service's own environment stands for a choice)
                 INSTRUMENTS: job.instruments?.join(',') ?? '' }),
         });
