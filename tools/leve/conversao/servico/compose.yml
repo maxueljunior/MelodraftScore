@@ -39,8 +39,8 @@ services:
       # alone, without a new image
       OTHERS_ENGINE: ${OTHERS_ENGINE:-both}
       # Item L34: whose rhythm is on the beats Beat This! finds: "voice", "piano", "others", with commas; empty, nobody's, as
-      # before, without a new image
-      BEATS_FOR: ${BEATS_FOR-voice,piano}
+      # before, without a new image; "voice,piano" takes back only the other instruments (L40f)
+      BEATS_FOR: ${BEATS_FOR-voice,piano,others}
     # game: the weights of GAME, which the service takes from its authors' release (game.mjs); they are in no image
     # ymt3: YourMT3+'s, the same way (724 MiB, ymt3.mjs); beats: Beat This!'s (77 MiB, beats.mjs)
     volumes: [feedback:/feedback, game:/game, ymt3:/ymt3, beats:/beats]

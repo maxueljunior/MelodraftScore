@@ -129,7 +129,7 @@ describe('how far a conversion is (item L27)', () => {
     c.to(70);
     expect(p.tell()).toEqual({ step: 'beat', left_s: 1 });
     say(p, { step: 'write' });
-    expect(p.tell()).toEqual({ step: 'write' });
+    expect(p.tell()).toEqual({ step: 'write', left_s: 1 });
     // (nothing heard before it)
     const q = new Progress({ now: c.now });
     say(q, { step: 'beat' });
@@ -138,6 +138,11 @@ describe('how far a conversion is (item L27)', () => {
     const r = new Progress({ now: c.now, seconds: 600 });
     say(r, { step: 'beat', long: true });
     expect(r.tell()).toEqual({ step: 'beat', left_s: 35 });
+    // and so does putting the notes on them (item L40f), which nobody in the line is told minutes for
+    say(r, { step: 'write' });
+    expect(r.tell()).toEqual({ step: 'write', left_s: 13 });
+    c.to(80);
+    expect(r.tell()).toEqual({ step: 'write', left_s: 3 });
   });
 
   it('comes in the job’s status while it runs, and /limits says so', async () => {
@@ -1932,13 +1937,14 @@ describe('the weights of Beat This! (item L34)', () => {
     expect(beats.env('basicpitch')).toEqual({ BEATS_WEIGHTS: '' });
     expect(beats.tell()).toMatchObject({ by: 'before' });
     await beats.open();
-    // the voice and the piano (L23k5), until the others are asked for
+    // the voice, the piano (L23k5) and the others (L40f)
     const file = path.join(dir, 'beats.ckpt');
-    expect(beats.tell()).toEqual({ by: 'beat_this', for: ['basicpitch', 'transkun'] });
-    expect(['basicpitch', 'transkun', 'mt3'].map((e) => beats.env(e).BEATS_WEIGHTS)).toEqual([file, file, '']);
-    const more = weights(url, { BEATS_DIR: dir, BEATS_FOR: 'voice, piano,others,nobody' });
-    await more.open();
-    expect(['basicpitch', 'transkun', 'mt3'].map((e) => more.env(e).BEATS_WEIGHTS)).toEqual([file, file, file]);
+    expect(beats.tell()).toEqual({ by: 'beat_this', for: ['basicpitch', 'transkun', 'mt3'] });
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => beats.env(e).BEATS_WEIGHTS)).toEqual([file, file, file]);
+    // (the way back for the others alone, without a new image)
+    const two = weights(url, { BEATS_DIR: dir, BEATS_FOR: 'voice, piano,nobody' });
+    await two.open();
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => two.env(e).BEATS_WEIGHTS)).toEqual([file, file, '']);
     await weights(url, { BEATS_DIR: dir }).open();
     expect(answer.asked).toBe(1);
     // (the way back, without a new image: nobody is asked for them, and the programs get nothing)

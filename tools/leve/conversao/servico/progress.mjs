@@ -28,6 +28,9 @@ const BEAT_SHARE = 0.02;
 // The same by Beat This! (L34), by the seconds of audio: 7 s for 33 s, 37 s for 10 minutes, on a computer slower than the server.
 const LONG_BEAT_S = 5;
 const LONG_BEAT_SHARE = 0.05;
+// And the notes put on those beats (L40f), the most for the other instruments: 12 s for 10 minutes, on the same computer.
+const WRITE_S = 1;
+const WRITE_SHARE = 0.02;
 
 export class Progress {
     // pageS: the seconds a page should take, until one was measured
@@ -94,7 +97,7 @@ export class Progress {
             this.at = { step: 'beat', began: now, needs: m.long === true ? LONG_BEAT_S + this.seconds * LONG_BEAT_SHARE : BEAT_S + (a?.step === 'listen' ? (now - a.began) / 1000 : 0) * BEAT_SHARE };
         } else if (m.step === 'write') {
             if (a?.step === 'read') a.read.push(a.staff);
-            this.at = { ...a, step: 'write', staff: undefined };
+            this.at = { ...a, step: 'write', staff: undefined, wrote: now };
         } else if (a?.page && m.step === 'turn' && count(m.turn)) {
             a.turn = m.turn % 4;
         } else if (a?.page && m.step === 'staffs' && Array.isArray(m.count) && Array.isArray(m.at) && m.count.length === m.at.length && m.count.length <= MAX_STAFFS) {
@@ -125,6 +128,7 @@ export class Progress {
         }
         // (without this the app told the rest of the estimate made before: minutes, after "about 10 seconds")
         if (a.step === 'beat') return Math.max(1, a.needs - (now - a.began) / 1000);
+        if (a.step === 'write' && !a.page) return Math.max(1, WRITE_S + this.seconds * WRITE_SHARE - (now - a.wrote) / 1000);
         if (!a.page) return null;
         const pageS = this.pageTimes.length ? this.pageTimes.reduce((x, y) => x + y, 0) / this.pageTimes.length : this.pageS;
         const after = Math.max(0, a.pages - a.page) * pageS;
