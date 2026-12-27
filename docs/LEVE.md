@@ -76,7 +76,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4; e os poucos 8va falsos que sobram (registro, L42).
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
-- [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova; ligar ou não, em "Decisões"), do L44 ao L49, e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
+- [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L49, e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, xhigh]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
@@ -114,7 +114,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-24 (usuário): para comparar programas de áudio (L40, L41 e L34), valem também músicas difíceis, num conjunto à parte, com número próprio e gabarito confiável, escolhidas antes de ver os resultados; "não entra se piorar algum" vale nele também.
 - 2026-12-26 (usuário): publicar não precisa mais do ok dele, com os testes passando; nas escolhas, seguir a recomendação. "Não entra se piorar algum" e os casos da regra 3 continuam valendo.
 - 2026-12-26 (usuário): quando todos os itens de um relato estiverem no ar, apagar os arquivos que a pessoa mandou, e as cópias (também em `.cache/` e as do "Ruim").
-- Exceções a "não entra se piorar algum", aceitas pelo usuário, e só estas: o L41 e o L23k6 (registro, "Decisões", 2026-12-27).
+- Exceções a "não entra se piorar algum", aceitas pelo usuário, e só estas: o L41, o L23k6 e o L23k7 (este em 2026-12-27: ligar no L40g com `PIANO_BARS=1`; registro, L23k7 e "Decisões").
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
 
 ## Onde estamos
