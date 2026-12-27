@@ -1638,7 +1638,11 @@ test.describe('light version, Convert file with the service', () => {
     test.setTimeout(180_000);
     serve();
     const said: (string | undefined)[] = [];
+    // (the first piece waits here: the step of the pages says how many only until it begins)
+    let goes = () => {};
+    const seen = new Promise<void>((done) => (goes = done));
     between = async ({ body, pass, answer }) => {
+      await seen;
       said.push(/name="times"\r\n\r\n([^\r]*)/.exec(body.toString('latin1'))?.[1]);
       const given = await pass(body);
       answer(given.status, given.body);
@@ -1648,8 +1652,9 @@ test.describe('light version, Convert file with the service', () => {
     await choose(on, book(23, 'music_tells_sleep=3000'));
     await convert(on);
     const steps = dialog.locator('.cvp-steps');
+    await expect(steps).toContainText('Ler as 23 páginas');
+    goes();
     await expect.poll(atService, { timeout: 15_000 }).toEqual(range(1, 10));
-    await expect(steps).toContainText('23 páginas');
     await expect(dialog.locator('.cvp-page')).toHaveText('Página 1 de 23');
     await expect(dialog).toContainText('deixe o app aberto');
     await expect.poll(atService, { timeout: 15_000 }).toEqual(range(11, 20));
