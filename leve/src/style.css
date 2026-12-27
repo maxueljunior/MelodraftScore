@@ -2934,12 +2934,13 @@ body.mnemonics .menubar u {
     bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
   }
 }
-/* A narrow phone: the words say what the search is for, the magnifier alone does not; and the score's name needs its room */
+/* A narrow phone: the words say what the search is for, the magnifier alone does not; the score's name needs its room, and
+   the question its last word, "Melodraft" (without it, it reads as a search of the internet) */
 @media (max-width: 374px) {
-  .app[data-area='score'] .ask-open {
+  .ask-open {
     padding: 0 8px;
   }
-  .app[data-area='score'] .ask-open .i {
+  .ask-open .i {
     display: none;
   }
 }

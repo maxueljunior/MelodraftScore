@@ -10,9 +10,8 @@ import { PROPERTIES } from '../../leve/src/propertiesData';
 import { STYLE_PAGES, STYLE_TEXTS } from '../../leve/src/styleData';
 import { buildCatalog, type AskEntry, type Both } from '../../leve/src/ask/askCatalog';
 import { fold } from '../../leve/src/ask/askFold';
-import spanish from '../../leve/src/ask/askData.es';
 import { paletteOf, PREFERENCES, placeOf, STYLE_PAGE_OF } from '../../leve/src/ask/askPlaces';
-import { LOCALES, titlesIn } from './askTitles';
+import { LOCALES, OTHERS, titlesIn } from './askTitles';
 
 interface Kept {
   pt: string;
@@ -232,9 +231,9 @@ describe("the search's places", () => {
   });
 });
 
-describe("the search's places in Spanish", () => {
-  it('are the names the app shows in Spanish', () => {
-    const { es } = LOCALES;
+describe.each([['Spanish', 'es'], ['French', 'fr'], ['German', 'de'], ['Japanese', 'ja'], ['Chinese', 'zh']] as const)("the search's places in %s", (_, lang) => {
+  it('are the names the app shows', () => {
+    const locale = LOCALES[lang];
     const shown = new Map<string, Set<string>>();
     const plain = (text: string) => clean(text.replace(/\s*\(&.\)/, '')).replace(/\s+/g, ' ').trim();
     const know = (en: string, own: string | undefined) => {
@@ -242,7 +241,7 @@ describe("the search's places in Spanish", () => {
       const key = plain(en);
       shown.set(key, (shown.get(key) ?? new Set()).add(plain(own)));
     };
-    const title = titlesIn('es');
+    const title = titlesIn(lang);
     const go = (list: (MenuEntry | 0)[]) => {
       for (const entry of list) {
         if (!entry) continue;
@@ -252,28 +251,30 @@ describe("the search's places in Spanish", () => {
     };
     go(MENUS);
     go(PLAYBACK_SETTINGS);
-    for (const [code, action] of Object.entries(ACTIONS)) know(action.en, es.actions[code]);
-    for (const text of STYLE_TEXTS) know(text.en, text.es);
-    for (const text of Object.values(PROPERTIES) as { en: string; es: string }[]) know(text.en, text.es);
-    for (const page of PREFERENCE_PAGES) know(page.en, es.prefs.pages[page.id]);
-    for (const [key, text] of Object.entries(PREFERENCE_TEXTS)) know(text.en, es.prefs.texts[key]);
-    for (const [en, own] of Object.entries(es.texts)) know(en, own);
+    for (const [code, action] of Object.entries(ACTIONS)) know(action.en, locale.actions[code]);
+    for (const text of STYLE_TEXTS) know(text.en, text[lang]);
+    for (const text of Object.values(PROPERTIES) as Record<string, string>[]) know(text.en, text[lang]);
+    for (const page of PREFERENCE_PAGES) know(page.en, locale.prefs.pages[page.id]);
+    for (const [key, text] of Object.entries(PREFERENCE_TEXTS)) know(text.en, locale.prefs.texts[key]);
+    for (const [en, own] of Object.entries(locale.texts)) know(en, own);
     const seen = new Set<string>();
     for (const [, key, text] of readFileSync('leve/src/i18n.ts', 'utf8').matchAll(/^ {2}(\w+): '((?:[^'\\]|\\.)*)',$/gm)) {
-      if (!seen.has(key)) know(text, (es.messages as Record<string, string>)[key]);
+      if (!seen.has(key)) know(text, (locale.messages as Record<string, string>)[key]);
       seen.add(key);
     }
-    for (const line of (JSON.parse(readFileSync('leve/src/locales/palette.es.data.ts', 'utf8').match(/export default ("(?:[^"\\]|\\.)*");/)![1]) as string).split('\n')) {
+    for (const line of (JSON.parse(readFileSync(`leve/src/locales/palette.${lang}.data.ts`, 'utf8').match(/export default ("(?:[^"\\]|\\.)*");/)![1]) as string).split('\n')) {
       const [, en, own] = line.split('\t');
       know(en ?? '', own);
     }
-    const lines = spanish.names.trim().split('\n').map((line) => line.split('=') as [string, string]);
+    const lines = OTHERS[lang].names.trim().split('\n').map((line) => line.split('=') as [string, string]);
     expect(new Set(lines.map(([en]) => en)).size).toBe(lines.length);
     const byHand: string[] = [];
     const used = new Set(buildCatalog(MENUS).flatMap((e) => [e.name.en, ...[e.path, ...(e.touch ? [e.touch] : []), ...(e.items ?? []).flatMap((i) => (i.path ? [i.path] : []))].flatMap((p) => p.en), ...(e.items ?? []).map((i) => i.name.en)]));
-    for (const [en, own] of lines) {
+    for (const [key, own] of lines) {
+      // ("Palettes>Layout": that step's name under Palettes)
+      const en = key.split('>').at(-1)!;
       expect(used.has(en) || used.has(`${en}…`), `${en}: not used`).toBe(true);
-      const [ownParts, enParts] = [own.split(/ o | y después /), en.split(/ or | and then /)];
+      const [ownParts, enParts] = [own.split(/ o | y después | ou | puis | oder | und dann | または |、次に | 或 |，然后 /), en.split(/ or | and then /)];
       const pairs = shown.has(plain(en)) || ownParts.length !== enParts.length ? [[en, own]] : enParts.map((name, i) => [name, ownParts[i]]);
       for (const [a, b] of pairs) if (!shown.get(plain(a))?.has(plain(b))) byHand.push(`${plain(a)} = ${plain(b)}${shown.has(plain(a)) ? ` (the app: ${[...shown.get(plain(a))!].join(', ')})` : ''}`);
     }

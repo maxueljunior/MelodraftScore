@@ -80,7 +80,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L40d. A publicação do ritmo e do compasso (com o usuário: pedir o ok) [Opus, high]**: o L34, o L23k5, o L41b e o L43.
 - [ ] **L45d. A publicação da busca (com o usuário: pedir o ok) [Opus]**: hoje só em `teste.notavia.pages.dev` (registro, L45).
 - [ ] **L45c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L45).
-- [ ] **L45b. A busca em francês, alemão, japonês e chinês [Opus, high]**: o espanhol está pronto; uma língua por vez, cada uma com a IA dela (registro, L45, e `tools/leve/busca/LEIA.md`).
+- [ ] **L45b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos no teste, mas os textos e as frases são de IA (registro, L45).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4; e os poucos 8va falsos que sobram (registro, L42).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).

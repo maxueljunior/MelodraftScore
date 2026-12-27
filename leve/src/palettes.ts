@@ -1302,10 +1302,14 @@ export class Palettes {
       return true;
     }
     if (!DEFAULT_PALETTES.some(([known]) => known === name)) return false;
+    this.sought = title;
     this.searchField.value = title;
     this.startSearch();
     return true;
   }
+
+  /** What `reveal` searched for: it comes into view, below others that have its name in their signs ("線", the lines) */
+  private sought = '';
 
   get isSearching(): boolean {
     return this.searching;
@@ -1339,6 +1343,7 @@ export class Palettes {
     this.results.hidden = !found.length;
     this.results.replaceChildren(...found.map(({ palette, cells }) => this.resultSection(palette, cells)));
     this.layoutAll();
+    if (text === this.sought) [...this.results.children].find((section) => section.querySelector('.pal-found')!.textContent === text)?.scrollIntoView({ block: 'start' });
   }
 
   /** A palette found: its name (opened while searching: PaletteTree's expanded) and its cells found */

@@ -22,17 +22,25 @@ if LINGUA:
     prova=json.load(open(AQUI+f'/provas.{LINGUA}.json')); assert not SO&{p[0] for p in prova},'uma frase de prova esta no treino'
     hold=[(p[0],p[1].split()[0]) for p in prova if p[2]=='val' and p[1]!='-']
 PT=['quero ','como faço pra ','como eu ','preciso ','onde fica ','dá pra ','queria ','tem como ','me ajuda a ','como ','onde ','pode ','vou ','eu quero ']
-ES=['quiero ','cómo hago para ','cómo ','necesito ','dónde está ','se puede ','quisiera ','hay forma de ','ayúdame a ','dónde ','puedo ','voy a ','me gustaría ','tengo que ']
+ANTES={'es':['quiero ','cómo hago para ','cómo ','necesito ','dónde está ','se puede ','quisiera ','hay forma de ','ayúdame a ','dónde ','puedo ','voy a ','me gustaría ','tengo que '],
+ 'fr':['je veux ','comment ','comment faire pour ','comment je fais pour ',"j'ai besoin de ",'où est ','est-ce que je peux ','je voudrais ','aide-moi à ','où ','je dois ',"j'aimerais ",'on peut ','il faut '],
+ 'de':['ich will ','ich möchte ','wie kann ich ','wie ','wo ist ','kann man ','ich brauche ','ich muss ','hilf mir ','wo ','wie geht ','bitte ','ich würde gern ','geht das: '],
+ 'ja':['どうやって','楽譜で','すみません、','ここで','あの、','曲の中で'],
+ 'zh':['我想','怎么','怎么才能','我需要','请问怎么','能不能','帮我','哪里可以','我要','可以']}.get(LINGUA)
+# (o japones pede no fim da frase, nao no comeco; e nem ele nem o chines tem acento para tirar)
+DEPOIS={'ja':['の方法','はどこ','はどうやって','を教えて','のやり方','したい','には','をしたい','の使い方','はどうする','はできますか'],'zh':['在哪里','怎么弄','的方法','可以吗','怎么做']}.get(LINGUA)
+FAVOR={'es':' por favor','fr':" s'il vous plaît",'de':' bitte','ja':'お願いします','zh':'，谢谢'}.get(LINGUA)
 EN=['how do i ','i want to ','i need to ','where is ','can i ','how to ','please ','is there a way to ','let me ','i would like to ']
 en=re.compile(r"\b(the|a|an|to|of|my|on|in|and|for|note|notes|with|this|it|up|over|bar|bars|score|song|make|add|put)\b")
 def rough(t):
-    es=t in SO
-    if random.random()<.35: t=(random.choice(ES if es else EN if en.search(t.lower()) and not re.search('[ãçáéíóúâêô]',t) else PT))+t
+    propria=t in SO
+    if propria and DEPOIS and random.random()<.3: t+=random.choice(DEPOIS)
+    elif random.random()<.35: t=(random.choice(ANTES if propria else EN if en.search(t.lower()) and not re.search('[ãçáéíóúâêô]',t) else PT))+t
     if random.random()<.5: t=t.lower()
-    if random.random()<.3: t=unicodedata.normalize('NFD',t).encode('ascii','ignore').decode() or t
+    if random.random()<.3 and not (propria and DEPOIS): t=unicodedata.normalize('NFD',t).encode('ascii','ignore').decode() or t
     if random.random()<.2 and len(t)>5:
         i=random.randrange(1,len(t)-2); r=random.random(); t=t[:i]+t[i+1:] if r<.4 else t[:i]+t[i+1]+t[i]+t[i+2:] if r<.8 else t[:i]+t[i]+t[i:]
-    if random.random()<.15: t+=random.choice(['?','.',' por favor' if es or not en.search(t) else ' please','!'])
+    if random.random()<.15: t+=random.choice(['?','.',FAVOR if propria else ' por favor' if not en.search(t) else ' please','!'])
     return t
 class Net(nn.Module):
     def __init__(s):

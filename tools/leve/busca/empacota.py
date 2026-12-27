@@ -13,11 +13,15 @@ if LINGUA: # as palavras mais usadas da lingua (pip install wordfreq): so escolh
     from wordfreq import top_n_list
     for w in top_n_list(LINGUA,40000):
         for x in (w,unicodedata.normalize('NFD',w).encode('ascii','ignore').decode()): add('query: '+x)
-for n in glob.glob(ROOT+f'/leve/src/locales/*{LINGUA}*.ts') if LINGUA else glob.glob(ROOT+'/docs/*.md')+glob.glob(ROOT+'/leve/src/i18n/*.*')+glob.glob(ROOT+'/*.md'):
+for n in [n for n in glob.glob(ROOT+'/leve/src/locales/*.ts') if LINGUA in os.path.basename(n).split('.')] if LINGUA else glob.glob(ROOT+'/docs/*.md')+glob.glob(ROOT+'/leve/src/i18n/*.*')+glob.glob(ROOT+'/*.md'):
     x=open(n,encoding='utf-8').read()
     for k in range(0,len(x),2000): add(x[k:k+2000])
-L=set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789áàâãéêíóôõúüçñÁÀÂÃÉÊÍÓÔÕÚÜÇÑ¿¡,.;:!?'\"-/♯♭ \u2581#%()ºª")
-keep.update(i for i,(p,_) in enumerate(vocab) if i>4 and len(p)<=3 and set(p)<=L); ids=[0,2,3]+sorted(k for k in keep if 4<k<len(vocab))
+L=set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789áàâãéêíóôõúüçñÁÀÂÃÉÊÍÓÔÕÚÜÇÑ¿¡"+{"fr":"èùîôûëïÿœæÈÙÎÔÛËÏŒÆ«»’","de":"äöüßÄÖÜ„“’"}.get(LINGUA,"")+",.;:!?'\"-/♯♭ \u2581#%()ºª")
+keep.update(i for i,(p,_) in enumerate(vocab) if i>4 and len(p)<=3 and set(p)<=L); 
+if LINGUA in ('ja','zh'): # sem espacos entre as palavras: cada letra sozinha tambem fica, e das chinesas so as que essas listas e textos usam
+    usa={c for w in top_n_list(LINGUA,40000) for c in w}|{c for r in json.load(open(AQUI+f'/treino.{LINGUA}.json')) for c in r[0]}
+    keep.update(i for i,(p,_) in enumerate(vocab) if i>4 and len(p.replace('\u2581',''))==1 and ('\u3000'<=p[-1]<='\u30ff' or p[-1] in usa or p[-1] in '，。？！：；（）「」“”'))
+ids=[0,2,3]+sorted(k for k in keep if 4<k<len(vocab))
 N['m.embeddings.word_embeddings.weight']=N['m.embeddings.word_embeddings.weight'][ids]; N['m.embeddings.position_embeddings.weight']=N['m.embeddings.position_embeddings.weight'][2:102]
 blob=bytearray(); meta=[]
 for k,v in N.items():

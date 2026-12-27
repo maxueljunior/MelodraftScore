@@ -13,6 +13,8 @@ const SURE = 0.7;
 /** The text is not about the app: "nothing" weighs this much, or the best function no more than this */
 const OFF = 0.1;
 const WEAK = 0.12;
+/** Below this, with nothing from the dictionary, what is shown is only the nearest there is */
+const GUESS = 0.4;
 
 export function mix(text: string, words: AskWords, byWords: AskAnswer, guess: Guess | null): AskAnswer {
   let answer = byWords;
@@ -23,8 +25,9 @@ export function mix(text: string, words: AskWords, byWords: AskAnswer, guess: Gu
   if (same && (answer.kind === 'sure' || answer.kind === 'cannot') && same.id === own) return answer;
   const nothing = guess.find(([id]) => id === NOTHING)?.[1] ?? 0;
   const best = guess.find(([id]) => id !== NOTHING)?.[1] ?? 0;
-  // Only a clear match of the dictionary holds an answer the model takes for another subject
-  if (answer.kind !== 'sure' && (top === NOTHING || nothing >= OFF || best < WEAK)) return { kind: 'none', found: [], model: true };
+  // Only a clear match of the dictionary holds an answer the model takes for another subject, and only if the model does not
+  // say so first ("cake recipe": a word was like one of the app's)
+  if ((top === NOTHING && !same) || (answer.kind !== 'sure' && (nothing >= OFF || best < WEAK))) return { kind: 'none', found: [], model: true };
   // "line" is not "link": what the app does not do is said only when the model sees it too
   if (answer.kind === 'cannot' && !guess.slice(0, 4).some(([id]) => id === own)) {
     answer = { kind: 'none', found: [] };
@@ -40,5 +43,5 @@ export function mix(text: string, words: AskWords, byWords: AskAnswer, guess: Gu
   }
   const mine = answer.found.filter((e) => !e.cannot);
   const order = firm ? [list[0], mine[0], ...list.slice(1)] : [list[0], mine[0], list[1], mine[1], ...list.slice(2)];
-  return { kind: 'unsure', found: [...new Set(order.filter(Boolean))].slice(0, 4), model: true };
+  return { kind: 'unsure', found: [...new Set(order.filter(Boolean))].slice(0, 4), weak: byWords.kind === 'none' && best < GUESS, model: true };
 }

@@ -12,6 +12,8 @@ export interface AskAnswer {
   others?: AskEntry[];
   /** The person asked to delete something: Delete comes with what they named */
   deleting?: boolean;
+  /** Only a guess: the dictionary knows none of it, and the model is far from sure */
+  weak?: boolean;
   /** The model took part */
   model?: boolean;
 }
@@ -30,6 +32,8 @@ export interface WordRules {
   deletes: RegExp;
   /** The part of a word that its other forms have too */
   stem(word: string): string;
+  /** For a language written without spaces (askCut.ts) */
+  cut?(text: string): string[];
 }
 const set = (text: string) => new Set(text.split(' '));
 const EMPTY = set(
@@ -58,7 +62,8 @@ const stem = (word: string): string =>
         .replace(/[aeio]r?$/, '') || word;
 /** Portuguese and English, which the app keeps together */
 const RULES: WordRules = { empty: EMPTY, around: AROUND, deletes: DELETES, stem };
-const parts = (text: string): string[] => fold(text).split(' ').filter(Boolean);
+/** Words written with the Chinese characters: one other character is another word, not a mistake ("高音", "低音") */
+const SIGNS = /[\u3400-\u9fff]/;
 
 /** The edits between two words, neighbours swapped counting as one (Damerau); past `most` it stops */
 function distance(a: string, b: string, most: number): number {
@@ -118,9 +123,13 @@ export class AskWords {
     return this.weights.get(this.rules.stem(word)) ?? null;
   }
 
+  private parts(text: string): string[] {
+    return this.rules.cut?.(text) ?? fold(text).split(' ').filter(Boolean);
+  }
+
   /** The words that say something; all of them when none does */
   private useful(text: string): string[] {
-    const all = parts(text);
+    const all = this.parts(text);
     const some = all.filter((word) => !this.rules.empty.has(word));
     return some.length ? some : all;
   }
@@ -132,7 +141,8 @@ export class AskWords {
     let v = this.alikes.get(key);
     if (v !== undefined) return v;
     v = 0;
-    if (!/^\d/.test(said) && !/^\d/.test(known)) {
+    if (SIGNS.test(said)) v = last && said.length >= 2 && known.startsWith(said) ? 0.8 : 0;
+    else if (!/^\d/.test(said) && !/^\d/.test(known)) {
       if (this.rules.stem(said) === this.rules.stem(known) && this.rules.stem(said).length > 2) v = 0.96;
       else {
         const shorter = Math.min(said.length, known.length);
@@ -244,11 +254,11 @@ export class AskWords {
   /** The item of a function the person named: every word of its name was said, and the longest name wins. */
   itemSaid(entry: AskEntry, text: string): AskItem | undefined {
     const { stem } = this.rules;
-    const said = new Set(parts(text).map(stem));
+    const said = new Set(this.parts(text).map(stem));
     const size = (item: AskItem) =>
       Math.max(
         ...(item.name.own ? [item.name.own] : [item.name.pt, item.name.en]).map((name) => {
-          const words = this.useful(name.replace(/\(.*\)/, ''));
+          const words = this.useful(name.replace(/[(（].*[)）]/, ''));
           return words.every((word) => said.has(stem(word))) ? words.length : 0;
         }),
       );

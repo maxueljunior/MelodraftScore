@@ -7272,8 +7272,8 @@ function topItems(index: number): MenuNode[] {
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
-    // Item L45: and "What do you want to do?", in the languages it knows
-    if (askTitle(lang)) nodes.splice(at + 1, 0, { label: askTitle(lang)!, run: () => void openAsk() });
+    // Item L45: and "What do you want to do?"
+    nodes.splice(at + 1, 0, { label: askTitle(lang), run: () => void openAsk() });
   }
   // Item L10q: the enabled plugins, after Manage plugins…
   if (TOP[index] === 'menuPlugins') nodes.push(...pluginMenuItems(pluginsHost));
@@ -7315,11 +7315,19 @@ const inScore = <T>(get: () => T): T => {
     app.dataset.area = was;
   }
 };
+/** The search's own words in the languages that have a file of theirs; without one, it speaks Portuguese and English */
+const askOther: Partial<Record<typeof lang, () => Promise<{ default: import('./ask/askCatalog').AskOther }>>> = {
+  es: () => import('./ask/askData.es'),
+  fr: () => import('./ask/askData.fr'),
+  de: () => import('./ask/askData.de'),
+  ja: () => import('./ask/askData.ja'),
+  zh: () => import('./ask/askData.zh'),
+};
 let notAhead = () => {};
 async function openAsk(): Promise<void> {
   notAhead();
   if (!askPanel) {
-    const [{ AskPanel }, menus, other] = await first('ask', () => Promise.all([import('./ask/askPanel'), loadMenus(), lang === 'es' ? import('./ask/askData.es').then((m) => m.default) : undefined]));
+    const [{ AskPanel }, menus, other] = await first('ask', () => Promise.all([import('./ask/askPanel'), loadMenus(), askOther[lang]?.().then((m) => m.default)]));
     askPanel ??= new AskPanel({
       lang,
       other,
@@ -7372,32 +7380,30 @@ async function openAsk(): Promise<void> {
   askPanel.open();
 }
 const askOpen = $<HTMLButtonElement>('#ask-open');
-if (askTitle(lang)) {
-  askOpen.querySelector('.ask-full')!.textContent = askOpen.title = askTitle(lang)!;
-  askOpen.querySelector('.ask-short')!.textContent = askShort(lang);
-  // (its name has the words shown on a phone too: who speaks to the device says what is written)
-  askOpen.setAttribute('aria-label', `${askTitle(lang)} ${askShort(lang)}`);
-  askOpen.hidden = false;
-  notAhead = modelAhead(lang);
-  askOpen.addEventListener('click', () => {
-    keepGuideStore({ askHint: HINTS[lang]!.length });
-    void openAsk();
-  });
-  // On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over the guide or a
-  // dialog, and, as the guide, not in a browser driven by a test that does not ask for it.
-  let hinted = !!navigator.webdriver && !localStorage.getItem('leve.askHintTest');
-  view.watch((change) => {
-    if (change.kind !== 'show' || hinted) return;
-    hinted = true;
-    setTimeout(() => {
-      const shown = guideStore().askHint ?? 0;
-      const hint = HINTS[lang]![shown];
-      if (!hint || !phone.matches || app.dataset.area !== 'score' || document.querySelector('dialog[open], .guide')) return;
-      keepGuideStore({ askHint: shown + 1 });
-      void import('./ask/askHint').then(({ showHint }) => showHint(askOpen, [askTitle(lang)!, hint]));
-    }, 1500);
-  });
-}
+askOpen.querySelector('.ask-full')!.textContent = askOpen.title = askTitle(lang);
+askOpen.querySelector('.ask-short')!.textContent = askShort(lang);
+// (its name has the words shown on a phone too: who speaks to the device says what is written)
+askOpen.setAttribute('aria-label', `${askTitle(lang)} ${askShort(lang)}`);
+askOpen.hidden = false;
+notAhead = modelAhead(lang);
+askOpen.addEventListener('click', () => {
+  keepGuideStore({ askHint: HINTS[lang].length });
+  void openAsk();
+});
+// On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over the guide or a
+// dialog, and, as the guide, not in a browser driven by a test that does not ask for it.
+let hinted = !!navigator.webdriver && !localStorage.getItem('leve.askHintTest');
+view.watch((change) => {
+  if (change.kind !== 'show' || hinted) return;
+  hinted = true;
+  setTimeout(() => {
+    const shown = guideStore().askHint ?? 0;
+    const hint = HINTS[lang][shown];
+    if (!hint || !phone.matches || app.dataset.area !== 'score' || document.querySelector('dialog[open], .guide')) return;
+    keepGuideStore({ askHint: shown + 1 });
+    void import('./ask/askHint').then(({ showHint }) => showHint(askOpen, [askTitle(lang), hint]));
+  }, 1500);
+});
 
 // --- Item L10s: Playback setup and the workspaces (playbackSetup.ts, workspaces.ts, workspacesDialog.ts)
 

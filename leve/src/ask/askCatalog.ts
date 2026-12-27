@@ -7,14 +7,15 @@ import type { AskText } from './askTexts';
 import type { WordRules } from './askWords';
 
 /** Portuguese and English are always in the catalog (its places are known by them); `own` is the app's language when it is
- *  another one the search knows, from a file of its own (askData.es.ts). */
+ *  another one the search knows, from a file of its own (askData.es.ts, .fr.ts, .de.ts). */
 export type AskLang = 'pt' | 'en' | 'own';
 export type Both<T = string> = { pt: T; en: T; own?: T };
-/** The search in another language. The app does not offer it in a language without such a file (askOpen.ts). */
+/** The search in another language */
 export interface AskOther {
   /** id@what it does@phrases, one line a function */
   says: string;
-  /** English = its own, for the names and the steps that are not in the menus */
+  /** English = its own, for the names and the steps that are not in the menus; "Palettes>Layout" for a step that has another
+   *  name there */
   names: string;
   words: WordRules;
   texts: AskText;
@@ -76,7 +77,7 @@ export function buildCatalog(menus: MenuEntry[], missing?: (id: string) => void,
   };
   /** A name or a place written in askData.ts */
   const name = (pt: string, en: string): Both => both(pt, en, own(en));
-  const place = (pt: string, en: string): Both<string[]> => both(pt.split('>'), en.split('>'), other && en.split('>').map((step) => own(step)!));
+  const place = (pt: string, en: string): Both<string[]> => both(pt.split('>'), en.split('>'), other && en.split('>').map((step, i, way) => owns.get(`${way[i - 1]}>${step}`) ?? own(step)!));
   const places = new Map<string, MenuEntry[]>();
   const walk = (list: (MenuEntry | 0)[], way: MenuEntry[]) => {
     for (const entry of list) {

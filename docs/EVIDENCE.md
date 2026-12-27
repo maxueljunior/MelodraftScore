@@ -7641,3 +7641,22 @@ pieces, `ask-small-es.bin`, 18,339,606 bytes. "First run" is before any answer w
 
 `ask-small.bin` is the same file, and of 2,057 Portuguese and English phrases one is answered differently ("Salvar como": Save as, not Save).
 On https://teste.notavia.pages.dev, by the browser's own count of bytes: the model's file comes once (16,599 KB), then from the cache.
+
+In French, German, Japanese and Chinese (2026-12-27; `mede.mjs fr`, `de`, `ja`, `zh`), one model each, taught as the Spanish one: `ask-small-fr.bin` 18,067,897
+bytes, `-de` 17,814,865, `-ja` 17,211,815, `-zh` 18,017,473. The same sets, translated. On screen, first run -> after words were added for the misses:
+
+| set | phrases | French | German | Japanese | Chinese |
+|---|---|---|---|---|---|
+| list | 136 | 115 -> 126 | 114 -> 131 | 109 -> 127 | 116 -> 132 |
+| C | 59 | 53 -> 55 | 52 -> 56 | 54 -> 59 | 55 -> 58 |
+| D | 95 | 95 -> 95 | 94 -> 94 | 95 -> 95 | 95 -> 95 |
+| E | 9 | 9 -> 9 | 8 -> 9 | 9 -> 9 | 8 -> 9 |
+| val | 129 | 121 -> 126 | 119 -> 125 | 114 -> 128 | 121 -> 127 |
+| off-topic refused (first run) | 32 | 24 | 22 | 22 | 26 |
+
+German refuses none of the list's 4 off-topic phrases. No native speaker read the phrases or the texts, and traditional Chinese was not measured.
+Of the same 2,057 Portuguese and English phrases five are answered differently, all off the subject ("bread recipe"; and "test"): when the model's
+first guess is "nothing of the app", it now wins over a like word of the dictionary. Of 60 web questions written for this (40 Portuguese, 20 English) 48 are
+refused and 4 come as "the closest in Melodraft" (nothing in the dictionary, the model under 0.4). In the test sets of Portuguese, English, Spanish and French, that
+last case holds 18 of the 28 off-topic phrases still answered with options, and 121 of the 534 where the right function is among them: so they stay on screen.
+Besides, `ask-small.bin` and `ask-small-es.bin` are the same files.

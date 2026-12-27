@@ -4,7 +4,11 @@
 import { existsSync } from 'node:fs';
 import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
+import german from '../../leve/src/ask/askData.de';
 import spanish from '../../leve/src/ask/askData.es';
+import french from '../../leve/src/ask/askData.fr';
+import japanese from '../../leve/src/ask/askData.ja';
+import chinese from '../../leve/src/ask/askData.zh';
 import { ASK_TEXTS } from '../../leve/src/ask/askTexts';
 import { test } from './leveCsp';
 
@@ -115,8 +119,13 @@ test.describe('light version, the search "What do you want to do?"', () => {
   test('says what the app does not do and what it did not understand, and the subjects lead to a function', async () => {
     const { page, errors } = await start({});
     await open(page);
+    await expect(page.locator('#want-dlg')).toContainText(T.beginHint);
     await page.locator('#ask-text').fill('faz uma música pra mim');
     await expect(page.locator('#want-dlg h2')).toHaveText(T.cannot);
+    // (not a search of the internet: with no function for it, or only the nearest ones, it says so)
+    await page.locator('#ask-text').fill('história da bossa nova');
+    await expect(page.locator('#want-dlg h2')).toHaveText(T.near);
+    await expect(page.locator('#want-dlg')).toContainText(T.nearHint);
     await page.locator('#ask-text').fill('que horas são');
     await expect(page.locator('#want-dlg h2')).toHaveText(T.unknown);
     await page.getByRole('button', { name: T.themes.som }).click();
@@ -211,10 +220,10 @@ test.describe('light version, the search "What do you want to do?"', () => {
     for (const [width, height, short] of [[320, 568, true], [360, 740, true], [390, 844, true], [820, 1180, false], [844, 390, false]] as const) {
       const { page } = await start({ ...touch, viewport: { width, height } });
       const button = page.locator('#ask-open');
-      await expect(button).toHaveText(/O que você quer fazer\?/, { useInnerText: true });
+      await expect(button).toHaveText(T.title, { useInnerText: true });
       await page.locator('#file').setInputFiles(TRIUMPH);
       await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
-      await expect(button).toHaveText(short ? 'Como faço?' : 'O que você quer fazer?', { useInnerText: true });
+      await expect(button).toHaveText(short ? 'Como faço?' : T.title, { useInnerText: true });
       await expect(button).toHaveAccessibleName(/Como faço\?/);
       const words = button.locator(short ? '.ask-short' : '.ask-full');
       expect(await words.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth), `${width}: cut`).toBeLessThanOrEqual(0);
@@ -231,7 +240,7 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await page.locator('#file').setInputFiles(TRIUMPH);
     await expect(hint).toBeVisible({ timeout: 15_000 });
     const desk = await page.locator('#score').boundingBox();
-    await expect(button).toHaveText('O que você quer fazer?', { useInnerText: true });
+    await expect(button).toHaveText(T.title, { useInnerText: true });
     await expect(button).toHaveText('Ex.: mudar o tom', { useInnerText: true });
     await expect(hint).toHaveCount(0);
     await expect(button).toHaveText('Como faço?', { useInnerText: true });
@@ -247,76 +256,109 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await page.context().close();
   });
 
-  test('in English too, and not offered yet in the other languages', async () => {
+  test('in English too', async () => {
     const { page } = await start({ locale: 'en-US' });
     await open(page, ASK_TEXTS.en.modelReady);
     await page.locator('#ask-text').fill('the piano is louder than the voice');
     await expect(name(page)).toHaveText('Mixer');
     await page.context().close();
-    for (const locale of ['fr-FR', 'de-DE', 'ja-JP', 'zh-CN']) {
-      const other = await start({ locale });
-      await expect(other.page.locator('#menubar .b').first()).toBeVisible();
-      await expect(other.page.locator('#ask-open')).toBeHidden();
-      await other.page.context().close();
-    }
   });
 
-  test('in Spanish: its own small model, the names the app shows, the menus and the buttons', async () => {
-    const S = spanish.texts;
-    const { page, asked, errors } = await start({ locale: 'es-MX' }, true);
-    await expect(page.locator('#ask-open')).toHaveText(S.title, { useInnerText: true });
-    await open(page, S.modelReady);
-    // (only its model comes, not the one of Portuguese and English)
-    expect(asked.filter((line) => /ask-small/.test(line)).map((line) => /ask-small-es/.test(line))).toEqual([true]);
-    await page.locator('#ask-text').fill('está muy alto para mi voz');
-    await expect(name(page)).toHaveText('Transportar');
-    await expect(page.locator('.ask-path li')).toHaveText(['Herramientas', 'Transportar…']);
-    await page.getByRole('button', { name: S.showInMenu }).click();
-    await expect(page.locator('.mi.way')).toHaveText(/^Transportar/);
-    await page.keyboard.press('Escape');
-    await open(page, S.modelReady);
-    await page.locator('#ask-text').fill('calderón');
-    await expect(page.locator('.ask-path li')).toHaveText(['Paletas', 'Agregar paletas', 'Respiraciones y pausas', 'Calderón']);
-    await page.getByRole('button', { name: S.openPalette }).click();
-    await expect(page.locator('.pal-found')).toHaveText(['Respiraciones y pausas']);
-    await page.keyboard.press('Escape');
-    await open(page, S.modelReady);
-    await page.locator('#ask-text').fill('hazme una canción');
-    await expect(page.locator('#want-dlg h2')).toHaveText(S.cannot);
-    await page.locator('#ask-text').fill('qué hora es');
-    await expect(page.locator('#want-dlg h2')).toHaveText(S.unknown);
-    await page.locator('#ask-text').fill('cada músico con su hoja');
-    await expect(name(page)).toHaveText('Partes');
-    await page.getByRole('button', { name: S.useNow }).click();
-    await expect(page.locator('dialog[open]')).not.toHaveId('want-dlg');
-    expect(asked.filter((line) => /músico|calderón|canción/i.test(decodeURIComponent(line)))).toEqual([]);
-    expect(errors).toEqual([]);
-    await page.context().close();
-  });
-
-  for (const [width, height] of [[360, 740], [390, 844], [820, 1180], [844, 390]]) {
-    test(`in Spanish by touch, ${width}×${height}: its button, and the menus lead to the function`, async () => {
-      const S = spanish.texts;
-      const { page, errors } = await start({ locale: 'es-ES', viewport: { width, height }, hasTouch: true, isMobile: true }, true);
-      const button = page.locator('#ask-open');
-      const words = button.locator(width < 600 ? '.ask-short' : '.ask-full');
-      await expect(words).toHaveText(width < 600 ? '¿Cómo hago?' : S.title);
-      expect(await words.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-      expect(await page.locator('.head').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-      if (width < 600) expect((await page.locator('.head .title-sel').boundingBox())!.width).toBeGreaterThanOrEqual(60);
-      await button.tap();
-      await expect(page.locator('.ask-foot')).toContainText(S.modelReady, { timeout: 60_000 });
-      await page.locator('#ask-text').fill('quinta ascendente');
-      await expect(name(page)).toHaveText('Quinta ascendente');
-      expect(await page.locator('.ask-answer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-      for (const each of await page.locator('#want-dlg button:visible').all()) expect((await each.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
-      await page.getByRole('button', { name: S.showInMenu }).tap();
-      const target = page.locator('.mi.way:visible').filter({ hasText: 'Quinta ascendente' });
-      await expect(page.locator('.mi.way:visible').first()).toBeVisible();
-      for (const step of ['Añadir', 'Intervalos']) if (!(await target.count())) await page.locator('.mi.way:visible').filter({ hasText: step }).last().tap();
-      await expect(target).toBeInViewport({ ratio: 0.9 });
+  // [the app's language, a locale of it, what is typed and what the app shows for it]
+  const OWN = [
+    {
+      lang: 'es', locale: 'es-MX', S: spanish.texts, short: '¿Cómo hago?',
+      high: ['está muy alto para mi voz', 'Transportar', ['Herramientas', 'Transportar…']],
+      fermata: ['calderón', ['Paletas', 'Agregar paletas', 'Respiraciones y pausas', 'Calderón']],
+      song: 'hazme una canción', time: 'qué hora es', parts: ['cada músico con su hoja', 'Partes'],
+      fifth: ['Añadir', 'Intervalos', 'Quinta ascendente'],
+    },
+    {
+      lang: 'fr', locale: 'fr-CA', S: french.texts, short: 'Comment faire ?',
+      high: ['c’est trop haut pour ma voix', 'Transposer', ['Outils', 'Transposer…']],
+      fermata: ['point d’orgue', ['Palettes', 'Ajouter des palettes', 'Respirations et pauses', "Point d'orgue"]],
+      song: 'fais-moi une chanson', time: 'quelle heure est-il', parts: ['chaque musicien avec sa feuille', 'Parties'],
+      fifth: ['Ajouter', 'Intervalles', 'Quinte au-dessus'],
+    },
+    {
+      lang: 'de', locale: 'de-AT', S: german.texts, short: 'Wie geht das?',
+      high: ['das ist zu hoch für meine Stimme', 'Transponieren', ['Werkzeuge', 'Transponieren…']],
+      fermata: ['Fermate', ['Paletten', 'Paletten hinzufügen', 'Fermaten, Atemzeichen & Zäsuren', 'Fermate']],
+      song: 'schreib mir ein Lied', time: 'wie spät ist es', parts: ['jeder Musiker mit seinem Blatt', 'Auszüge'],
+      fifth: ['Hinzufügen', 'Intervalle', 'Quinte darüber'],
+    },
+    {
+      lang: 'ja', locale: 'ja-JP', S: japanese.texts, short: '使い方は？',
+      high: ['私の声には高すぎる', '移調', ['ツール', '移調…']],
+      fermata: ['フェルマータ', ['パレット', 'パレットを追加', 'ブレスと休止', 'フェルマータ']],
+      song: '私のために曲を作って', time: '今何時', parts: ['奏者ごとに自分の楽譜', 'パート'],
+      fifth: ['追加', '音程', '5度上'],
+    },
+    {
+      lang: 'zh', locale: 'zh-TW', S: chinese.texts, short: '怎么做？',
+      high: ['这个调对我来说太高了', '移调', ['工具', '移调…']],
+      fermata: ['延长记号', ['符号面板', '添加面板', '呼吸与停顿', '延音记号']],
+      song: '帮我写一首歌', time: '现在几点了', parts: ['每个乐手一份自己的谱子', '分谱'],
+      fifth: ['添加', '音程', '上方 五度'],
+    },
+  ] as const;
+  for (const { lang, locale, S, short, high, fermata, song, time, parts, fifth } of OWN) {
+    test(`in another language, ${lang}: its own small model, the names the app shows, the menus and the buttons`, async () => {
+      const { page, asked, errors } = await start({ locale }, true);
+      await expect(page.locator('#ask-open')).toHaveText(S.title, { useInnerText: true });
+      await open(page, S.modelReady);
+      // (only its model comes, not the one of another language)
+      expect(asked.filter((line) => /ask-small/.test(line)).map((line) => line.includes(`ask-small-${lang}`))).toEqual([true]);
+      await page.locator('#ask-text').fill(high[0]);
+      await expect(name(page)).toHaveText(high[1]);
+      await expect(page.locator('.ask-path li')).toHaveText([...high[2]]);
+      await page.getByRole('button', { name: S.showInMenu }).click();
+      await expect(page.locator('.mi.way')).toHaveText(new RegExp(`^${high[1]}`));
+      await page.keyboard.press('Escape');
+      await open(page, S.modelReady);
+      await page.locator('#ask-text').fill(fermata[0]);
+      await expect(page.locator('.ask-path li')).toHaveText([...fermata[1]]);
+      await page.getByRole('button', { name: S.openPalette }).click();
+      await expect(page.locator('.pal-found')).toHaveText([fermata[1][2]]);
+      await page.keyboard.press('Escape');
+      await open(page, S.modelReady);
+      await page.locator('#ask-text').fill(song);
+      await expect(page.locator('#want-dlg h2')).toHaveText(S.cannot);
+      await page.locator('#ask-text').fill(time);
+      await expect(page.locator('#want-dlg h2')).toHaveText(S.unknown);
+      await page.locator('#ask-text').fill(parts[0]);
+      await expect(name(page)).toHaveText(parts[1]);
+      await page.getByRole('button', { name: S.useNow }).click();
+      await expect(page.locator('dialog[open]')).not.toHaveId('want-dlg');
+      const typed = [high, fermata, parts].map(([text]) => text).concat(song, time);
+      expect(asked.filter((line) => typed.some((text) => decodeURIComponent(line).includes(text)))).toEqual([]);
       expect(errors).toEqual([]);
       await page.context().close();
     });
+
+    for (const [width, height] of [[360, 740], [390, 844], [820, 1180], [844, 390]]) {
+      test(`in another language by touch, ${lang}, ${width}×${height}: its button, and the menus lead to the function`, async () => {
+        const { page, errors } = await start({ locale, viewport: { width, height }, hasTouch: true, isMobile: true }, true);
+        const button = page.locator('#ask-open');
+        const words = button.locator(width < 600 ? '.ask-short' : '.ask-full');
+        await expect(words).toHaveText(width < 600 ? short : S.title);
+        expect(await words.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        expect(await page.locator('.head').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        if (width < 600) expect((await page.locator('.head .title-sel').boundingBox())!.width).toBeGreaterThanOrEqual(60);
+        await button.tap();
+        await expect(page.locator('.ask-foot')).toContainText(S.modelReady, { timeout: 60_000 });
+        await page.locator('#ask-text').fill(fifth[2].toLowerCase());
+        await expect(name(page)).toHaveText(fifth[2]);
+        expect(await page.locator('.ask-answer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        for (const each of await page.locator('#want-dlg button:visible').all()) expect((await each.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+        await page.getByRole('button', { name: S.showInMenu }).tap();
+        const target = page.locator('.mi.way:visible').filter({ hasText: fifth[2] });
+        await expect(page.locator('.mi.way:visible').first()).toBeVisible();
+        for (const step of fifth.slice(0, 2)) if (!(await target.count())) await page.locator('.mi.way:visible').filter({ hasText: step }).last().tap();
+        await expect(target).toBeInViewport({ ratio: 0.9 });
+        expect(errors).toEqual([]);
+        await page.context().close();
+      });
+    }
   }
 });

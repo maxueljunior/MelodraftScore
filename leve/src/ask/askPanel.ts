@@ -57,6 +57,8 @@ const button = (name: string, run: () => void, ...inside: (Node | string)[]): HT
   return el;
 };
 
+/** A sentence, not a name (Japanese and Chinese have no spaces to count) */
+const long = (text: string): boolean => (/[\u3041-\u9fff]/.test(text) ? text.length > 10 : text.split(/\s+/).length > 3);
 const narrow = matchMedia('(max-width: 1100px)');
 const phone = matchMedia('(max-width: 600px)');
 const coarse = matchMedia('(pointer: coarse)');
@@ -189,7 +191,7 @@ export class AskPanel {
     if (turn !== this.turn) return false;
     this.back = null;
     this.backThemes = false;
-    const { kind, found, others = [], deleting, model } = mix(text, this.words, byWords, guess);
+    const { kind, found, others = [], deleting, weak, model } = mix(text, this.words, byWords, guess);
     const t = this.t;
     const again = () => {
       void this.respond();
@@ -209,8 +211,8 @@ export class AskPanel {
       this.say('');
     } else if (kind === 'unsure') {
       const one = found.length === 1;
-      const hint = deleting ? t.deleting : model ? t.maybeModel : one ? t.maybeOneHint(text) : t.maybeHint(text);
-      this.options(one ? t.maybeOne : t.maybe, hint, found, again);
+      const hint = deleting ? t.deleting : weak ? t.nearHint : model ? t.maybeModel : one ? t.maybeOneHint(text) : t.maybeHint(text);
+      this.options(weak ? t.near : one ? t.maybeOne : t.maybe, hint, found, again);
       this.say(t.saidMaybe(found.length));
     } else if (kind === 'cannot') {
       const help = this.words.byId(found[0].help!)!;
@@ -317,7 +319,7 @@ export class AskPanel {
     const t = this.t;
     const name = inLang(entry.name, this.lang);
     const inMenu = entry.menu && entry.whole;
-    const lead = !inMenu ? '' : !asked || asked.split(/\s+/).length > 3 ? t.menuName : fold(asked) === fold(name) ? t.menuSame : t.menuCalls(asked);
+    const lead = !inMenu ? '' : !asked || long(asked) ? t.menuName : fold(asked) === fold(name) ? t.menuSame : t.menuCalls(asked);
     const foot = asked === undefined ? null : this.others(others);
     const key = asked === undefined ? '' : [entry.id, narrow.matches, coarse.matches, noBottomBar.matches, this.host.hasScore()].join();
     // The same answer while the person still types: only the sentence and the others change
