@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): what the app has to know before the search is opened: its name, in the
+// "What do you want to do?" (item L48): what the app has to know before the search is opened: its name, in the
 // app's languages. The rest (the panel, its phrases and the small model) is downloaded when it first opens.
 import type { Lang } from '../languages';
 

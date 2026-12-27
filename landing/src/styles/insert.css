@@ -355,6 +355,12 @@
   }
 }
 
+/* A capital's accent stands 0.89em above its line: in the languages that have them the lines open just enough for it to
+   clear the letter over it ("DU PDF OU DE / LA PHOTO À"). */
+:is(.os-head__heading, .entry__heading):is(:lang(pt), :lang(es), :lang(fr), :lang(de)) {
+  line-height: 0.96;
+}
+
 /* Japanese and Chinese: each glyph is a full em wide, where the condensed Latin cut is under half of one, so the
    headings come down to keep a word such as オープンソース on one line. */
 .os-head__heading:is(:lang(ja), :lang(zh)) {

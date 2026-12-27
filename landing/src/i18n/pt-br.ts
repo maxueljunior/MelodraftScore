@@ -331,7 +331,199 @@ export default {
   guides: {
     heading: 'Compactos',
     intro: 'Uma pergunta por página.',
+    plates: {
+      scan: {
+        label: 'Uma foto de uma página e a partitura feita dela, compasso por compasso',
+        photo: 'Foto',
+        score: 'Partitura',
+        again: 'Ler de novo',
+        previous: 'Compasso anterior',
+        next: 'Próximo compasso',
+        bar: 'Compasso {n} de {total}',
+        captionLead: 'Escolha um compasso, na foto ou na partitura.',
+        caption:
+          'Ele acende nas duas, como no app. A foto da página impressa é simulada; a partitura é o que o Converter escreveu a partir dessa mesma imagem, sem correção.',
+      },
+      audio: {
+        label: 'Uma gravação de piano e a partitura feita dela',
+        play: 'Tocar',
+        pause: 'Pausar',
+        position: 'Posição na gravação',
+        clock: '{now} de {total}',
+        captionLead: 'Aperte “Tocar”: cada nota é escrita quando soa.',
+        caption:
+          'A gravação é um minueto de Petzold, tocado pelo piano do próprio app; a partitura é o que o Converter escreveu a partir desse mesmo arquivo, sem correção.',
+      },
+      online: {
+        label: 'Uma pauta e um piano para experimentar',
+        hear: 'Ouvir',
+        stop: 'Parar',
+        again: 'Recomeçar',
+        keys: 'Teclas do piano',
+        written: '{note}: nota {n} de {total}',
+        names: ['Dó', 'Ré', 'Mi', 'Fá', 'Sol', 'Lá', 'Si'],
+        captionLead: 'Aperte as teclas e escreva.',
+        caption:
+          'Depois da primeira, as letras de A a G do seu teclado também funcionam. As notas claras são a “Ode à Alegria”: siga por elas ou escreva a sua música. O editor completo está a um clique.',
+      },
+    },
     pages: {
+      scan: {
+        title: 'Converter PDF ou foto em partitura, grátis | Melodraft',
+        description:
+          'Transforme um PDF ou uma foto de partitura impressa em partitura para editar, tocar e exportar em MusicXML, com IA, no navegador. Grátis, sem cadastro.',
+        heading: 'PDF ou foto vira partitura',
+        lead: 'A IA lê a página impressa e escreve as notas, prontas para conferir, tocar e mudar.',
+        link: 'Converter PDF ou foto em partitura',
+        facts: [
+          { term: 'Recebe', value: 'PDF, JPG, PNG' },
+          { term: 'Entrega', value: 'Partitura editável' },
+          { term: 'Preço', value: 'Grátis' },
+          { term: 'Cadastro', value: 'Nenhum' },
+        ],
+        figure: {
+          alt: 'O Melodraft depois de converter uma foto de “Für Elise”: a partitura no meio, a foto ao lado, no painel do original, e o mesmo compasso marcado nas duas.',
+          caption: 'No app: a partitura, o original ao lado e um compasso marcado nos dois.',
+        },
+        entries: [
+          {
+            heading: 'Como converter',
+            steps: [
+              'Abra o Melodraft e aperte “Converter um arquivo”.',
+              'Aperte “Selecionar” e escolha um PDF, ou até 10 fotos das páginas. No celular, “Tirar foto” abre a câmera.',
+              'Aperte “Converter”. A partitura abre numa aba nova, com o original ao lado.',
+            ],
+          },
+          {
+            heading: 'Confira com a página',
+            body: [
+              'A IA erra algumas notas. Selecione um compasso na partitura ou no original e ele fica marcado nos dois: assim é fácil achar o erro. Corrija ali mesmo e aperte o play para ouvir.',
+            ],
+          },
+          {
+            heading: 'O que ela lê',
+            body: [
+              'Partituras impressas: as notas e as pausas, as claves, a armadura, a fórmula de compasso, o título e o andamento impresso. A letra da música ela ainda não lê: essa você digita.',
+              'Para uma boa foto, enquadre a página inteira, bem de cima e com boa luz. A foto de uma tela sai pior que a de um papel.',
+            ],
+          },
+          {
+            heading: 'Para onde vai o arquivo',
+            body: [
+              'Para o serviço de conversão do Melodraft, que o apaga depois de convertido, a não ser que você escolha nos enviar para ajudar a melhorar. Ele não treina nenhuma IA. No Chrome e no Edge do computador, a foto e o PDF podem ser convertidos no próprio navegador.',
+              'Não há conta nem nada a pagar, só um limite de conversões por dia.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Como transformar um PDF em MusicXML?',
+          a: 'Converta o PDF, confira a partitura, aperte “Exportar” e escolha MusicXML. Na mesma janela, ela também sai em MIDI, MP3 ou num PDF limpo.',
+        },
+      },
+      audio: {
+        title: 'Transformar áudio em partitura com IA, grátis | Melodraft',
+        description:
+          'Transforme uma gravação de piano, voz ou outros instrumentos em partitura editável, com IA, no navegador. MP3, WAV ou FLAC. Grátis, sem cadastro.',
+        heading: 'Áudio vira partitura',
+        lead: 'A IA ouve a gravação e escreve as notas: um primeiro rascunho para corrigir, tocar e imprimir.',
+        link: 'Transformar áudio em partitura',
+        facts: [
+          { term: 'Recebe', value: 'MP3, WAV, FLAC' },
+          { term: 'Duração', value: 'Até 10 min' },
+          { term: 'Preço', value: 'Grátis' },
+          { term: 'Cadastro', value: 'Nenhum' },
+        ],
+        figure: {
+          alt: 'A janela do Melodraft que converte áudio em partitura: o arquivo escolhido e, na pergunta sobre o que toca no áudio, três respostas: piano, voz e outros instrumentos.',
+          caption: 'No app: o arquivo, e o que toca nele.',
+        },
+        entries: [
+          {
+            heading: 'Como converter',
+            steps: [
+              'Abra o Melodraft e aperte “Converter um arquivo”.',
+              'Aperte “Selecionar” e escolha um arquivo MP3, WAV ou FLAC de até 10 minutos.',
+              'Diga o que toca nele, “Piano”, “Voz” ou “Outros instrumentos”, e aperte “Converter”. A partitura abre numa aba nova.',
+            ],
+          },
+          {
+            heading: 'O que sai melhor',
+            body: [
+              'Piano é o mais preciso, e sai como partitura de piano. Voz é para uma pessoa cantando sozinha, sem acompanhamento.',
+              'Outros instrumentos ganham uma pauta cada: cordas, sopros, um coro ou uma banda. Quanto menos deles, melhor o resultado.',
+            ],
+          },
+          {
+            heading: 'Um rascunho, não a versão final',
+            body: [
+              'A conversão de áudio está em beta, e a IA erra algumas notas e ritmos. A partitura abre num editor completo: ouça, compare com a gravação e corrija o que precisar.',
+              'Quando estiver certa, imprima ou exporte em PDF, MusicXML ou MIDI.',
+            ],
+          },
+          {
+            heading: 'Para onde vai o arquivo',
+            body: [
+              'Para o serviço de conversão do Melodraft, que o apaga depois de convertido, a não ser que você escolha nos enviar para ajudar a melhorar. Ele não treina nenhuma IA.',
+              'Não há conta nem nada a pagar, só um limite de conversões por dia.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Dá para transformar um vídeo do YouTube em partitura?',
+          a: 'Não há link para colar. Escolha um arquivo de áudio que você já tenha ou, no Chrome ou no Edge do computador, use “Gravar uma aba” para gravar o som da aba em que o vídeo toca.',
+        },
+      },
+      online: {
+        title: 'Criar partitura online, grátis e sem cadastro | Melodraft',
+        description:
+          'Escreva partituras online num editor completo: notas, letra, cifras, partes e reprodução, no navegador. Grátis, sem cadastro e sem instalar nada.',
+        heading: 'Escreva partituras online',
+        lead: 'Experimente aqui mesmo. Depois, abra o editor completo: grátis e sem conta.',
+        link: 'Criar partitura online',
+        facts: [
+          { term: 'Roda', value: 'No navegador' },
+          { term: 'Salva em', value: '.mscz' },
+          { term: 'Preço', value: 'Grátis' },
+          { term: 'Cadastro', value: 'Nenhum' },
+        ],
+        figure: {
+          alt: 'O Melodraft com as primeiras notas da “Ode à Alegria” numa partitura nova: a barra com as figuras, as paletas e a pauta com o cursor de entrada.',
+          caption: 'As mesmas primeiras notas, no app.',
+        },
+        entries: [
+          {
+            heading: 'Sua primeira partitura',
+            steps: [
+              'Abra o Melodraft e aperte “Nova partitura”. Escolha um modelo ou os seus instrumentos.',
+              'Aperte N, escolha uma figura e digite as notas, de A (lá) a G (sol). No celular ou no tablet, toque nas letras.',
+              'Aperte o play para ouvir.',
+            ],
+          },
+          {
+            heading: 'Um editor completo',
+            body: [
+              'Quiálteras, dinâmicas, letra, cifras, tablatura e partes, com reprodução e mixer. O Melodraft é feito do código-fonte do MuseScore Studio 4.7.6, com os mesmos menus e atalhos.',
+              'Nunca escreveu uma partitura? Um guia de uns cinco minutos leva você pela primeira, dentro do próprio app.',
+            ],
+          },
+          {
+            heading: 'Sua música fica com você',
+            body: [
+              'O que você escreve fica no seu aparelho: nada é enviado. Salve em .mscz, imprima ou exporte em PDF, MusicXML, MIDI ou MP3.',
+            ],
+          },
+          {
+            heading: 'Em qualquer tela',
+            body: [
+              'É o mesmo editor no computador, no tablet e no celular. A primeira visita baixa cerca de 5 MB, e os sons, mais uns 11 MB na primeira reprodução.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Existe um limite de partituras?',
+          a: 'Não. As partituras são arquivos no seu próprio aparelho, então você escreve quantas quiser. O Melodraft é grátis e de código aberto, e não há conta para criar.',
+        },
+      },
       mscz: {
         title: 'Abrir arquivo .mscz no navegador, grátis | Melodraft',
         description:

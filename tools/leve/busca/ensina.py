@@ -1,4 +1,4 @@
-# Ensina o modelo da busca (item L45): python ensina.py <pasta do multilingual-e5-small> <saida.pt> <epocas> <camadas> [professor.pt] [--lingua es] [--parte ponto.pt]
+# Ensina o modelo da busca (item L48): python ensina.py <pasta do multilingual-e5-small> <saida.pt> <epocas> <camadas> [professor.pt] [--lingua es] [--parte ponto.pt]
 # Usa treino.json: [frase, funcao, origem], e provas.json para medir a cada epoca. Precisa de torch e transformers. Passo a passo: LEIA.md
 # Com --lingua es: usa treino.es.json e provas.es.json; metade das frases em portugues e ingles entra junto, a cada epoca,
 # so para ajudar (a lingua nova aprende com elas). --parte: comeca de um modelo ja ensinado, e nao do original.

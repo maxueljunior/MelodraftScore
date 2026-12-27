@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45) in Japanese: as askData.es.ts, downloaded only by who uses the app in Japanese, with a
+// "What do you want to do?" (item L48) in Japanese: as askData.es.ts, downloaded only by who uses the app in Japanese, with a
 // small model of its own (../models/ask-small-ja.bin).
 import type { AskOther } from './askCatalog';
 import { cutter } from './askCut';
@@ -54,7 +54,7 @@ file-save@楽譜をお使いの機器に保存します。@保存;セーブ;保�
 file-save-as@別の名前や別のフォルダーに保存します。@名前を付けて保存;別名で保存;別の名前で保存;ファイル名を変える;ファイルの名前を変更
 file-save-a-copy@コピーを保存して、元のファイルはそのまま残します。@コピーを保存;楽譜を複製;ファイルのコピー
 file-export@PDF、画像、MP3、MIDI、MusicXML、動画を作ります。@エクスポート;書き出し;pdfで保存;pdfを作る;pdfにする;mp3;音声ファイル;楽譜をダウンロード;楽譜の画像;png;midiで書き出す;musicxml;楽譜の動画;画像に変換
-file-convert-to-score@写真、PDF、録音を読み取って楽譜を書きます。いくつかの音を間違えることがあります。@ファイルを変換;楽譜の写真;写真を楽譜に;pdfを楽譜に;音声を楽譜に;楽譜をスキャン;スキャン;録音を採譜;紙からパソコンへ;採譜;読み取り
+file-convert-to-score@写真、PDF、録音を読み取って楽譜を書きます。PDFのページや録音の楽器を選べます。いくつかの音を間違えることがあります。@ファイルを変換;楽譜の写真;写真を楽譜に;pdfを楽譜に;音声を楽譜に;楽譜をスキャン;スキャン;録音を採譜;紙からパソコンへ;採譜;読み取り;長いpdfを変換;ページの多いpdf;pdfのページを選ぶ;録音の楽器を選ぶ;音声でどの楽器が鳴っているか
 print@楽譜を印刷します。@印刷;プリンター;プリント;紙に出す;印刷する
 parts@楽器ごとの楽譜を表示、作成します。@パート;パート譜;パート譜を作る;楽器ごとの楽譜;楽器ごとに分ける;一人一人の楽譜;オーケストラのパート;自分用のページ;コントラバス用の楽譜;楽器ごとに別の紙
 project-properties@作品の情報を入れておきます: タイトル、作者、権利。@プロジェクトのプロパティ;著作権;コピーライト;作品の情報

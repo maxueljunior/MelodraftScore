@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45) in French: downloaded only by who uses the app in French, with a small model of its
+// "What do you want to do?" (item L48) in French: downloaded only by who uses the app in French, with a small model of its
 // own (../models/ask-small-fr.bin), so nothing here changes an answer in another language. The functions, their places and
 // their items are askData.ts's; here are the French names, explanations and phrases of each one. The names of the menus
 // come from the menus themselves (locales/fr.data.ts); the others are checked against the app by tests/unit/leveAskPlaces.
@@ -55,7 +55,7 @@ file-save@Enregistre la partition sur votre appareil.@enregistrer;sauvegarder;sa
 file-save-as@Enregistre la partition sous un autre nom ou dans un autre dossier.@enregistrer sous;enregistrer sous un autre nom;changer le nom du fichier;renommer le fichier
 file-save-a-copy@Enregistre une copie et laisse l'original tel quel.@enregistrer une copie;dupliquer la partition;copie du fichier
 file-export@Crée un PDF, une image, un MP3, un MIDI, un MusicXML ou une vidéo.@exporter;enregistrer en pdf;faire un pdf;sortir un pdf;mp3;fichier audio;télécharger la partition;image de la partition;png;exporter en midi;musicxml;vidéo de la partition;convertir en image
-file-convert-to-score@Lit une photo, un PDF ou un enregistrement et écrit la partition. Peut se tromper sur quelques notes.@convertir un fichier;photo de la partition;photo en partition;pdf en partition;audio en partition;scanner une partition;numériser;transcrire un enregistrement;passer du papier à l'ordinateur;rendre un pdf modifiable
+file-convert-to-score@Lit une photo, un PDF ou un enregistrement et écrit la partition. On peut choisir les pages du PDF et les instruments de l’enregistrement. Peut se tromper sur quelques notes.@convertir un fichier;photo de la partition;photo en partition;pdf en partition;audio en partition;scanner une partition;numériser;transcrire un enregistrement;passer du papier à l'ordinateur;rendre un pdf modifiable;convertir un long pdf;pdf avec beaucoup de pages;choisir les pages du pdf;choisir les instruments de l'enregistrement;quels instruments jouent dans l'audio
 print@Imprime la partition.@imprimer;imprimante;mettre sur papier;sortir sur papier;impression
 parts@Montre ou crée la feuille de chaque instrument.@parties;parties séparées;matériel d'orchestre;partition de chaque instrument;séparer par instrument;feuille de chaque musicien;partie individuelle;une feuille pour moi, une pour le piano
 project-properties@Garde les informations de l'œuvre : titre, auteur, droits.@propriétés de la partition;droits d'auteur;copyright;informations de l'œuvre

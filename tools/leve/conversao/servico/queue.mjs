@@ -213,7 +213,8 @@ export class Jobs {
     }
 
     withTitle(job, others) {
-        return this.fits({ ...job, title: true }, others);
+        // (L43c: one that goes on from another has no title to read)
+        return !job.times && this.fits({ ...job, title: true }, others);
     }
 
     // A running job was cancelled: it is so for who asks, but its lane is free only when its program ended (finish), or
@@ -319,6 +320,7 @@ export class Jobs {
             if (job.progress) out.progress = job.progress.tell();
         }
         if (job.state === 'done') out.result = { name: job.resultName, bytes: job.resultBytes, deleted: !job.resultPath };
+        if (job.choice) out.instruments = job.choice; // (L41b: { used, left_out })
         if (job.error) out.error = job.error;
         if (job.reason) out.reason = job.reason;
         if (job.stats) out.stats = job.stats;

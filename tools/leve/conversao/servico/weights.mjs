@@ -1,8 +1,13 @@
-// Items L40b and L41: the weights of a program that are not in this repository, nor in the image, which are public: the
+// Items L40b, L41 and L34: the weights of a program that are not in this repository, nor in the image, which are public: the
 // service takes them, once, from their authors into a volume, and keeps them only if they are byte by byte the ones that
 // were measured. The service never waits for them and never fails without them: until they are there, or when they cannot
-// be, the program that did the work before does it, and /health says so. GAME's are in game.mjs, YourMT3+'s in ymt3.mjs.
+// be, the program that did the work before does it, and /health says so. GAME's are in game.mjs, YourMT3+'s in
+// ymt3.mjs, Beat This!'s in beats.mjs.
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 export class Weights {
     // s: { dir, url, retryS, timeoutS } (config.mjs); off: why it is not wanted, or nothing; what: { name, url, bytes,
@@ -66,5 +71,42 @@ export class Weights {
         clearTimeout(this.timer);
         this.stop.abort();
         return this.busy ?? Promise.resolve();
+    }
+}
+
+// Weights which are one file, kept as it comes.
+export class FileWeights extends Weights {
+    async whole(file) {
+        const stat = await fsp.stat(file).catch(() => null);
+        if (stat?.size !== this.what.bytes) return false;
+        const sum = createHash('sha256');
+        for await (const c of fs.createReadStream(file, { highWaterMark: 1 << 20, signal: this.stop.signal })) sum.update(c);
+        return sum.digest('hex') === this.what.sha256;
+    }
+
+    // From the network to the disk as it comes: hundreds of MiB are never in the service's memory.
+    async take(file) {
+        await fsp.access(this.s.dir); // (no volume there: ENOENT, and nothing is downloaded for nothing)
+        const r = await this.ask();
+        const { bytes, sha256 } = this.what;
+        const sum = createHash('sha256');
+        // Written apart and then put in place, so a service stopped halfway leaves nothing that looks ready
+        const fresh = `${file}.new`;
+        try {
+            await pipeline(r.body, async function* measured(chunks) {
+                let size = 0;
+                for await (const c of chunks) {
+                    size += c.length;
+                    if (size > bytes) break; // (not the file that was measured, and nobody knows how long)
+                    sum.update(c);
+                    yield c;
+                }
+                if (size !== bytes || sum.digest('hex') !== sha256) throw new Error('sha256');
+            }, fs.createWriteStream(fresh, { flush: true }));
+        } catch (e) {
+            await fsp.rm(fresh, { force: true });
+            throw e;
+        }
+        await fsp.rename(fresh, file);
     }
 }

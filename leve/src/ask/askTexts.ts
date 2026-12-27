@@ -1,4 +1,4 @@
-// The texts of "What do you want to do?" (item L45) in Portuguese and English; another language has them in its own file
+// The texts of "What do you want to do?" (item L48) in Portuguese and English; another language has them in its own file
 // (askData.es.ts). The names of the functions and of the menus are not here: they are the menus' own.
 import type { Theme } from './askData';
 

@@ -333,7 +333,7 @@ input {
   padding: 0 9px;
   font-size: calc(13.5px * var(--ui-scale, 1));
 }
-/* Item L45: "What do you want to do?", a box in the band, a button with its icon where the menus are one button */
+/* Item L48: "What do you want to do?", a box in the band, a button with its icon where the menus are one button */
 .ask-open {
   display: inline-flex;
   align-items: center;
@@ -1729,7 +1729,7 @@ body.dropping .drop {
 html:is(:lang(ja), :lang(zh)) .m-badge {
   letter-spacing: 0;
 }
-/* Item L45: the way to an item, as the search shows it (menus.ts, showWay) */
+/* Item L48: the way to an item, as the search shows it (menus.ts, showWay) */
 .mi.way:not([aria-disabled='true']) {
   background: var(--jacket);
   color: var(--on-jacket);

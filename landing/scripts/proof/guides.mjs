@@ -6,6 +6,11 @@
 //                         window of that size, not a recording of a device
 //   guide-export.png      the Export dialog over the score
 //   guide-musicxml.png    the MusicXML file open, a bar selected, the Properties panel beside it
+//   guide-scan.png        a photo converted: the score, the original beside it, one bar marked in both (task L69)
+//   guide-audio.png       the Convert audio to score window, a recording chosen (nothing is converted)
+//   guide-online.png      a new score from the wizard, with the first notes of "Ode to Joy" typed in it
+// The scan is a real conversion in the published app (https://app.melodraft.com), so it counts there: it is left out unless
+// asked for by name. Its photo is the simulated one of scripts/proof/convert-real.mjs, and analytics is blocked.
 // Expects the light version's build in dist-leve/ (npm run build:leve), which this serves itself.
 // Usage, from the repository root: node landing/scripts/proof/guides.mjs [only: mscz,chromebook,...]
 import { chromium } from '@playwright/test';
@@ -19,12 +24,12 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const root = resolve(here, '../../..');
 const SCORE = join(here, 'ode-to-joy.musicxml');
 const OUT = resolve(here, '../../src/assets/proof');
-const only = new Set((process.argv[2] ?? 'mscz,chromebook,tablet,export,musicxml').split(','));
+const only = new Set((process.argv[2] ?? 'mscz,chromebook,tablet,export,musicxml,audio,online').split(','));
 
 const server = await serve(join(root, 'dist-leve'), { compress: false });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
-async function openApp({ width = 1200, height = 800, touch = false, downloads = false } = {}) {
+async function openApp({ width = 1200, height = 800, touch = false, downloads = false, url = server.url } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 2,
@@ -35,10 +40,14 @@ async function openApp({ width = 1200, height = 800, touch = false, downloads = 
   });
   // Without the save dialog the app writes its files as downloads (only to make the .mscz)
   if (downloads) await context.addInitScript(() => delete window.showSaveFilePicker);
+  await context.addInitScript(() => delete window.showOpenFilePicker);
+  await context.route(/googletagmanager|google-analytics|clarity\.ms/, (route) => route.abort());
   const page = await context.newPage();
   page.on('pageerror', (e) => console.log(`pageerror: ${e.message}`));
-  await page.goto(server.url);
+  await page.goto(url);
   await page.locator('body[data-engine="ready"]').waitFor({ timeout: 60_000 });
+  const decline = page.getByRole('button', { name: /^decline$/i });
+  if (await decline.count()) await decline.first().click();
   return page;
 }
 async function load(page, file) {
@@ -107,6 +116,63 @@ if (only.has('musicxml')) {
   const box = await page.locator('canvas.page').first().boundingBox();
   await page.mouse.click(box.x + box.width * 0.5, box.y + 203);
   await shoot(page, 'musicxml');
+}
+/** The Convert a file window of the published app, with a file in it. */
+async function convertWindow(file) {
+  const page = await openApp({ url: 'https://app.melodraft.com/' });
+  await page.evaluate(() => window.leveCommand('file-convert-to-score'));
+  const dialog = page.locator('#convert-dlg');
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.locator('.cv-select').click();
+  await (await chooser).setFiles(file);
+  return { page, dialog };
+}
+if (only.has('scan')) {
+  const { page, dialog } = await convertWindow(join(root, 'videos/converter/.work/photos/Fur_Elise-good.jpg'));
+  await dialog.locator('.dlg-foot .btn.primary').click();
+  await page.waitForFunction(() => document.querySelector('#score')?.dataset.state === 'shown' && !document.querySelector('#convert-dlg[open]'), null, { timeout: 110_000 });
+  await page.locator('[data-drawn]').first().waitFor();
+  await page.waitForTimeout(2000);
+  // The question about the tempo, closed as anyone would
+  await page.mouse.click(1179, 745);
+  // And the one about how it came out, which comes a little later
+  const asked = page.getByText('How does your score look?');
+  await asked.waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(500);
+  await page.mouse.click(787, 639);
+  await asked.waitFor({ state: 'hidden', timeout: 5_000 });
+  await page.mouse.click(1072, 412);
+  await shoot(page, 'scan', 1500);
+}
+if (only.has('audio')) {
+  const { page, dialog } = await convertWindow(join(root, '.cache/landing-guides/minuet.mp3'));
+  await dialog.getByRole('radio', { name: /piano/i }).check({ force: true });
+  await shoot(page, 'audio');
+}
+if (only.has('online')) {
+  const page = await openApp();
+  await page.getByRole('button', { name: 'New score', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  await page.waitForTimeout(800);
+  await dialog.getByRole('tab', { name: /template/i }).or(dialog.getByRole('button', { name: /template/i })).first().click();
+  await page.waitForTimeout(500);
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('canvas.page').first().waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('n');
+  await page.keyboard.press('5');
+  let first = true;
+  for (const key of 'eefggfed') {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(250);
+    // The first one an octave down, as on the page's own staff; the others follow it
+    if (first) await page.keyboard.press('Control+ArrowDown');
+    first = false;
+    await page.waitForTimeout(150);
+  }
+  // The message that names the input mode goes by itself
+  await shoot(page, 'online', 8000);
 }
 await browser.close();
 await server.close();

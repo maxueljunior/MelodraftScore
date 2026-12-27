@@ -1,17 +1,19 @@
 // Item L23b: a stand-in for the programs of the conversion service (tools/leve/conversao/servico), for
 // conversaoServico.test.ts. What it does is written in the test files themselves:
-//   probe <kind> <file>...       pdf: "pages=N"; image: "w=W h=H"; audio: "seconds=S" ("broken" gives an error; "otherformat", the one of a format not taken)
+//   probe <kind> <file>...       pdf: "pages=N", or the pages a real PDF has (item L43: tests/manyPages.mjs); image: "w=W h=H"; audio: "seconds=S" ("broken" gives an error; "otherformat", the one of a format not taken)
 //                                ("slowprobe=MS": it waits first)
 //   run <engine> <dir> <input>.. waits "sleep=MS", exits "exit=N" (0 writes out/result.<ext> and stats.txt); "env=NAME"
 //                                writes that variable in the result, "says" an error as homr's, with a title in it; "music" gives
 //                                a score that opens (item L23u): a MusicXML with a measure for each input, as homr marks
-//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME why=SOME_WORDS" says who heard the notes (items L40b and L41)
+//                                them (with a tempo, item L33: "notempo" for one without, "range" for "(♪ = 96 - 126)"), or a MIDI with one note; "tells" says how far it is, as homr does (item L27); "heardby=NAME why=SOME_WORDS" says who heard the notes (items L40b and L41); "rhythmby=NAME why=SOME_WORDS", whose beats they are on (item L34);
+//                                "chose=used out=N" or "chose=aside", what came of the instruments chosen (item L41b)
 //                                "oddbars" gives the score of tests/fixtures/odd-measures, whose measures don't all add up (item L42b)
 import fs from 'node:fs';
 import path from 'node:path';
+import { opened, pagesOf } from '../manyPages.mjs';
 
 const [mode, ...args] = process.argv.slice(2);
-const read = f => fs.readFileSync(f, 'latin1');
+const read = f => opened(fs.readFileSync(f, 'latin1'));
 const num = (text, key, fallback) => Number((new RegExp(key + '=(\\d+(?:\\.\\d+)?)').exec(text) || [])[1] ?? fallback);
 
 // (the first note is a doubtful one, above others of its chord that are not: a page of doubtful ones only is one read badly)
@@ -30,7 +32,7 @@ if (mode === 'probe') {
     await new Promise(r => setTimeout(r, num(text, 'slowprobe', 0)));
     if (text.includes('broken')) { console.log(JSON.stringify({ error: 'invalid' })); process.exit(0); }
     if (text.includes('otherformat')) { console.log(JSON.stringify({ error: 'unsupported_format' })); process.exit(0); }
-    if (kind === 'pdf') console.log(JSON.stringify({ pages: num(text, 'pages', 1) }));
+    if (kind === 'pdf') console.log(JSON.stringify({ pages: num(text, 'pages', pagesOf(text) || 1) }));
     if (kind === 'image') console.log(JSON.stringify({ images: files.map(f => ({ width: num(read(f), 'w', 100), height: num(read(f), 'h', 100) })) }));
     if (kind === 'audio') console.log(JSON.stringify({ seconds: num(text, 'seconds', 30) }));
 } else {
@@ -48,13 +50,18 @@ if (mode === 'probe') {
     }
     const by = /heardby=(\w+)(?: why=(\w+))?/.exec(text);
     if (by) process.stderr.write(`melodraft: ${JSON.stringify({ by: by[1], why: by[2]?.replaceAll('_', ' ') })}\n`);
+    const rhythm = /rhythmby=(\w+)(?: why=(\w+))?/.exec(text);
+    if (rhythm) process.stderr.write(`melodraft: ${JSON.stringify({ beats: rhythm[1], why: rhythm[2]?.replaceAll('_', ' ') })}\n`);
+    // (item L41b: "chose=used out=N" or "chose=aside", what came of the instruments chosen, when some were)
+    const chose = /chose=(\w+)(?: out=(\d+))?/.exec(text);
+    if (chose && process.env.INSTRUMENTS) process.stderr.write(`melodraft: ${JSON.stringify({ choice: chose[1], left_out: chose[2] ? Number(chose[2]) : undefined })}\n`);
     const name = /env=(\w+)/.exec(text)?.[1];
     setTimeout(() => {
         const code = num(text, 'exit', 0);
         if (code === 0) {
             fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
             const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
-            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? MIDI : XML(inputs.length).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
+            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? MIDI : XML(Math.max(inputs.length, pagesOf(text))).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
         }
         fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');
         process.exit(code);

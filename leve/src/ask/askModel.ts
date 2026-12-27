@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the small model, multilingual-e5-small (MIT, Microsoft) taught with phrases about
+// "What do you want to do?" (item L48): the small model, multilingual-e5-small (MIT, Microsoft) taught with phrases about
 // the app and made smaller (6 layers, the pieces of words that Portuguese and English use, 8 bits: tools/leve/busca/). It
 // tells which function a phrase is about. It runs here, in ask.worker.ts, on this device: no phrase is sent anywhere.
 // Its sums are plain JavaScript but the heaviest, the product of matrices, in 339 bytes of WebAssembly with SIMD

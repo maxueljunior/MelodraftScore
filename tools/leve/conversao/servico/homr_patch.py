@@ -2,8 +2,8 @@
 # pip installs it (L23m's, L23n's and L23o's are at the end: the page of a photo straightened, the title and composer,
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
-# L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; and L42's, the
-# measures which do not fill their time, read again):
+# L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; L42's, the
+# measures which do not fill their time, read again; and L43c's, the time signature a score goes on in):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -3157,6 +3157,50 @@ MAIN_L42 = [
 '''),
 ]
 
+# Item L43c (docs/LEVE-REGISTRO.md, L43c): a PDF of more pages than one conversion takes goes in several, and the app joins
+# their scores (leve/src/convertJoin.ts). A page without a printed time signature continues in the one the page before ends
+# in, or homr would guess it by the lengths of its measures (a 6/8 comes out as 3/4): so the first page of the second
+# conversion on is told it too, by HOMR_TIMES, "6/8,6/8,-": the one of each part, as last_time_signatures gives them.
+MARK_L43C = '# Melodraft L43c'
+
+MAIN_L43C = [
+    ('''def run_homr(
+''', '''def times_before() -> list[TimeSignature | None] | None:  # Melodraft L43c
+    """The time signature of each part at the end of the conversion before this one, of the same score."""
+    said = os.environ.get("HOMR_TIMES", "")
+    if not said:
+        return None
+    pairs = [time.partition("/") for time in said.split(",")]
+    times = [(beats, beat_type) if beats.isdigit() and beat_type.isdigit() else None for beats, _, beat_type in pairs]
+    # (one meter for all: also for the parts that the page before did not have)
+    return times * 100 if len(set(times)) == 1 else times
+
+
+def run_homr(
+'''),
+    ('    times: list[TimeSignature | None] | None = None\n', '    times = times_before()  # Melodraft L43c\n'),
+]
+
+# And in a conversion that goes on, no part is dropped: a page with more parts than the first one of the conversion gives
+# the ones too many as parts of their own, which begin there. By the marks of the pages the app then puts each page's parts
+# where they belong in the whole score. (In any other conversion they are dropped, as homr does: nothing else would know
+# that they do not begin with the first measure.)
+RELIEUR_L43C = [
+    ('''                ib += 1
+            ip += 1
+''', '''                ib += 1
+            ip += 1
+        for part in get_children_of_type(b, "part")[ip:] if os.environ.get("HOMR_TIMES") else []:  # Melodraft L43c
+            about = m.find("part-list")
+            about.append(b.find(f"part-list/score-part[@id='{part.get('id')}']"))
+            m.append(part)
+            in_force = {}
+            for measure in get_children_of_type(part, "measure"):
+                update_attributes_in_force(in_force, measure)
+            last_parts_attributes.append(in_force)
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -3207,6 +3251,8 @@ STEPS = [
     ('transformer/staff2score.py', MARK_L42, STAFF2SCORE_L42),
     ('staff_parsing.py', MARK_L42, STAFF_PARSING_L42),
     ('main.py', MARK_L42, MAIN_L42),
+    ('main.py', MARK_L43C, MAIN_L43C),
+    ('relieur.py', 'Melodraft L43c', RELIEUR_L43C),
 ]
 
 

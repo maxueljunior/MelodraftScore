@@ -13,6 +13,7 @@ const en = {
   loading: 'Opening the original…',
   failed: 'The original could not be shown. The score is not affected.',
   page: 'Page %1 of the original',
+  somePages: 'Pages %2 of %1',
 };
 type OriginalTexts = Record<keyof typeof en, string>;
 
@@ -27,6 +28,7 @@ const pt: OriginalTexts = {
   loading: 'Abrindo o original…',
   failed: 'Não foi possível mostrar o original. A partitura não é afetada.',
   page: 'Página %1 do original',
+  somePages: 'Páginas %2 de %1',
 };
 const es: OriginalTexts = {
   original: 'Original',
@@ -39,6 +41,7 @@ const es: OriginalTexts = {
   loading: 'Abriendo el original…',
   failed: 'No se pudo mostrar el original. La partitura no se ve afectada.',
   page: 'Página %1 del original',
+  somePages: 'Páginas %2 de %1',
 };
 const fr: OriginalTexts = {
   original: 'Original',
@@ -51,6 +54,7 @@ const fr: OriginalTexts = {
   loading: 'Ouverture de l’original…',
   failed: 'Impossible d’afficher l’original. La partition n’est pas affectée.',
   page: 'Page %1 de l’original',
+  somePages: 'Pages %2 de %1',
 };
 const de: OriginalTexts = {
   original: 'Original',
@@ -63,6 +67,7 @@ const de: OriginalTexts = {
   loading: 'Original wird geöffnet…',
   failed: 'Das Original konnte nicht angezeigt werden. Die Partitur ist davon nicht betroffen.',
   page: 'Seite %1 des Originals',
+  somePages: 'Seiten %2 aus %1',
 };
 const ja: OriginalTexts = {
   original: '元の楽譜',
@@ -75,6 +80,7 @@ const ja: OriginalTexts = {
   loading: '元の楽譜を開いています…',
   failed: '元の楽譜を表示できませんでした。スコアに影響はありません。',
   page: '元の楽譜の %1 ページ',
+  somePages: '%2 ページ、%1',
 };
 const zh: OriginalTexts = {
   original: '原件',
@@ -87,8 +93,9 @@ const zh: OriginalTexts = {
   loading: '正在打开原件…',
   failed: '无法显示原件。乐谱不受影响。',
   page: '原件第 %1 页',
+  somePages: '第 %2 页，%1',
 };
 
 export const ORIGINAL_TEXTS: Record<Lang, OriginalTexts> = { en, pt, es, fr, de, ja, zh };
-/** A text in the app's language, with %1 filled in. */
-export const ot = (key: keyof typeof en, value: string | number = ''): string => ORIGINAL_TEXTS[lang][key].replace('%1', String(value));
+/** A text in the app's language, with %1 and %2 filled in. */
+export const ot = (key: keyof typeof en, ...values: (string | number)[]): string => ORIGINAL_TEXTS[lang][key].replace(/%(\d)/g, (_, n: string) => String(values[Number(n) - 1] ?? ''));

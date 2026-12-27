@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the small model's file (17 or 18 MB) downloaded ahead, so the AI answers from the first time
+// "What do you want to do?" (item L48): the small model's file (17 or 18 MB) downloaded ahead, so the AI answers from the first time
 // the search opens. It is more than four times what the app itself downloads, so only where that costs the person nothing: not
 // on mobile data, not on a slow connection, not where the browser asks for less data. A phone or a tablet whose browser does
 // not say how it is connected (every iPhone) waits for the search to open. Only the file, into the browser's cache: no memory.

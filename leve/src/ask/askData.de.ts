@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45) in German: downloaded only by who uses the app in German, with a small model of its
+// "What do you want to do?" (item L48) in German: downloaded only by who uses the app in German, with a small model of its
 // own (../models/ask-small-de.bin), so nothing here changes an answer in another language. The functions, their places and
 // their items are askData.ts's; here are the German names, explanations and phrases of each one. The names of the menus
 // come from the menus themselves (locales/de.data.ts); the others are checked against the app by tests/unit/leveAskPlaces.
@@ -55,7 +55,7 @@ file-save@Speichert die Partitur auf Ihrem Gerät.@speichern;sichern;Datei speic
 file-save-as@Speichert die Partitur unter einem anderen Namen oder in einem anderen Ordner.@speichern unter;unter anderem Namen speichern;Dateinamen ändern;Datei umbenennen
 file-save-a-copy@Speichert eine Kopie und lässt das Original, wie es ist.@Kopie speichern;Partitur duplizieren;Kopie der Datei
 file-export@Erzeugt PDF, Bild, MP3, MIDI, MusicXML oder Video.@exportieren;als pdf speichern;pdf machen;pdf erstellen;mp3;Audiodatei;Partitur herunterladen;Bild der Partitur;png;als midi exportieren;musicxml;Video der Partitur;in ein Bild umwandeln
-file-convert-to-score@Liest ein Foto, ein PDF oder eine Aufnahme und schreibt die Noten. Kann sich bei einigen Noten irren.@Datei umwandeln;Foto der Noten;Foto in Noten;pdf in Noten;Audio in Noten;Noten scannen;digitalisieren;Aufnahme transkribieren;vom Papier in den Computer;PDF bearbeitbar machen;bearbeitbar machen
+file-convert-to-score@Liest ein Foto, ein PDF oder eine Aufnahme und schreibt die Noten. Die Seiten des PDF und die Instrumente der Aufnahme lassen sich auswählen. Kann sich bei einigen Noten irren.@Datei umwandeln;Foto der Noten;Foto in Noten;pdf in Noten;Audio in Noten;Noten scannen;digitalisieren;Aufnahme transkribieren;vom Papier in den Computer;PDF bearbeitbar machen;bearbeitbar machen;langes PDF umwandeln;PDF mit vielen Seiten;Seiten des PDF auswählen;Instrumente der Aufnahme auswählen;welche Instrumente in der Aufnahme spielen
 print@Druckt die Partitur.@drucken;Drucker;ausdrucken;auf Papier bringen;Druck
 parts@Zeigt oder erzeugt das Blatt für jedes Instrument.@Auszüge;Einzelstimmen;Stimmen;Stimmenauszug;Noten für jedes Instrument;nach Instrumenten trennen;Blatt für jeden Musiker;Orchesterstimmen;eine Seite für jeden Musiker;ein Blatt für mich, eins fürs Klavier
 project-properties@Bewahrt die Angaben zum Werk: Titel, Autor, Rechte.@Projekteigenschaften;Urheberrecht;Copyright;Angaben zum Werk;Informationen zur Partitur

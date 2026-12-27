@@ -1,0 +1,464 @@
+Light version (item L45): a MusicXML file that MuseScore wrote opens with its instruments. MuseScore writes a drumset as
+its drums (each pitch and name), without the instrument, and reads the first drum's name as the instrument's: a marching
+snare came back as an ophicleide, a drum kit as a bass drum. The drums tell which instrument it is, so the reading looks
+for it by them; and among instruments with the same track name (a dizi in each key), by the names of the part too. The
+bank and what a drum has that the file does not say are the instrument's. What MuseScore writes does not change, nor how
+a file of another program is read.
+
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass1.cpp b/src/importexport/musicxml/internal/import/importmusicxmlpass1.cpp
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass1.cpp
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass1.cpp
+@@ -422,6 +422,8 @@
+         m_exporterSoftware = MusicXmlExporterSoftware::FINALE;
+     } else if (exporter.contains(u"noteflight")) {
+         m_exporterSoftware = MusicXmlExporterSoftware::NOTEFLIGHT;
++    } else if (exporter.contains(u"musescore")) {
++        m_exporterSoftware = MusicXmlExporterSoftware::MUSESCORE;
+     }
+ }
+ 
+@@ -558,6 +560,7 @@
+         m_instruments[id][instrId].notehead = hg;
+         m_instruments[id][instrId].line = line;
+         m_instruments[id][instrId].stemDirection = sd;
++        m_instruments[id][instrId].drawn = true;
+     }
+ }
+ 
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+@@ -465,9 +465,12 @@
+ // which stored in the MusicXmlInstrument pitch field)
+ // then if the part contains a drumset, Drumset drumset is initialized
+ 
+-static void initDrumset(Drumset* drumset, const MusicXmlInstruments& instruments)
++static void initDrumset(Drumset* drumset, const MusicXmlInstruments& instruments, const Drumset* known)
+ {
+     drumset->clear();
++    if (known) {
++        drumset->setPercussionPanelColumns(known->percussionPanelColumns());
++    }
+ 
+     for (const auto& ii : instruments) {
+         // debug: also dump the drumset for this part
+@@ -476,6 +479,17 @@
+         if (0 <= unpitched && unpitched <= 127) {
+             drumset->drum(ii.second.unpitched)
+                 = DrumInstrument(ii.second.name, ii.second.notehead, ii.second.line, ii.second.stemDirection);
++            // leve: a drum of the instrument the part is known to be of: what the file does not say (its voice, shortcut
++            // and place in the panel, and all of a drum without notes) is the instrument's
++            if (known && known->isValid(unpitched) && known->name(unpitched) == ii.second.name) {
++                DrumInstrument drum = known->drum(unpitched);
++                if (ii.second.drawn && (drum.notehead != ii.second.notehead || drum.line != ii.second.line)) {
++                    drum.notehead = ii.second.notehead;
++                    drum.line = ii.second.line;
++                    drum.stemDirection = ii.second.stemDirection;
++                }
++                drumset->drum(unpitched) = drum;
++            }
+         }
+     }
+ }
+@@ -488,7 +502,7 @@
+  Set staff type to percussion
+  */
+ 
+-static void setStaffTypePercussion(Part* part, Drumset* drumset)
++static void setStaffTypePercussion(Part* part, Drumset* drumset, bool keepBank)
+ {
+     for (staff_idx_t j = 0; j < part->nstaves(); ++j) {
+         if (part->staff(j)->lines(Fraction(0, 1)) == 5 && !part->staff(j)->isDrumStaff(Fraction(0, 1))) {
+@@ -497,7 +511,9 @@
+     }
+     // set drumset for instrument
+     part->instrument()->setDrumset(drumset);
+-    part->instrument()->channel(0)->setBank(128);
++    if (!keepBank) {
++        part->instrument()->channel(0)->setBank(128);
++    }
+ }
+ 
+ static std::pair<String, String> processInstrName(const String& name)
+@@ -525,6 +541,127 @@
+ }
+ 
+ //---------------------------------------------------------
++//   leve: the instrument of a part MuseScore wrote
++//---------------------------------------------------------
++
++/**
++ A part of a file that MuseScore wrote says more of its instrument than combinedTemplateSearch() looks at.
++ */
++
++struct WrittenPart {
++    String name;
++    String abbreviation;
++    const InstrumentTemplate* drumset = nullptr;    // drumsetTemplate(), for a part with a drumset
++};
++
++//! A part's name as the template gives it, or with the number of a second part of the same instrument ("Snare Drum 2")
++static bool isNameOf(const String& name, const StaffNameList& names)
++{
++    for (const StaffName& staffName : names) {
++        const String known = staffName.name();
++        if (known.isEmpty() || !name.startsWith(known)) {
++            continue;
++        }
++        const String rest = name.mid(known.size());
++        bool isNumber = false;
++        if (rest.size() > 1 && rest.at(0) == u' ') {
++            rest.mid(1).toInt(&isNumber);
++        }
++        if (rest.isEmpty() || isNumber) {
++            return true;
++        }
++    }
++    return false;
++}
++
++static bool hasProgram(const InstrumentTemplate* templ, int program)
++{
++    return muse::contains_if(templ->channel, [program](const InstrChannel& channel) { return channel.program() == program; });
++}
++
++static const Drumset* drumsetOf(const InstrumentTemplate* templ)
++{
++    return templ && templ->useDrumset ? (templ->drumset ? templ->drumset : smDrumset) : nullptr;
++}
++
++/**
++ The instrument whose drumset MuseScore wrote as \a instruments: ExportMusicXml writes every drum of the drumset, with
++ its pitch and its name (never translated), but nothing of the instrument itself (createInstrument() took the name of
++ the first drum for the instrument's: a "Buzz" with program 57 was an ophicleide). The drumset with the most drums in
++ common, more than half of them; when there are several, the one with the program and the names of the part.
++ */
++
++static const InstrumentTemplate* drumsetTemplate(const MusicXmlInstruments& instruments, const WrittenPart& part)
++{
++    const InstrumentTemplate* best = nullptr;
++    int bestScore = 0;
++    for (const InstrumentGroup* group : instrumentGroups) {
++        for (const InstrumentTemplate* templ : group->instrumentTemplates) {
++            const Drumset* drumset = drumsetOf(templ);
++            if (!drumset) {
++                continue;
++            }
++            int all = 0;
++            for (int pitch = 0; pitch < DRUM_INSTRUMENTS; ++pitch) {
++                all += drumset->isValid(pitch) ? 1 : 0;
++            }
++            int same = 0;
++            int program = -1;
++            for (const auto& [id, drum] : instruments) {
++                if (drum.unpitched < 0 || drum.unpitched >= DRUM_INSTRUMENTS) {
++                    continue;
++                }
++                program = drum.midiProgram;
++                if (drumset->isValid(drum.unpitched) && drumset->name(drum.unpitched) == drum.name) {
++                    ++same;
++                } else {
++                    ++all;
++                }
++            }
++            if (same * 2 <= all) {
++                continue;
++            }
++            const int score = same * 1000 / all * 8 + (hasProgram(templ, program) ? 4 : 0)
++                              + (isNameOf(part.name, templ->longNames) ? 2 : 0) + (isNameOf(part.abbreviation, templ->shortNames) ? 1 : 0);
++            if (score > bestScore) {
++                best = templ;
++                bestScore = score;
++            }
++        }
++    }
++    return best;
++}
++
++/**
++ Of the instruments with the track name and the sound MuseScore wrote, the one with the names, the transposition and the
++ program of the part (a dizi in each key, for one); \a found, combinedTemplateSearch()'s, when nothing tells them apart.
++ */
++
++static const InstrumentTemplate* writtenTemplate(const MusicXmlInstrument& mxmlInstr, const Interval& interval,
++                                                 const WrittenPart& part, const InstrumentTemplate* found)
++{
++    if (mxmlInstr.name.isEmpty()) { // the templates that others are made from have no name
++        return found;
++    }
++    const InstrumentTemplate* best = found;
++    int bestScore = -1;
++    for (const InstrumentGroup* group : instrumentGroups) {
++        for (const InstrumentTemplate* templ : group->instrumentTemplates) {
++            if (templ->trackName != mxmlInstr.name || templ->musicXmlId != mxmlInstr.sound || templ->trait.name == u"[hide]") {
++                continue;
++            }
++            const int score = (isNameOf(part.name, templ->longNames) ? 8 : 0) + (isNameOf(part.abbreviation, templ->shortNames) ? 4 : 0)
++                              + (templ->transpose.chromatic == interval.chromatic ? 2 : 0) + (hasProgram(templ, mxmlInstr.midiProgram) ? 1 : 0);
++            if (score > bestScore || (score == bestScore && templ == found)) {
++                best = templ;
++                bestScore = score;
++            }
++        }
++    }
++    return best;
++}
++
++//---------------------------------------------------------
+ //   createInstrument
+ //---------------------------------------------------------
+ 
+@@ -532,7 +669,7 @@
+  Create an Instrument based on the information in \a mxmlInstr.
+  */
+ 
+-static Instrument createInstrument(const MusicXmlInstrument& mxmlInstr, const Interval interval)
++static Instrument createInstrument(const MusicXmlInstrument& mxmlInstr, const Interval interval, const WrittenPart* written)
+ {
+     // The interval may not match the instrument's default traitName.
+     const auto& [trackName, traitName] = processInstrName(mxmlInstr.name);
+@@ -552,7 +689,11 @@
+     channel->setProgram(mxmlInstr.midiProgram);
+ 
+     // Is it similar to one of our built-in instruments?
+-    if (const InstrumentTemplate* templ = combinedTemplateSearch(instr)) {
++    const InstrumentTemplate* templ = written && written->drumset ? written->drumset : combinedTemplateSearch(instr);
++    if (written && !written->drumset) {
++        templ = writtenTemplate(mxmlInstr, interval, *written, templ);
++    }
++    if (templ) {
+         instr = Instrument::fromTemplate(templ); // Re-initialize with built-in data.
+         channel = instr.channel(0);
+     } else {
+@@ -563,7 +704,9 @@
+     }
+ 
+     // (Re-)apply values from MusicXML.
+-    instr.setTrackName(mxmlInstr.name);
++    if (!written || !written->drumset) { // leve: else mxmlInstr is one of its drums
++        instr.setTrackName(mxmlInstr.name);
++    }
+     instr.setTranspose(interval);
+     channel->setPan(mxmlInstr.midiPan);
+     channel->setVolume(mxmlInstr.midiVolume);
+@@ -576,19 +719,22 @@
+ //---------------------------------------------------------
+ 
+ static void updatePartWithInstrument(Part* const part, const MusicXmlInstrument& mxmlInstr, const Interval interval,
+-                                     const bool hasDrumset = false)
++                                     const WrittenPart* written, const bool hasDrumset = false)
+ {
+-    Instrument instr = createInstrument(mxmlInstr, interval);
+-    if (hasDrumset) {
++    Instrument instr = createInstrument(mxmlInstr, interval, written);
++    // leve: MuseScore does not write the bank: it is the instrument's, if the program is
++    const bool keepBank = written && instr.channel(0)->program() == mxmlInstr.midiProgram;
++    if (hasDrumset && !(keepBank && written->drumset)) {
+         instr.channel(0)->setBank(128);
+     }
++    const int bank = keepBank ? instr.channel(0)->bank() : 0;
+     part->setInstrument(instr);
+     if (mxmlInstr.midiChannel >= 0) {
+         part->setMidiChannel(mxmlInstr.midiChannel, mxmlInstr.midiPort);
+     }
+     // note: setMidiProgram() does more than simply setting the MIDI program
+     if (mxmlInstr.midiProgram >= 0) {
+-        part->setMidiProgram(mxmlInstr.midiProgram);
++        part->setMidiProgram(mxmlInstr.midiProgram, bank);
+     }
+ }
+ 
+@@ -601,9 +747,9 @@
+  */
+ 
+ static InstrumentChange* createInstrumentChange(Score* score, const MusicXmlInstrument& mxmlInstr, const Interval interval,
+-                                                const track_idx_t track, const Instrument* curInstr)
++                                                const track_idx_t track, const Instrument* curInstr, const WrittenPart* written)
+ {
+-    const Instrument instr = createInstrument(mxmlInstr, interval);
++    const Instrument instr = createInstrument(mxmlInstr, interval, written);
+ 
+     if (curInstr->id() == instr.id() && instr.longNames() == curInstr->longNames() && instr.shortNames() == curInstr->shortNames()) {
+         return nullptr;
+@@ -625,10 +771,11 @@
+ //---------------------------------------------------------
+ 
+ static void updatePartWithInstrumentChange(Part* const part, const MusicXmlInstrument& mxmlInstr, const Interval interval,
+-                                           Segment* const segment, const track_idx_t track, const Fraction tick)
++                                           Segment* const segment, const track_idx_t track, const Fraction tick,
++                                           const WrittenPart* written)
+ {
+     const Instrument* curInstr = part->instrument(tick);
+-    InstrumentChange* const ic = createInstrumentChange(part->score(), mxmlInstr, interval, track, curInstr);
++    InstrumentChange* const ic = createInstrumentChange(part->score(), mxmlInstr, interval, track, curInstr, written);
+ 
+     if (!ic) {
+         return;
+@@ -673,12 +820,13 @@
+                                const MusicXmlInstrList& instrList,
+                                const MusicXmlIntervalList& intervList,
+                                const MusicXmlInstruments& instruments,
+-                               const String& partName)
++                               const String& partName,
++                               const WrittenPart* written)
+ {
+     if (instruments.empty()) {
+         // no instrument details found, create a default instrument
+         //LOGD("no instrument details");
+-        updatePartWithInstrument(part, {}, intervList.interval({ 0, 1 }));
++        updatePartWithInstrument(part, {}, intervList.interval({ 0, 1 }), nullptr);
+         return;
+     }
+ 
+@@ -686,10 +834,13 @@
+         // do not create multiple instruments for a drum part
+         //LOGD("hasDrumset");
+         MusicXmlInstrument mxmlInstr = instruments.begin()->second;
+-        if (instruments.size() > 1) {
++        if (written && !written->drumset) {
++            written = nullptr; // leve: a drumset of the file's own, read as any other program's
++        }
++        if (instruments.size() > 1 && !written) {
+             setPercussionInstrument(mxmlInstr, partName);
+         }
+-        updatePartWithInstrument(part, mxmlInstr, {}, true);
++        updatePartWithInstrument(part, mxmlInstr, {}, written, true);
+         return;
+     }
+ 
+@@ -698,7 +849,7 @@
+         // -> only a single instrument is playing in the part
+         //LOGD("single instrument");
+         MusicXmlInstrument mxmlInstr = instruments.begin()->second;
+-        updatePartWithInstrument(part, mxmlInstr, intervList.interval({ 0, 1 }));
++        updatePartWithInstrument(part, mxmlInstr, intervList.interval({ 0, 1 }), written);
+         return;
+     }
+ 
+@@ -711,7 +862,7 @@
+         if (it == instrList.cbegin()) {
+             prevInstrId = (*it).second;              // first instrument id
+             MusicXmlInstrument mxmlInstr = muse::value(instruments, prevInstrId);
+-            updatePartWithInstrument(part, mxmlInstr, intervList.interval(tick));
++            updatePartWithInstrument(part, mxmlInstr, intervList.interval(tick), written);
+         } else {
+             String instrId = (*it).second;
+             bool mustInsert = instrId != prevInstrId;
+@@ -739,7 +890,7 @@
+                                      .arg(instrId).arg(tick.ticks()).arg(partId), xmlreader);
+                 } else {
+                     MusicXmlInstrument mxmlInstr = muse::value(instruments, instrId);
+-                    updatePartWithInstrumentChange(part, mxmlInstr, intervList.interval(tick), segment, track, tick);
++                    updatePartWithInstrumentChange(part, mxmlInstr, intervList.interval(tick), segment, track, tick, written);
+                 }
+             }
+             prevInstrId = instrId;
+@@ -2234,7 +2385,15 @@
+     Part* part = m_pass1.getPart(id);
+     MusicXmlPart mxmlPart = m_pass1.getMusicXmlPart(id);
+     String partName = mxmlPart.getName();
+-    setPartInstruments(m_logger, &m_e, part, id, m_score, m_pass1.getInstrList(id), m_pass1.getIntervals(id), instruments, partName);
++    // leve: more of the instrument is known in a file MuseScore wrote
++    m_drumsetTemplate = nullptr;
++    const bool museScore = m_pass1.exporterSoftware() == MusicXmlExporterSoftware::MUSESCORE;
++    WrittenPart written { replacePartNameAccidentals(partName), replacePartNameAccidentals(mxmlPart.getAbbr()) };
++    if (museScore && m_hasDrumset) {
++        m_drumsetTemplate = written.drumset = drumsetTemplate(instruments, written);
++    }
++    setPartInstruments(m_logger, &m_e, part, id, m_score, m_pass1.getInstrList(id), m_pass1.getIntervals(id), instruments, partName,
++                       museScore ? &written : nullptr);
+     partName = replacePartNameAccidentals(partName);
+     part->setPartName(partName);
+     const bool inconsistentVisibility = mxmlPart.getPrintName() != mxmlPart.getPrintAbbr();
+@@ -2413,11 +2572,12 @@
+     if (m_hasDrumset) {
+         Drumset* drumset = new Drumset;
+         const MusicXmlInstruments& instrumentsAfterPass2 = m_pass1.getInstruments(id);
+-        initDrumset(drumset, instrumentsAfterPass2);
++        initDrumset(drumset, instrumentsAfterPass2, drumsetOf(m_drumsetTemplate));
+         // set staff type to percussion if incorrectly imported as pitched staff
+         // Note: part has been read, staff type already set based on clef type and staff-details
+         // but may be incorrect for a percussion staff that does not use a percussion clef
+-        setStaffTypePercussion(part, drumset);
++        const InstrChannel* channel = part->instrument()->channel(0);
++        setStaffTypePercussion(part, drumset, m_drumsetTemplate && hasProgram(m_drumsetTemplate, channel->program()));
+         delete drumset; // leve: setDrumset keeps a copy
+     }
+ 
+@@ -7034,6 +7194,7 @@
+     Color beamColor;
+     bool noteheadParentheses = false;
+     String noteheadFilled;
++    String noteheadSmufl; // leve
+     int velocity = round(m_e.doubleAttribute("dynamics") * 0.9);
+     bool graceSlash = false;
+     double graceStealFollowing = -1.0;
+@@ -7090,6 +7251,7 @@
+             noteheadColor = Color::fromString(m_e.asciiAttribute("color").ascii());
+             noteheadParentheses = m_e.asciiAttribute("parentheses") == "yes";
+             noteheadFilled = m_e.attribute("filled");
++            noteheadSmufl = m_e.attribute("smufl");
+             String noteheadValue = m_e.readText();
+             if (noteheadValue == "none") {
+                 hasHead = false;
+@@ -7285,6 +7447,13 @@
+         } else {
+             setPitch(note, instruments, instrumentId, mnp, octaveShift, instrument);
+         }
++        // leve: a drum drawn with a symbol of its own, written as <notehead smufl="...">other</notehead>
++        if (const Drumset* known = mnp.unpitched() && !noteheadSmufl.isEmpty() ? drumsetOf(m_drumsetTemplate) : nullptr) {
++            const DrumInstrument& drum = known->drum(note->pitch());
++            if (drum.notehead == NoteHeadGroup::HEAD_CUSTOM && muse::contains(drum.noteheads, SymNames::symIdByName(noteheadSmufl))) {
++                headGroup = NoteHeadGroup::HEAD_CUSTOM;
++            }
++        }
+         c->add(note);
+         cr = c;
+     }
+@@ -7373,7 +7542,7 @@
+             note->setUserVelocity(velocity);
+         }
+ 
+-        if (mnp.unpitched() && !isSingleDrumset) {
++        if (mnp.unpitched() && (!isSingleDrumset || m_drumsetTemplate)) {
+             setDrumset(c, m_pass1, partId, instrumentId, noteStartTime, mnp, stemDir, headGroup);
+         }
+ 
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass2.h b/src/importexport/musicxml/internal/import/importmusicxmlpass2.h
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass2.h
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass2.h
+@@ -43,6 +43,7 @@
+ class Hairpin;
+ class Harmony;
+ class Instrument;
++class InstrumentTemplate;
+ class Jump;
+ class Lyrics;
+ class Marker;
+@@ -523,6 +524,7 @@
+     std::vector<engraving::Note*> m_unendedTieNotes;
+     engraving::Volta* m_lastVolta = nullptr;
+     bool m_hasDrumset = false;                     // drumset defined TODO: move to pass 1
++    const engraving::InstrumentTemplate* m_drumsetTemplate = nullptr; // leve: the instrument it is known to be of
+ 
+     MusicXmlSpannerMap m_spanners;
+ 
+diff --git a/src/importexport/musicxml/internal/shared/musicxmltypes.h b/src/importexport/musicxml/internal/shared/musicxmltypes.h
+--- a/src/importexport/musicxml/internal/shared/musicxmltypes.h
++++ b/src/importexport/musicxml/internal/shared/musicxmltypes.h
+@@ -39,6 +39,7 @@
+     DOLET8,
+     DORICO,
+     FINALE,
++    MUSESCORE,   // leve
+     NOTEFLIGHT,
+     SIBELIUS,
+     OTHER
+@@ -84,6 +85,7 @@
+     engraving::NoteHeadGroup notehead;            // notehead symbol set
+     int line = 0;                      // place notehead onto this line
+     engraving::DirectionV stemDirection;
++    bool drawn = false;                // leve: a note gave the three above
+ 
+     muse::String toString() const;
+ 

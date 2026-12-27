@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the file of the small model of the app's language. Portuguese and English share one;
+// "What do you want to do?" (item L48): the file of the small model of the app's language. Portuguese and English share one;
 // each other language has its own, taught apart, so teaching one never changes the answers in another.
 import german from '../models/ask-small-de.bin?url';
 import spanish from '../models/ask-small-es.bin?url';

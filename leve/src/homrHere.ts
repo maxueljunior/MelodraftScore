@@ -58,7 +58,7 @@ export class HereError extends Error {
   }
 }
 
-export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], maxPages: number, answer: (step: HomrAnswer) => void): HereRun {
+export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], maxPages: number, answer: (step: HomrAnswer) => void, times?: string): HereRun {
   const frame = document.createElement('iframe');
   frame.src = homrUrl('../homr.html');
   frame.hidden = true;
@@ -113,6 +113,7 @@ export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], ma
         // (four threads, as measured: more gave no more speed in L23a; one when the frame is not isolated)
         threads: message.isolated ? Math.max(1, Math.min(4, message.cores)) : 1,
         maxPages,
+        times,
       };
       frame.contentWindow?.postMessage({ type: 'convert', request } satisfies FrameRequest, location.origin, request.files.map((f) => f.bytes));
       return;

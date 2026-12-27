@@ -1,0 +1,310 @@
+// File > Convert file…, a PDF of more pages than one conversion takes (item L43c of docs/LEVE.md): the scores that came of
+// its pieces, a few pages each, made into one. homr joins the pages of one conversion by their order alone; here the score
+// is put together page by page, so that nothing drifts apart along a book:
+// - what is in force (key, meter, clefs) is written again only when it changes, and the measures count on;
+// - a part is found again on each page by its staves and its clef. One that a page does not have rests there, and one that
+//   appears only later rests before: no music is left out, and no part runs ahead of the others;
+// - the title, the names and the tempo are the first piece's.
+// The converter's marks (which page, where each note is, how sure) stay, with the pages counted along all the pieces.
+// Plain text in and out, with no page: tests/unit/leveConvertJoin.test.ts.
+
+/** A piece of the PDF, converted. */
+export interface Piece {
+  /** what homr gave; null for pages where it found no music */
+  xml: string | null;
+  /** how many pages it had */
+  pages: number;
+  /** It was told the meter the piece before ended in (timesAfter). When it was not (an older service), a page that prints
+   *  none got one guessed from the lengths of its measures. */
+  told: boolean;
+}
+
+/** What is in force in a part. */
+interface Force {
+  divisions: number;
+  key: string;
+  time: string;
+  clefs: Map<string, string>;
+}
+/** A page of a part of one piece: its measures, and what is in force where they begin and end. */
+interface PagePart {
+  measures: string[];
+  staves: number;
+  start: Force;
+  end: Force;
+}
+interface Page {
+  /** by the part's place in its piece */
+  parts: Map<number, PagePart>;
+  /** where each part came from, for one that is new */
+  about: string[];
+}
+/** A measure as the parts silent in it need it: the meter, and what is written there for all. */
+interface Bar {
+  time: string;
+  /** in quarters */
+  length: number;
+  signs: string;
+  breaks: string;
+}
+interface Joined {
+  about: string;
+  staves: number;
+  force: Force;
+  measures: string[];
+}
+
+const PART = /<part\s[^>]*>([\s\S]*?)<\/part>/g;
+const MEASURE = /<measure\b[^>]*?(?:\/>|>[\s\S]*?<\/measure>)/g;
+const ATTRIBUTES = /<attributes>[\s\S]*?<\/attributes>/g;
+const PAGE_MARK = /<!--\s*imgpage:\s*(\d+)/;
+const TIMED = /<(?:note|backup|forward)\b/;
+
+const inside = (xml: string, name: string): string | undefined => new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`).exec(xml)?.[1].trim();
+/** An element in one way of writing it, to compare and to write again. */
+const plain = (xml: string): string => xml.replace(/>\s+</g, '><').trim();
+
+const none = (): Force => ({ divisions: 1, key: '', time: '', clefs: new Map() });
+const copy = (force: Force): Force => ({ ...force, clefs: new Map(force.clefs) });
+
+/** `force` after some attributes. */
+function after(force: Force, attributes: string): void {
+  const divisions = Number(inside(attributes, 'divisions'));
+  if (divisions > 0) force.divisions = divisions;
+  const keys = attributes.match(/<key\b[\s\S]*?<\/key>/g);
+  if (keys) force.key = plain(keys.join(''));
+  const time = attributes.match(/<time\b[\s\S]*?<\/time>/g);
+  if (time) force.time = plain(time.at(-1)!);
+  for (const [clef, number] of attributes.matchAll(/<clef\b(?:[^>]*?\bnumber="(\d+)")?[^>]*>[\s\S]*?<\/clef>/g)) force.clefs.set(number ?? '1', plain(clef));
+}
+
+/** The length of a measure of this meter, in quarters; 4 when it does not say. */
+function lengthOf(time: string): number {
+  const [beats, beat] = [Number(inside(time, 'beats')), Number(inside(time, 'beat-type'))];
+  return beats > 0 && beat > 0 ? (beats * 4) / beat : 4;
+}
+/** How long a measure's music lasts, in quarters. */
+function lasts(measure: string, divisions: number): number {
+  let at = 0;
+  let end = 0;
+  for (const [, name, body] of measure.matchAll(/<(note|backup|forward)\b[^>]*>([\s\S]*?)<\/\1>/g)) {
+    const long = Number(inside(body, 'duration') ?? 0);
+    if (name === 'backup') at -= long;
+    else if (!/<chord\s*\/>/.test(body)) at += long;
+    end = Math.max(end, at);
+  }
+  return end / divisions;
+}
+
+/** Where a measure's music begins: what is written before it holds from its start. */
+function split(measure: string): { open: string; before: string; rest: string } {
+  const whole = measure.endsWith('/>') ? `${measure.slice(0, -2).trimEnd()}></measure>` : measure;
+  const from = whole.indexOf('>') + 1;
+  const music = whole.slice(from).search(TIMED);
+  const to = music < 0 ? whole.length - '</measure>'.length : from + music;
+  return { open: whole.slice(0, from), before: whole.slice(from, to), rest: whole.slice(to) };
+}
+
+/** The pages of a piece, each part's own, by the converter's marks. `meters`: the ones in force before it, of the parts in
+ *  their order, for a piece whose converter was not told them: a guessed one as long as it stands for it. */
+function pagesOf(piece: Piece, meters: string[] | null): Page[] {
+  const pages: Page[] = Array.from({ length: piece.pages }, () => ({ parts: new Map(), about: [] }));
+  if (!piece.xml) return pages;
+  const about = piece.xml.match(/<score-part\b[\s\S]*?<\/score-part>/g) ?? [];
+  let index = 0;
+  for (const [, body] of piece.xml.matchAll(PART)) {
+    const force = none();
+    let guess: string | null = null;
+    let page = 0;
+    let first = true;
+    for (const [measure] of body.matchAll(MEASURE)) {
+      const mark = PAGE_MARK.exec(measure);
+      if (mark) page = Math.min(Number(mark[1]), piece.pages - 1);
+      const blocks = split(measure).before.match(ATTRIBUTES) ?? [];
+      for (const block of blocks) after(force, block);
+      if (first && meters?.[index] && lengthOf(meters[index]) === lengthOf(force.time)) guess = force.time;
+      first = false;
+      if (guess !== null && force.time !== guess) guess = null;
+      const real = (f: Force): Force => ({ ...copy(f), time: f.time === guess ? meters![index] : f.time });
+      const { parts, about: from } = pages[page];
+      from[index] = about[index] ?? '';
+      if (!parts.has(index)) parts.set(index, { measures: [], staves: 1, start: real(force), end: force });
+      const at = parts.get(index)!;
+      at.measures.push(measure);
+      for (const block of split(measure).rest.match(ATTRIBUTES) ?? []) after(force, block);
+      at.end = real(force);
+    }
+    index += 1;
+  }
+  // (the converter pairs the parts of its pages by their order alone: one of its parts can be a voice on a page and a piano
+  // on the next, so its staves are the ones of this page)
+  for (const page of pages) {
+    for (const part of page.parts.values()) {
+      part.staves = Math.max(1, ...part.measures.flatMap((m) => [...m.matchAll(/<staff>\s*(\d+)/g)].map((found) => Number(found[1]))));
+      for (const force of [part.start, part.end]) for (const number of force.clefs.keys()) if (Number(number) > part.staves) force.clefs.delete(number);
+    }
+  }
+  return pages;
+}
+
+/** Which part of the score each part of a page is, by its place, or null for a new one: in order when the page has them
+ *  all; otherwise the ones with as many staves that keep the order, as many as can be, and of those the ones with the clefs. */
+function matched(page: PagePart[], score: Joined[]): (number | null)[] {
+  if (page.length === score.length && page.every((part, i) => part.staves === score[i].staves)) return page.map((_, i) => i);
+  const clefs = (force: Force) => [...force.clefs].sort().join();
+  const like = (part: PagePart, own: Joined) => (part.staves !== own.staves ? 0 : clefs(part.start) === clefs(own.force) ? 101 : 100);
+  // (best[i][j]: of the page's parts from i on with the score's from j on)
+  const best = Array.from({ length: page.length + 1 }, () => new Array<number>(score.length + 1).fill(0));
+  for (let i = page.length - 1; i >= 0; i -= 1) {
+    for (let j = score.length - 1; j >= 0; j -= 1) {
+      const both = like(page[i], score[j]);
+      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], both && both + best[i + 1][j + 1]);
+    }
+  }
+  const out: (number | null)[] = page.map(() => null);
+  for (let i = 0, j = 0; i < page.length && j < score.length; ) {
+    const both = like(page[i], score[j]);
+    if (both && best[i][j] === both + best[i + 1][j + 1]) out[i++] = j++;
+    else if (best[i][j] === best[i][j + 1]) j += 1;
+    else i += 1;
+  }
+  return out;
+}
+
+/** The attributes that change from one to the other. */
+function changes(from: Force, to: Force): string {
+  return [
+    from.divisions === to.divisions ? '' : `<divisions>${to.divisions}</divisions>`,
+    to.key && from.key !== to.key ? to.key : '',
+    to.time && from.time !== to.time ? to.time : '',
+    ...[...to.clefs].map(([number, clef]) => (from.clefs.get(number) === clef ? '' : clef)),
+  ].join('');
+}
+
+/** A measure of rest in a part, where the others go on. */
+function silent(part: Joined, bar: Bar): string {
+  const to = copy(part.force);
+  to.time = bar.time || to.time;
+  if (!Number.isInteger(bar.length * to.divisions)) to.divisions *= 32;
+  const begins = !part.measures.length;
+  if (begins && part.staves > 1) for (const [number, sign, line] of [['1', 'G', 2], ['2', 'F', 4]] as const) if (!to.clefs.has(number)) to.clefs.set(number, `<clef number="${number}"><sign>${sign}</sign><line>${line}</line></clef>`);
+  const inner = begins
+    ? `<divisions>${to.divisions}</divisions>${to.key}${to.time}${part.staves > 1 ? `<staves>${part.staves}</staves>` : ''}${[...to.clefs.values()].join('')}`
+    : changes(part.force, to);
+  part.force = to;
+  const duration = `<duration>${Math.round(bar.length * to.divisions)}</duration>`;
+  const rests = Array.from({ length: part.staves }, (_, i) => `<note><rest measure="yes" />${duration}<voice>${i * 4 + 1}</voice><staff>${i + 1}</staff></note>`);
+  const [left, right] = [bar.signs.match(/<barline\b[^>]*location="left"[\s\S]*?<\/barline>/g) ?? [], bar.signs.match(/<barline\b(?![^>]*location="left")[\s\S]*?<\/barline>/g) ?? []];
+  return `<measure number="0">${bar.breaks}${left.join('')}${inner && `<attributes>${inner}</attributes>`}${rests.join(`<backup>${duration}</backup>`)}${right.join('')}</measure>`;
+}
+
+/** The first measure of a page, with only what changes from what the score had. */
+function goesOn(measure: string, from: Force, to: Force, later: boolean): string {
+  const { open, before, rest } = split(measure);
+  // (what else there is in the attributes, as the count of a rest of several measures)
+  const others = (before.match(ATTRIBUTES) ?? []).join('').match(/<measure-style\b[\s\S]*?<\/measure-style>/g)?.join('') ?? '';
+  let head = before.replace(ATTRIBUTES, '');
+  // (a tempo is only ever read over the first staff of a conversion)
+  if (later) head = head.replace(/<direction\b(?:(?!<\/direction>)[\s\S])*<metronome[\s\S]*?<\/direction>|<sound\b[^>]*\btempo=[^>]*\/>/g, '');
+  const inner = changes(from, to) + others;
+  return `${open}${head}${inner && `<attributes>${inner}</attributes>`}${rest}`;
+}
+
+/** The meter each part ends in, to go on from there: "6/8,6/8,-" (homr_patch.py's times_before). `before`: the one it was
+ *  told to begin in, which stands in a part that writes none. */
+export function timesAfter(xml: string, before = ''): string {
+  const begun = before.split(',');
+  return [...xml.matchAll(PART)]
+    .map(([, body], i) => {
+      const time = body.match(/<time\b[\s\S]*?<\/time>/g)?.at(-1) ?? '';
+      const [beats, beat] = [inside(time, 'beats') ?? '', inside(time, 'beat-type') ?? ''];
+      return /^\d{1,3}$/.test(beats) && /^\d{1,3}$/.test(beat) ? `${beats}/${beat}` : begun[i] || '-';
+    })
+    .join(',');
+}
+
+/** One score of all the pieces, in their order; null when none has music. A single piece is given back as it came. */
+export function joinPieces(pieces: Piece[]): string | null {
+  const withMusic = pieces.filter((p) => p.xml !== null);
+  if (!withMusic.length) return null;
+  if (pieces.length === 1) return pieces[0].xml;
+  let score: Joined[] = [];
+  const bars: Bar[] = [];
+  let at = 0;
+  let names = 0;
+  let last: string[] | null = null;
+  for (const piece of pieces) {
+    const later = piece.xml !== null && piece !== withMusic[0];
+    let starts = later;
+    for (const page of pagesOf(piece, later && !piece.told ? last : null)) {
+      const number = at;
+      at += 1;
+      const places = [...page.parts.keys()].sort((a, b) => a - b);
+      const parts = places.map((place) => page.parts.get(place)!);
+      if (!parts.length) continue;
+      const own = matched(parts, score);
+      // The new ones, each after the one above it on the page
+      const next: Joined[] = [];
+      const now: Joined[] = [];
+      let from = 0;
+      parts.forEach((part, i) => {
+        const j = own[i];
+        if (j !== null) {
+          for (; from <= j; from += 1) next.push(score[from]);
+          now.push(score[j]);
+          return;
+        }
+        names += 1;
+        const about = page.about[places[i]].replace(/(\bid=")[^"-]*/g, `$1P${names}`).replace(/<midi-channel>\d+/, `<midi-channel>${((names - 1) % 16) + 1}`);
+        const added: Joined = { about, staves: part.staves, force: { ...copy(part.start), time: '' }, measures: [] };
+        for (const bar of bars) added.measures.push(silent(added, bar));
+        next.push(added);
+        now.push(added);
+      });
+      next.push(...score.slice(from));
+      score = next;
+
+      // The page's measures, by the part that has the most of them
+      const most = parts.reduce((a, b) => (b.measures.length > a.measures.length ? b : a));
+      const mark = most.measures[0].match(/<!--\s*img(?:page|turn):[\s\S]*?-->/g)?.map((m) => m.replace(/(imgpage:\s*)\d+/, `$1${number}`)).join('') ?? '';
+      const force = copy(most.start);
+      most.measures.forEach((measure, i) => {
+        const { before, rest } = split(measure);
+        if (i) for (const block of before.match(ATTRIBUTES) ?? []) after(force, block);
+        const full = lengthOf(force.time);
+        const music = bars.length ? full : lasts(measure, force.divisions);
+        bars.push({
+          time: force.time,
+          // (a pickup, at the very beginning, is as short for all)
+          length: music > 0 ? Math.min(full, music) : full,
+          signs: (measure.match(/<barline\b[\s\S]*?<\/barline>/g) ?? []).join(''),
+          breaks: (i ? '' : mark) + (measure.match(/<print\b[^>]*\/>|<print\b[\s\S]*?<\/print>/g) ?? []).join(''),
+        });
+        for (const block of rest.match(ATTRIBUTES) ?? []) after(force, block);
+      });
+      score.forEach((joined) => {
+        const part = parts[now.indexOf(joined)];
+        part?.measures.forEach((measure, i) => {
+          let text = measure;
+          if (!i) {
+            text = measure.replace(/(<!--\s*imgpage:\s*)\d+/g, `$1${number}`);
+            if (joined.measures.length) text = goesOn(text, joined.force, part.start, starts);
+          }
+          joined.measures.push(text);
+        });
+        if (part) joined.force = copy(part.end);
+        for (let i = joined.measures.length; i < bars.length; i += 1) joined.measures.push(silent(joined, bars[i]));
+      });
+      starts = false;
+      last = parts.map((part) => part.end.time);
+    }
+  }
+  const whole = withMusic[0].xml!;
+  const list = score.map((part) => part.about).join('');
+  const written = score.map((part) => {
+    const id = /\bid="([^"]*)"/.exec(part.about)?.[1] ?? 'P1';
+    return `<part id="${id}">${part.measures.map((measure, i) => measure.replace(/(<measure\b[^>]*?\bnumber=")[^"]*/, `$1${i + 1}`)).join('')}</part>`;
+  });
+  const head = whole.slice(0, whole.search(/<part\s/)).replace(/<part-list>[\s\S]*<\/part-list>/, () => `<part-list>${list}</part-list>`);
+  return `${head}${written.join('')}</score-partwise>`;
+}

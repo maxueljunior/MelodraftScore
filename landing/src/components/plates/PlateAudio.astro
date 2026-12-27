@@ -1,0 +1,58 @@
+---
+// The live plate of the audio guide (task L69): the very recording that went to the Converter, with its waveform, and the
+// score that came back. Playing it writes the score: each note is printed at the moment it is heard, the playback cursor
+// over it. After 21st.dev's Matte Scrub Slider and Waveform Player (a waveform that is the track, a playhead to drag),
+// written for Astro. Moved by scripts/plate-audio.ts.
+import type { AudioPlateText } from '../../i18n/guides';
+import recording from '../../assets/plates/minuet.mp3?url';
+import track from '../../assets/plates/peaks.json';
+import wide from '../../assets/plates/audio-wide.svg?raw';
+import narrow from '../../assets/plates/audio-narrow.svg?raw';
+import { withBoxes } from './engraving';
+
+interface Props {
+  text: AudioPlateText;
+}
+const { text } = Astro.props;
+const HEIGHT = 200;
+const bars = track.peaks.map((peak, i) => {
+  const h = Math.max(6, Math.round(peak * (HEIGHT - 8)));
+  return `M${i * 10 + 5} ${(HEIGHT - h) / 2}v${h}`;
+}).join('');
+const box = `0 0 ${track.peaks.length * 10} ${HEIGHT}`;
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+---
+
+<div
+  class="lp lp--audio"
+  data-plate-audio
+  data-src={recording}
+  data-seconds={track.seconds}
+  data-onset={track.onset}
+  data-tempo={track.tempo}
+  role="group"
+  aria-label={text.label}
+>
+  <div class="lp__deck">
+    <button class="lp__pill" type="button" data-play data-label-play={text.play} data-label-pause={text.pause} aria-label={text.play} hidden>
+      <svg class="lp__play" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.8v14.4L17 10z"></path></svg>
+      <svg class="lp__pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3h4v14h-4zM11.5 3h4v14h-4z"></path></svg>
+      <span data-label>{text.play}</span>
+    </button>
+    <span class="lp__count" aria-hidden="true"><span data-now>0:00</span><span class="lp__whole"> / {clock(track.seconds)}</span></span>
+  </div>
+  <div class="lp__wave">
+    <svg viewBox={box} preserveAspectRatio="none" aria-hidden="true"><path d={bars}></path></svg>
+    <svg class="lp__heard" viewBox={box} preserveAspectRatio="none" aria-hidden="true"><path d={bars}></path></svg>
+    <span class="lp__head" aria-hidden="true"></span>
+    <input class="lp__range" type="range" min="0" max={track.seconds} step="0.1" value="0" aria-label={text.position} aria-valuetext={text.clock.replace('{now}', clock(0)).replace('{total}', clock(track.seconds))} data-range data-clock={text.clock} disabled />
+  </div>
+  <div class="lp__score" data-sheet>
+    <Fragment set:html={withBoxes(wide, 'wide')} />
+    <Fragment set:html={withBoxes(narrow, 'narrow')} />
+  </div>
+</div>
+
+<script>
+  import '../../scripts/plate-audio';
+</script>

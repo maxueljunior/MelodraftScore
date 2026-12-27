@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the search, downloaded when it first opens. The person says in their own words what
+// "What do you want to do?" (item L48): the search, downloaded when it first opens. The person says in their own words what
 // they want; it shows the name the menus call it by, where it is, and buttons to use it now or see it in the menu. The
 // dictionary (askWords.ts) and the small model (askAi.ts) only choose what is shown: nothing runs before a button is
 // pressed. A modal dialog: Tab stays in it, and Esc closes it and gives the keyboard back.

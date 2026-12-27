@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): what the search can open by itself for a function that is not an item of the menus,
+// "What do you want to do?" (item L48): what the search can open by itself for a function that is not an item of the menus,
 // by its id in the catalog. The ones that are items run their own command.
 export type AskPlace =
   /** (`page`: of Format > Style, for "edit-style") */

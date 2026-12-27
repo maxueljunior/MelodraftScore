@@ -1,4 +1,4 @@
-# Encolhe o modelo da busca para a pagina (item L45): python empacota.py <pasta do multilingual-e5-small> <aluno.pt> <ask-small.bin> [es]
+# Encolhe o modelo da busca para a pagina (item L48): python empacota.py <pasta do multilingual-e5-small> <aluno.pt> <ask-small.bin> [es]
 # So os pedacos de palavra que o portugues e o ingles do app usam, 8 bits por numero, e tudo num arquivo:
 # gzip de [tamanho da descricao, 4 bytes][descricao em JSON][pesos]. Quem le: leve/src/ask/askModel.ts
 import glob,gzip,json,os,re,struct,sys,torch,unicodedata

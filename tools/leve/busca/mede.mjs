@@ -1,4 +1,4 @@
-// Mede a busca "O que você quer fazer?" (item L45) nas frases de prova: node tools/leve/busca/mede.mjs [es|fr|de|ja|zh] [erros] [so-dicionario]
+// Mede a busca "O que você quer fazer?" (item L48) nas frases de prova: node tools/leve/busca/mede.mjs [es|fr|de|ja|zh] [erros] [so-dicionario]
 // Usa o código e o modelo do app (leve/src/ask/, leve/src/models/ask-small.bin; com uma delas, o modelo e as provas dessa língua). provas.json: [frase, funções aceitas
 // ("-" é assunto de fora), prova, língua]; tambem.json: outras respostas que também servem.
 import { readFileSync } from 'node:fs';

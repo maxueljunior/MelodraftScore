@@ -1,9 +1,13 @@
 # Item L41: one audio file of "another instrument or voice", heard by MT3 (mt3_run.py) and by YourMT3+ (ymt3_run.py, a process
-# beside it) at the same time, and the notes of the two joined (join_notes.py); then on the beats of the audio, as before.
+# beside it) at the same time, and the notes of the two joined (join_notes.py); then on the beats of the audio (beats.py, L34).
 #   both_run.py <audio> <out.mid> [--threads=N]
 # YourMT3+ runs when the service gives its weights (YMT3_MODEL, ymt3.mjs). Without them, or when it fails, hears nothing or
 # is far behind MT3 (patience), the score is MT3's alone, byte by byte what mt3_run.py writes: a conversion never depends on
 # YourMT3+. It says which it was, for the service's log. Exits 2 when no note was found.
+# Since L41b with INSTRUMENTS, the ones a person said play in it ("violin,cello"), the notes go to those alone (choose.py),
+# and it says so to the app: {choice:'used', left_out: how many notes have no place in it}, or {choice:'aside'} when nothing
+# that was heard can go to them (only drums chosen, and none heard), and the score is the one without a choice. Without
+# INSTRUMENTS nothing of this runs.
 import json
 import os
 import re
@@ -106,9 +110,28 @@ def tuples(ns):
     return [(n.start_time, n.end_time, n.pitch, n.program, n.is_drum) for n in ns.notes]
 
 
+def give(names, notes, heard, target, folder):
+    """The file with the notes given to the chosen instruments (L41b). Returns what is to be taken out of it in the end
+    (choose.left_out), and what to say."""
+    import choose
+    import mt3_run
+
+    if not choose.usable(notes, names):
+        return None, {'choice': 'aside'}
+    pitched = [n for n in names if n != choose.DRUMS]
+    if pitched:
+        path = os.path.join(folder, 'chosen.mid')
+        mt3_run.write_midi(sequence(choose.give(notes, heard, pitched)), path, chosen=True)
+        shutil.copyfile(path, target)
+    out = choose.left_out(notes, names)
+    return out, {'choice': 'used', 'left_out': out[1] if out else 0}
+
+
 def main(argv):
     sys.path.insert(0, HERE)
     import audio_in
+    import beats
+    import choose
     import join_notes
     import mt3_run
 
@@ -116,13 +139,16 @@ def main(argv):
     threads = int(next((a.split('=')[1] for a in argv if a.startswith('--threads=')), 0)) or None
     source, target = args[0], args[1]
     audio = mt3_run.load_audio(source)
+    names = [n for n in (os.environ.get('INSTRUMENTS') or '').split(',') if n in choose.INSTRUMENTS or n == choose.DRUMS]
+    out, said = None, None
     heard, began = Heard(audio_in.say), time.monotonic()
     with tempfile.TemporaryDirectory() as folder:
         beside = Beside(audio, folder, heard) if os.environ.get('YMT3_MODEL') else None
         try:
             ns = mt3_run.Transcriber(threads).transcribe(audio, lambda step, done, total: heard.tell('mt3', done, total))
-            mine = []
+            mine, as_heard = [], []
             if ns.notes:
+                as_heard = [tuples(ns)]
                 mt3_run.write_midi(ns, target)  # (what stays if the rest says nothing better; and ns has the instruments merged)
                 mine = tuples(ns)
             heard.without('mt3')
@@ -137,18 +163,31 @@ def main(argv):
                 mt3_run.write_midi(theirs, os.path.join(folder, 'theirs.mid'))
                 joined, who = join_notes.join(mine, tuples(theirs))
                 if who == 'both':
-                    mt3_run.write_midi(sequence(joined), os.path.join(folder, 'both.mid'))
+                    both = sequence(joined)
+                    mt3_run.write_midi(both, os.path.join(folder, 'both.mid'))
                     shutil.copyfile(os.path.join(folder, 'both.mid'), target)
+                    mine, as_heard = tuples(both), [notes, *as_heard]  # (as the file has them)
                 by = who
             except Exception as e:  # (whatever it is, MT3's score is there)
                 why = type(e).__name__
+        if names and mine:
+            try:
+                out, said = give(names, mine, as_heard, target, folder)
+            except Exception as e:  # (the score without a choice is there)
+                said = {'choice': 'aside'}
+                print(f'the choice left aside: {type(e).__name__}', file=sys.stderr)
     if not mine and by != 'both':
         return 2  # no note
     audio_in.say(by=by, **({'why': why} if why else {}))
-    audio_in.say(step='beat')
-    beats = mt3_run.find_beats(audio)
-    audio_in.say(step='write')
-    mt3_run.on_beats(target, target, beats)
+    if said:
+        audio_in.say(**said)
+    beats.place(source, target, lambda: mt3_run.as_before(target, audio), others=lambda: mt3_run.find_beats(audio))
+    if out:
+        try:
+            choose.take_out(target, drums=out[0])
+        except Exception as e:  # (the score with them in it is there, and the last word is the one that counts)
+            print(f'nothing taken out: {type(e).__name__}', file=sys.stderr)
+            audio_in.say(choice='used', left_out=0)
     return 0
 
 

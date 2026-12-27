@@ -24,6 +24,8 @@ export interface ProgressNow {
   /** the converter works, with nothing to show of where */
   working: boolean;
   told?: Told;
+  /** Item L43c: of a long PDF, converted a few pages at a time, the page it is on and how many there are in all */
+  place?: { page: number; pages: number };
 }
 
 export interface ProgressView {
@@ -95,8 +97,9 @@ const pointsOf = (outline: number[]): string => {
   return points.join(' ');
 };
 
-/** `seen` is told of the picture each time it changes (null: none), for the slip (convertTray.ts). */
-export function progressView(files: File[], category: Category, name: string, icon: string, seen: (picture: HTMLCanvasElement | SVGSVGElement | null) => void): ProgressView {
+/** `seen` is told of the picture each time it changes (null: none), for the slip (convertTray.ts). `numbers`: the pages
+ *  these are in the PDF they were chosen from, from 0 (item L43). */
+export function progressView(files: File[], category: Category, name: string, icon: string, seen: (picture: HTMLCanvasElement | SVGSVGElement | null) => void, numbers?: number[]): ProgressView {
   const el = document.createElement('div');
   el.className = 'cvp';
   el.dataset.kind = category;
@@ -171,7 +174,7 @@ export function progressView(files: File[], category: Category, name: string, ic
       return;
     }
     upright = null;
-    const canvas = category === 'pdf' ? await pdfPicture(files[0], page, (w) => (worker = w)) : files[page] ? await pagePicture(files[page], SIDE, 0) : null;
+    const canvas = category === 'pdf' ? files[0] && (await pdfPicture(files[0], page, (w) => (worker = w))) : files[page] ? await pagePicture(files[page], SIDE, 0) : null;
     if (dropped || shown.page !== page) return;
     upright = canvas;
     // (a page without a picture shows its blank sheet, not the page before)
@@ -303,8 +306,11 @@ export function progressView(files: File[], category: Category, name: string, ic
       } else bar.removeAttribute('aria-valuenow');
 
       // The picture: the page the converter is on, turned as it read it, its staffs; the audio heard
-      const pages = told?.pages ?? 1;
-      pageText.textContent = category !== 'audio' && pages > 1 && told?.page ? ct('pageOf', told.page, pages) : '';
+      const { page: place, pages } = now.place ?? { page: told?.page, pages: told?.pages ?? 1 };
+      const own = told?.page && numbers?.[told.page - 1];
+      // (the whole PDF: its pages are already their places)
+      const number = own === (place ?? 0) - 1 ? undefined : own;
+      pageText.textContent = category === 'audio' || !told?.page ? '' : number !== undefined ? `${ct('page', Number(number) + 1)}${pages > 1 ? ` (${place}/${pages})` : ''}` : pages > 1 ? ct('pageOf', place!, pages) : numbers ? ct('page', place!) : '';
       void picture((told?.page ?? 1) - 1, told?.turn ?? (shown.page === (told?.page ?? 1) - 1 ? shown.turn : 0));
       drawStaffs(told);
       const heard = category === 'audio' && told?.step === 'listen' && (told.total ?? 0) > 1 ? (told.done ?? 0) / told.total! : null;

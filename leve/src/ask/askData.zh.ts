@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45) in Chinese: as askData.es.ts, downloaded only by who uses the app in Chinese, with a
+// "What do you want to do?" (item L48) in Chinese: as askData.es.ts, downloaded only by who uses the app in Chinese, with a
 // small model of its own (../models/ask-small-zh.bin).
 import type { AskOther } from './askCatalog';
 import { cutter } from './askCut';
@@ -54,7 +54,7 @@ file-save@把乐谱保存到您的设备。@保存;存盘;存档;保存文件;�
 file-save-as@用另一个名字或在另一个文件夹保存。@另存为;换个名字保存;改文件名;重命名文件
 file-save-a-copy@保存一份副本，原件保持不变。@保存副本;复制乐谱文件;文件的副本
 file-export@生成 PDF、图片、MP3、MIDI、MusicXML 或视频。@导出;存为 pdf;生成 pdf;做成 pdf;mp3;音频文件;下载乐谱;乐谱图片;png;导出 midi;musicxml;乐谱视频;转成图片
-file-convert-to-score@读取照片、PDF 或录音并写出乐谱。个别音可能出错。@转换文件;乐谱照片;照片转乐谱;pdf 转乐谱;音频转乐谱;扫描乐谱;扫描;录音扒谱;扒谱;从纸到电脑;识别乐谱;让 PDF 可以编辑;变成可以编辑的
+file-convert-to-score@读取照片、PDF 或录音并写出乐谱。可以选择 PDF 的页面和录音里的乐器。个别音可能出错。@转换文件;乐谱照片;照片转乐谱;pdf 转乐谱;音频转乐谱;扫描乐谱;扫描;录音扒谱;扒谱;从纸到电脑;识别乐谱;让 PDF 可以编辑;变成可以编辑的;转换很长的 PDF;页数很多的 PDF;选择 PDF 的页面;选择录音里的乐器;音频里有哪些乐器
 print@打印乐谱。@打印;打印机;印到纸上;印出来
 parts@显示或生成每件乐器的谱子。@分谱;各声部分谱;每件乐器的谱子;按乐器分开;每个乐手的谱子;乐队分谱;给每个人一页;给我一页，给钢琴一页
 project-properties@保存作品的信息：标题、作者、版权。@项目属性;版权;著作权;作品信息

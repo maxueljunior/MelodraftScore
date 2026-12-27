@@ -16,8 +16,9 @@
 // the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g), and with it, only
 // if the box is ticked, the file and the score that came out (item L30). On a phone or tablet
 // the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
-// with its small picture, to enlarge, take again, move or remove before Convert. Downloaded the first time it is used,
-// with its texts (convertTexts.ts).
+// with its small picture, to enlarge, take again, move or remove before Convert. A PDF with more pages than one conversion takes
+// goes in several, one after the other, and their scores become one (convertJoin.ts, item L43c); the person can choose only
+// some of its pages (convertPages.ts, item L43). Downloaded the first time it is used, with its texts (convertTexts.ts).
 import './convertFile.css';
 import { CONVERTER_ADDRESS } from './addresses';
 import { cleanPhoto } from './cleanPhoto';
@@ -25,11 +26,15 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, checkFiles, countsRefusals, feedbackFilesOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
+import { instrumentsPicker, type Instrument } from './convertInstruments';
+import { joinPieces, timesAfter, type Piece } from './convertJoin';
+import { pagesPicker, takePages, type PagesPicker } from './convertPages';
+import { readToSend, stillThere } from './convertRead';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
-import { cn, ct } from './convertTexts';
+import { cn, ct, sentences } from './convertTexts';
 import { makeTray, type Tray, type TrayNow } from './convertTray';
 import { ask, button, makeDialog } from './dialog';
 import { HereError, canConvertHere, convertHereWithHomr, homrMissing, type HereRun } from './homrHere';
@@ -45,8 +50,8 @@ import { Progress, type Told } from '../../tools/leve/conversao/servico/progress
 /** What the app gives the dialog. */
 export interface ConvertHost {
   /** Opens the converted file in a new tab, next to what it came from when that has pages (item L23n); true when the tab
-   *  is there. */
-  open(file: File, from?: { files: File[]; kind: 'pdf' | 'image' }): Promise<boolean>;
+   *  is there. `pages`: which pages of a longer PDF those are, from 0 (item L43). */
+  open(file: File, from?: { files: File[]; kind: 'pdf' | 'image'; pages?: number[] }): Promise<boolean>;
   /** A short message in the app's toast. */
   tell(text: string): void;
   /** The keyboard goes back to the score. */
@@ -61,11 +66,56 @@ export interface ConvertHost {
 type Source = 'piano' | 'voice' | 'other';
 const ENGINE: Record<Source, string> = { piano: 'transkun', voice: 'basicpitch', other: 'mt3' };
 
+/** Item L43: the pages chosen of a PDF with more than one conversion takes, from 0, and the PDF made of them, which is what
+ *  is converted, drawn and sent, when one conversion takes them (item L43c); the whole one is for choosing again and for the
+ *  others. */
+interface FromPages {
+  whole: File;
+  total: number;
+  pages: number[];
+  taken?: File;
+}
+
+/** Item L43c: the pages of a long PDF converted a few at a time, one conversion after the other, and joined at the end. It
+ *  goes from the Conversion of one piece to the next, and outlives one cut short, to go on with. */
+interface Long {
+  done: Piece[];
+  /** how many of the pages chosen the pieces done had */
+  at: number;
+  /** the meter each part was in at the end of the last piece with music */
+  times?: string;
+  /** the pages, by their place in the PDF, read badly, and the ones of pieces with no music */
+  bad: number[];
+  empty: number[];
+  /** the most pages of a piece, when less than usual is left today */
+  most?: number;
+  /** why the next piece waits to be sent again, and since when; and whether it was converted once more already */
+  waiting?: 'offline' | 'busy';
+  since?: number;
+  again?: boolean;
+  /** how many pages the score had that was opened last */
+  given?: number;
+  /** it ended before the last page: why, or null when the person stopped it */
+  cut?: Warning | null;
+}
+/** What is left of a long PDF, to go on with. */
+type LongLeft = Pick<Conversion, 'name'> & { from: FromPages; long: Long };
+
 /** One conversion, from the files chosen to the score given back. */
 interface Conversion {
   files: File[];
+  from?: FromPages;
+  long?: Long;
+  /** the meter this piece goes on in, and whether its converter was told */
+  times?: string;
+  toldTimes?: boolean;
+  /** the pages of the PDF, once counted here */
+  pages?: number;
   category: Category;
   source?: Source;
+  /** the instruments the person said play in it (item L41b), kept to choose again, and whether they went with the file */
+  instruments?: Instrument[];
+  toldInstruments?: boolean;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
   recorded?: boolean;
   /** where it goes, once chosen: for the events of item L28b, one when it begins and one when it ends */
@@ -81,6 +131,10 @@ interface Conversion {
   brokeHere?: boolean;
   /** the share of the upload sent, 0 to 1 */
   sent: number;
+  /** item L43d: sent once more, after one that came broken or whose end is not known: the service then looks for the first */
+  again?: boolean;
+  /** it came broken the first time, and goes again by itself: said */
+  resent?: boolean;
   job?: Job;
   /** it was in the line for a while (its step stays in the list, item L27) */
   waited?: boolean;
@@ -137,6 +191,10 @@ let servicePageS = 20;
 let serviceTells = false;
 /** whether the service takes the file with what is written after "Bad", and for how long it keeps it (item L30) */
 let feedbackFiles: ReturnType<typeof feedbackFilesOf> = null;
+/** Item L41b: the instruments the service takes a choice of */
+let serviceInstruments: ReturnType<typeof instrumentsOf> = null;
+/** Item L43c: whether the service can be told the meter a conversion goes on in */
+let serviceGoesOn = false;
 /** Item L38c: whether the service counts what is refused here */
 let serviceCounts = false;
 /** the service's seconds to start a conversion, and its seconds for each second of audio, by what plays (GET /limits) */
@@ -144,9 +202,18 @@ let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.15, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source; recorded?: boolean; seconds?: number | null } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; instruments?: Instrument[]; recorded?: boolean; seconds?: number | null; from?: FromPages } | null = null;
+/** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
+ *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
+let picker: PagesPicker | null = null;
+let readying = false;
+const converted = new Map<string, Set<number>>();
+const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
+let rest: { file: File; pages: number[]; left?: LongLeft } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
+/** Item L43d: the last sending ended with no answer, and may have come: Retry says so to the service */
+let unsure = false;
 /** the progress page's picture and steps, and the slip shown while the window is closed (items L27 and L27b) */
 let view: ProgressView | null = null;
 let tray: Tray | null = null;
@@ -202,7 +269,8 @@ function askLimits(): Promise<void> {
     .then((body: unknown) => {
       limits = limitsFrom(body);
       readToday(body);
-      if (dialog && (page === 'select' || page === 'chosen')) render();
+      if (picker) picker.refresh();
+      else if (dialog && (page === 'select' || page === 'chosen')) render();
     })
     .catch(() => {
       limitsAsked = null;
@@ -214,6 +282,8 @@ function readToday(body: unknown): void {
   today = todayFrom(body);
   serviceTells = tellsProgress(body);
   serviceCounts = countsRefusals(body);
+  serviceGoesOn = goesOnFrom(body);
+  serviceInstruments = instrumentsOf(body);
   feedbackFiles = feedbackFilesOf(body);
   const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
   const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
@@ -275,8 +345,10 @@ export function serviceWarning(body: Record<string, unknown>): Warning {
       return { title: ct('tooLongT'), text: ct('tooLong', cn('minutes', Math.ceil(num('seconds') / 60)), cn('minutes', Math.floor(num('max_seconds') / 60))) };
     case 'image_too_large':
       return { title: ct('imageTooLargeT'), text: ct('imageTooLarge', Math.floor(num('max_pixels') / 1e6)) };
-    case 'invalid_file':
+    case 'bad_request':
     case 'no_file':
+      return { title: ct('brokenT'), text: ct('broken') };
+    case 'invalid_file':
       return { title: ct('unreadableT'), text: ct('unreadable') };
     case 'one_at_a_time':
       return { title: ct('oneAtATimeT'), text: ct('oneAtATime') };
@@ -308,6 +380,9 @@ function countRefused(refused: Refused): void {
     .then(() => (serviceCounts ? fetch(`${CONVERTER_ADDRESS}/refused`, { method: 'POST', body: JSON.stringify(refused), credentials: 'omit', keepalive: true }) : null))
     .catch(() => {});
 }
+
+/** Item L43d: a file the device does not hand over, which is not one that the converter cannot read. */
+const notHanded = (): Warning => ({ title: ct('notHandedT'), text: ct('notHanded') });
 
 const okButton = () => [{ label: ct('ok'), value: 'ok' as const, primary: true }];
 const warn = (warning: Warning) => ask(warning.title, warning.text, okButton());
@@ -419,6 +494,7 @@ function build(): void {
       chosen = null;
       page = 'select';
     }
+    dropPicker();
   });
   document.body.append(d.el);
   dialog = d;
@@ -460,6 +536,7 @@ function render(): void {
   d.body.replaceChildren();
   d.foot.replaceChildren();
   saveAsField = null;
+  if (page !== 'chosen' || picker?.file !== chosen?.files[0]) dropPicker();
   if (page === 'select' || page === 'chosen') {
     const testing = document.createElement('p');
     testing.id = testing.className = 'cv-testing';
@@ -537,7 +614,7 @@ function requirements(category: Category | null): HTMLElement {
   });
   const sections: [string, string[]][] = [];
   if (!category || category === 'pdf') {
-    sections.push([ct('reqPdf'), [ct('maxSize', sizeText(limits.pdf.maxBytes)), cn('maxPages', limits.pdf.maxPages), cn('perConversion', limits.pdf.maxFiles)]]);
+    sections.push([ct('reqPdf'), [ct('maxSize', sizeText(limits.pdf.maxBytes)), cn('maxPages', limits.perDay.units), cn('perConversion', limits.pdf.maxFiles)]]);
   }
   if (!category || category === 'image') {
     sections.push([ct('reqImages'), ['PNG, JPG', ct('maxCombined', sizeText(limits.images.maxBytes)), cn('maxImages', limits.images.maxFiles)]]);
@@ -592,7 +669,7 @@ function renderSelect(): void {
   tip.className = 'cv-zone-tip';
   tip.innerHTML = CAMERA_ICON;
   // (item L23x: and that a photo of a computer's screen comes out worse; in a script without spaces, none between the two)
-  tip.append(`${ct('photoTip')}${/^(ja|zh)/.test(langTag) ? '' : ' '}${ct('screenTip')}`);
+  tip.append(sentences(ct('photoTip'), ct('screenTip')));
   const input = filePicker(true, ALL_SUFFIXES);
   // Item L23r: on a phone or tablet the camera first, then Select for what is already there
   const shoot = hasCamera() ? cameraButton(ct('takePhoto'), 'btn primary cv-shoot') : null;
@@ -610,6 +687,7 @@ function renderSelect(): void {
   youtube.textContent = ct(can === 'no' ? 'ytNotePhone' : 'ytNote');
   d.body.append(youtube);
   if (can !== 'no') d.body.append(recordPanel(can));
+  if (rest) d.body.prepend(restPanel(rest));
 
   const note = document.createElement('p');
   note.className = 'dlg-where';
@@ -617,6 +695,93 @@ function renderSelect(): void {
   const cancel = button(ct('cancel'), 'btn');
   cancel.addEventListener('click', () => d.el.close());
   d.foot.append(note, cancel);
+}
+
+/** Item L43: the pages still to convert of the PDF converted in part, to go on without looking for the file again; what was
+ *  converted of a long one that was cut goes in the same score (item L43c). */
+function restPanel({ file, pages, left }: NonNullable<typeof rest>): HTMLElement {
+  const panel = document.createElement('div');
+  panel.className = 'cv-tab';
+  const icon = document.createElement('span');
+  icon.className = 'cv-kind';
+  icon.innerHTML = ICONS.pdf;
+  const text = document.createElement('p');
+  text.textContent = ct('pagesRest', file.name, pagesText(pages));
+  const go = button(ct('pagesGo'), 'btn cv-tab-go');
+  go.addEventListener('click', () => (left ? goOn(left) : void add([file])));
+  panel.append(icon, text, go);
+  return panel;
+}
+
+// --- The pages of a PDF (item L43: convertPages.ts)
+
+function dropPicker(): void {
+  picker?.drop();
+  picker = null;
+}
+
+/** The PDF chosen, opened to count its pages; the same one while it stays chosen, however often the page is drawn. */
+function pickerFor(now: NonNullable<typeof chosen>): PagesPicker {
+  if (picker) return picker;
+  const [file] = now.files;
+  const mine = pagesPicker(file, {
+    atOnce: () => limits.pdf.maxPages,
+    time(pages) {
+      const seconds = Math.ceil(pages / limits.pdf.maxPages) * serviceStartS + pages * servicePageS;
+      return seconds < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(seconds));
+    },
+    day: () => limits.perDay.units,
+    scroller: dialog!.body,
+    done: converted.get(pdfKey(file)) ?? new Set(),
+    chosen: now.from?.pages,
+  });
+  void mine.ready.then(async (state) => {
+    if (picker !== mine || chosen !== now || state !== 'locked') return;
+    countRefused({ code: 'invalid_file' });
+    chosen = null;
+    page = 'select';
+    render();
+    await warn({ title: ct('lockedT'), text: ct('locked') });
+    if (page === 'select') focusPage();
+  });
+  picker = mine;
+  return mine;
+}
+
+/** What goes of the PDF chosen when Convert is pressed: all of it, or a PDF of the pages chosen; null when it does not go
+ *  yet (its pages are to be chosen, or it cannot be read, which was said). */
+async function pdfToSend(now: NonNullable<typeof chosen>, mine: PagesPicker): Promise<Pick<Conversion, 'files' | 'from' | 'pages' | 'long'> | null> {
+  const { from } = now;
+  const same = (pages: number[]) => pages.length === from?.pages.length && pages.every((p, i) => p === from.pages[i]);
+  // (the same pages once more, as Retry sends them: they are there already)
+  if (from?.taken && (!mine.state || same(mine.pages))) return { files: [from.taken], from, pages: from.pages.length };
+  const seen = mine.state === 'choose';
+  const state = await mine.ready;
+  if (picker !== mine || chosen !== now || state === 'locked') return null;
+  if (state !== 'choose') return { files: now.files, pages: mine.total || undefined };
+  // (Convert pressed before the pages were there: all of them go, unless it is not all: item L43c)
+  if (!seen && mine.pages.length < mine.total) {
+    mine.focus();
+    return null;
+  }
+  const pages = mine.check();
+  if (!pages) return null;
+  // (more than one conversion takes: the first piece of them; the others follow, item L43c)
+  const first = pages.slice(0, limits.pdf.maxPages);
+  const taken = await mine.take(first);
+  if (picker !== mine || chosen !== now) return null;
+  if (!taken) {
+    if (!(await stillThere(now.files))) {
+      await warn(notHanded());
+      return null;
+    }
+    countRefused({ code: 'invalid_file' });
+    await warn(serviceWarning({ error: 'invalid_file' }));
+    return null;
+  }
+  const chose = { whole: now.files[0], total: mine.total, pages };
+  if (first.length === pages.length) return { files: [taken], from: { ...chose, taken }, pages: pages.length };
+  return { files: [taken], from: chose, pages: first.length, long: { done: [], at: 0, bad: [], empty: [] } };
 }
 
 // --- The sound of a tab (item L23f), in place of the desktop's link (ConvertFromLinkPanel and LinkEntryPage)
@@ -1062,9 +1227,11 @@ function renderChosen(): void {
   });
   check();
   convert.addEventListener('click', () => void start());
+  convert.toggleAttribute('data-convert', true);
   d.body.append(box);
   if (now.category === 'audio') d.body.append(sourceChoice(now));
   d.body.append(field);
+  if (now.category === 'pdf') d.body.append(pickerFor(now).el);
   d.foot.append(cancel, back, convert);
 }
 
@@ -1090,7 +1257,7 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
     let text = ct('audioService');
     if (now.source && typeof seconds === 'number') {
       const take = serviceStartS + seconds * audioFactor[now.source];
-      text += ' ' + (take < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(take)));
+      text = sentences(text, take < 60 ? ct('audioTimeShort') : ct('audioTime', minutesText(take)));
     }
     where.textContent = text;
   };
@@ -1119,6 +1286,7 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
       error.textContent = '';
       delete set.dataset.invalid;
       tell();
+      offer();
     });
     const text = document.createElement('span');
     const strong = document.createElement('strong');
@@ -1130,7 +1298,13 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
     label.append(input, text);
     list.append(label);
   }
-  set.append(legend, list, error, where);
+  // (item L41b: only for the program that can use it, and closed, out of the way of who just wants to convert)
+  const which = serviceInstruments && instrumentsPicker(now, serviceInstruments);
+  const offer = () => {
+    if (which) which.hidden = now.source !== 'other';
+  };
+  offer();
+  set.append(legend, list, error, ...(which ? [which] : []), where);
   return set;
 }
 
@@ -1155,16 +1329,21 @@ function audioSeconds(file: File): Promise<number | null> {
 
 // --- The conversion
 
+function viewOf(c: Conversion): ProgressView {
+  const made = progressView(c.files, c.category, c.name, ICONS[c.category], (picture) => tray?.picture(picture, ICONS[c.category]), c.from?.pages.slice(c.long?.at ?? 0));
+  const note = document.createElement('p');
+  note.className = 'cv-note';
+  note.textContent = c.long ? ct('longKeep', limits.pdf.maxPages) : ct('background');
+  made.el.lastElementChild!.append(note);
+  return made;
+}
+
 /** The progress page: the page or the sound with what the converter does on it and the steps (convertProgress.ts), and
  *  that the window can be closed; Cancel conversion and Close. */
 function renderProgress(): void {
   const d = dialog!;
   const c = conversion!;
-  view = progressView(c.files, c.category, c.name, ICONS[c.category], (picture) => tray?.picture(picture, ICONS[c.category]));
-  const note = document.createElement('p');
-  note.className = 'cv-note';
-  note.textContent = ct('background');
-  view.el.lastElementChild!.append(note);
+  view = viewOf(c);
   d.body.append(view.el);
   const cancel = button(ct('cancelConversion'), 'btn dlg-left');
   cancel.addEventListener('click', () => void cancelConversion());
@@ -1192,6 +1371,9 @@ function progressNow(c: Conversion): ProgressNow {
   const last = c.here ? (c.here.step === 'convert' ? c.here.progress.tell() : undefined) : c.job?.progress;
   if (last) c.told = last;
   const told: Told | undefined = c.result && c.told ? { ...c.told, step: 'write', staff: undefined, left_s: undefined } : last;
+  // Item L43c: the pages of the pieces before; from the second piece on, the step is always the pages
+  const [before, all] = c.long && c.from ? [c.long.at, c.from.pages.length] : [0, 0];
+  const later = before > 0 && !c.result;
   const at: Going['at'] = c.result
     ? 'open'
     : c.choosing
@@ -1202,31 +1384,40 @@ function progressNow(c: Conversion): ProgressNow {
           ? 'send'
           : job.step === 'waiting' ? 'wait' : 'convert';
   if (at === 'wait') c.waited = true;
+  const whole: Told | undefined = !all || (!told && !later) ? told : { ...(told ?? { step: 'staffs' }), page: c.result ? all : before + (told?.page ?? 1), pages: all };
   const going: Going = {
-    at,
+    at: later ? 'convert' : at,
     category: c.category,
-    pages: c.job?.pages ?? (c.category === 'image' ? c.files.length : 1),
+    pages: all || (c.job?.pages ?? (c.category === 'image' ? c.files.length : (c.pages ?? 1))),
     here: !!c.here,
     waited: !!c.waited,
     downloaded: !!c.here?.downloaded,
     tells: !!c.here || !!told || (at !== 'convert' && serviceTells),
-    told,
+    told: whole,
     beat: c.source !== 'piano',
   };
   const staff = staffOf(told);
-  const pages = told?.pages ?? going.pages;
+  const pages = whole?.pages ?? going.pages;
   const steps = stepsOf(going).map(({ key, state }) => ({
     key,
     state,
     text: key === 'pages' ? cn('stepPages', pages) : ct(STEP_TEXT[key]),
     note: key === 'staffs' && state === 'done' && staff ? cn('staffsFound', staff.staffs) : undefined,
   }));
-  const now: ProgressNow = { steps, doing: '', detail: [], share: null, sent: null, working: false, told };
+  const now: ProgressNow = { steps, doing: '', detail: [], share: null, sent: null, working: false, told, place: all && whole?.page ? { page: whole.page, pages: all } : undefined };
+  // (what the pages after this piece still take, at the pace of a page)
+  const after = all ? Math.max(0, all - before - (c.pages ?? 0)) : 0;
+  const more = after && Math.ceil(after / limits.pdf.maxPages) * (c.here ? 0 : serviceStartS) + after * (c.here ? HERE_TIMES.pageS : servicePageS);
   const details: string[] = [];
   if (at === 'open') now.doing = ct('opening');
-  else if (at === 'prepare') now.doing = ct('preparing');
+  else if (c.long?.waiting) {
+    now.doing = ct(c.long.waiting === 'offline' ? 'reconnecting' : 'longBusy');
+  } else if (later && (at === 'prepare' || at === 'send')) {
+    now.doing = ct('longSending', pagesText(c.from!.pages.slice(before, before + (c.pages ?? 0))));
+    now.sent = c.sent;
+  } else if (at === 'prepare') now.doing = ct('preparing');
   else if (at === 'send') {
-    now.doing = ct('sending');
+    now.doing = ct(c.resent ? 'sendingAgain' : 'sending');
     now.sent = now.share = c.sent;
     details.push(ct('percent', Math.round(c.sent * 100)));
   } else if (at === 'get') {
@@ -1242,12 +1433,14 @@ function progressNow(c: Conversion): ProgressNow {
     const step = !told ? 'start' : told.step === 'start' ? (c.category === 'audio' ? 'listen' : 'staffs') : told.step;
     now.doing = ct(TOLD_TEXT[step]);
     now.working = step !== 'write';
-    now.share = shareOf(told);
+    now.share = shareOf(whole);
     if (told?.step === 'read' && staff) details.push(ct('staffOf', staff.staff, staff.staffs));
     if (told?.step === 'listen' && now.share !== null && c.job?.seconds) details.push(ct('heardOf', clock(c.job.seconds * now.share), clock(c.job.seconds)));
-    if (typeof told?.left_s === 'number') details.push(leftText(told.left_s, told.step === 'read' || told.step === 'listen'));
-    else if (job?.step === 'converting' && told?.step !== 'write') details.push(job.share === null ? ct('longer') : leftText(job.left, false));
+    if (typeof told?.left_s === 'number') details.push(leftText(told.left_s + more, told.step === 'read' || told.step === 'listen'));
+    else if (job?.step === 'converting' && told?.step !== 'write') details.push(job.share === null ? ct('longer') : leftText(job.left + more, false));
   }
+  // (between two pieces of a long PDF, its bar stays where it was)
+  if (later) now.share ??= before / all;
   // (the internet gone: said in place of the step, and nothing moves)
   if (at !== 'open' && c.job && c.misses > 1) Object.assign(now, { doing: ct('reconnecting'), working: false, share: null });
   now.detail = c.misses > 1 && c.job ? [] : details;
@@ -1299,7 +1492,7 @@ function trayNow(now: ProgressNow | null): TrayNow | null {
   if (c.opening) return { ...still, state: 'going', name: c.name, title: ct('opening'), text: c.name, said: ct('opening'), working: true, acts: [] };
   if (c.result) {
     const open = { key: 'open', label: ct('openIt'), primary: true, run: () => void openResult(c) };
-    return { ...still, state: 'ready', name: c.name, title: ct('readyShort'), text: c.name, said: ct('ready', c.name), acts: [open, dismiss] };
+    return { ...still, state: 'ready', name: c.name, title: ct(c.long && c.long.cut !== undefined ? 'longCutT' : 'readyShort'), text: c.name, said: ct('ready', c.name), acts: [open, dismiss] };
   }
   if (!now) return null;
   const job = c.job && c.misses <= 1 ? progressOf(c.job) : null;
@@ -1354,9 +1547,12 @@ async function endWithout(c: Conversion, why: Warning, way: WayOut = 'see'): Pro
   if (answer === 'retry' || (answer === 'another' && !conversion)) takeWay(answer);
 }
 
+const begun = () => ({ sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 });
+
 /** Convert: the files go to the service, and the dialog shows how the conversion goes. */
-async function start(): Promise<void> {
+async function start(again = false): Promise<void> {
   const now = chosen!;
+  unsure = false;
   if (now.category === 'audio' && !now.source) {
     const set = dialog!.body.querySelector<HTMLElement>('.cv-source')!;
     set.dataset.invalid = '';
@@ -1364,8 +1560,20 @@ async function start(): Promise<void> {
     set.querySelector<HTMLInputElement>('input')!.focus();
     return;
   }
+  if (readying) return;
+  let going: Pick<Conversion, 'files' | 'from' | 'pages' | 'long'> | null = { files: now.files };
+  if (now.category === 'pdf' && picker) {
+    readying = true;
+    const press = dialog!.foot.querySelector('[data-convert]');
+    press?.setAttribute('aria-busy', 'true');
+    going = await pdfToSend(now, picker).finally(() => {
+      readying = false;
+      press?.removeAttribute('aria-busy');
+    });
+    if (!going || chosen !== now || conversion) return;
+  }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { files: now.files, category: now.category, source: now.source, recorded: now.recorded, name, choosing: now.category !== 'audio', sent: 0, misses: 0, answered: Date.now(), lostDownloads: 0 };
+  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, name, again, choosing: now.category !== 'audio', ...begun() };
   conversion = c;
   chosen = null;
   notice = null;
@@ -1376,18 +1584,26 @@ async function start(): Promise<void> {
   document.querySelector('#cv-rate:not(.cv-feedback)')?.remove();
   render();
   focusPage();
+  await convert(c);
+}
+
+/** The files of a conversion, or of a piece of a long one, to where they are converted. */
+async function convert(c: Conversion): Promise<void> {
   const there = await stillThere(c.files);
   if (conversion !== c) return;
   if (!there) {
+    if (await pieceWithout(c, 'stop', notHanded())) return;
     backToChosen(c);
-    await endWithout(c, serviceWarning({ error: 'invalid_file' }));
+    await endWithout(c, notHanded(), 'retry');
     return;
   }
   const where = c.category === 'audio' ? 'service' : await whereFor(c);
   // (cancelled while it was choosing: nothing goes to the service, nor starts here; item L23u)
   if (conversion !== c) return;
+  // (a long PDF is one conversion to who counts them, as to the person)
+  const first = !c.where;
   c.where = where === 'here' ? 'navegador' : 'servico';
-  appEvent('convert_start', { tipo: eventKind(c), onde: c.where });
+  if (first) appEvent('convert_start', { tipo: eventKind(c), onde: c.where });
   if (where === 'here') await convertHereByHomr(c);
   else await send(c);
 }
@@ -1397,41 +1613,69 @@ function countFailed(c: Conversion, motivo: ConvertFailure): void {
   if (c.where) appEvent('convert_fail', { tipo: eventKind(c), onde: c.where, motivo });
 }
 
-/** Whether the files can still be read (item L23u): one moved, changed or deleted after it was chosen cannot, and would
- *  look like the internet gone. */
-const stillThere = (files: File[]): Promise<boolean> =>
-  Promise.all(files.map((f) => f.slice(0, 1).arrayBuffer())).then(
-    () => true,
-    () => false,
-  );
-
 /** The files chosen again (backToChosen) converted once more, as they are. */
 function retry(): void {
   if (!chosen || conversion) return;
   if (!dialog?.el.open) showConvert(host);
-  void start();
+  void start(unsure);
 }
 
 /** The service's refusals that say nothing of the file. */
 const NO_ROOM = new Set(['busy', 'queue_full', 'low_disk', 'daily_limit', 'one_at_a_time']);
-/** The files to the service, and then its line and the conversion (poll). */
-async function send(c: Conversion): Promise<void> {
-  c.where = 'servico';
-  c.choosing = false;
-  showProgress();
+/** One sending of the files, read to their end first (convertRead.ts); null when the device does not hand one over. */
+async function sendOnce(c: Conversion): Promise<FormAnswer | null> {
+  const files = await readToSend(c.files).catch(() => null);
+  if (!files) return null;
+  if (conversion !== c) return { status: -1, body: null, slow: false };
   const form = new FormData();
   if (c.category === 'audio' && c.source) form.append('engine', ENGINE[c.source]);
+  const chose = c.source === 'other' ? c.instruments?.filter((i) => serviceInstruments?.names.includes(i)) : undefined;
+  c.toldInstruments = !!chose?.length;
+  if (c.toldInstruments) form.append('instruments', chose!.join(','));
+  c.toldTimes = !!c.times && serviceGoesOn;
+  if (c.toldTimes) form.append('times', c.times!);
   form.append('device', deviceOfDay());
-  for (const file of c.files) form.append('file', file, file.name);
-  const upload = postForm('/jobs', form, (share) => {
+  // (the service then knows one that came cut in a form that is whole)
+  form.append('bytes', files.map((file) => file.size).join());
+  for (const file of files) form.append('file', file, file.name);
+  const upload = postForm(c.again ? '/jobs?again=1' : '/jobs', form, (share) => {
     c.sent = share;
     showProgress();
   });
   c.xhr = upload.xhr;
   const answer = await upload.answer;
   c.xhr = undefined;
-  if (conversion !== c) return;
+  return answer;
+}
+
+/** The files to the service, and then its line and the conversion (poll). */
+async function send(c: Conversion): Promise<void> {
+  c.where = 'servico';
+  c.choosing = false;
+  showProgress();
+  let answer = await sendOnce(c);
+  // Item L43d: what came broken goes again by itself, once. Not what was refused for what it is, nor a connection that broke:
+  // that one has its Retry
+  if (conversion === c && answer && cameBroken(answer.status, answer.body?.error)) {
+    c.again = c.resent = true;
+    c.sent = 0;
+    showProgress();
+    answer = await sendOnce(c);
+  }
+  if (conversion !== c) {
+    // (cancelled while the service was answering: nobody would ask about its job)
+    if (answer?.status === 202 && typeof answer.body?.id === 'string') dropJob(answer.body.id);
+    return;
+  }
+  if (!answer) {
+    if (await pieceWithout(c, 'stop', notHanded())) return;
+    backToChosen(c);
+    countFailed(c, 'leitura');
+    await endWithout(c, notHanded(), 'retry');
+    return;
+  }
   if (answer.status === -1) return;
+  const broke = cameBroken(answer.status, answer.body?.error);
   if (answer.status === 202 && answer.body && typeof answer.body.id === 'string') {
     c.job = answer.body as unknown as Job;
     c.answered = Date.now();
@@ -1439,18 +1683,31 @@ async function send(c: Conversion): Promise<void> {
     schedulePoll(c, 1500);
     return;
   }
-  // (no room on the service now, or nothing left there today: here, when this browser can; item L28)
-  if (!c.brokeHere && c.category !== 'audio' && NO_ROOM.has(String(answer.body?.error)) && canConvertHere() && (await homrMissing()) !== null) {
+  // (no room on the service now, or nothing left there today, or twice broken on the way: here, when this browser can; item L28)
+  if (!c.brokeHere && c.category !== 'audio' && (broke || NO_ROOM.has(String(answer.body?.error))) && canConvertHere() && (await homrMissing()) !== null) {
     if (conversion === c) await convertHereByHomr(c);
     return;
   }
   if (conversion !== c) return;
+  const { slow } = answer;
+  const lost = answer.status === 0 || slow;
+  const why: Warning = lost ? { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') } : serviceWarning(broke ? { error: 'bad_request' } : (answer.body ?? {}));
+  if (c.long?.at) {
+    // (less left today than a piece: as many pages as there are)
+    const { error, units_left: left, jobs_left: jobs } = answer.body ?? {};
+    if (error === 'daily_limit' && Number(left) > 0 && Number(jobs) > 0 && Number(left) < c.pages!) {
+      c.long.most = Number(left);
+      await nextPiece(c);
+      return;
+    }
+    const wait = lost ? 'offline' : NO_ROOM.has(String(error)) && error !== 'daily_limit' ? 'busy' : null;
+    if (await pieceWithout(c, wait ?? (broke ? 'again' : 'stop'), why)) return;
+  }
   // Refused or not sent: back to the files chosen, with the reason
   backToChosen(c);
-  const { slow } = answer;
-  countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : refusalReason(answer.body?.error));
-  if (answer.status === 0 || slow) await endWithout(c, { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') }, 'retry');
-  else await endWithout(c, serviceWarning(answer.body ?? {}));
+  unsure = lost;
+  countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : broke ? 'envio' : refusalReason(answer.body?.error));
+  await endWithout(c, why, lost || broke ? 'retry' : 'see');
 }
 
 /** The answer to a form sent: status 0 when the connection broke, -1 when it was stopped here; `slow`, when the service cut
@@ -1509,7 +1766,7 @@ async function whereFor(c: Conversion): Promise<'here' | 'service'> {
     homrMissing(),
     query('/health'),
     query('/limits'),
-    c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b)), () => 1) : Promise.resolve(c.files.length),
+    c.pages ? Promise.resolve(c.pages) : c.category === 'pdf' ? c.files[0].arrayBuffer().then((b) => pdfPagesGuess(new Uint8Array(b)), () => 1) : Promise.resolve(c.files.length),
   ]);
   if (limitsNow) readToday(limitsNow);
   // (since L23h2 the service says the wait of its score lane, which an audio file does not hold up; before, its line)
@@ -1554,7 +1811,8 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
       at.progress.line(step.line);
     }
     showProgress();
-  });
+  }, c.times);
+  c.toldTimes = !!c.times;
   let xml: string;
   try {
     xml = await at.run.done;
@@ -1563,6 +1821,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
     if (conversion !== c) return;
     const e = error instanceof HereError ? error : new HereError('broke', String(error));
     c.here = undefined;
+    if (e.code === 'invalid_file' && (await pieceWithout(c, 'stop', serviceWarning({ error: 'invalid_file' })))) return;
     if (e.code === 'too_many_pages' || e.code === 'invalid_file') {
       countFailed(c, 'arquivo');
       countRefused({ code: e.code });
@@ -1590,7 +1849,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
-  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, recorded: c.recorded };
+  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, from: c.from };
   page = 'chosen';
   showProgress();
   if (dialog?.el.open) render();
@@ -1690,6 +1949,14 @@ async function fetchResult(c: Conversion): Promise<void> {
 /** The score is here: opened at once when the dialog is open; otherwise the slip says it is ready, with Open, and stays
  *  until the person acts (item L27b; the desktop's "Your score is ready!" is a question over the score). */
 async function finish(c: Conversion, file: File): Promise<void> {
+  if (c.long && !c.result && c.long.at < c.from!.pages.length && c.long.cut === undefined) {
+    await pieceDone(c, await file.text());
+    return;
+  }
+  await give(c, file);
+}
+
+async function give(c: Conversion, file: File): Promise<void> {
   c.result = file;
   appEvent('score_convert', { tipo: eventKind(c), onde: c.where! });
   if (dialog?.el.open) {
@@ -1706,7 +1973,7 @@ async function openResult(c: Conversion): Promise<void> {
   const file = c.result!;
   c.opening = true;
   showProgress();
-  const opened = await host.open(file, c.category === 'audio' ? undefined : { files: c.files, kind: c.category }).catch(() => false);
+  const opened = await host.open(file, c.category === 'audio' || !c.files.length ? undefined : { files: c.files, kind: c.category, pages: pagesOf(c)?.length === c.from?.total ? undefined : pagesOf(c) }).catch(() => false);
   c.opening = false;
   // (not opened, and the service no longer has it: kept, to try again; item L23u)
   if (!opened && conversion === c) {
@@ -1720,12 +1987,181 @@ async function openResult(c: Conversion): Promise<void> {
   if (dialog?.el.open) dialog.el.close();
   showProgress();
   if (opened) {
+    if (c.from) keepRest(c, c.from);
     rate(eventKind(c), converterOf(c), { files: c.files, score: file, photo: c.category === 'image' });
-    if (c.category === 'audio') return;
+    if (c.long && (await tellLong(c.long, c.from!))) return;
+    if (c.category === 'audio') {
+      await tellChoice(c);
+      return;
+    }
     const xml = await file.text();
     if (c.category === 'image' && c.files.length > 1 && (await tellLeftOut(c, xml))) return;
     await tellMisread(c, xml);
   }
+}
+
+/** The pages the score has, by their place in the PDF they were chosen from. */
+const pagesOf = (c: Conversion): number[] | undefined => c.from?.pages.slice(0, c.long?.at);
+
+/** Item L43: the pages converted, and the ones of that PDF still to convert: of a conversion that was cut (item L43c), or of
+ *  a PDF with more pages than go in a day. Not the ones the person left out. */
+function keepRest(c: Conversion, from: FromPages): void {
+  const { whole, pages, total } = from;
+  const key = pdfKey(whole);
+  const done = new Set([...(converted.get(key) ?? []), ...pagesOf(c)!]);
+  converted.set(key, done);
+  if (c.long && c.long.at < pages.length) {
+    rest = { file: whole, pages: pages.slice(c.long.at), left: { name: c.name, from, long: c.long } };
+    return;
+  }
+  const left = Array.from({ length: total }, (_, i) => i).filter((i) => !done.has(i));
+  rest = left.length && total > limits.perDay.units ? { file: whole, pages: left } : null;
+}
+
+// --- A long PDF, a few pages at a time (item L43c)
+
+/** How long a piece waits to be sent again when the service had no room for it, or the internet is gone. */
+const PIECE_WAIT_MS = 20_000;
+
+/** The next piece, or the same one again: a Conversion of its own, so that nothing left of the one before reaches it. Each
+ *  piece is a job of its own on the service, behind whoever waits there (one long PDF does not hold the line). */
+async function nextPiece(before: Pick<Conversion, 'name' | 'where' | 'waited' | 'brokeHere' | 'files'> & { from?: FromPages; long?: Long }, again = false): Promise<void> {
+  const [long, from] = [before.long!, before.from!];
+  long.waiting = undefined;
+  const pages = from.pages.slice(long.at, long.at + Math.min(limits.pdf.maxPages, long.most ?? Infinity));
+  const { name, where, waited, brokeHere, files } = before;
+  const c: Conversion = { name, where, waited, brokeHere, files, category: 'pdf', from, long, pages: pages.length, times: long.times, again, choosing: true, ...begun() };
+  conversion = c;
+  showProgress();
+  const file = await takePages(from.whole, pages);
+  if (conversion !== c) return;
+  if (!file) {
+    const why = (await stillThere([from.whole])) ? serviceWarning({ error: 'invalid_file' }) : notHanded();
+    if (conversion !== c || (await pieceWithout(c, 'stop', why))) return;
+    backToChosen(c);
+    await endWithout(c, why);
+    return;
+  }
+  c.files = [file];
+  if (view) {
+    const old = view;
+    view = viewOf(c);
+    old.el.replaceWith(view.el);
+    old.drop();
+  }
+  showProgress();
+  await convert(c);
+}
+
+/** A piece converted, or one where no music was found (null): the next one, or the whole score. */
+async function pieceDone(c: Conversion, xml: string | null): Promise<void> {
+  clearTimeout(c.timer);
+  const [long, from] = [c.long!, c.from!];
+  const pages = from.pages.slice(long.at, long.at + c.pages!);
+  long.done.push({ xml, pages: pages.length, told: !!c.toldTimes });
+  long.at += pages.length;
+  long.since = long.again = undefined;
+  if (xml === null) long.empty.push(...pages);
+  else {
+    long.bad.push(...pagesMisread(xml).map((i) => pages[i]));
+    long.times = timesAfter(xml, c.toldTimes ? c.times : undefined);
+  }
+  if (long.at < from.pages.length) await nextPiece(c);
+  else if (long.done.some((piece) => piece.xml !== null)) await giveLong(c);
+  else await failed(c, 'failed');
+}
+
+/** The score of the pieces converted, whole or up to where it went, beside the pages it came from. */
+async function giveLong(c: Conversion): Promise<void> {
+  const [long, from] = [c.long!, c.from!];
+  const score = new File([joinPieces(long.done)!], `${c.name}.musicxml`, { type: 'application/vnd.recordare.musicxml+xml' });
+  const pages = pagesOf(c)!;
+  const original = pages.length === from.total ? from.whole : await takePages(from.whole, pages);
+  if (conversion !== c) return;
+  c.files = original ? [original] : [];
+  long.given = long.at;
+  await give(c, score);
+}
+
+/** A piece after the first gave no score. It waits and goes again, for as long as an answer is waited for; or goes again
+ *  once; or it ends there, and the person has the score up to it, with what is missing to go on with. False when nothing was
+ *  converted before it: then it is as any conversion that failed. */
+async function pieceWithout(c: Conversion, how: 'offline' | 'busy' | 'again' | 'stop', why: Warning): Promise<boolean> {
+  const { long } = c;
+  if (!long?.at) return false;
+  clearTimeout(c.timer);
+  if (how === 'offline' || how === 'busy') {
+    long.since ??= Date.now();
+    if (Date.now() - long.since < GIVE_UP_MS) {
+      long.waiting = how;
+      // (its end is not known: the service then looks for the first)
+      c.timer = window.setTimeout(() => void nextPiece(c, how === 'offline'), PIECE_WAIT_MS);
+      showProgress();
+      return true;
+    }
+  }
+  if (how === 'again' && !long.again) {
+    long.again = true;
+    await nextPiece(c);
+    return true;
+  }
+  if (!long.done.some((piece) => piece.xml !== null)) return false;
+  await stopLong(c, why);
+  return true;
+}
+
+/** A long PDF ends before its last page: the score up to there, if there is more of it than was opened before. `why`: null
+ *  when the person stopped it. */
+async function stopLong(c: Conversion, why: Warning | null): Promise<void> {
+  const [long, from] = [c.long!, c.from!];
+  long.since = long.again = long.waiting = undefined;
+  if (long.given === long.at) {
+    conversion = null;
+    page = 'select';
+    keepRest(c, from);
+    showProgress();
+    if (dialog?.el.open) {
+      render();
+      focusPage();
+    }
+    if (why) await endWithout(c, why);
+    return;
+  }
+  long.cut = why;
+  showProgress();
+  await giveLong(c);
+}
+
+/** Goes on with a long PDF that was cut: the pages missing, and a score of all of them. */
+function goOn({ name, from, long }: LongLeft): void {
+  if (conversion) return;
+  long.cut = long.most = undefined;
+  rest = null;
+  notice = null;
+  chosen = null;
+  void nextPiece({ name, from, long, files: [] });
+  tray?.unfold();
+  document.querySelector('#cv-rate:not(.cv-feedback)')?.remove();
+  showConvert(host);
+}
+
+/** What the score of a long PDF does not have, said over it; true when the person goes on with the conversion. */
+async function tellLong(long: Long, from: FromPages): Promise<boolean> {
+  const { cut, empty } = long;
+  if (cut !== undefined && rest?.left) {
+    const { left } = rest;
+    const text = sentences(ct('longCut', pagesText(from.pages.slice(0, long.at)), pagesText(from.pages.slice(long.at))), ...(cut ? [cut.text] : []), ct('longGoOn'));
+    const answer = await ask(ct('longCutT'), text, [
+      { label: ct('ok'), value: 'ok', primary: true },
+      { label: ct('pagesGo'), value: 'go' },
+    ]);
+    if (answer === 'go') {
+      goOn(left);
+      return true;
+    }
+  }
+  if (empty.length) await ask(ct('leftOutT'), ct('longEmpty', pagesText(empty)), okButton());
+  return false;
 }
 
 /** Item L23r: a photo where the converter found no staff is not in the score, and it says nothing: the app does, with
@@ -1742,13 +2178,26 @@ async function tellLeftOut(c: Conversion, xml: string): Promise<boolean> {
   takeAgain(c);
   return true;
 }
+/** Item L41b: a choice of instruments the score could not follow, or that left notes with no place in it, is said, with the
+ *  audio chosen again to change it. */
+async function tellChoice(c: Conversion): Promise<void> {
+  if (!c.toldInstruments) return;
+  const { used, left_out: out = 0 } = c.job?.instruments ?? {};
+  if (used && !out) return;
+  const text = !used ? ct('insAside') : cn(c.instruments!.includes('drums') ? 'insOutOthers' : 'insOutDrums', out);
+  const answer = await ask(ct(used ? 'insOutT' : 'insAsideT'), text, [
+    { label: ct('insAgain'), value: 'again' },
+    { label: ct('ok'), value: 'ok', primary: true },
+  ]);
+  if (answer === 'again') takeAgain(c);
+}
 const pageList = (pages: number[]): string =>
   new Intl.ListFormat(langTag, { style: 'narrow', type: 'conjunction' }).format(pages.map((i) => ct('page', i + 1)));
 
-/** The photos chosen again, to take one of them anew. */
+/** The photos chosen again, to take one of them anew; or the audio, to choose its instruments. */
 function takeAgain(c: Conversion): void {
   if (conversion) return;
-  chosen = { files: c.files, category: c.category, name: c.name };
+  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded };
   page = 'chosen';
   render();
   dialog!.el.showModal();
@@ -1758,10 +2207,12 @@ function takeAgain(c: Conversion): void {
 /** Item L23w: a page read so badly that its staves don't have the same measures is not given as if it were good. The
  *  score stays open; a photo can be taken again. */
 async function tellMisread(c: Conversion, xml: string): Promise<void> {
-  const bad = pagesMisread(xml);
+  // (joined, its parts are as long as each other: item L43c)
+  const bad = c.long ? c.long.bad : pagesMisread(xml).map((i) => c.from?.pages[i] ?? i);
   if (!bad.length) return;
   const image = c.category === 'image';
-  const several = (xml.match(/<!--\s*imgpage: (?!0 )/) ?? []).length > 0;
+  // (of a long PDF, by the numbers its pages have there: item L43)
+  const several = !!c.from || (xml.match(/<!--\s*imgpage: (?!0 )/) ?? []).length > 0;
   const text = ct(image ? 'misread' : 'misreadPdf');
   const answer = await ask(ct('misreadT'), several ? `${pageList(bad)}: ${text}` : text, [
     { label: ct('ok'), value: 'ok', primary: !image },
@@ -1784,10 +2235,16 @@ async function failed(c: Conversion, why: keyof typeof FAILED_REASON): Promise<v
   clearTimeout(c.timer);
   if (conversion !== c) return;
   if (why === 'offline' && c.job) dropJob(c.job.id);
+  if (why === 'failed' && c.long && c.long.at < c.from!.pages.length) {
+    await pieceDone(c, null);
+    return;
+  }
+  const text = why === 'offline' ? ct('offline') : ct(why, c.name);
+  const said = { title: ct(why === 'offline' ? 'offlineT' : 'failedT'), text };
+  if (await pieceWithout(c, why === 'lost' || why === 'broke' ? 'again' : 'stop', said)) return;
   countFailed(c, FAILED_REASON[why]);
   backToChosen(c);
-  const text = why === 'offline' ? ct('offline') : ct(why, c.name);
-  await endWithout(c, { title: ct(why === 'offline' ? 'offlineT' : 'failedT'), text }, why === 'failed' || why === 'timeout' ? 'another' : 'retry');
+  await endWithout(c, said, why === 'failed' || why === 'timeout' ? 'another' : 'retry');
 }
 
 /** Cancels a job on the service and deletes its files; tried again for a while when the internet is gone. */
@@ -1802,18 +2259,30 @@ function dropJob(id: string, tries = 10): void {
 async function cancelConversion(): Promise<void> {
   const c = conversion;
   if (!c) return;
-  const answer = await ask(ct('sureCancelConversion'), ct(c.job ? 'cancelConversionText' : 'cancelLocalText'), [
+  // Item L43c: a long PDF is stopped, not thrown away
+  const { long } = c;
+  const some = () => !!long?.done.some((piece) => piece.xml !== null);
+  const stops = some();
+  const answer = await ask(ct(stops ? 'longStopT' : 'sureCancelConversion'), stops ? ct('longStop', pagesText(pagesOf(c)!)) : ct(c.job ? 'cancelConversionText' : 'cancelLocalText'), [
     { label: ct('keepConverting'), value: 'keep', primary: true },
-    { label: ct('yesCancel'), value: 'cancel' },
+    { label: ct(stops ? 'longStopYes' : 'yesCancel'), value: 'cancel' },
   ]);
-  if (answer !== 'cancel' || conversion !== c) return;
-  countFailed(c, 'cancelada');
-  clearTimeout(c.timer);
+  // (a long PDF may have gone to its next piece while the question was there)
+  const now = conversion;
+  if (answer !== 'cancel' || !now || now.result || (now !== c && (!long || now.long !== long))) return;
+  clearTimeout(now.timer);
+  clearInterval(now.timer);
   conversion = null;
-  c.xhr?.abort();
-  clearInterval(c.timer);
-  c.here?.run?.cancel();
-  if (c.job) dropJob(c.job.id);
+  // (all sent, its job may be there already: send drops it when the answer comes)
+  if (now.sent < 1) now.xhr?.abort();
+  now.here?.run?.cancel();
+  if (now.job) dropJob(now.job.id);
+  if (some()) {
+    conversion = { ...now, job: undefined, here: undefined, xhr: undefined };
+    await stopLong(conversion, null);
+    return;
+  }
+  countFailed(now, 'cancelada');
   page = 'select';
   if (dialog) {
     render();
@@ -1821,6 +2290,10 @@ async function cancelConversion(): Promise<void> {
   }
 }
 
+// Item L43c: the pages of a long PDF converted so far are only here until it ends: the browser asks before leaving
+addEventListener('beforeunload', (event) => {
+  if (conversion?.long?.at) event.preventDefault();
+});
 // A page closed or reloaded in the middle frees its place in the line at once (the service would wait 3 minutes).
 addEventListener('pagehide', () => {
   const job = conversion?.job;
@@ -2048,7 +2521,7 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
       end(ct('fileSentT'), text(ct('fileSent', day)), mark);
     } else if (answer.status === -1) host.tell(ct('fileNotSentT'));
     else if (answer.slow) failed(ct('slow'), true);
-    else if (answer.status === 0 || answer.body?.error === 'busy') failed(ct('fileNotSent'), true);
+    else if (answer.status === 0 || answer.body?.error === 'busy' || cameBroken(answer.status, answer.body?.error)) failed(ct('fileNotSent'), true);
     else failed(ct('fileNotSentFull'));
   };
 

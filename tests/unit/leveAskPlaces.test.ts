@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): every place the search shows, step by step, against the names the app itself shows
+// "What do you want to do?" (item L48): every place the search shows, step by step, against the names the app itself shows
 // (menus, buttons, palettes, Properties, Style, Preferences), in Portuguese and English. A place written by hand once put
 // the fermata in Articulations; it is in Breaths & pauses.
 import { readFileSync } from 'node:fs';

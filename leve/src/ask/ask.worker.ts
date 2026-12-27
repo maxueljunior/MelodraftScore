@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the small model (askModel.ts) away from the page, so typing stays smooth. It
+// "What do you want to do?" (item L48): the small model (askModel.ts) away from the page, so typing stays smooth. It
 // downloads the model's file once, from the app's own address (the browser keeps it: its name has its content's hash), and
 // then answers phrases. No phrase leaves the device: this worker sends nothing but that one download's request.
 import { again, fetchOnce } from '../fetchAgain';

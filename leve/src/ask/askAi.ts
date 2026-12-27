@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the small model as the panel uses it. Its worker starts when the
+// "What do you want to do?" (item L48): the small model as the panel uses it. Its worker starts when the
 // search opens, always: its file (17 or 18 MB, once) is already here where it could come ahead (askAhead.ts), or comes then, and
 // the dictionary answers meanwhile.
 import type { Lang } from '../languages';

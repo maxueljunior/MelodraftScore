@@ -9,6 +9,7 @@
 #   - the programs with few notes are given to an instrument that stays (merge_programs), one staff per instrument.
 # And, since L23k, the notes are put on the beats of the audio (find_beats, on_beats), so they fall in the measure.
 #   mt3_run.py <audio> <out.mid> [--threads=N]
+# Since L34 by rhythm.py, on the beats of beats.py, when the service says so (BEATS_FOR), and otherwise by the two here.
 # Since L41 the service runs both_run.py, which hears the audio with this and with YourMT3+ beside it.
 # Writes the MIDI (one track per instrument), and exits 2 when no note was found. The audio is decoded by ffmpeg (MP3,
 # WAV or FLAC) into float WAV in its own rate and channels, and librosa.load makes it mono and 16 kHz, as L23h's run did.
@@ -255,14 +256,16 @@ def one_track_each(notes):
     return keep
 
 
-def write_midi(ns, target, merge=True):
+def write_midi(ns, target, merge=True, chosen=False):
+    """chosen: the programs are a person's choice (L41b), and stay however few notes they have."""
     import note_seq
 
     if merge:
-        target_of = merge_programs([(n.program, n.is_drum, n.pitch) for n in ns.notes])
-        for n in ns.notes:
-            if not n.is_drum:
-                n.program = target_of[n.program]
+        if not chosen:
+            target_of = merge_programs([(n.program, n.is_drum, n.pitch) for n in ns.notes])
+            for n in ns.notes:
+                if not n.is_drum:
+                    n.program = target_of[n.program]
         keep = [(n.program, n.is_drum, n.pitch, n.start_time, n.end_time, n.velocity) for n in one_track_each(list(ns.notes))]
         instruments = {(d, p): i for i, (d, p) in enumerate(sorted({(d, p) for p, d, *_ in keep}))}
         del ns.notes[:]
@@ -395,7 +398,53 @@ def subdivision(spans, beats, near=0.05):
     return thirds, quarters, float(phase if phase < 0.5 else phase - 1)
 
 
-def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
+def beats_written(events, beats, grid=BEAT_GRID, meter=True):
+    """The beats on_beats writes the notes on, from the ones heard: (those beats, the parts of each one, whether it is in three,
+    how many a measure has). events: (seconds, track, message) as on_beats reads them."""
+    import numpy as np
+
+    beats, grid = beat_level(events, np.asarray(beats, dtype=float), grid)
+    count, compound = 4, False
+    if meter:
+        spans = note_spans(events)
+        count = bar_beats(spans, beats)
+        if grid == BEAT_GRID:  # (not when beat_level took every other beat: the beat is then a quarter)
+            thirds, quarters, phase = subdivision(spans, beats)
+            if thirds >= TERNARY_MIN and thirds >= TERNARY_RATIO * quarters:
+                # the beats onto the notes: a third of a beat leaves less room than an eighth (47.0 -> 47.2, 50.0 -> 50.4)
+                compound, grid = True, 3
+                beats = beats + phase * float(np.median(np.diff(beats)))
+    return beats, grid, compound, count
+
+
+def heard_lines(events, beats, compound, count):
+    """Item L23k5: what the network of meter.py says of the meter on these beats, which stay (rhythm.lines_on): (the beats of a
+    measure, one which begins a measure). None when that is what is written anyway, or when it cannot say.
+    events: (seconds, track, message) as on_beats reads them."""
+    import numpy as np
+
+    notes, opened = [], {}
+    for sec, ti, msg in sorted(events, key=lambda e: e[0]):
+        key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
+        if msg.type == 'note_on' and msg.velocity > 0:
+            opened[key] = sec, msg.velocity
+        elif msg.type in ('note_on', 'note_off') and key in opened:
+            begin, level = opened.pop(key)
+            notes.append((begin, sec, float(msg.note), float(level), msg.channel == 9))
+    if not notes:
+        return None
+    last = beats[-1] - beats[-2]
+    after = max(0, int(np.ceil((max(n[1] for n in notes) - beats[-1]) / last))) + 1
+    try:
+        import rhythm
+
+        return rhythm.lines_on(notes, np.append(beats, beats[-1] + last * np.arange(1, after + 1)), compound, count)
+    except Exception as e:  # (whatever it is, there is the meter of before)
+        print(f'the meter as before: {type(e).__name__}', file=sys.stderr)
+        return None
+
+
+def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True, lines=True):
     """Item L23k (c): the MIDI source with the notes on the beats of the audio. MT3 writes its MIDI at 120 BPM, so the
     bar lines and the beats of the score fell anywhere, and the importer took it for a human performance and found
     other beats by itself, from the notes (importmidi_quant.cpp, isHumanPerformance; importmidi_beat.cpp). Here each
@@ -404,7 +453,8 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
     reads the file as written, and writes one tempo marking (one tempo change per beat would be one marking per beat).
     Before the first beat and after the last, the nearest beat's length goes on. Fewer than two beats: unchanged.
     Since L23k4 (meter=True), the measure has 3 beats (3/4) or the beat is a dotted quarter in three eighths (12/8,
-    9/8) when the notes say so with confidence (bar_beats, subdivision); otherwise 4/4."""
+    9/8) when the notes say so with confidence (bar_beats, subdivision); otherwise 4/4. Since L23k5 (lines=True), the network
+    of meter.py may say another number of beats, and which beat is the first of a measure; the beats and the figures stay."""
     import mido
     import numpy as np
 
@@ -425,17 +475,8 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
             # (the meter is on_beats' own since L23k4: note_seq and pretty_midi write a 4/4 that would come first)
             if not (msg.is_meta and msg.type in ('end_of_track', 'time_signature')):
                 events.append((t, ti, msg))
-    beats, grid = beat_level(events, np.asarray(beats, dtype=float), grid)
-    count, unit = 4, ppq  # beats in a measure, ticks of a beat
-    if meter:
-        spans = note_spans(events)
-        count = bar_beats(spans, beats)
-        if grid == BEAT_GRID:  # (not when beat_level took every other beat: the beat is then a quarter)
-            thirds, quarters, phase = subdivision(spans, beats)
-            if thirds >= TERNARY_MIN and thirds >= TERNARY_RATIO * quarters:
-                # the beats onto the notes: a third of a beat leaves less room than an eighth (47.0 -> 47.2, 50.0 -> 50.4)
-                unit, grid = ppq * 3 // 2, 3
-                beats = beats + phase * float(np.median(np.diff(beats)))
+    beats, grid, compound, count = beats_written(events, beats, grid, meter)
+    unit = ppq * 3 // 2 if compound else ppq  # ticks of a beat
     first, d0, d1 = beats[0], beats[1] - beats[0], beats[-1] - beats[-2]
     start = min([first] + [t for t, _, _ in events])
     before = int(np.ceil((first - start) / d0 - 1e-9)) if start < first else 0  # whole beats, so tick 0 is a beat
@@ -450,16 +491,24 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
         return (i + (sec - grid_times[i]) / (grid_times[i + 1] - grid_times[i])) * unit
 
     step = unit // grid
+    whole = lambda sec: int(round(tick(sec) / step)) * step  # noqa: E731
+    left_out, meters = 0, [(0, 3 * count, 8)] if unit != ppq else [(0, count, 4)] if count != 4 else []
+    heard = heard_lines(events, grid_times, unit != ppq, count) if meter and lines else None
+    if heard:
+        import rhythm
+
+        early = max(0, min(whole(sec) for sec, _, msg in events if msg.type == 'note_on' and msg.velocity > 0))
+        begin = early // unit
+        left_out, meters = rhythm.signatures((heard[1] - begin) % heard[0], heard[0], unit != ppq, early - begin * unit, unit)
+        left_out += begin * unit
     absolute = [[] for _ in src.tracks]
     quarter = float(np.median(np.diff(grid_times))) * ppq / unit
     absolute[0].append((0, mido.MetaMessage('set_tempo', tempo=int(round(quarter * 1e6)))))
-    if unit != ppq:
-        absolute[0].append((0, mido.MetaMessage('time_signature', numerator=3 * count, denominator=8)))
-    elif count != 4:
-        absolute[0].append((0, mido.MetaMessage('time_signature', numerator=count, denominator=4)))
+    for at, upper, lower in meters:
+        absolute[0].append((at, mido.MetaMessage('time_signature', numerator=upper, denominator=lower)))
     opened = {}
     for sec, ti, msg in events:
-        at = max(0, int(round(tick(sec) / step)) * step)
+        at = max(0, whole(sec) - left_out)
         key = (ti, getattr(msg, 'channel', 0), getattr(msg, 'note', -1))
         if msg.type == 'note_on' and msg.velocity > 0:
             opened[key] = at
@@ -477,6 +526,15 @@ def on_beats(source, target, beats, grid=BEAT_GRID, ppq=480, meter=True):
     out.save(target)
 
 
+def as_before(target, audio, lines=True):
+    """The rhythm of before L34, for a file whose steps are told (L27). lines: on_beats'."""
+    import audio_in
+
+    beats = find_beats(audio)
+    audio_in.say(step='write')
+    on_beats(target, target, beats, lines=lines)
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith('--')]
     threads = int(next((a.split('=')[1] for a in argv if a.startswith('--threads=')), 0)) or None
@@ -486,12 +544,9 @@ def main(argv):
     if not ns.notes:
         return 2  # no note
     write_midi(ns, target)
-    import audio_in
+    import beats
 
-    audio_in.say(step='beat')  # (L27)
-    beats = find_beats(audio)
-    audio_in.say(step='write')
-    on_beats(target, target, beats)
+    beats.place(source, target, lambda: as_before(target, audio), others=lambda: find_beats(audio))  # (L34, L23k6)
     return 0
 
 

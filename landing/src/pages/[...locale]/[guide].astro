@@ -1,10 +1,16 @@
 ---
 // The guide pages (task L40): one short insert for each thing people search for, with a picture of the app doing it.
-// Same card stock as the open-source page (insert.css).
+// Same card stock as the open-source page (insert.css). Three of them (task L69) open on a plate that works, in the
+// picture's place, and have the picture after their first entry: the photo and its score, the recording and its score,
+// and a staff to write on.
 import { Picture } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import NoBreak from '../../components/NoBreak.astro';
+import PlateScan from '../../components/plates/PlateScan.astro';
+import PlateAudio from '../../components/plates/PlateAudio.astro';
+import PlatePen from '../../components/plates/PlatePen.astro';
 import '../../styles/insert.css';
+import '../../styles/plates.css';
 import { APP_URL } from '../../config';
 import { DEFAULT_LOCALE, GUIDES, GUIDE_KEYS, LOCALES, stickerNoteParts, t, type Guide, type Locale } from '../../i18n';
 import msczPicture from '../../assets/proof/guide-mscz.png';
@@ -12,6 +18,9 @@ import chromebookPicture from '../../assets/proof/guide-chromebook.png';
 import tabletPicture from '../../assets/proof/guide-tablet.png';
 import exportPicture from '../../assets/proof/guide-export.png';
 import musicxmlPicture from '../../assets/proof/guide-musicxml.png';
+import scanPicture from '../../assets/proof/guide-scan.png';
+import audioPicture from '../../assets/proof/guide-audio.png';
+import onlinePicture from '../../assets/proof/guide-online.png';
 
 export function getStaticPaths() {
   return GUIDE_KEYS.flatMap((guide) =>
@@ -31,6 +40,9 @@ const { locale, guide } = Astro.props;
 const dict = t(locale);
 const page = dict.guides.pages[guide];
 const PICTURES = {
+  scan: scanPicture,
+  audio: audioPicture,
+  online: onlinePicture,
   mscz: msczPicture,
   chromebook: chromebookPicture,
   tablet: tabletPicture,
@@ -40,7 +52,17 @@ const PICTURES = {
 // The sticker crosses the picture's top right corner. In the Export picture that is where the app's own Export button
 // is, the one the page says to press: there it crosses the left edge, near the foot, over the app's rail of panels.
 const low = guide === 'export';
-const stickerNote = stickerNoteParts(dict.cta.stickerNote);
+const live = guide === 'scan' || guide === 'audio' || guide === 'online' ? dict.guides.plates[guide] : null;
+// On the two pages about the Converter, the sticker says what the home page's Convert file insert says: the same action,
+// opening the app, whose Home has the Convert file band.
+const convert = guide === 'scan' || guide === 'audio' ? dict.home.convert.stamp : null;
+const sticker = {
+  verb: convert?.verb ?? dict.cta.stickerVerb,
+  name: convert?.name ?? dict.cta.stickerName,
+  note: stickerNoteParts(convert?.note ?? dict.cta.stickerNote),
+};
+const sp = locale === 'ja' || locale === 'zh-cn' ? '' : ' ';
+const sizes = '(max-width: 560px) 140vw, (max-width: 1180px) 84vw, 974px';
 ---
 
 <Base locale={locale} page={guide}>
@@ -50,7 +72,7 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         <span>Melodraft</span><span>{page.link}</span><span>MLD 4.7.6</span>
       </p>
 
-      <div class="insert__card">
+      <div class:list={['insert__card', { 'insert__card--live': live }]}>
         <header class="os-head">
           <h1 class="os-head__heading" id="guide-heading">{page.heading}</h1>
           <p class="os-head__lead"><NoBreak text={page.lead} /></p>
@@ -60,32 +82,38 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
         </header>
 
         {/* The app doing it, with the sticker across the picture's edge: the one action, near the top. */}
-        <figure class:list={['plate', `plate--${guide}`, { 'plate--low': low }]}>
+        <figure class:list={['plate', `plate--${guide}`, { 'plate--low': low, 'plate--live': live }]}>
           <div class="plate__frame">
-          <Picture
-            class="plate__picture"
-            src={PICTURES[guide]}
-            widths={[640, 1000, 1500, 2000]}
-            sizes="(max-width: 560px) 140vw, (max-width: 1180px) 84vw, 974px"
-            formats={['avif', 'webp']}
-            alt={page.figure.alt}
-            loading="eager"
-          />
+          {guide === 'scan' && <PlateScan text={dict.guides.plates.scan} />}
+          {guide === 'audio' && <PlateAudio text={dict.guides.plates.audio} />}
+          {guide === 'online' && <PlatePen text={dict.guides.plates.online} />}
+          {!live && (
+            <Picture
+              class="plate__picture"
+              src={PICTURES[guide]}
+              widths={[640, 1000, 1500, 2000]}
+              sizes={sizes}
+              formats={['avif', 'webp']}
+              alt={page.figure.alt}
+              loading="eager"
+            />
+          )}
           <a class="stamp plate__stamp" href={APP_URL}>
-            <span class="stamp__verb">{dict.cta.stickerVerb}</span>
+            <span class="stamp__verb">{sticker.verb}</span>
             <span class="stamp__name"
-              >{dict.cta.stickerName}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
+              >{sticker.name}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
                 ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
               ></span
             >
-            <span class="stamp__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
+            <span class="stamp__note">{sticker.note.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
           </a>
           </div>
-          <figcaption class="plate__caption">{page.figure.caption}</figcaption>
+          <figcaption class="plate__caption">{live ? <><b>{live.captionLead}</b>{sp}{live.caption}</> : page.figure.caption}</figcaption>
         </figure>
 
         {
           page.entries.map((entry, i) => (
+            <>
             <section class="entry" aria-labelledby={`guide-${i}`}>
               <h2 class="entry__heading" id={`guide-${i}`}>
                 {entry.heading}
@@ -107,6 +135,21 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
                 ))}
               </div>
             </section>
+            {live && i === 0 && (
+              <figure class={`plate plate--picture plate--${guide}`}>
+                <Picture
+                  class="plate__picture"
+                  src={PICTURES[guide]}
+                  widths={[640, 1000, 1500, 2000]}
+                  sizes={sizes}
+                  formats={['avif', 'webp']}
+                  alt={page.figure.alt}
+                  loading="lazy"
+                />
+                <figcaption class="plate__caption">{page.figure.caption}</figcaption>
+              </figure>
+            )}
+            </>
           ))
         }
 
@@ -120,13 +163,13 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
 
       {/* The sticker again, stamped across the insert's foot as on every page. */}
       <a class="stamp" href={APP_URL}>
-        <span class="stamp__verb">{dict.cta.stickerVerb}</span>
+        <span class="stamp__verb">{sticker.verb}</span>
         <span class="stamp__name"
-          >{dict.cta.stickerName}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
+          >{sticker.name}<svg class="stamp__arrow" viewBox="0 0 28 20" aria-hidden="true"
             ><path d="M2 10h21M15 2.5l8 7.5-8 7.5" fill="none" stroke="currentColor" stroke-width="3.6"></path></svg
           ></span
         >
-        <span class="stamp__note">{stickerNote.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
+        <span class="stamp__note">{sticker.note.map((part, i) => (i % 2 ? part : <span class="stamp__phrase">{part}</span>))}</span>
       </a>
     </article>
   </div>
@@ -166,6 +209,18 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     --from: 56%;
   }
 
+  .plate--scan {
+    --from: 100%;
+  }
+
+  .plate--audio {
+    --from: 50%;
+  }
+
+  .plate--online {
+    --from: 72%;
+  }
+
   .plate__caption {
     margin-top: 12px;
     font-size: 15px;
@@ -190,6 +245,63 @@ const stickerNote = stickerNoteParts(dict.cta.stickerNote);
     right: auto;
     bottom: calc(var(--stamp) * 0.12);
     left: calc(var(--stamp) * -0.22);
+  }
+
+  /* Over a plate that works, higher: on the header's rule and the end of the deck, never on the music. */
+  .plate--live {
+    padding-top: calc(var(--stamp) * 0.4);
+  }
+
+  .plate--live .plate__frame {
+    position: relative;
+  }
+
+  .plate--live .plate__stamp {
+    top: calc(var(--stamp) * -0.64);
+  }
+
+  /* And its header is lower, so that the plate comes sooner. */
+  .insert__card--live {
+    padding-top: clamp(28px, 4vw, 52px);
+  }
+
+  .insert__card--live .os-head__lead {
+    max-width: 46ch;
+  }
+
+  /* Where the catalogue block would stand between the lead and the plate, it goes under the plate. */
+  @media (max-width: 860px) {
+    .insert__card--live {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .insert__card--live > * {
+      order: 3;
+    }
+
+    .insert__card--live .os-head {
+      display: contents;
+    }
+
+    .insert__card--live :is(.os-head__heading, .os-head__lead) {
+      order: 0;
+    }
+
+    .insert__card--live .os-head__lead {
+      margin: 16px 0 clamp(32px, 5vw, 44px);
+    }
+
+    .insert__card--live .plate--live {
+      order: 1;
+      border-top: 6px solid var(--ink);
+    }
+
+    .insert__card--live .catalog {
+      order: 2;
+      align-self: stretch;
+      margin-top: clamp(28px, 3.4vw, 44px);
+    }
   }
 
   /* Its ring crosses the app's cobalt bar, where ink is 2:1: a band of paper under it, as on the home page's sticker. */

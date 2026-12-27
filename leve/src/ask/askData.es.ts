@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45) in Spanish: downloaded only by who uses the app in Spanish, with a small model of its
+// "What do you want to do?" (item L48) in Spanish: downloaded only by who uses the app in Spanish, with a small model of its
 // own (../models/ask-small-es.bin), so nothing here changes an answer in Portuguese or English. The functions, their places
 // and their items are askData.ts's; here are the Spanish names, explanations and phrases of each one. The names of the menus
 // come from the menus themselves (locales/es.data.ts); the others are checked against the app by tests/unit/leveAskPlaces.
@@ -55,7 +55,7 @@ file-save@Guarda la partitura en tu dispositivo.@guardar;guardar el archivo;grab
 file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
 file-save-a-copy@Guarda una copia y deja la original como está.@guardar una copia;duplicar la partitura;copia del archivo
 file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura;convertir en imagen;guardar como imagen
-file-convert-to-score@Lee una foto, un PDF o un audio y escribe la partitura. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura
+file-convert-to-score@Lee una foto, un PDF o un audio y escribe la partitura. Se pueden elegir las páginas del PDF y los instrumentos del audio. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura;convertir un pdf largo;pdf con muchas páginas;elegir las páginas del pdf;elegir los instrumentos del audio;qué instrumentos suenan en la grabación
 print@Imprime la partitura.@imprimir;impresora;pasar al papel;imprimir en papel;sacar en papel;en papel
 parts@Muestra o crea la hoja de cada instrumento.@partes;partichelas;particellas;partitura de cada instrumento;separar por instrumento;hoja de cada músico;parte individual
 project-properties@Guarda los datos de la obra: título, autor, derechos.@propiedades del proyecto;derechos de autor;copyright;datos de la obra

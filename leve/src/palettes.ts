@@ -157,7 +157,7 @@ export function headsOfTree(xml: string, tr: (name: string) => string): Head[] |
     }));
 }
 
-/** Item L45: the palettes in the panel, by their English names, as kept (load does the same with their translations) */
+/** Item L48: the palettes in the panel, by their English names, as kept (load does the same with their translations) */
 export function palettesShown(): string[] {
   const xml = stored(TREE_STORE);
   const kept = xml ? headsOfTree(xml, (name) => name) : null;
@@ -1288,7 +1288,7 @@ export class Palettes {
     this.layoutAll();
   }
 
-  /** Item L45: a palette by its English name, opened and in view; one that is not in the panel is searched by its name. False
+  /** Item L48: a palette by its English name, opened and in view; one that is not in the panel is searched by its name. False
    *  when there is no such palette (then the panel alone was shown). */
   async reveal(name: string): Promise<boolean> {
     await this.refresh();

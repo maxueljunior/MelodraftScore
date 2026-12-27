@@ -1,4 +1,4 @@
-# A busca "O que você quer fazer?" (item L45): o modelo e as provas
+# A busca "O que você quer fazer?" (item L48): o modelo e as provas
 
 O app usa três coisas: o dicionário (`leve/src/ask/askWords.ts`, com as frases de `askData.ts`), o modelo pequeno
 (`askModel.ts`, com `leve/src/models/ask-small.bin`) e a mistura dos dois (`askMix.ts`). O modelo só diz sobre qual função a
@@ -43,7 +43,7 @@ Depois, sempre:
 2. **Os testes não veem tudo.** Eles avisam de um item de menu sem função e de um caminho com nome que não existe. Não
    avisam de uma função nova só num painel, numa paleta ou numa barra, nem de uma explicação que deixou de ser verdade:
    isso se confere lendo e abrindo a função no app.
-3. Se o modelo foi ensinado de novo, medir e comparar com a tabela de `docs/LEVE-REGISTRO.md`, L45: não pode piorar.
+3. Se o modelo foi ensinado de novo, medir e comparar com a tabela de `docs/LEVE-REGISTRO.md`, L48: não pode piorar.
 4. Dizer no fim o que foi conferido e o que mudou.
 
 Ao juntar o ramo da busca com o `main`, vale o mesmo para tudo o que entrou no `main` enquanto ela estava à parte.

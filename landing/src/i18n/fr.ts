@@ -332,7 +332,199 @@ export default {
   guides: {
     heading: '45 tours',
     intro: 'Une question par page.',
+    plates: {
+      scan: {
+        label: 'Une photo d’une page et la partition qui en est tirée, mesure par mesure',
+        photo: 'Photo',
+        score: 'Partition',
+        again: 'Relire la page',
+        previous: 'Mesure précédente',
+        next: 'Mesure suivante',
+        bar: 'Mesure {n} sur {total}',
+        captionLead: 'Choisissez une mesure, sur la photo ou dans la partition.',
+        caption:
+          'Elle s’allume sur les deux, comme dans l’application. La photo de la page imprimée est simulée ; la partition est ce que le convertisseur a écrit à partir de cette même image, sans correction.',
+      },
+      audio: {
+        label: 'Un enregistrement de piano et la partition qui en est tirée',
+        play: 'Écouter',
+        pause: 'Pause',
+        position: 'Position dans l’enregistrement',
+        clock: '{now} sur {total}',
+        captionLead: 'Appuyez sur « Écouter » : chaque note s’écrit quand elle sonne.',
+        caption:
+          'L’enregistrement est un menuet de Petzold, joué par le piano de l’application ; la partition est ce que le convertisseur a écrit à partir de ce même fichier, sans correction.',
+      },
+      online: {
+        label: 'Une portée et un piano pour essayer',
+        hear: 'Écouter',
+        stop: 'Arrêter',
+        again: 'Recommencer',
+        keys: 'Touches du piano',
+        written: '{note} : note {n} sur {total}',
+        names: ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'],
+        captionLead: 'Appuyez sur les touches et écrivez.',
+        caption:
+          'Après la première, les lettres A à G de votre clavier marchent aussi. Les notes pâles sont l’« Ode à la joie » : suivez-les ou écrivez votre musique. L’éditeur complet est à un clic.',
+      },
+    },
     pages: {
+      scan: {
+        title: 'PDF ou photo en partition modifiable, gratuit | Melodraft',
+        description:
+          'Convertissez un PDF ou une photo de partition imprimée en partition à modifier, écouter et exporter en MusicXML, par l’IA, dans le navigateur. Gratuit.',
+        heading: 'Du PDF ou de la photo à la partition',
+        lead: 'L’IA lit la page imprimée et écrit les notes, prêtes à relire, écouter et modifier.',
+        link: 'Convertir un PDF ou une photo en partition',
+        facts: [
+          { term: 'Accepte', value: 'PDF, JPG, PNG' },
+          { term: 'Donne', value: 'Partition modifiable' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'Melodraft après la conversion d’une photo de « Für Elise » : la partition au centre, la photo à côté, dans le panneau de l’original, et la même mesure marquée sur les deux.',
+          caption: 'Dans l’application : la partition, l’original à côté et une mesure marquée sur les deux.',
+        },
+        entries: [
+          {
+            heading: 'Comment convertir',
+            steps: [
+              'Ouvrez Melodraft et appuyez sur « Convertir un fichier ».',
+              'Appuyez sur « Sélectionner » et choisissez un PDF, ou jusqu’à 10 photos des pages. Sur un téléphone, « Prendre une photo » ouvre l’appareil photo.',
+              'Appuyez sur « Convertir ». La partition s’ouvre dans un nouvel onglet, avec l’original à côté.',
+            ],
+          },
+          {
+            heading: 'Comparez avec la page',
+            body: [
+              'L’IA se trompe sur certaines notes. Sélectionnez une mesure dans la partition ou sur l’original : elle est marquée sur les deux, et l’erreur se trouve vite. Corrigez-la sur place, puis lancez la lecture pour écouter.',
+            ],
+          },
+          {
+            heading: 'Ce qu’elle lit',
+            body: [
+              'Les partitions imprimées : les notes et les silences, les clés, l’armure, le chiffrage de mesure, le titre et le tempo imprimé. Elle ne lit pas encore les paroles : c’est à vous de les saisir.',
+              'Pour une bonne photo, cadrez la page entière, bien d’en haut, avec un bon éclairage. La photo d’un écran donne un moins bon résultat que celle d’une feuille.',
+            ],
+          },
+          {
+            heading: 'Où va votre fichier',
+            body: [
+              'Au service de conversion de Melodraft, qui l’efface une fois converti, sauf si vous choisissez de nous l’envoyer pour nous aider à progresser. Il n’entraîne aucune IA. Dans Chrome et Edge, sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur même.',
+              'Il n’y a ni compte ni rien à payer, seulement une limite de conversions par jour.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Comment convertir un PDF en MusicXML ?',
+          a: 'Convertissez le PDF, relisez la partition, appuyez sur « Exporter » et choisissez MusicXML. Dans la même fenêtre, elle sort aussi en MIDI, en MP3 ou en PDF propre.',
+        },
+      },
+      audio: {
+        title: 'Convertir un audio en partition, gratuit, par IA | Melodraft',
+        description:
+          'Transformez un enregistrement de piano, de voix ou d’autres instruments en partition modifiable, par l’IA, dans le navigateur. MP3, WAV ou FLAC. Gratuit.',
+        heading: 'De l’audio à la partition',
+        lead: 'L’IA écoute l’enregistrement et écrit les notes : un premier jet à corriger, écouter et imprimer.',
+        link: 'Convertir un audio en partition',
+        facts: [
+          { term: 'Accepte', value: 'MP3, WAV, FLAC' },
+          { term: 'Durée', value: 'Jusqu’à 10 min' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'La fenêtre de Melodraft qui convertit un audio en partition : le fichier choisi et, à la question de ce qu’on y entend, trois réponses : piano, voix et d’autres instruments.',
+          caption: 'Dans l’application : le fichier, et ce qu’on y entend.',
+        },
+        entries: [
+          {
+            heading: 'Comment convertir',
+            steps: [
+              'Ouvrez Melodraft et appuyez sur « Convertir un fichier ».',
+              'Appuyez sur « Sélectionner » et choisissez un fichier MP3, WAV ou FLAC de 10 minutes au plus.',
+              'Dites ce qu’on y entend, « Piano », « Voix » ou « D’autres instruments », puis appuyez sur « Convertir ». La partition s’ouvre dans un nouvel onglet.',
+            ],
+          },
+          {
+            heading: 'Ce qui sort le mieux',
+            body: [
+              'Le piano est le plus précis, et donne une partition de piano. La voix, c’est une personne qui chante seule, sans accompagnement.',
+              'Les autres instruments ont chacun leur portée : des cordes, des vents, un chœur ou un groupe. Moins il y en a, meilleur est le résultat.',
+            ],
+          },
+          {
+            heading: 'Un premier jet à relire',
+            body: [
+              'La conversion d’audio est en bêta, et l’IA se trompe sur certaines notes et certains rythmes. La partition s’ouvre dans un éditeur complet : écoutez-la, comparez-la à l’enregistrement et corrigez ce qu’il faut.',
+              'Quand elle est juste, imprimez-la ou exportez-la en PDF, MusicXML ou MIDI.',
+            ],
+          },
+          {
+            heading: 'Où va votre fichier',
+            body: [
+              'Au service de conversion de Melodraft, qui l’efface une fois converti, sauf si vous choisissez de nous l’envoyer pour nous aider à progresser. Il n’entraîne aucune IA.',
+              'Il n’y a ni compte ni rien à payer, seulement une limite de conversions par jour.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Peut-on tirer une partition d’une vidéo YouTube ?',
+          a: 'Il n’y a pas de lien à coller. Choisissez un fichier audio que vous avez déjà ou, dans Chrome ou Edge sur un ordinateur, utilisez « Enregistrer un onglet » pour enregistrer le son de l’onglet où la vidéo est lue.',
+        },
+      },
+      online: {
+        title: 'Écrire une partition en ligne, gratuitement | Melodraft',
+        description:
+          'Écrivez vos partitions en ligne dans un éditeur complet : notes, paroles, accords, parties et lecture, dans le navigateur. Gratuit, sans rien installer.',
+        heading: 'Écrivez vos partitions en ligne',
+        lead: 'Essayez ici même. Ouvrez ensuite l’éditeur complet : gratuit et sans compte.',
+        link: 'Écrire une partition en ligne',
+        facts: [
+          { term: 'Fonctionne', value: 'Dans le navigateur' },
+          { term: 'Enregistre', value: '.mscz' },
+          { term: 'Prix', value: 'Gratuit' },
+          { term: 'Inscription', value: 'Aucune' },
+        ],
+        figure: {
+          alt: 'Melodraft avec les premières notes de l’« Ode à la joie » dans une nouvelle partition : la barre des durées, les palettes et la portée avec le curseur de saisie.',
+          caption: 'Les mêmes premières notes, dans l’application.',
+        },
+        entries: [
+          {
+            heading: 'Votre première partition',
+            steps: [
+              'Ouvrez Melodraft et appuyez sur « Nouvelle partition ». Choisissez un modèle ou vos instruments.',
+              'Appuyez sur N, choisissez une durée et tapez les notes, de A (la) à G (sol). Sur un téléphone ou une tablette, touchez les lettres.',
+              'Lancez la lecture pour écouter.',
+            ],
+          },
+          {
+            heading: 'Un éditeur complet',
+            body: [
+              'N-olets, nuances, paroles, symboles d’accords, tablature et parties, avec lecture et table de mixage. Melodraft est construit à partir du code source de MuseScore Studio 4.7.6, avec les mêmes menus et raccourcis.',
+              'Vous débutez ? Un guide d’environ cinq minutes vous accompagne pour votre première partition, dans l’application même.',
+            ],
+          },
+          {
+            heading: 'Votre musique reste à vous',
+            body: [
+              'Ce que vous écrivez reste sur votre appareil : rien n’est envoyé. Enregistrez en .mscz, imprimez, ou exportez en PDF, MusicXML, MIDI ou MP3.',
+            ],
+          },
+          {
+            heading: 'Sur tous les écrans',
+            body: [
+              'C’est le même éditeur sur ordinateur, tablette et téléphone. La première visite télécharge environ 5 Mo, les sons environ 11 Mo de plus à la première lecture.',
+            ],
+          },
+        ],
+        question: {
+          q: 'Y a-t-il une limite de partitions ?',
+          a: 'Non. Les partitions sont des fichiers sur votre propre appareil : écrivez-en autant que vous voulez. Melodraft est gratuit et open source, et il n’y a pas de compte à créer.',
+        },
+      },
       mscz: {
         title: 'Ouvrir un fichier .mscz dans le navigateur | Melodraft',
         description:

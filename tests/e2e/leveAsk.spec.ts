@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45 of docs/LEVE.md; leve/src/ask/): the search in the built page, on a computer, a tablet and
+// "What do you want to do?" (item L48 of docs/LEVE.md; leve/src/ask/): the search in the built page, on a computer, a tablet and
 // a phone: what it shows, the buttons that use a function or lead to it in the menus, the dictionary alone when the small
 // model does not come, and that nothing typed leaves the page.
 import { existsSync } from 'node:fs';

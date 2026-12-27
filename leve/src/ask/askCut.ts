@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): Japanese and Chinese are written without spaces, so the dictionary (askWords.ts)
+// "What do you want to do?" (item L48): Japanese and Chinese are written without spaces, so the dictionary (askWords.ts)
 // needs their words cut first. The browsers' own cutter (Intl.Segmenter) differs from one to the other, and the same
 // question has to get the same answer everywhere: a language's own list of words cuts it here, the longest one first.
 // Only those languages' files use this one.

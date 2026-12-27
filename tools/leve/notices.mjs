@@ -58,7 +58,7 @@ const LIGHT = [
   { name: 'PP-OCRv6 small (detection and recognition) and ch_ppocr_mobile_v2.0_cls, the text models of PaddleOCR as RapidOCR converted them to ONNX', license: 'Apache-2.0', note: 'Copyright Baidu and the PaddleOCR rights holders, https://github.com/PaddlePaddle/PaddleOCR. The two PP-OCRv6 models were changed by this project: their weights in 8 bits (tools/leve/conversao/homr_int8.py).', files: ['tools/leve/homr-licenses/rapidocr-MODEL_LICENSES.md'] },
   { name: 'pyclipper 1.4.0 (Pyodide\'s build), with Clipper 6.4.2', license: 'MIT (pyclipper); BSL-1.0 (Clipper)', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/pyclipper-LICENSE.txt'] },
   { name: 'PDFium (@embedpdf/pdfium 2.15.1, its WebAssembly build)', license: 'BSD-3-Clause and Apache-2.0 (PDFium); MIT (@embedpdf/pdfium)', note: 'Downloaded only to convert a PDF on a computer.', files: ['node_modules/@embedpdf/pdfium/LICENSE.pdfium', 'node_modules/@embedpdf/pdfium/LICENSE'] },
-  // Item L45: the search "What do you want to do?" (leve/src/ask/), downloaded when it is first opened.
+  // Item L48: the search "What do you want to do?" (leve/src/ask/), downloaded when it is first opened.
   { name: 'multilingual-e5-small (its weights, taught for the search "What do you want to do?" and made smaller, tools/leve/busca/)', license: 'MIT', note: 'Copyright (c) Microsoft Corporation, https://huggingface.co/intfloat/multilingual-e5-small. It runs on the device.', files: [] },
 ];
 /** Item L23h2: what converts the files sent to Melodraft's conversion service (tools/leve/conversao/servico/), which
@@ -76,6 +76,8 @@ const SERVICE = [
   { name: 'GAME 1.0.3, Generative Adaptive MIDI Extractor, its small model', license: 'CC BY-NC-SA 4.0 (the model, https://creativecommons.org/licenses/by-nc-sa/4.0/); MIT (its code)',
     note: 'Audio of a solo voice. By Team OpenVPI, https://github.com/openvpi/GAME. The model is used as its authors published it, run by ONNX Runtime 1.23.2 (MIT).', files: ['tools/leve/game-licenses/GAME-LICENSE'] },
   { name: 'Basic Pitch 0.4.0, with its ONNX model, run by ONNX Runtime 1.23.2 (MIT)', license: 'Apache-2.0', note: 'Audio of a solo voice, when GAME cannot. Copyright 2022 Spotify AB, https://github.com/spotify/basic-pitch.', files: ['leve/src/models/basic-pitch-NOTICE.txt'] },
+  // Item L34: the beats of any audio, for its rhythm. Its weights are in no repository, image or download of this project (servico/beats.mjs).
+  { name: 'Beat This! (commit b95c8ab), its model "final0"', license: 'MIT (its code and its model)', note: 'The beats of any audio. By Francesco Foscarin, Jan Schlüter and Gerhard Widmer, https://github.com/CPJKU/beat_this. The model is used as its authors published it; it runs with rotary-embedding-torch 0.9.2 (MIT, Phil Wang).', files: ['tools/leve/beats-licenses/beat_this-LICENSE'] },
 ];
 /** The standard texts the lists above name. */
 const STANDARD = ['Apache-2.0', 'BSD-3-Clause', 'GPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'OFL-1.1', 'Unicode-3.0', 'Zlib'];

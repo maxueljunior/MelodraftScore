@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the dictionary's answer (askWords.ts) and the small model's (askModel.ts), made
+// "What do you want to do?" (item L48): the dictionary's answer (askWords.ts) and the small model's (askModel.ts), made
 // into one. Neither does anything to the score: they only choose what to show. Measured in tools/leve/busca/.
 import type { AskEntry } from './askCatalog';
 import type { AskAnswer, AskWords } from './askWords';

@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): on a phone, the search's button opens for a moment inside the top bar, over the score's
+// "What do you want to do?" (item L48): on a phone, the search's button opens for a moment inside the top bar, over the score's
 // name and never over the score, says what it is for and gives an example, and closes again. Under 5 seconds in all, ended by
 // any touch or key. (The idea: 21st.dev's "Expanding Search Bar" and "Placeholders And Vanish Input"; nothing of their code.)
 const EACH = 2300;

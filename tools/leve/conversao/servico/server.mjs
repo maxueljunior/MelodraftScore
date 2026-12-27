@@ -10,9 +10,13 @@
 //   GET    /limits           the limits, and what is left today for the one asking
 //   POST   /jobs             multipart/form-data: "file" (one PDF, up to 15 images, or one audio file), "engine" optional
 //                            (homr or audiveris for a PDF), "device" optional (L28: the app's number for the device, for
-//                            the limits); 202 with the job, its place in line and the expected wait
+//                            the limits), "instruments" optional (L41b: with engine mt3, the ones that play in the
+//                            audio, "violin,cello", of the list in instruments.mjs); 202 with the job, its place in line
+//                            and the expected wait. "bytes" optional (L43d: the size of each file, "1234,567"): one that came
+//                            with another is a bad_request, as a form that came empty or cut. /jobs?again=1: the same once
+//                            more, after one the app does not know the end of; when that one did come, its job is the answer
 //   GET    /jobs/<id>        the job: queued (ahead, wait_s), running (elapsed_s, and since L27 progress: progress.mjs),
-//                            done, failed (error) or cancelled
+//                            done, failed (error) or cancelled; with "instruments", what came of the choice (L41b)
 //   GET    /jobs/<id>/result the MusicXML (.musicxml, .mxl) or MIDI (.mid); deleted as soon as it is downloaded
 //   DELETE /jobs/<id>        cancels it (stops it if running) and deletes its files
 //   GET    /health           for Coolify's health check, and each lane's line (the app chooses where to convert by it); and
@@ -25,20 +29,22 @@
 //   *      /feedback/files/  the file and the score of who chose to send them too (L30, feedbackFiles.mjs)
 //
 // Errors answer { error: <code>, message, ... } (files.mjs). Nothing is logged about who asked or what was sent: only
-// the engine, the result, the time and the memory of each conversion.
+// the engine, the result, the time and the memory of each conversion, and whether instruments were chosen (not which).
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addressKeyer, clientAddress, deviceKeyer } from './address.mjs';
+import { BeatsWeights } from './beats.mjs';
 import { ENGINES, SOURCE_URL, settings as readSettings } from './config.mjs';
 import { Feedback, MAX_TEXT, asksToSendFiles, feedbackRecord } from './feedback.mjs';
 import { CODE_ONLY, FILE_NAME, FeedbackFiles } from './feedbackFiles.mjs';
-import { ServiceError, checkFiles, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
+import { ServiceError, broken, checkFiles, checkSizes, chooseEngine, contentDisposition, parseMultipart, resultName } from './files.mjs';
 import { GameWeights } from './game.mjs';
+import { INSTRUMENTS, INSTRUMENTS_MAX_BYTES, MOST_INSTRUMENTS, instrumentsIn } from './instruments.mjs';
 import { Progress } from './progress.mjs';
 import { Jobs } from './queue.mjs';
 import { Totals, formatOf } from './totals.mjs';
@@ -46,7 +52,7 @@ import { Ymt3Weights } from './ymt3.mjs';
 
 const TYPES = { musicxml: 'application/vnd.recordare.musicxml+xml', mxl: 'application/vnd.recordare.musicxml', mid: 'audio/midi' };
 // (basicpitch_run.py's and both_run.py's: the program ran well, and heard nothing or was slow: nothing wrong with its weights)
-const NOT_THE_WEIGHTS = new Set(['no notes', 'too long', 'not ready']);
+const NOT_THE_WEIGHTS = new Set(['no notes', 'no beats', 'too long', 'not ready']);
 const EXT = { pdf: 'pdf', png: 'png', jpeg: 'jpg', wav: 'wav', flac: 'flac', mp3: 'mp3' };
 
 // slow (L23t): { idleS, graceS, minBytesPerS }: an upload that sends nothing for idleS, or that after graceS comes slower
@@ -80,11 +86,11 @@ function readBody(req, max, slow) {
             clearInterval(watch);
             if (done) return;
             done = true;
-            if (fixed && size !== declared) reject(new ServiceError(400, 'bad_request', 'The upload was cut.'));
+            if (fixed && size !== declared) reject(broken('The upload was cut.', 'cortado'));
             else resolve(fixed || Buffer.concat(chunks, size));
         });
-        req.on('error', stop);
-        req.on('close', () => stop(new ServiceError(400, 'bad_request', 'The upload was cut.')));
+        // (closed by the other side in the middle: Node says so with an error first, which until L43d counted as one of the service)
+        for (const end of ['error', 'close']) req.on(end, () => stop(broken('The upload was cut.', 'cortado')));
     });
 }
 
@@ -151,11 +157,49 @@ async function readStats(dir) {
     } catch { return undefined; }
 }
 
+// Item L41b: the instruments chosen, from the form: null when none were. Whatever is not wholly of the list is refused, and
+// so is a choice for a program that makes none.
+function chosenInstruments(parts, engine) {
+    const said = parts.filter(p => p.name === 'instruments');
+    if (!said.length) return null;
+    const named = said.length === 1 && said[0].filename === undefined && said[0].data.length <= INSTRUMENTS_MAX_BYTES ? instrumentsIn(said[0].data.toString('latin1')) : null;
+    if (!named || (named.length && engine !== 'mt3')) throw new ServiceError(422, 'bad_instruments', 'These instruments cannot be chosen for this file.');
+    return named.length ? named : null;
+}
+
+// Item L43c: the meter each part was in at the end of the conversion before, of the same long PDF ("6/8,6/8,-"), so that this
+// one goes on from there (homr_patch.py): only for homr, and only written so. It goes into a program's environment.
+const TIMES = /^(?:\d{1,2}\/\d{1,2}|-)(?:,(?:\d{1,2}\/\d{1,2}|-)){0,99}$/;
+function timesBefore(parts, engine) {
+    const said = parts.filter(p => p.name === 'times');
+    if (!said.length) return null;
+    const times = said.length === 1 && said[0].filename === undefined && said[0].data.length <= 700 ? said[0].data.toString('latin1') : '';
+    if (engine !== 'homr' || !TIMES.test(times)) throw new ServiceError(422, 'bad_times', 'This is not how a conversion goes on.');
+    return times;
+}
+
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
     // Deletes a job's folder; one that could not be deleted now is tried again by the sweeper (L23t).
     const discard = dir => fsp.rm(dir, { recursive: true, force: true }).catch(e => log(`a folder was not deleted yet: ${e.code}`));
     const making = new Set(); // the folders of jobs not in the line yet
+    // Item L43d: what tells that a sending is the same as another: who sends, what is asked and the files, only as a code made
+    // with a key of this start; it goes with the job (`same`), and while a file is still being looked into, here. And `form`: a
+    // browser whose connection broke may send the same request again by itself (Chromium does), and then the boundary of the
+    // form, which it draws for each one, is the same, also when nothing comes of the form itself.
+    const sameKey = randomBytes(32);
+    const sameOf = (key, engine, instruments, times, files) => {
+        const h = createHmac('sha256', sameKey).update(JSON.stringify([key, engine, instruments, times, files.map(f => f.data.length)]));
+        for (const f of files) h.update(f.data);
+        return h.digest('base64url');
+    };
+    const formOf = (from, type) => {
+        const boundary = /boundary="?([^";\s]{24,})/i.exec(type || '')?.[1];
+        return boundary && createHmac('sha256', sameKey).update(from + ' ' + boundary).digest('base64url');
+    };
+    // (one whose score was already given, one cancelled or failed is not given again)
+    const there = is => [...jobs.all.values()].find(j => is(j) && (j.state === 'queued' || j.state === 'running' || (j.state === 'done' && j.resultPath)));
+    const looking = new Map(); // same or form -> a promise, over when that sending has its job or was refused
     let closing = false;
     // a waiting job nobody asked about for abandonS is dropped by the line: its files go with it (L23s)
     jobs.onAbandoned = job => { discard(job.dir); };
@@ -168,6 +212,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     void game.open();
     const ymt3 = new Ymt3Weights(s, { log });
     void ymt3.open();
+    const beats = new BeatsWeights(s, { log }); // (L34: for the audios BEATS_FOR names)
+    void beats.open();
     const downloaded = { basicpitch: game, mt3: ymt3 }; // engine -> the weights of the better program for it
     const keyOf = addressKeyer();
     const deviceOf = deviceKeyer();
@@ -237,6 +283,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             feedback: { max_chars: MAX_TEXT, per_day: s.feedback.perAddress, files: feedbackFiles.limits() },
             progress: true, // (L27: a running job says how far it is)
             refusals: true, // (L38c: the app says what it refused alone, POST /refused)
+            continues: true, // (L43c: a conversion can go on from another, with `times`)
+            instruments: { names: INSTRUMENTS, max: MOST_INSTRUMENTS }, // (L41b: what a choice before mt3 can have)
             seconds: { start: s.speed.startS, homr_page: s.speed.homrPageS, audiveris_page: s.speed.audiverisPageS,
                 transkun_per_audio_second: s.speed.transkunFactor, mt3_per_audio_second: s.speed.mt3Factor,
                 basicpitch_per_audio_second: s.speed.basicpitchFactor },
@@ -269,10 +317,18 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         return out;
     }
 
-    async function create(req, res, who) {
+    async function create(req, res, who, again) {
         const from = keyOf(who.address);
         const sending = () => [...uploading].filter(u => u.from === from).length;
-        jobs.admit(from, from, sending());
+        // (sent again, its job may be in the line already, and its own place must not refuse it: asked below)
+        const form = formOf(from, req.headers['content-type']);
+        const byForm = () => form && there(j => j.form === form);
+        const give = job => {
+            job.lastSeen = jobs.now();
+            totals.again('ja_estava');
+            json(req, res, 202, jobs.status(job));
+        };
+        if (!again && !byForm()) jobs.admit(from, from, sending());
         // (L23t: a small file doesn't wait for two large ones coming slowly; the memory is what is counted)
         const large = !(Number(req.headers['content-length']) <= s.limits.smallUploadBytes);
         if ([...uploading].filter(u => u.large === large).length >= (large ? s.limits.uploadsAtOnce : s.limits.smallUploadsAtOnce)) throw new ServiceError(503, 'busy', 'The service is receiving other files. Try again in a minute.');
@@ -281,15 +337,36 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const upload = { from, large };
         uploading.add(upload);
         let dir = null;
+        let over = () => {};
         try {
-            let body = await readBody(req, s.limits.bodyMaxBytes, s.slowUpload);
-            const parts = parseMultipart(body, req.headers['content-type']);
+            let body;
+            let parts;
+            try {
+                body = await readBody(req, s.limits.bodyMaxBytes, s.slowUpload);
+                parts = parseMultipart(body, req.headers['content-type']);
+            } catch (e) {
+                while (looking.has(form)) await looking.get(form);
+                const job = byForm();
+                if (e.code !== 'bad_request' || !job) throw e;
+                return give(job);
+            }
             const field = name => parts.find(p => p.name === name && p.filename === undefined)?.data.subarray(0, 100).toString('utf8').trim() || undefined;
             const asked = field('engine');
             const key = deviceOf(field('device')) ?? from; // (L28: the app before it sends none)
+            checkSizes(parts);
             const { category, files } = checkFiles(parts, s.limits);
             const engine = chooseEngine(category, asked);
+            const instruments = chosenInstruments(parts, engine);
+            const times = timesBefore(parts, engine);
+            const same = sameOf(key, engine, instruments, times, files);
+            const once = again ? same : form;
+            while (looking.has(once)) await looking.get(once);
+            const before = there(j => j.same === same && (again || (form && j.form === form)));
+            if (before) return give(before);
             jobs.admit(key, from, sending() - 1); // again: the line may have grown during the upload
+            const keys = [same, form].filter(k => k && !looking.has(k));
+            const looked = new Promise(go => { over = () => { for (const k of keys) looking.delete(k); go(); }; });
+            for (const k of keys) looking.set(k, looked);
             const id = randomBytes(16).toString('base64url');
             dir = path.join(s.workDir, id);
             making.add(id);
@@ -306,7 +383,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 if (e.code === 'unsupported_format') e.format = formatOf(first);
                 throw e;
             });
-            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0 };
+            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0, instruments, times, same, form };
             const l = s.limits;
             if (category === 'audio') {
                 job.seconds = Number(p.seconds);
@@ -326,16 +403,18 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             jobs.checkUnits(key, Jobs.units(job), from);
             jobs.admit(key, from, sending() - 1);
             // The page was closed meanwhile (L23t): nobody would know the job to ask about it or to cancel it
-            if (res.closed || res.destroyed) throw new ServiceError(400, 'bad_request', 'The upload was cut.');
+            if (res.closed || res.destroyed) throw broken('The upload was cut.', 'cortado');
             job.resultName = resultName(first, ENGINES[engine].gives);
             jobs.add(job);
             totals.begun(job);
+            if (again) totals.again('chegou');
             making.delete(id);
             dir = null; // the job owns it now
             log(`job ${id.slice(0, 6)} queued: ${engine}, ${job.pages ? job.pages + ' pages' : Math.round(job.seconds) + ' s of audio'}, ${jobs.line.length} waiting`);
             pump();
             json(req, res, 202, jobs.status(job));
         } finally {
+            over();
             uploading.delete(upload);
             if (dir) await discard(dir);
             if (dir) making.delete(path.basename(dir));
@@ -362,14 +441,16 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...downloaded[job.engine]?.env() }),
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0', HOMR_TIMES: job.times ?? '' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env(),
+                // (L41b: always said, so that nothing of the service's own environment stands for a choice)
+                INSTRUMENTS: job.instruments?.join(',') ?? '' }),
         });
         children.set(job, p);
         const began = readUsage();
         job.watch = { peak: began.memory, available: began.available, cpu: began.cpu, at: Date.now() };
         let err = '';
         // Item L27: how far it is, for who asks; the lines that say it stay out of the log
-        if (job.engine !== 'audiveris') job.progress = new Progress({ pageS: s.speed.homrPageS });
+        if (job.engine !== 'audiveris') job.progress = new Progress({ pageS: s.speed.homrPageS, seconds: job.seconds });
         p.stderr.setEncoding('utf8');
         p.stderr.on('data', d => { err = (err + (job.progress ? job.progress.take(d) : d)).slice(-3000); });
         const timer = setTimeout(() => { job.timedOut = true; kill(p); }, timeoutS * 1000);
@@ -421,6 +502,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                     job.resultBytes = bytes;
                     job.resultType = path.extname(result).slice(1);
                     job.resultName = job.resultName.replace(/\.[^.]+$/, '.' + job.resultType);
+                    if (job.instruments) job.choice = job.progress?.choice ?? { used: false };
                     jobs.finish(job, 'done');
                 } else {
                     const error = job.timedOut
@@ -438,7 +520,11 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const better = downloaded[job.engine];
             // (GAME or YourMT3+ is tried and breaks: its files are looked at again, and taken again if they are not whole)
             if (better && wrote?.why && !NOT_THE_WEIGHTS.has(wrote.why)) void better.open();
+            const on = s.beats.for.includes(job.engine) && job.progress?.beats;
+            if (on?.why && !NOT_THE_WEIGHTS.has(on.why)) void beats.open();
             log(`job ${job.id.slice(0, 6)} ${job.state}${job.error ? ' ' + job.error.code : ''}: ${job.engine}${wrote ? ` by ${wrote.by}${wrote.why ? ` (${better?.words.name}: ${wrote.why})` : ''}` : ''}` +
+                (job.choice ? `, instruments chosen (${job.choice.used ? 'used' : 'left aside'})` : '') +
+                (on ? `, rhythm by ${on.by}${on.why ? ` (${beats.words.name} ${on.why})` : ''}` : '') +
                 (st ? `, ${st.wall_s} s, cpu ${st.cpu_s} s, peak ${st.peak_mb} MB` : '') +
                 (st?.container_peak_mb ? `; container peak ${st.container_peak_mb} MB, cpu ${st.container_cpu_pct}%, VPS available down to ${st.vps_available_min_mb} MB` : ''));
         };
@@ -522,7 +608,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const who = clientAddress(req.socket.remoteAddress, req.headers, s.tunnel);
         if (!who.local) brake(keyOf(who.address), (url.pathname === '/jobs' || url.pathname.startsWith('/feedback/')) && req.method === 'POST');
         if (url.pathname === '/health' && req.method === 'GET') {
-            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes(), voice: game.tell(), others: ymt3.tell() })).value);
+            return json(req, res, 200, jobs.recent('health', () => ({ ok: true, queued: jobs.waiting().length, running: jobs.running.length, ...jobs.lanes(), voice: game.tell(), others: ymt3.tell(), beats: beats.tell() })).value);
         }
         if (s.requireCloudflare && !who.viaCloudflare) throw new ServiceError(403, 'not_through_cloudflare', 'Use the public address of the service.');
         const origin = req.headers.origin;
@@ -546,8 +632,10 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             return json(req, res, 200, { ...limitsBody(), today: jobs.used(keyOf(who.address)) });
         }
         if (url.pathname === '/jobs' && req.method === 'POST') {
-            return create(req, res, who).catch(e => {
-                totals.refused(e instanceof ServiceError ? e.code : undefined, e.format);
+            const again = url.searchParams.get('again') === '1';
+            return create(req, res, who, again).catch(e => {
+                totals.refused(e instanceof ServiceError ? e.code : undefined, e.format, e.why);
+                if (again) totals.again('recusado');
                 throw e;
             });
         }
@@ -622,6 +710,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 job.resultPath = null;
                 discard(job.dir);
             }
+            if (job.finished && !job.resultPath) job.same = job.form = undefined; // (nothing of it is left to give again)
         }
         if (jobs.dropForgotten()) pump();
         // Whatever is left of a job that no longer needs its folder (L23t)
@@ -643,7 +732,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         clearInterval(sweeper);
         clearInterval(sampler);
         for (const p of children.values()) kill(p);
-        const quiet = Promise.all([game.close(), ymt3.close()]);
+        const quiet = Promise.all([game.close(), ymt3.close(), beats.close()]);
         server.close(() => Promise.all([kept, quiet]).then(() => resolve()));
         server.closeAllConnections?.();
     });

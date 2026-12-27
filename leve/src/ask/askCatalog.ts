@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the functions of the app as the search shows them, put together from the lines of
+// "What do you want to do?" (item L48): the functions of the app as the search shows them, put together from the lines of
 // askData.ts and the app's own menus, so a name and a place here are always the ones on the screen.
 import type { MenuEntry } from '../menuData';
 import { CANNOT_LINES, MENU_LINES, NAME_LINES, PLACE_LINES, TOPIC_LINES } from './askData';

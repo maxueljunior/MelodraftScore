@@ -120,8 +120,15 @@ export function refusedOf(refusal: Refusal, files: readonly { name: string }[]):
   }
 }
 
+/** Item L43d: whether the service had an answer for a form that did not come whole (empty, cut, with no file, or a file with
+ *  another size than it has here), and not for what the file is: it made no conversion of it, and it is worth sending again. */
+export const cameBroken = (status: number, error: unknown): boolean =>
+  status === 400 && (error === undefined || error === null || error === 'bad_request' || error === 'no_file');
+
 /** Whether the service counts those (GET /limits, since item L38c): an older one is told nothing. */
 export const countsRefusals = (body: unknown): boolean => (body as { refusals?: unknown } | null)?.refusals === true;
+/** Item L43c: whether a conversion can be told the meter it goes on in, of the one before it. */
+export const goesOnFrom = (body: unknown): boolean => (body as { continues?: unknown } | null)?.continues === true;
 
 /** The name the score gets by default: the first file's, without its suffix (ConvertFileToScoreModel::defaultSaveAsName). */
 export const baseName = (name: string): string => name.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '');
@@ -182,6 +189,8 @@ export interface Job {
   result?: { name: string; bytes: number; deleted: boolean };
   error?: { code: string; message?: string };
   reason?: string;
+  /** what came of the instruments chosen, once done (item L41b): used, with the notes that had no place in them, or not */
+  instruments?: { used?: boolean; left_out?: number };
 }
 
 /** What the progress shows for a job: waiting (with how many go first and the seconds until it starts), converting (the
@@ -261,6 +270,14 @@ export function shareOf(told: Told | undefined): number | null {
 /** Whether the service says how far a conversion is (GET /limits, since item L27). */
 export const tellsProgress = (body: unknown): boolean => (body as { progress?: unknown } | null)?.progress === true;
 
+/** Item L41b: the instruments the service takes a choice of, and how many at a time (GET /limits); null from one older than that. */
+export function instrumentsOf(body: unknown): { names: string[]; max: number } | null {
+  const i = (body as { instruments?: { names?: unknown; max?: unknown } } | null)?.instruments;
+  if (!i || !Array.isArray(i.names) || typeof i.max !== 'number' || !(i.max > 0)) return null;
+  const names = i.names.filter((n): n is string => typeof n === 'string');
+  return names.length ? { names, max: i.max } : null;
+}
+
 /** Whether the service takes the file and the score with what is written after "Bad" (GET /limits, since item L30), for how
  *  many days and up to how many bytes; null from a service that does not, or has no room now: it is then not offered. */
 export function feedbackFilesOf(body: unknown): { days: number; maxBytes: number } | null {
@@ -329,4 +346,41 @@ export function todayFrom(body: unknown): { jobs: number; units: number } | null
 export function pdfPagesGuess(bytes: Uint8Array): number {
   const text = new TextDecoder('latin1').decode(bytes);
   return Math.max(1, (text.match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length);
+}
+
+// --- The pages of a long PDF (item L43): which of them to convert, chosen by their pictures or written, as in a print
+// dialog. Pages count from 0 here and from 1 in what the person reads and writes.
+
+/** The pages as they are written: "1-5, 8". */
+export function pagesText(pages: readonly number[]): string {
+  const runs: [number, number][] = [];
+  for (const page of [...pages].sort((a, b) => a - b)) {
+    const last = runs.at(-1);
+    if (last && page === last[1] + 1) last[1] = page;
+    else if (!last || page > last[1]) runs.push([page, page]);
+  }
+  return runs.map(([from, to]) => (from === to ? `${from + 1}` : `${from + 1}-${to + 1}`)).join(', ');
+}
+
+/** The pages written, in the order of the PDF and each once; or what is wrong: nothing written, not page numbers, or a
+ *  page the PDF does not have. Any dash and any comma, also the wide ones of a Japanese or Chinese keyboard. */
+export function readPages(text: string, total: number): { pages: number[] } | { wrong: 'none' | 'text' | 'missing' } {
+  const written = text.normalize('NFKC').replace(/[\u2010-\u2015\u2212\u301c~]/g, '-').replace(/[;\u3001]/g, ',').replace(/\s*-\s*/g, '-');
+  const pages = new Set<number>();
+  for (const part of written.split(/[,\s]+/).filter(Boolean)) {
+    const run = /^(\d{1,6})(?:-(\d{1,6}))?$/.exec(part);
+    if (!run) return { wrong: 'text' };
+    const ends = [Number(run[1]), Number(run[2] ?? run[1])];
+    const [from, to] = [Math.min(...ends), Math.max(...ends)];
+    if (from < 1 || to > total) return { wrong: 'missing' };
+    for (let page = from; page <= to; page += 1) pages.add(page - 1);
+  }
+  return pages.size ? { pages: [...pages].sort((a, b) => a - b) } : { wrong: 'none' };
+}
+
+/** The pages chosen at first: the first ones not converted yet, as many as go at a time. */
+export function firstPages(total: number, most: number, done: ReadonlySet<number>): number[] {
+  const all = Array.from({ length: total }, (_, i) => i);
+  const left = all.filter((page) => !done.has(page));
+  return (left.length ? left : all).slice(0, most);
 }

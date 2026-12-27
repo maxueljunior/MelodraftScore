@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the dictionary. It compares the person's words with the phrases of each function
+// "What do you want to do?" (item L48): the dictionary. It compares the person's words with the phrases of each function
 // (askData.ts), forgiving typing mistakes, on this device and at once: the search works with it alone, before the small
 // model is here, without it, or offline. Plain logic, so tests/unit drives it.
 import type { AskEntry, AskItem } from './askCatalog';

@@ -1,0 +1,55 @@
+---
+// The live plate of the photo and PDF guide (task L69): the picture that went to the Converter on the left, the score
+// that came back on the right. The first time it is in view, the reader goes through the page bar by bar, and the notes
+// are printed as each one is read; after that, a bar chosen on either side lights up on both, as in the app's Original
+// panel. After two components of 21st.dev (Compare Reveal's opening sweep and its keyboard control), written for Astro.
+// The score is the Converter's own, wrong or right (scripts/proof/convert-real.mjs). Moved by scripts/plate-scan.ts.
+import { Picture } from 'astro:assets';
+import type { ScanPlateText } from '../../i18n/guides';
+import photo from '../../assets/plates/photo.jpg';
+import places from '../../assets/plates/photo.json';
+import wide from '../../assets/plates/scan-wide.svg?raw';
+import narrow from '../../assets/plates/scan-narrow.svg?raw';
+import { withBoxes } from './engraving';
+
+interface Props {
+  text: ScanPlateText;
+}
+const { text } = Astro.props;
+---
+
+<div class="lp lp--scan" data-plate-scan data-bar-text={text.bar} role="group" aria-label={text.label}>
+  <div class="lp__deck">
+    <button class="lp__pill" type="button" data-again aria-label={text.again} hidden>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-2-4.7M15 1.8v4h-4"></path></svg>
+      <span>{text.again}</span>
+    </button>
+    <div class="lp__step" data-step hidden>
+      <button class="lp__arrow" type="button" data-previous aria-label={text.previous}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"></path></svg>
+      </button>
+      <output class="lp__count" aria-live="polite" data-count><span class="sr-only" data-count-said></span><span aria-hidden="true" data-count-shown></span></output>
+      <button class="lp__arrow" type="button" data-next aria-label={text.next}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4 6 6-6 6"></path></svg>
+      </button>
+    </div>
+  </div>
+  <div class="lp__pages">
+    <div class="lp__photo">
+      <Picture src={photo} widths={[480, 760, 1000, 1512]} sizes="(max-width: 760px) 86vw, 440px" formats={['avif', 'webp']} alt="" loading="eager" />
+      <svg class="lp__places" viewBox={`0 0 ${places.width} ${places.height}`} preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
+        {places.bars.map((bar, i) => <polygon data-bar={i + 1} points={bar.map((p) => p.join(',')).join(' ')} />)}
+      </svg>
+      <span class="lp__tag" aria-hidden="true">{text.photo}</span>
+    </div>
+    <div class="lp__score" data-sheet>
+      <Fragment set:html={withBoxes(wide, 'wide')} />
+      <Fragment set:html={withBoxes(narrow, 'narrow')} />
+      <span class="lp__tag lp__tag--out" aria-hidden="true">{text.score}</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  import '../../scripts/plate-scan';
+</script>

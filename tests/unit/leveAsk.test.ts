@@ -1,4 +1,4 @@
-// "What do you want to do?" (item L45): the catalog against the app's menus, the dictionary, and the model's answers with it.
+// "What do you want to do?" (item L48): the catalog against the app's menus, the dictionary, and the model's answers with it.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MENUS, type MenuEntry } from '../../leve/src/menuData';

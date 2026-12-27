@@ -14,12 +14,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { addressKeyer, addressPrefix, clientAddress, deviceKeyer } from '../../tools/leve/conversao/servico/address.mjs';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import { GAME, GameWeights, unzip, type Weights } from '../../tools/leve/conversao/servico/game.mjs';
+import { BEATS, BeatsWeights } from '../../tools/leve/conversao/servico/beats.mjs';
+import { INSTRUMENTS, INSTRUMENTS_MAX_BYTES, MOST_INSTRUMENTS, instrumentsIn } from '../../tools/leve/conversao/servico/instruments.mjs';
 import { YMT3, Ymt3Weights } from '../../tools/leve/conversao/servico/ymt3.mjs';
 import { imageFiles } from '../../tools/leve/conversao/servico/image.mjs';
 import { feedbackRecord } from '../../tools/leve/conversao/servico/feedback.mjs';
-import { checkFiles, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
+import { checkFiles, checkSizes, contentDisposition, fileType, parseMultipart, resultName } from '../../tools/leve/conversao/servico/files.mjs';
 import { Jobs, LANES, type Job } from '../../tools/leve/conversao/servico/queue.mjs';
-import { FILE_CODES, FORMATS, Totals, formatOf, refusal } from '../../tools/leve/conversao/servico/totals.mjs';
+import { AGAIN, FILE_CODES, FORMATS, Totals, UPLOADS, formatOf, refusal } from '../../tools/leve/conversao/servico/totals.mjs';
 import { APP_CODES } from '../../tools/leve/conversao/servico/refusals.mjs';
 import { Progress } from '../../tools/leve/conversao/servico/progress.mjs';
 import { createService, whatFailed } from '../../tools/leve/conversao/servico/server.mjs';
@@ -42,7 +44,7 @@ afterEach(async () => {
 
 async function start(env: Record<string, string> = {}) {
   const work = folder('conversao-');
-  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', VOICE_ENGINE: 'basicpitch', ...env });
+  const s = settings({ WORK_DIR: work, FEEDBACK_DIR: folder('conversao-feedback-'), SWEEP_S: '3600', START_S: '1', HOMR_PAGE_S: '2', VOICE_ENGINE: 'basicpitch', BEATS_FOR: '', ...env });
   s.runner = [process.execPath, fake, 'run'];
   s.probe = [process.execPath, fake, 'probe'];
   const lines: string[] = [];
@@ -121,8 +123,26 @@ describe('how far a conversion is (item L27)', () => {
     say(p, { step: 'listen', done: 1, total: 4 });
     c.to(15);
     expect(p.tell()).toEqual({ step: 'listen', done: 1, total: 4, left_s: 25 });
+    c.to(50);
     say(p, { step: 'beat' });
-    expect(p.tell()).toEqual({ step: 'beat' });
+    expect(p.tell()).toEqual({ step: 'beat', left_s: 4 }); // 3 + 2% of the 50 it was heard in
+    c.to(70);
+    expect(p.tell()).toEqual({ step: 'beat', left_s: 1 });
+    say(p, { step: 'write' });
+    expect(p.tell()).toEqual({ step: 'write', left_s: 1 });
+    // (nothing heard before it)
+    const q = new Progress({ now: c.now });
+    say(q, { step: 'beat' });
+    expect(q.tell()).toEqual({ step: 'beat', left_s: 3 });
+    // by Beat This! (item L34) it is the length of the audio that counts
+    const r = new Progress({ now: c.now, seconds: 600 });
+    say(r, { step: 'beat', long: true });
+    expect(r.tell()).toEqual({ step: 'beat', left_s: 35 });
+    // and so does putting the notes on them (item L40f), which nobody in the line is told minutes for
+    say(r, { step: 'write' });
+    expect(r.tell()).toEqual({ step: 'write', left_s: 13 });
+    c.to(80);
+    expect(r.tell()).toEqual({ step: 'write', left_s: 3 });
   });
 
   it('comes in the job’s status while it runs, and /limits says so', async () => {
@@ -465,6 +485,94 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(limits.seconds).toMatchObject({ start: 1, mt3_per_audio_second: 2, transkun_per_audio_second: 2 });
   });
 
+  it('takes the instruments chosen for an audio only from its list, tells the program and says what came of them (L41b)', async () => {
+    // (a value of the service's own environment is no one's choice)
+    const own = process.env.INSTRUMENTS;
+    process.env.INSTRUMENTS = 'tuba';
+    try {
+      const t = await start({ DAILY_JOBS: '100' });
+      expect((await (await t.call('/limits')).json()).instruments).toEqual({ names: INSTRUMENTS, max: 15 });
+      let n = 0;
+      const ask = async (audio: string, engine: string, ...said: (string | Blob)[]) => {
+        const from = `203.0.113.${++n}`;
+        const form = new FormData();
+        form.append('engine', engine);
+        for (const s of said) typeof s === 'string' ? form.append('instruments', s) : form.append('instruments', s, 'a.wav');
+        form.append('file', new Blob([new Uint8Array(wav(audio))]), 'a.wav');
+        const r = await t.call('/jobs', { method: 'POST', body: form, from });
+        const body = await r.json();
+        if (r.status !== 202) return [r.status, body.error];
+        const job = await t.until(body.id, from, ['done']);
+        return [await (await t.call(`/jobs/${body.id}/result`, { from })).text(), job.instruments];
+      };
+      const wrote = (names: string) => `<score engine="mt3" inputs="1" env="${names}"/>`;
+      expect(await ask('env=INSTRUMENTS chose=used', 'mt3')).toEqual([wrote(''), undefined]);
+      expect(await ask('env=INSTRUMENTS chose=used', 'mt3', '')).toEqual([wrote(''), undefined]);
+      expect(await ask('env=INSTRUMENTS chose=used out=7', 'mt3', 'cello,violin')).toEqual([wrote('violin,cello'), { used: true, left_out: 7 }]);
+      expect(await ask('env=INSTRUMENTS chose=aside', 'mt3', 'drums')).toEqual([wrote('drums'), { used: false }]);
+      // (a program that says nothing of it did not use it)
+      expect(await ask('env=INSTRUMENTS', 'mt3', 'drums')).toEqual([wrote('drums'), { used: false }]);
+      const no = [422, 'bad_instruments'];
+      for (const bad of ['kazoo', 'violin,', ',', 'violin;rm -rf /', 'violin\ncello', ' violin', 'Violin', '__proto__', '\u0000', 'violin,'.repeat(100_000), INSTRUMENTS.join(',')]) expect(await ask('', 'mt3', bad)).toEqual(no);
+      expect(await ask('', 'mt3', 'violin', 'cello')).toEqual(no);
+      expect(await ask('', 'mt3', new Blob(['violin']))).toEqual(no);
+      expect(await ask('', 'transkun', 'violin')).toEqual(no);
+      expect(await ask('', 'basicpitch', 'voice')).toEqual(no);
+      // (it still answers, and its log does not say which they were)
+      expect((await t.call('/health')).status).toBe(200);
+      expect(t.lines.filter((l) => /instruments chosen \(used\)/.test(l))).toHaveLength(1);
+      expect(t.lines.filter((l) => /instruments chosen \(left aside\)/.test(l))).toHaveLength(2);
+      expect(t.lines.join()).not.toMatch(/violin|cello|kazoo/);
+    } finally {
+      if (own === undefined) delete process.env.INSTRUMENTS;
+      else process.env.INSTRUMENTS = own;
+    }
+  });
+
+  it('tells homr the meter a conversion goes on in, written only as a meter, and reads no title then (L43c)', async () => {
+    const own = process.env.HOMR_TIMES;
+    process.env.HOMR_TIMES = '7/8'; // (a value of the service's own environment is no one's)
+    try {
+      const t = await start({ DAILY_JOBS: '100' });
+      expect((await (await t.call('/limits')).json()).continues).toBe(true);
+      let n = 0;
+      const ask = async (page: string, engine: string, ...said: (string | Blob)[]) => {
+        const from = `203.0.113.${++n}`;
+        const form = new FormData();
+        form.append('engine', engine);
+        for (const s of said) typeof s === 'string' ? form.append('times', s) : form.append('times', s, 'a.pdf');
+        form.append('file', new Blob([new Uint8Array(engine === 'homr' ? pdf(page) : wav(page))]), 'a');
+        const r = await t.call('/jobs', { method: 'POST', body: form, from });
+        const body = await r.json();
+        if (r.status !== 202) return [r.status, body.error];
+        await t.until(body.id, from, ['done']);
+        return /env="([^"]*)"/.exec(await (await t.call(`/jobs/${body.id}/result`, { from })).text())?.[1];
+      };
+      expect(await ask('env=HOMR_TIMES', 'homr')).toBe('');
+      expect(await ask('env=HOMR_TIMES', 'homr', '6/8,-,12/16')).toBe('6/8,-,12/16');
+      expect(await ask('env=HOMR_TITLE', 'homr')).toBe('1');
+      expect(await ask('env=HOMR_TITLE', 'homr', '4/4')).toBe('0');
+      const no = [422, 'bad_times'];
+      for (const bad of ['', '6/8,', ',', '6', '6/8;rm -rf /', '6/8\n', ' 6/8', '123/4', '../..', '4/4,'.repeat(200) + '4/4']) expect(await ask('', 'homr', bad)).toEqual(no);
+      expect(await ask('', 'homr', '6/8', '6/8')).toEqual(no);
+      expect(await ask('', 'homr', new Blob(['6/8']))).toEqual(no);
+      expect(await ask('', 'mt3', '6/8')).toEqual(no);
+    } finally {
+      if (own === undefined) delete process.env.HOMR_TIMES;
+      else process.env.HOMR_TIMES = own;
+    }
+  });
+
+  it('reads the instruments chosen each once, in the order of the list, at most fifteen and the drums (L41b)', () => {
+    expect(instrumentsIn('')).toEqual([]);
+    expect(instrumentsIn('drums,violin,violin')).toEqual(['violin', 'drums']);
+    const pitched = INSTRUMENTS.filter((i) => i !== 'drums');
+    expect(instrumentsIn([...pitched.slice(0, MOST_INSTRUMENTS), 'drums'].join(','))).toHaveLength(MOST_INSTRUMENTS + 1);
+    expect(instrumentsIn(pitched.slice(0, MOST_INSTRUMENTS + 1).join(','))).toBeNull();
+    expect(instrumentsIn('x'.repeat(INSTRUMENTS_MAX_BYTES + 1))).toBeNull();
+    for (const strange of [undefined, null, 3, ['violin']]) expect(instrumentsIn(strange)).toBeNull();
+  });
+
   it('converts a solo voice with Basic Pitch, in the audio lane, by the minute (L23k2)', async () => {
     const t = await start({ DAILY_UNITS: '100' });
     const a = await (await t.send([[wav('seconds=90'), 'canto.wav']], '203.0.113.1', 'basicpitch')).json();
@@ -505,7 +613,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(direct.status).toBe(403);
     expect((await direct.json()).error).toBe('not_through_cloudflare');
     const health = await fetch(`http://127.0.0.1:${t.port}/health`);
-    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' }, others: { by: 'mt3', why: 'memory' } });
+    expect(await health.json()).toEqual({ ok: true, queued: 0, running: 0, score: { queued: 0, running: 0, wait_s: 0 }, audio: { queued: 0, running: 0, wait_s: 0 }, voice: { by: 'basicpitch', why: 'off' }, others: { by: 'mt3', why: 'memory' }, beats: { by: 'before', why: 'off' } });
     const app = await t.call('/limits', { origin: 'https://app.melodraft.com' });
     expect(app.headers.get('access-control-allow-origin')).toBe('https://app.melodraft.com');
     expect(app.headers.get('cache-control')).toBe('no-store');
@@ -516,7 +624,7 @@ describe('the service', { timeout: 30_000 }, () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get('access-control-allow-methods')).toBe('GET, POST, DELETE');
     const info = await (await t.call('/')).json();
-    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'YourMT3+ Apache-2.0', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)']);
+    expect(info.engines.map((e: { name: string; license: string }) => `${e.name} ${e.license}`)).toEqual(['homr AGPL-3.0', 'Audiveris AGPL-3.0', 'Transkun MIT', 'MT3 Apache-2.0 (MT3), MIT (MR-MT3)', 'YourMT3+ Apache-2.0', 'Basic Pitch Apache-2.0', 'GAME MIT (code), CC BY-NC-SA 4.0 (weights)', 'Beat This! MIT']);
     expect(info.source).toMatch(/^https:\/\/github\.com\/maxueljunior\/MelodraftScore\/tree\/main\/tools\/leve\/conversao\/servico$/);
     expect((await t.call('/jobs/AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
   });
@@ -1060,7 +1168,7 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
   const token = 'segredo-dos-testes';
   const D1 = 'aparelho-numero-0001';
   const D2 = 'aparelho-numero-0002';
-  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos' | 'app_codigos' | 'app_formatos', Record<string, number>>;
+  type Day = { dia: string; aparelhos: number; sem_numero: number; partidas: number; espera: number[]; espera_maior_s: number } & Record<'foto' | 'pdf' | 'audio' | 'motivos' | 'recusados' | 'codigos' | 'formatos' | 'app_codigos' | 'app_formatos' | 'envios' | 'reenvios', Record<string, number>>;
   const totals = async (t: Awaited<ReturnType<typeof start>>) => (await (await t.call('/totals', { headers: { authorization: `Bearer ${token}` } })).json()) as Day[];
 
   it('counts devices, conversions, failures, refusals and waits, keeps only numbers, and goes on after a new start', async () => {
@@ -1191,6 +1299,137 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
     for (const end of FORMATS) expect(formatOf(`Um nome.${end.toUpperCase()}`)).toBe(end);
     expect(['nome.exe', 'nome', 'mp3', undefined, 'a.mp3.exe', 'a.\u212Aar'].map((n) => formatOf(n))).toEqual(Array(6).fill('outra'));
     return sums.close();
+  });
+
+  // Item L43d: a sending that did not come whole
+  describe('a sending that comes broken, and the same once more (item L43d)', () => {
+    const TYPE = 'multipart/form-data; boundary=b';
+    const field = (name: string, value: string) => `--b\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+    const file = (text: string) => `--b\r\ncontent-disposition: form-data; name="file"; filename="Valsa da Maria.pdf"\r\n\r\n%PDF-1.7 ${text}\r\n`;
+    const whole = (text: string, more = '') => Buffer.from(`${field('device', D1)}${more}${file(text)}--b--\r\n`);
+    const go = async (env: Record<string, string> = {}) => {
+      const t = await start({ FEEDBACK_DIR: folder('totals-'), FEEDBACK_TOKEN: token, TOTALS_SAVE_S: '0.02', ...env });
+      const post = async (body: Buffer, again = false, type = TYPE) => {
+        const r = await t.call(again ? '/jobs?again=1' : '/jobs', { method: 'POST', body: new Uint8Array(body), headers: { 'content-type': type } });
+        return { status: r.status, ...((await r.json()) as { error?: string; id?: string; state?: string }) };
+      };
+      const today = async () => (await (await t.call('/limits')).json()).today as { jobs: number; units: number };
+      return { ...t, post, today, day: async () => (await totals(t))[0] };
+    };
+
+    it('tells each way of breaking apart, only in numbers, and none of them costs anything', async () => {
+      const t = await go({ UPLOAD_IDLE_S: '0.4' });
+      const body = whole('pages=2');
+      for (const [sent, type] of [[Buffer.alloc(0)], [Buffer.from('nothing here')], [body.subarray(0, 60)], [body.subarray(0, body.length - 20)], [whole('pages=2', field('bytes', '5000'))], [body, 'text/plain']] as [Buffer, string?][]) {
+        expect(await t.post(sent, false, type ?? TYPE)).toMatchObject({ status: 400, error: 'bad_request' });
+      }
+      // fewer bytes than its own Content-Length says, closed there; and one that stops coming
+      const half = (end: boolean) => new Promise<void>((resolve) => {
+        const req = http.request({ host: '127.0.0.1', port: t.port, method: 'POST', path: '/jobs', headers: { 'x-forwarded-for': CF, 'cf-connecting-ip': '203.0.113.1', 'content-type': TYPE, 'content-length': body.length } });
+        req.on('response', (r) => r.resume().on('end', resolve)).on('error', () => resolve());
+        req.write(body.subarray(0, 50));
+        if (end) setTimeout(() => req.destroy(), 100);
+      });
+      await half(true);
+      await half(false);
+      await expect.poll(async () => (await t.day()).recusados.envio).toBe(8);
+      const day = await t.day();
+      expect(day.envios).toEqual({ vazio: 1, sem_partes: 1, quebrado: 2, tamanho: 1, sem_formulario: 1, cortado: 1, lento: 1 });
+      expect([day.pdf.comecadas, day.codigos, day.reenvios]).toEqual([0, {}, {}]);
+      expect(await t.today()).toMatchObject({ jobs: 0, units: 0 });
+      expect(t.service.jobs.all.size).toBe(0);
+      expect(fs.readdirSync(t.work)).toEqual([]);
+      // whole, once more: one conversion, one of the day
+      const { status, id } = await t.post(whole('pages=2', field('bytes', '16')), true);
+      expect(status).toBe(202);
+      await t.until(id!, '203.0.113.1', ['done']);
+      expect(await t.today()).toMatchObject({ jobs: 1, units: 2 });
+      expect((await t.day()).reenvios).toEqual({ chegou: 1 });
+      await t.service.close();
+      const kept = fs.readFileSync(t.s.totals.file, 'utf8');
+      expect(kept).not.toMatch(/Maria/);
+      expect(kept.replace(/"\d{4}-\d{2}-\d{2}"|"[a-z0-9_]+"/g, '')).toMatch(/^[\d{}[\]:,]+$/);
+      expect(t.lines.join('\n')).not.toMatch(/Maria/);
+    });
+
+    it('gives the job of the first when that one did come, whatever its state, and never counts it twice', async () => {
+      const t = await go({ QUEUE_MAX: '1', DAILY_JOBS_PER_DEVICE: '3' });
+      const slow = whole('sleep=1500 slowprobe=300');
+      // the first still being looked into when the second comes: together, the same job
+      const [a, b] = await Promise.all([t.post(slow), new Promise<void>((r) => setTimeout(r, 100)).then(() => t.post(slow, true))]);
+      expect([a.status, b.status, b.id]).toEqual([202, 202, a.id]);
+      await t.until(a.id!, '203.0.113.1', ['running']);
+      expect((await t.post(slow, true)).id).toBe(a.id);
+      // waiting, and the line full with it: its own place does not refuse it, and one that is new is refused
+      const waiting = await t.post(whole('waits'));
+      expect(waiting.state).toBe('queued');
+      expect(await t.post(whole('waits'), true)).toMatchObject({ status: 202, id: waiting.id });
+      expect(await t.post(whole('new'), true)).toMatchObject({ status: 503, error: 'queue_full' });
+      // done and not fetched yet: the same; once fetched, there is nothing left to give, and it is converted
+      await t.until(waiting.id!, '203.0.113.1', ['done']);
+      expect((await t.post(whole('waits'), true)).id).toBe(waiting.id);
+      await (await t.call(`/jobs/${waiting.id}/result`)).text();
+      expect(await t.today()).toMatchObject({ jobs: 2, units: 2 });
+      const third = await t.post(whole('waits'), true);
+      expect(third.id).not.toBe(waiting.id);
+      expect((await t.day()).reenvios).toEqual({ ja_estava: 4, recusado: 1, chegou: 1 });
+      expect((await t.day()).pdf.comecadas).toBe(3);
+      // the day over for this device: refused also when it says it is once more
+      expect(await t.post(whole('another'), true)).toMatchObject({ status: 429, error: 'daily_limit' });
+    });
+
+    it('knows the request a browser repeated by itself, also when nothing came of it but its headers', async () => {
+      const t = await go({ QUEUE_MAX: '1' });
+      const type = (n: number) => `multipart/form-data; boundary=----WebKitFormBoundaryAbCdEfGh1234567${n}`;
+      const as = (n: number, text: string) => Buffer.from(whole(text).toString().replaceAll('--b', `------WebKitFormBoundaryAbCdEfGh1234567${n}`));
+      const a = await t.post(as(1, 'sleep=1500'), false, type(1));
+      await t.until(a.id!, '203.0.113.1', ['running']);
+      const b = await t.post(as(2, 'waits'), false, type(2));
+      expect(b.state).toBe('queued');
+      // (the line is full with it)
+      for (const body of [as(2, 'waits'), Buffer.alloc(0), as(2, 'waits').subarray(0, 200)]) expect(await t.post(body, false, type(2))).toMatchObject({ status: 202, id: b.id });
+      expect(await t.post(as(3, 'waits'), false, type(3))).toMatchObject({ status: 503, error: 'queue_full' });
+      // from another address the same boundary says nothing
+      const other = await t.call('/jobs', { method: 'POST', body: new Uint8Array(0), headers: { 'content-type': type(1) }, from: '198.51.100.7' });
+      expect(other.status).toBe(503);
+      await t.until(b.id!, '203.0.113.1', ['done']);
+      expect((await t.call('/jobs', { method: 'POST', body: new Uint8Array(0), headers: { 'content-type': type(1) }, from: '198.51.100.7' })).status).toBe(400);
+      expect(await t.today()).toMatchObject({ jobs: 2 });
+      expect((await t.day()).reenvios).toEqual({ ja_estava: 3 });
+    });
+
+    it('takes the same file twice when nobody says it is once more, and never gives a job to another device or for another choice', async () => {
+      const t = await go({ SCORES_AT_ONCE: '1' });
+      const same = whole('sleep=3000');
+      const [first, second] = [await t.post(same), await t.post(same)];
+      expect(second.id).not.toBe(first.id);
+      const other = Buffer.from(same.toString().replace(D1, D2));
+      const others = [other, whole('sleep=3000', field('engine', 'audiveris')), whole('sleep=3001')];
+      const ids = [first.id, second.id];
+      for (const body of others) {
+        const { status, id } = await t.post(body, true);
+        expect(status).toBe(202);
+        expect(ids).not.toContain(id);
+        ids.push(id);
+      }
+      // one cancelled is not given again
+      await t.call(`/jobs/${ids[4]}`, { method: 'DELETE' });
+      expect(ids).not.toContain((await t.post(whole('sleep=3001'), true)).id);
+      expect(JSON.stringify(await (await t.call(`/jobs/${first.id}`)).json())).not.toMatch(/same/);
+    });
+
+    it('knows the sizes the app said, and asks nothing of who says none or says nonsense', () => {
+      const parts = (said?: string) => [...(said === undefined ? [] : [{ name: 'bytes', data: Buffer.from(said) }]), ...['ab', 'cde'].map((x) => ({ name: 'file', filename: 'a.png', data: Buffer.from(x) }))];
+      for (const said of [undefined, '2,3', '', 'x', '2,', '-1']) expect(() => checkSizes(parts(said))).not.toThrow();
+      for (const said of ['2', '2,4', '3,2', '2,3,1', '0']) expect(() => checkSizes(parts(said))).toThrow(/whole/);
+    });
+
+    it('has words in totais.mjs for each, and every way the service names is in the list', () => {
+      const read = (name: string) => fs.readFileSync(`tools/leve/conversao/servico/${name}`, 'utf8');
+      const named = [...`${read('files.mjs')}\n${read('server.mjs')}`.matchAll(/broken\('[^']+', '(\w+)'\)/g)].map((m) => m[1]);
+      expect(new Set([...named, 'lento'])).toEqual(new Set(UPLOADS));
+      for (const name of [...UPLOADS, ...AGAIN]) expect(read('totais.mjs')).toMatch(new RegExp(`\\b${name}: '`));
+    });
   });
 
   it('says why in a few words', () => {
@@ -1337,7 +1576,9 @@ def hear(model, game):
         return game
     sys.modules['game_run'] = types.SimpleNamespace(transcribe=transcribe) if game != 'missing' else None
     del said[:]
-    return [n[2] for n in basicpitch_run.hear('a.wav')], said[-1]
+    notes, by = basicpitch_run.hear('a.wav')
+    assert by == said[-1]['by']
+    return [n[2] for n in notes], said[-1]
 notes = [(0.0, 1.0, 72, 0.6), (0.5, 1.5, 74, 0.6)]
 print(json.dumps([hear('', notes), hear('/game', notes), hear('/game', []), hear('/game', RuntimeError('broken')), hear('/game', MemoryError()), hear('/game', 'missing')]))
 `;
@@ -1538,8 +1779,8 @@ class Transcriber:
     def transcribe(self, audio, say):
         say('listen', 0, 2); say('listen', 1, 2)
         return both_run.sequence(heard)
-def write_midi(ns, path): json.dump([[n.pitch, n.program] for n in ns.notes], open(path, 'w'))
-sys.modules['mt3_run'] = types.SimpleNamespace(load_audio=lambda source: 'audio', Transcriber=Transcriber, write_midi=write_midi, find_beats=lambda audio: [], on_beats=lambda source, target, beats: None)
+def write_midi(ns, path, chosen=False): json.dump([[n.pitch, n.program] for n in ns.notes], open(path, 'w'))
+sys.modules['mt3_run'] = types.SimpleNamespace(load_audio=lambda source: 'audio', Transcriber=Transcriber, write_midi=write_midi, as_before=lambda target, audio: None)
 out = {}
 for how, notes in [('', [60]), ('hears', [60]), ('breaks', [60]), ('silent', [60]), ('strange', [60]), ('exits', [60]), ('slow', [60]), ('hears', []), ('silent', []), ('', [])]:
     os.environ['YMT3_MODEL'], os.environ['YMT3_PATIENCE_S'] = how, '1.5' if how == 'slow' else '20'
@@ -1554,7 +1795,22 @@ for how, notes in [('', [60]), ('hears', [60]), ('breaks', [60]), ('silent', [60
     steps = [s for s in said if s.get('step') == 'listen']
     assert all(s['done'] <= s['total'] for s in steps)
     out[f'{how or "alone"} {len(notes)}'] = [code, json.load(open(target)) if os.path.exists(target) else None, next((s for s in said if 'by' in s), None)]
-del os.environ['YMT3_PATIENCE_S']
+# (item L41b: the same with instruments chosen; no choice, or one that breaks, gives the file of before)
+taken = []
+import choose
+choose.take_out = lambda target, drums: taken.append(drums)
+drum = (5.5, 5.6, 38, 0, True)
+for how, names, more in [('', 'viola,drums', []), ('hears', 'viola,tuba', [drum]), ('', 'drums', []), ('', 'drums', [drum]), ('', '', [drum]), ('', 'kazoo', []), ('', 'broken', [])]:
+    os.environ['YMT3_MODEL'], os.environ['INSTRUMENTS'] = how, names if names != 'broken' else 'viola'
+    heard[:] = [(5.0, 6.0, 60, 48, False), *more]
+    said = []
+    whole = choose.give
+    if names == 'broken': choose.give = None
+    both_run.main(['in.wav', target])
+    choose.give = whole
+    out[f'chosen {names or "none"} {how}{len(more)}'] = [json.load(open(target)), next((s for s in said if 'choice' in s), None), taken[:]]
+    taken.clear()
+del os.environ['YMT3_PATIENCE_S'], os.environ['INSTRUMENTS']
 out['patience'] = [both_run.patience(took, seconds) for took, seconds in ((10, 5), (100, 600), (776, 600))]
 print(json.dumps(out))
 `;
@@ -1571,8 +1827,316 @@ print(json.dumps(out))
       'hears 0': [0, [[72, 40]], { by: 'both' }],
       'silent 0': [2, null, null],
       'alone 0': [2, null, null],
+      'chosen viola,drums 0': [[[60, 41]], { choice: 'used', left_out: 0 }, []],
+      'chosen viola,tuba hears1': [[[72, 41], [60, 41]], { choice: 'used', left_out: 0 }, []],
+      'chosen drums 0': [[[60, 48]], { choice: 'aside' }, []],
+      'chosen drums 1': [[[60, 48], [38, 0]], { choice: 'used', left_out: 1 }, [false]],
+      'chosen none 1': [[[60, 48], [38, 0]], null, []],
+      'chosen kazoo 0': [[[60, 48]], null, []],
+      'chosen broken 0': [[[60, 48]], { choice: 'aside' }, []],
     });
   }, 60_000);
+});
+
+// choose.py and both_run.give: whose the notes are when the person said which instruments play (item L41b)
+describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the notes given to the instruments chosen (item L41b)', () => {
+  const run = (code: string) => JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', "import json, sys\nsys.path.insert(0, 'tools/leve/conversao/servico')\nimport choose\n" + code], { encoding: 'utf8' }));
+
+  it('know the same instruments as the service, each written with a program of its own that it is also heard by', () => {
+    const [names, programs, heard, low] = run(`
+t = choose.INSTRUMENTS
+print(json.dumps([sorted([*t, choose.DRUMS]), [v[0] for v in t.values()], [n for n, v in t.items() if v[0] not in v[1]], [n for n, v in t.items() if not 0 <= v[2] <= v[4] <= v[3] <= 127]]))`);
+    expect(names).toEqual([...INSTRUMENTS].sort());
+    expect(new Set(programs).size).toBe(INSTRUMENTS.length - 1);
+    expect(heard).toEqual([]);
+    expect(low).toEqual([]);
+  });
+
+  it('stay all there, on a chosen instrument each: the one that was heard, or the most like it', () => {
+    const said = run(`
+line = lambda program, *pitches: [(i * 1.0, i + 0.5, p, program, False) for i, p in enumerate(pitches)]
+drum = (0.0, 0.1, 38, 0, True)
+def given(notes, names, heard=None):
+    out = choose.give(notes, heard or [notes], names)
+    assert sorted(n[:3] for n in out) == sorted(n[:3] for n in notes)
+    return [n[3] for n in out if not n[4]] + (['drums'] if any(n[4] for n in out) else [])
+print(json.dumps({
+  'as heard': given(line(40, 72, 50) + line(42, 48), ['cello', 'violin']),
+  'like it': given(line(48, 76, 40), ['cello', 'flute', 'violin']),
+  'like the family': given(line(73, 70), ['clarinet', 'electric-guitar']),
+  'a section': given(line(42, 48), ['bassoon', 'strings']),
+  'not the section': given(line(42, 48), ['cello', 'strings']),
+  'forgotten': given(line(73, 80) + [drum], ['tuba']),
+  'as it was before the merge': given(line(48, 60, 62), ['oboe', 'violin'], [line(68, 60, 62)]),
+  'only the other heard it': given(line(40, 72) + [(0.1, 0.4, 50, 0, False)], ['piano', 'violin'], [line(40, 72)]),
+}))`);
+    expect(said).toEqual({
+      // (a low note heard on the violin stays with it, though the cello plays it)
+      'as heard': [42, 40, 40],
+      'like it': [40, 42],
+      'like the family': [71],
+      'a section': [48],
+      'not the section': [42],
+      forgotten: [58, 'drums'],
+      'as it was before the merge': [68, 68],
+      'only the other heard it': [40, 40],
+    });
+  });
+
+  it('are only left out when they are the drums, or everything else, and were not chosen; and they are counted', () => {
+    expect(run(`
+drums, notes = [(0, 1, 38, 0, True)] * 3, [(0, 1, 60, 40, False)] * 2
+all = notes + drums
+print(json.dumps([choose.left_out(all, ['violin']), choose.left_out(all, ['violin', 'drums']), choose.left_out(all, ['drums']), choose.left_out(notes, ['violin']), choose.left_out(drums, ['drums']),
+  choose.usable(notes, ['drums']), choose.usable(drums, ['violin']), choose.usable(all, ['drums']), choose.usable(notes, ['tuba'])]))`)).toEqual([[true, 3], null, [false, 2], null, null, false, false, true, true]);
+  });
+
+  it('are taken out of the finished file with everything else where it was', () => {
+    expect(run(`
+import types
+class M:
+    def __init__(self, type, time=0, channel=None): self.type, self.time, self.channel, self.is_meta = type, time, channel, channel is None
+    def copy(self, time): return M(self.type, time, self.channel)
+class File:
+    def __init__(self, target): self.tracks = [[M('set_tempo'), M('time_signature', 4)], [M('note_on', 5, 0), M('note_on', 2, 9), M('note_off', 3, 0)], [M('note_on', 1, 9), M('end_of_track', 2)]]
+    def save(self, target): out.append([[[m.type, m.time] for m in t] for t in self.tracks])
+sys.modules['mido'] = types.SimpleNamespace(MidiFile=File, MidiTrack=list)
+out = []
+choose.take_out('a.mid', True); choose.take_out('a.mid', False)
+print(json.dumps(out))`)).toEqual([
+      [[['set_tempo', 0], ['time_signature', 4]], [['note_on', 5], ['note_off', 5]]],
+      [[['set_tempo', 0], ['time_signature', 4]], [['note_on', 7]], [['note_on', 1], ['end_of_track', 2]]],
+    ]);
+  });
+});
+
+describe('the weights of Beat This! (item L34)', () => {
+  const file = Buffer.alloc(500_000, 'where the beats are ');
+  const what = { name: 'beats.ckpt', url: '', bytes: file.length, sha256: createHash('sha256').update(file).digest('hex') };
+  const servers: http.Server[] = [];
+  afterEach(() => { for (const s of servers.splice(0)) s.close(); });
+  async function authors(answer: { status: number; asked: number }) {
+    const server = http.createServer((_req, res) => { answer.asked++; res.writeHead(answer.status); res.end(file); });
+    servers.push(server);
+    await new Promise<void>((go) => server.listen(0, '127.0.0.1', go));
+    return `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+  }
+  const weights = (url: string, env: Record<string, string>) => {
+    const beats = new BeatsWeights(settings({ BEATS_URL: url, ...env }), { what });
+    running.push(beats);
+    return beats;
+  };
+
+  it('are the ones that were measured, taken once from their authors, and the rhythm is as before until then', async () => {
+    expect(BEATS).toMatchObject({ bytes: 81058141, sha256: '8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331' });
+    expect(BEATS.url).toMatch(/^https:\/\/cloud\.cp\.jku\.at\/.+\/final0\.ckpt$/);
+    const answer = { status: 200, asked: 0 };
+    const url = await authors(answer);
+    const dir = folder('beats-');
+    const beats = weights(url, { BEATS_DIR: dir });
+    expect(beats.env('basicpitch')).toEqual({ BEATS_WEIGHTS: '' });
+    expect(beats.tell()).toMatchObject({ by: 'before' });
+    await beats.open();
+    // the voice, the piano (L23k5) and the others (L40f)
+    const file = path.join(dir, 'beats.ckpt');
+    expect(beats.tell()).toEqual({ by: 'beat_this', for: ['basicpitch', 'transkun', 'mt3'] });
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => beats.env(e).BEATS_WEIGHTS)).toEqual([file, file, file]);
+    // (the way back for the others alone, without a new image)
+    const two = weights(url, { BEATS_DIR: dir, BEATS_FOR: 'voice, piano,nobody' });
+    await two.open();
+    expect(['basicpitch', 'transkun', 'mt3'].map((e) => two.env(e).BEATS_WEIGHTS)).toEqual([file, file, '']);
+    await weights(url, { BEATS_DIR: dir }).open();
+    expect(answer.asked).toBe(1);
+    // (the way back, without a new image: nobody is asked for them, and the programs get nothing)
+    const off = weights(url, { BEATS_DIR: folder('beats-'), BEATS_FOR: '' });
+    await off.open();
+    expect([off.tell(), off.env('basicpitch'), answer.asked]).toEqual([{ by: 'before', why: 'off' }, { BEATS_WEIGHTS: '' }, 1]);
+  });
+
+  it('fail no conversion of any audio, and the log says whose beats the rhythm is on', async () => {
+    const answer = { status: 404, asked: 0 };
+    const t = await start({ BEATS_FOR: 'voice,piano', BEATS_DIR: folder('beats-'), BEATS_URL: await authors(answer), BEATS_RETRY_S: '3600' });
+    for (let i = 0; i < 200 && !t.lines.some((l) => l.includes('HTTP 404')); i++) await new Promise((r) => setTimeout(r, 25));
+    expect(t.lines.some((l) => /^Beat This!: its weights are not here \(HTTP 404\); the rhythm of the audio is written as before, /.test(l))).toBe(true);
+    expect((await (await t.call('/health')).json()).beats).toEqual({ by: 'before', why: 'HTTP 404' });
+    const convert = async (text: string, engine: string) => {
+      const { id } = await (await t.send([[wav(text), 'banda.wav']], '203.0.113.1', engine)).json();
+      expect((await t.until(id, '203.0.113.1', ['done', 'failed'])).state).toBe('done');
+      return (await t.call(`/jobs/${id}/result`)).text();
+    };
+    for (const engine of ['transkun', 'basicpitch', 'mt3']) expect(await convert('seconds=5 env=BEATS_WEIGHTS rhythmby=before why=not_ready', engine)).toContain('env=""');
+    expect(t.lines.filter((l) => /done: \w+, rhythm by before \(Beat This! not ready\), /.test(l))).toHaveLength(2);
+    expect(t.lines.some((l) => /done: mt3, \d/.test(l))).toBe(true); // (it was not asked for)
+    await convert('seconds=5 rhythmby=beat_this', 'transkun');
+    expect(t.lines.some((l) => /done: transkun, rhythm by beat_this, /.test(l))).toBe(true);
+    // No beat in the audio: they are not taken again for that. It broke: they are looked at again
+    await convert('seconds=5 rhythmby=before why=no_beats', 'transkun');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(answer.asked).toBe(1);
+    await convert('seconds=5 rhythmby=before why=RuntimeError', 'transkun');
+    for (let i = 0; i < 200 && answer.asked < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(answer.asked).toBe(2);
+  });
+});
+
+// beats.py's place, with stand-ins for Beat This! and for the notes put on its beats
+const PLACE = `
+import json, os, sys, types
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import audio_in, beats
+said, done = [], []
+audio_in.say = lambda **what: said.append(what)
+def place(weights, heard, fits, others=None):
+    beats.WEIGHTS = weights
+    beats.hear = lambda source: heard
+    def on_beats(source, target, scores, before=None):
+        if isinstance(fits, Exception): raise fits
+        assert before == (others and others()) # (the beats of before, for the engines of every instrument: L23k6)
+        assert scores == 'beats' # (of a voice, without the bar lines: L23k5)
+        return fits
+    sys.modules['rhythm'] = types.SimpleNamespace(on_beats=on_beats)
+    del said[:], done[:]
+    beats.place('a.wav', 'a.mid', lambda: done.append('as before'), meter=False, others=others)
+    return [*said, *done]
+print(json.dumps([place('w', (['beats', 'lines'], None), True), place('', None, True), place('w', (None, 'killed 9'), True), place('w', (['beats', 'lines'], None), False), place('w', (['beats', 'lines'], None), ValueError('x')), place('w', (['beats', 'lines'], None), True, lambda: [1, 2])]))
+del said[:]
+beats.WEIGHTS = ''
+beats.place('a.wav', 'a.mid')
+assert said == []
+`;
+// rhythm.py: what the page has of 16 beats of notes at 100 a minute, each beat with the parts said, played this loosely (seconds)
+const RHYTHM = `
+import json, sys
+import numpy as np
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import rhythm
+def page(parts, loose=0.0, beats=16, bpm=100, silence=1.23):
+    rng, step = np.random.default_rng(7), 60 / bpm
+    at = sorted(b + p for b in range(beats) for p in parts[b % len(parts)])
+    spans = [(silence + a * step + rng.normal(0, loose), silence + z * step - 0.03) for a, z in zip(at, at[1:] + [beats])]
+    score = np.full(int(50 * (silence + beats * step + 1)), -6.0)
+    for b in range(beats): score[round(50 * (silence + b * step))] = 4.0
+    way = rhythm.choose(spans, score)
+    unit = 1.5 if way['compound'] else 1
+    return {'cuts': [int(c) for c in way['cuts']], 'compound': bool(way['compound']), 'right': bool(np.allclose(way['starts'], at, atol=1e-6)),
+            'joined': bool(np.allclose(way['stops'][:-1], way['starts'][1:], atol=1e-6)), 'speed': abs(60 / float(np.median(np.diff(way['times']))) - bpm) <= 2}
+half, four, three = [0, 0.5], [0, 0.25, 0.5, 0.75], [0, 1 / 3, 2 / 3]
+print(json.dumps({'eighths': page([half, [0]]), 'loose eighths': page([half, [0]], 0.03), 'sixteenths': page([four, half, [0]]), 'some thirds': page([half, half, half, three]),
+                  'thirds': page([three, three, [0, 2 / 3], [0]]), 'nothing to go by': rhythm.choose([(1.0, 1.5)], np.zeros(3)) is None}))
+`;
+// L23k5: a tune of 12 measures at 100 a minute, bass on the first beat of each and chords on the others, `lead` beats before the
+// first bar line: what the service says of its meter, and the one there was before; the network's numbers are the service's own
+const METER = `
+import contextlib, io, json, sys, types
+import numpy as np
+sys.path.insert(0, 'tools/leve/conversao/servico')
+import meter, mt3_run, rhythm
+AIR = [72, 74, 76, 77, 79, 77, 76, 74, 72, 71, 72, 74]
+def tune(count, lead, thirds=False):
+    notes, total, parts = [], lead + 12 * count, [0, 1 / 3, 2 / 3] if thirds else [0, 0.5]
+    for b in range(total):
+        at, chord = (b - lead) % count, [(48, 64, 67), (53, 65, 69), (55, 65, 71), (48, 64, 67)][max(0, (b - lead) // count) % 4]
+        if at == 0: notes.append((b, min(count, 2), chord[0] - 12, 85))
+        elif b >= lead: notes += [(b, 0.9, p, 60) for p in chord[1:]]
+        for p in [0] if at == 0 or b == total - 1 else parts:
+            notes.append((b + p, 0.9 if at == 0 or b == total - 1 else parts[1], AIR[(b * 2 + (p > 0)) % 12] + 3 * (at == 0), 84 if at == 0 else 74))
+    return total, [(1 + b * 0.6, 1 + (b + d) * 0.6 - 0.02, float(p), float(v), False) for b, d, p, v in sorted(notes)]
+def heard(count, lead, thirds=False):
+    total, notes = tune(count, lead, thirds)
+    beat, line = np.full((2, 50 * (total + 4)), -6.0)
+    beat[np.round(50 * (1 + 0.6 * np.arange(total))).astype(int)] = 4
+    line[np.round(50 * (1 + 0.6 * np.arange(lead, total, count))).astype(int)] = 3
+    spans, (*_, pitch, level, drum) = [n[:2] for n in notes], [np.array(v) for v in zip(*notes)]
+    say = lambda w: [w['count'], w['line'], bool(w['compound'])]
+    return say(rhythm.choose(spans, beat, None, (pitch, level, drum, line))), say(rhythm.choose(spans, beat))
+def asked(count, lead, bpm, four, thirds=False):  # (L23k6: the beats of before L34, this fast, as a second opinion; none with 0)
+    total, notes = tune(count, lead, thirds)
+    beat, line = np.full((2, 50 * (total + 4)), -6.0)
+    beat[np.round(50 * (1 + 0.6 * np.arange(total))).astype(int)] = 1
+    spans, (*_, pitch, level, drum) = [n[:2] for n in notes], [np.array(v) for v in zip(*notes)]
+    way = rhythm.choose(spans, beat, None, (pitch, level, drum, line), (bpm and np.arange(1, 1 + 0.6 * total, 60 / bpm) if bpm else None, False, four))
+    return [round(way['bpm']), way['count'], way['line'], bool(way['compound'])]
+def before(count, lead):  # (on the beats of before L34, the first of them one before the music)
+    total, notes = tune(count, lead)
+    events = [(s, 0, types.SimpleNamespace(type=t, velocity=int(v), note=int(p), channel=0)) for a, z, p, v, _ in notes for s, t in ((a, 'note_on'), (z, 'note_off'))]
+    return mt3_run.heard_lines(events, 1 + 0.6 * np.arange(-1, total), False, 4)
+out = {'waltz': heard(3, 0), 'waltz from its third beat': heard(3, 1), 'march from its fourth beat': heard(4, 1), 'nine eighths': heard(3, 0, True),
+       'before: waltz from its third beat': before(3, 1), 'before: a measure begins the page': before(4, 3)}
+out['asked: waltz from its third beat'] = [asked(3, 1, bpm, 4) for bpm in (100, 200, 50, 0)] # (what is heard is plain)
+out['asked: nine eighths'] = asked(3, 0, 100, 4, True)
+def taken(bpm, lead, parts=(0, 0.5), compound=False): # which way comes first, when meter.py has it likelier than the one at 100 by lead
+    way = lambda name, bpm, parts, compound: {'name': name, 'bpm': bpm, 'compound': compound, 'nats': 1, 'times': np.arange(40) * 60 / bpm, 'places': np.array([b + p for b in range(16) for p in parts])}
+    said = np.full((2, 9), -9.0)
+    said[0, 6], said[1, 6] = 0, lead # (four beats, from the second one)
+    after = rhythm.after_before(said, [way('1', 100, (0, 0.5), False), way('1' if compound else 'x', bpm, parts, compound)], [(0, 1)], (np.arange(16) * 0.6, False, 4))
+    return int(after.max(1).argmax())
+out['taken'] = [taken(50, 3), taken(50, 5), taken(200, 1), taken(200, 2), taken(100, 2, (0, 1 / 3, 2 / 3), True), taken(100, 3, (0, 1 / 3, 2 / 3), True)]
+thirds = [{'name': '1', 'bpm': 80, 'compound': c, 'nats': 1, 'times': np.arange(40) * 0.75, 'places': np.array([b + p for b in range(16) for p in (0, 1 / 3, 2 / 3)])} for c in (False, True)]
+out['only thirds'] = int(rhythm.after_before(np.array([[0.0] * 9, [-6.0] * 9]), thirds, [(0, 1)], (None, False, 4)).max(1).argmax())
+meter.WEIGHTS = 'nowhere'
+meter.load.cache_clear()
+with contextlib.redirect_stderr(io.StringIO()) as said:
+    out['before: without the numbers'] = [before(3, 1), said.getvalue().strip()]
+out['written'] = [rhythm.signatures(*a) for a in ((0, 4, False, 0, 480), (0, 3, False, 0, 480), (1, 3, False, 0, 480), (1, 4, False, 240, 480), (1, 4, False, 160, 480), (1, 2, True, 480, 720), (3, 4, False, 360, 480))]
+print(json.dumps(out))
+`;
+const numpy = spawnSync(python, ['-c', 'import numpy']).status === 0;
+
+describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the rhythm of the audio (item L34)', () => {
+  const run = (code: string) => JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', code], { encoding: 'utf8' }));
+  it('is on the beats of Beat This! when it is there and finds them, and as before otherwise, never an error', () => {
+    const [beat, write] = [{ step: 'beat', long: true }, { step: 'write' }];
+    expect(run(PLACE)).toEqual([
+      [beat, write, { beats: 'beat_this' }],
+      [{ step: 'beat' }, { beats: 'before', why: 'not ready' }, 'as before'],
+      [beat, { beats: 'before', why: 'killed 9' }, 'as before'],
+      [beat, write, { beats: 'before', why: 'no beats' }, 'as before'],
+      [beat, write, { beats: 'before', why: 'ValueError' }, 'as before'],
+      [beat, write, { beats: 'beat_this' }],
+    ]);
+  });
+
+  it.skipIf(!numpy)('has the figures that were played: a loose player gets no finer ones, and the silence before the music is left out', () => {
+    const said = run(RHYTHM);
+    const right = { compound: false, right: true, joined: true, speed: true };
+    expect(said).toEqual({
+      eighths: { ...right, cuts: [1, 2] },
+      'loose eighths': { ...right, cuts: [1, 2] },
+      sixteenths: { ...right, cuts: [1, 2, 4] },
+      'some thirds': { ...right, cuts: [1, 2, 3] },
+      thirds: { ...right, compound: true, cuts: [1, 3] },
+      'nothing to go by': true,
+    });
+  });
+
+  // Items L23k5 and L23k6
+  it.skipIf(!numpy)('has the meter and the first bar line that were played, a pickup too, and the ones of before when they cannot be told', () => {
+    expect(run(METER)).toEqual({
+      waltz: [[3, 0, false], [4, 0, false]],
+      'waltz from its third beat': [[3, 1, false], [4, 0, false]],
+      'march from its fourth beat': [[4, 1, false], [4, 0, false]],
+      'nine eighths': [[3, 0, true], [4, 0, true]],
+      'before: waltz from its third beat': [3, 2],
+      'before: a measure begins the page': null, // (as it is written anyway)
+      'before: without the numbers': [null, 'the meter as before: FileNotFoundError'],
+      // L23k6: the beats of before are a second opinion. What the notes and Beat This! say plainly stays; another speed or another
+      // cut of the beat has to be likelier by more; and beats which are always in thirds are dotted ones
+      'asked: waltz from its third beat': [[100, 3, 1, false], [100, 3, 1, false], [100, 3, 1, false], [100, 3, 1, false]],
+      'asked: nine eighths': [100, 3, 0, true],
+      taken: [0, 1, 0, 1, 0, 1],
+      'only thirds': 1,
+      // [the ticks left out, the meters of the file]: the pickup is a shorter measure, from its first note
+      written: [
+        [0, []],
+        [0, [[0, 3, 4]]],
+        [0, [[0, 1, 4], [480, 3, 4]]],
+        [240, [[0, 1, 8], [240, 4, 4]]],
+        [0, [[0, 1, 4], [480, 4, 4]]], // (a third of a beat: from the beat)
+        [480, [[0, 1, 8], [240, 6, 8]]],
+        [360, [[0, 9, 16], [1080, 4, 4]]],
+      ],
+    });
+  });
 });
 
 describe('the image GitHub builds', () => {
@@ -1580,7 +2144,7 @@ describe('the image GitHub builds', () => {
     const dir = 'tools/leve/conversao/servico';
     const text = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8').replace(/\r\n/g, '\n');
     const names = ['homr.txt', 'transkun.txt', 'mt3.txt', 'basicpitch.txt', 'ymt3.txt', 'homr_patch.py', 'run-engine.sh', 'server.mjs', 'config.mjs', 'address.mjs', 'files.mjs',
-      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py'];
+      'queue.mjs', 'feedback.mjs', 'feedbackFiles.mjs', 'totals.mjs', 'refusals.mjs', 'progress.mjs', 'weights.mjs', 'game.mjs', 'ymt3.mjs', 'beats.mjs', 'instruments.mjs', 'probe.py', 'homr_run.py', 'transkun_run.py', 'mt3_run.py', 'mt3_logmel.py', 'both_run.py', 'ymt3_run.py', 'join_notes.py', 'choose.py', 'basicpitch_run.py', 'game_run.py', 'audio_in.py', 'confidence.py', 'beats.py', 'rhythm.py', 'meter.py', 'meter.npz'];
     // what image.mjs sends to GitHub: these, the Dockerfile and the workflow, and nothing else
     expect(imageFiles().sort()).toEqual(['.github/workflows/converter-image.yml', ...['Dockerfile', ...names].map((n) => `${dir}/${n}`)].sort());
     // every module a program of the image takes from beside it is in the image too
@@ -1600,6 +2164,8 @@ describe('the image GitHub builds', () => {
     // L41: nor YourMT3+'s, whose authors do not answer for the recordings they came from; its code is, at the commit measured
     expect(text.replace(/^#.*$/gm, '')).not.toMatch(/\.ckpt|resolve\/|git-lfs/i);
     expect(text).toContain('git -C /ymt3 checkout ' + /resolve\/([0-9a-f]{40})\//.exec(YMT3.url)![1]);
+    // L34: Beat This!'s code, at the commit whose licence covers its weights too
+    expect(text).toContain('git -C /beats checkout b95c8ab0c58c2d9fcfd40508ae8dffbc05ac4f5c');
     expect(text).toMatch(/^ENTRYPOINT \["tini", "--"\]$/m);
   });
 });

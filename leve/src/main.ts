@@ -3272,7 +3272,7 @@ const convertHost: import('./convertFile').ConvertHost = {
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
     // Item L23n: what it was converted from, next to it (without it when the pane does not come)
     // (item L23x: its places from the file as it came, whose breaks are the original's systems; openFile may take them out)
-    const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer()), () => undefined));
+    const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer(), from.pages), () => undefined));
     // Item L23o: and the notes the converter was least sure of, to check
     const review = await loadReview(file).catch(() => undefined);
     // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
@@ -7272,7 +7272,7 @@ function topItems(index: number): MenuNode[] {
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
-    // Item L45: and "What do you want to do?"
+    // Item L48: and "What do you want to do?"
     nodes.splice(at + 1, 0, { label: askTitle(lang), run: () => void openAsk() });
   }
   // Item L10q: the enabled plugins, after Manage plugins…
@@ -7299,7 +7299,7 @@ menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
     : []),
 ]);
 
-// --- Item L45: "What do you want to do?" (ask/askPanel.ts): the person says it in their own words, and it shows the function,
+// --- Item L48: "What do you want to do?" (ask/askPanel.ts): the person says it in their own words, and it shows the function,
 // where it is, and buttons to use it or see it in the menu. Downloaded when first opened; what is typed goes nowhere.
 let askPanel: import('./ask/askPanel').AskPanel | null = null;
 /** The palettes in the panel, by their English names, if the person has changed them (else the default ones: not asked) */
@@ -7895,7 +7895,7 @@ narrow.addEventListener('change', () => {
 // Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
 
 const GUIDE_STORE = 'leve.guide';
-/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own; item L45:
+/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own; item L48:
  *  `askHint`, how many times the search's button said what it is for) so what the app keeps in the browser stays as the
  *  cookie policy lists it */
 type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1; askHint?: number };

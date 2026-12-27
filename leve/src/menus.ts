@@ -4,7 +4,7 @@
 // A submenu with no room beside its menu (a phone) opens in the menu's place, with a row at the top to go back.
 
 export interface MenuItem {
-  /** Item L45: the entry's code in the menus' data, by which showWay finds it */
+  /** Item L48: the entry's code in the menus' data, by which showWay finds it */
   code?: string;
   /** The title, with & before the letter that runs it from the keyboard. */
   label: string;
@@ -94,7 +94,7 @@ interface Owner {
 }
 
 const open: Popup[] = [];
-/** Item L45: the codes from the first menu opened to the item being shown (showWay) */
+/** Item L48: the codes from the first menu opened to the item being shown (showWay) */
 let way: string[] = [];
 /** Where the mouse was pressed last: a menu that opens under it, still, does not take the item there for the one meant */
 let pressed = { x: -1, y: -1 };
@@ -187,7 +187,7 @@ class Popup {
     this.markWay();
   }
 
-  /** Item L45: marks this menu's item on the way being shown, and gives its place (-1: none) */
+  /** Item L48: marks this menu's item on the way being shown, and gives its place (-1: none) */
   markWay(): number {
     let depth = 0;
     for (let p = this.parent; p; p = p.parent) depth += 1;
@@ -198,7 +198,7 @@ class Popup {
     return at;
   }
 
-  /** Item L45: the menus on the way opened one beside the other, the keyboard on the item; with no room beside (a phone)
+  /** Item L48: the menus on the way opened one beside the other, the keyboard on the item; with no room beside (a phone)
    *  only this one: the marks lead through the others, which open in its place */
   followWay(): void {
     const at = this.markWay();
@@ -459,7 +459,7 @@ export function openMenu(
   else popup.el.focus({ preventScroll: true });
 }
 
-/** Item L45: in the menu just opened, shows the way to an item by the entries' codes: each is marked, and the submenus open. */
+/** Item L48: in the menu just opened, shows the way to an item by the entries' codes: each is marked, and the submenus open. */
 export function showWay(codes: string[]): void {
   way = codes;
   open[0]?.followWay();

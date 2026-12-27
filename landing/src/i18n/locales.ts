@@ -34,7 +34,11 @@ export const PAGES = {
 } as const;
 
 // The guide pages (tasks L40 and L41): one page for one thing people search for. The address is the same in every language.
+// The first three have a plate that works (task L69).
 export const GUIDES = {
+  scan: 'pdf-photo-to-sheet-music',
+  audio: 'audio-to-sheet-music',
+  online: 'write-sheet-music-online',
   mscz: 'open-mscz-file',
   chromebook: 'sheet-music-editor-chromebook',
   tablet: 'sheet-music-editor-ipad-tablet',

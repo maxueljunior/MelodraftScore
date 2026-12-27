@@ -4,7 +4,8 @@
 // name, both only from the fixed lists below: what comes from outside never makes a new name in the file. Everybody
 // counts, also who declined the cookies of the app, because nothing here says who anybody is. Item L38c: what the app
 // refuses alone, before sending (POST /refused), in its own sums (`app_codigos`, `app_formatos`), up to a number a day for
-// each address.
+// each address. Item L43d: of the sendings that did not come whole (`envio`), how each one broke, and what became of the ones
+// sent again by themselves.
 //
 // What goes to the disk (settings.totals.file, in the volume of the feedback, so it outlives an update) is only those
 // numbers. To count each device once, the keyed hashes the limits already use are kept in memory for the day; they are lost
@@ -36,10 +37,17 @@ export function refusal(code) {
 }
 /** Item L38: the codes of the refusals that are `arquivo` (files.mjs and server.mjs); another counts as `outro`. */
 export const FILE_CODES = ['no_file', 'too_many_parts', 'body_too_large', 'unsupported_format', 'mixed_file_types', 'multiple_pdf_files',
-    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine',
+    'too_many_audio_files', 'too_many_images', 'file_too_large', 'audio_file_too_large', 'combined_image_too_large', 'bad_engine', 'bad_instruments', 'bad_times',
     'invalid_file', 'too_many_pages', 'image_too_large', 'too_long'];
+/** Item L43d: how a sending broke (files.mjs's and server.mjs's `why`): nothing in it, no part, a part cut or wrong, fewer bytes
+ *  than its own Content-Length or closed in the middle, a file with another size than the app said, no form at all, too slow. */
+export const UPLOADS = ['vazio', 'sem_partes', 'quebrado', 'cortado', 'tamanho', 'sem_formulario', 'lento'];
+/** Item L43d: the ones sent again: a conversion now, already in the line from the first time (also when the
+ *  browser itself repeated the request), or refused again. */
+export const AGAIN = ['chegou', 'ja_estava', 'recusado'];
 // (in a day, only the ones that happened are kept: most never do)
-const SPARSE = { codigos: [...FILE_CODES, 'outro'], formatos: [...FORMATS, 'outra'], app_codigos: [...APP_CODES, 'outro'], app_formatos: [...FORMATS, 'outra'] };
+const SPARSE = { codigos: [...FILE_CODES, 'outro'], formatos: [...FORMATS, 'outra'], app_codigos: [...APP_CODES, 'outro'], app_formatos: [...FORMATS, 'outra'],
+    envios: [...UPLOADS, 'outro'], reenvios: [...AGAIN, 'outro'] };
 const add = (day, field, name) => {
     const known = SPARSE[field].includes(name) ? name : SPARSE[field].at(-1);
     day[field][known] = (day[field][known] ?? 0) + 1;
@@ -49,7 +57,7 @@ const FAILURE = { timeout: 'tempo', dont_recognize_notes: 'sem_notas' };
 const newDay = () => ({ aparelhos: 0, sem_numero: 0, partidas: 0,
     ...Object.fromEntries(Object.values(KIND).map(k => [k, { comecadas: 0, terminadas: 0, falhas: 0, canceladas: 0 }])),
     motivos: { sem_notas: 0, tempo: 0, erro: 0 }, recusados: { cheio: 0, limite: 0, envio: 0, arquivo: 0, erro: 0 },
-    codigos: {}, formatos: {}, app_codigos: {}, app_formatos: {}, espera: WAITS.map(() => 0), espera_maior_s: 0 });
+    codigos: {}, formatos: {}, app_codigos: {}, app_formatos: {}, envios: {}, reenvios: {}, espera: WAITS.map(() => 0), espera_maior_s: 0 });
 
 // Only the numbers this version knows, whatever the file has.
 function merge(into, from) {
@@ -163,16 +171,22 @@ export class Totals {
         });
     }
 
-    /** `format`: of an unsupported_format, what formatOf said of the name. */
-    refused(code, format) {
+    /** `format`: of an unsupported_format, what formatOf said of the name; `how`: of one that did not come whole, in UPLOADS. */
+    refused(code, format, how) {
         this.count(() => {
             const d = this.of(dayOf(this.now()));
             const why = refusal(code);
             d.recusados[why] += 1;
+            if (why === 'envio') add(d, 'envios', code === 'too_slow' ? 'lento' : how);
             if (why !== 'arquivo') return;
             add(d, 'codigos', code);
             if (code === 'unsupported_format') add(d, 'formatos', format);
         });
+    }
+
+    /** Item L43d: what became of one sent again (AGAIN). */
+    again(end) {
+        this.count(() => add(this.of(dayOf(this.now())), 'reenvios', end));
     }
 
     /** Item L38c: a file the app refused. `key`: the address, hashed, kept for the day only, so that nobody can fill the
