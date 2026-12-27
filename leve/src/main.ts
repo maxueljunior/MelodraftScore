@@ -35,7 +35,7 @@ import { followTextEdit, primeTextEdit, setupTextEdit } from './textEdit';
 import { loadStatusTexts } from './statusTexts';
 import { action, actionTitle, cannotReadText, criticallyCorrupted, engineText, lang, langTag, languageCode, localizeMenus, menuTitle, pick, pickCounted, plain, supportForumUrl, t, translate } from './i18n';
 import type { MenuEntry } from './menuData';
-import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, type MenuItem, type MenuNode } from './menus';
+import { closeMenus, menuButton, MenuBar, menusOpen, onDisabledItem, openMenu, setBackText, showWay, type MenuItem, type MenuNode } from './menus';
 import {
   EMPTY_SELECTION,
   NOT_YET_FORMATS,
@@ -96,6 +96,8 @@ import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import type { GuideSignal } from './guide';
+import { modelAhead } from './ask/askAhead';
+import { askShort, askTitle, HINTS } from './ask/askOpen';
 
 // Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
 // does not come is asked for again here, and said (pieces.ts, notice.ts)
@@ -117,6 +119,7 @@ const statusLine = $('#status');
 const toast = $('#toast');
 const zoomBox = $<HTMLInputElement>('#zoom-level');
 const narrow = matchMedia('(max-width: 1100px)');
+const phone = matchMedia('(max-width: 600px)');
 
 /** Item L11: the guide "Your first score" (guide.ts), once downloaded; what the app does is told to it. */
 let guide: typeof import('./guide') | null = null;
@@ -7216,9 +7219,9 @@ function toNode(entry: MenuEntry): MenuItem {
   if (entry.c === 'menu-workspaces') return { label, sub: workspaceItems };
   if (Array.isArray(entry.sub)) {
     const items = entry.sub;
-    return { label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
+    return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
   }
-  return itemFor(entry.c, label, entry.k, entry.check === 1);
+  return { code: entry.c, ...itemFor(entry.c, label, entry.k, entry.check === 1) };
 }
 
 // The menu bar: its eight titles now, its items when first opened (menuData.ts is downloaded on its own).
@@ -7269,6 +7272,8 @@ function topItems(index: number): MenuNode[] {
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
+    // Item L48: and "What do you want to do?"
+    nodes.splice(at + 1, 0, { label: askTitle(lang), run: () => void openAsk() });
   }
   // Item L10q: the enabled plugins, after Manage plugins…
   if (TOP[index] === 'menuPlugins') nodes.push(...pluginMenuItems(pluginsHost));
@@ -7287,12 +7292,118 @@ for (const [index, button] of menuBar.buttons.entries()) {
 // The playback toolbar's "Playback settings" menu (PlaybackToolBarModel).
 menuButton($('#play-settings'), () => action('playback-settings').title, () => (playbackSettingsData ? toNodes(playbackSettingsData) : []));
 menuButton($('#menu1'), () => t('menu'), (): MenuNode[] => [
-  ...TOP.map((key, index): MenuItem => ({ label: t(key), sub: () => topItems(index) })),
+  ...TOP.map((key, index): MenuItem => ({ code: menuData?.[index].c, label: t(key), sub: () => topItems(index) })),
   // Item L10m: without the status bar (a phone has none), its Concert pitch and zoom list are here, with a score shown
   ...(current && app.dataset.area === 'score' && !$('footer.stat').checkVisibility()
     ? (['sep', commandItem('concert-pitch'), { label: viewModeTitle().replace(/&/g, '&&'), sub: viewModeItems }, { label: t('zoom'), sub: zoomListItems }] as MenuNode[])
     : []),
 ]);
+
+// --- Item L48: "What do you want to do?" (ask/askPanel.ts): the person says it in their own words, and it shows the function,
+// where it is, and buttons to use it or see it in the menu. Downloaded when first opened; what is typed goes nowhere.
+let askPanel: import('./ask/askPanel').AskPanel | null = null;
+/** The palettes in the panel, by their English names, if the person has changed them (else the default ones: not asked) */
+let palettesInPanel: string[] = [];
+/** An action the search shows: from Home, with a score open, the score's own can run (its area opens first) */
+const inScore = <T>(get: () => T): T => {
+  const was = app.dataset.area;
+  if (!current || was === 'score') return get();
+  app.dataset.area = 'score';
+  try {
+    return get();
+  } finally {
+    app.dataset.area = was;
+  }
+};
+/** The search's own words in the languages that have a file of theirs; without one, it speaks Portuguese and English */
+const askOther: Partial<Record<typeof lang, () => Promise<{ default: import('./ask/askCatalog').AskOther }>>> = {
+  es: () => import('./ask/askData.es'),
+  fr: () => import('./ask/askData.fr'),
+  de: () => import('./ask/askData.de'),
+  ja: () => import('./ask/askData.ja'),
+  zh: () => import('./ask/askData.zh'),
+};
+let notAhead = () => {};
+async function openAsk(): Promise<void> {
+  notAhead();
+  if (!askPanel) {
+    const [{ AskPanel }, menus, other] = await first('ask', () => Promise.all([import('./ask/askPanel'), loadMenus(), askOther[lang]?.().then((m) => m.default)]));
+    askPanel ??= new AskPanel({
+      lang,
+      other,
+      menus,
+      title: menuTitle,
+      why: (code) => {
+        const command = COMMANDS[code];
+        if (!command) return t('notYet');
+        return inScore(() => ((command.enabled?.() ?? true) ? '' : (command.why?.() ?? t('notYet'))));
+      },
+      hasScore: () => !!current,
+      hasPalette: (name) => palettesInPanel.includes(name),
+      run: (code, page) => {
+        const command = COMMANDS[code];
+        if (!command) return;
+        // (from Home, an action that only runs with the score shown: the score comes first)
+        if (command.enabled && !command.enabled()) setArea('score');
+        if (page) void showStyleDialog(undefined, page);
+        else command.run();
+      },
+      open: (place, palette) => {
+        if ('guide' in place) void openGuide();
+        else if ('support' in place) openSupport('barra');
+        else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
+        else {
+          setArea('score');
+          if (place.panel === 'palettes') void openPalettes().then((shown) => shown?.reveal(palette));
+          else if (panel !== place.panel) setPanel(place.panel, true);
+        }
+      },
+      showInMenu: (codes) => {
+        const index = menus.findIndex((menu) => menu.c === codes[0]);
+        if (menuBar.el.checkVisibility()) {
+          menuBar.show(index, 'none');
+          showWay(codes.slice(1));
+        } else {
+          $('#menu1').click();
+          showWay(codes);
+        }
+      },
+    });
+  }
+  let changed = false;
+  try {
+    changed = ['leve.paletteTree', 'leve.palettesShown'].some((key) => localStorage.getItem(key));
+  } catch {
+    // (nothing kept)
+  }
+  palettesInPanel = changed ? await import('./palettes').then((m) => m.palettesShown(), () => []) : [];
+  askPanel.open();
+}
+const askOpen = $<HTMLButtonElement>('#ask-open');
+askOpen.querySelector('.ask-full')!.textContent = askOpen.title = askTitle(lang);
+askOpen.querySelector('.ask-short')!.textContent = askShort(lang);
+// (its name has the words shown on a phone too: who speaks to the device says what is written)
+askOpen.setAttribute('aria-label', `${askTitle(lang)} ${askShort(lang)}`);
+askOpen.hidden = false;
+notAhead = modelAhead(lang);
+askOpen.addEventListener('click', () => {
+  keepGuideStore({ askHint: HINTS[lang].length });
+  void openAsk();
+});
+// On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over the guide or a
+// dialog, and, as the guide, not in a browser driven by a test that does not ask for it.
+let hinted = !!navigator.webdriver && !localStorage.getItem('leve.askHintTest');
+view.watch((change) => {
+  if (change.kind !== 'show' || hinted) return;
+  hinted = true;
+  setTimeout(() => {
+    const shown = guideStore().askHint ?? 0;
+    const hint = HINTS[lang][shown];
+    if (!hint || !phone.matches || app.dataset.area !== 'score' || document.querySelector('dialog[open], .guide')) return;
+    keepGuideStore({ askHint: shown + 1 });
+    void import('./ask/askHint').then(({ showHint }) => showHint(askOpen, [askTitle(lang), hint]));
+  }, 1500);
+});
 
 // --- Item L10s: Playback setup and the workspaces (playbackSetup.ts, workspaces.ts, workspacesDialog.ts)
 
@@ -7784,9 +7895,10 @@ narrow.addEventListener('change', () => {
 // Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
 
 const GUIDE_STORE = 'leve.guide';
-/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own,
- *  so what the app keeps in the browser stays as the cookie policy lists it) */
-type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1 };
+/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own; item L48:
+ *  `askHint`, how many times the search's button said what it is for) so what the app keeps in the browser stays as the
+ *  cookie policy lists it */
+type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1; askHint?: number };
 function guideStore(): GuideStore {
   try {
     return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;
