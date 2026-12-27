@@ -1,5 +1,5 @@
-// Mede a busca "O que você quer fazer?" (item L45) nas frases de prova: node tools/leve/busca/mede.mjs [erros] [so-dicionario]
-// Usa o código e o modelo do app (leve/src/ask/, leve/src/models/ask-small.bin). provas.json: [frase, funções aceitas
+// Mede a busca "O que você quer fazer?" (item L45) nas frases de prova: node tools/leve/busca/mede.mjs [es] [erros] [so-dicionario]
+// Usa o código e o modelo do app (leve/src/ask/, leve/src/models/ask-small.bin; com "es", ask-small-es.bin e provas.es.json). provas.json: [frase, funções aceitas
 // ("-" é assunto de fora), prova, língua]; tambem.json: outras respostas que também servem.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -10,12 +10,25 @@ const here = (name) => JSON.parse(readFileSync(join(import.meta.dirname, name), 
 const vite = await createServer({ configFile: false, root: join(root, 'leve'), server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 const get = (path) => vite.ssrLoadModule(`/src/${path}`);
 const [{ MENUS }, { buildCatalog }, { AskWords }, { mix }, { AskModel }] = await Promise.all(['menuData.ts', 'ask/askCatalog.ts', 'ask/askWords.ts', 'ask/askMix.ts', 'ask/askModel.ts'].map(get));
-const words = new AskWords(buildCatalog(MENUS));
-const model = process.argv.includes('so-dicionario') ? null : await AskModel.from(new Blob([readFileSync(join(root, 'leve/src/models/ask-small.bin'))]));
-const also = here('tambem.json');
+const es = process.argv.includes('es');
+const other = es ? (await get('ask/askData.es.ts')).default : undefined;
+const titles = es ? (await get('locales/es.data.ts')).DATA.menus : [];
+/** Os títulos dos menus, na ordem deles (i18n.ts, localizeMenus) */
+const titleOf = new Map();
+const walk = (list) => {
+  for (const entry of list) {
+    if (!entry) continue;
+    titleOf.set(entry, titles[titleOf.size]);
+    if (Array.isArray(entry.sub)) walk(entry.sub);
+  }
+};
+walk(MENUS);
+const words = new AskWords(buildCatalog(MENUS, undefined, other, other && ((entry) => titleOf.get(entry))), other?.words);
+const model = process.argv.includes('so-dicionario') ? null : await AskModel.from(new Blob([readFileSync(join(root, `leve/src/models/ask-small${es ? '-es' : ''}.bin`))]));
+const also = es ? {} : here('tambem.json');
 const groups = {};
 const wrong = [];
-for (const [text, kinds, group] of here('provas.json')) {
+for (const [text, kinds, group] of here(es ? 'provas.es.json' : 'provas.json')) {
   const g = (groups[group] ??= { n: 0, seen: 0, first: 0, sure: 0, sureRight: 0, off: 0, refused: 0 });
   const answer = mix(text, words, words.search(text), model && model.guess(text));
   const ids = answer.found.map((entry) => entry.id);

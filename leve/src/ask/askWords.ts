@@ -21,8 +21,17 @@ const SURE = 0.74;
 const MAYBE = 0.52;
 const LEAD = 0.07;
 
+/** What a language's words need: each one's own, so no language changes the answers of another */
+export interface WordRules {
+  /** Words that do not say what the person wants */
+  empty: Set<string>;
+  /** They say with what or for whom, not what: little weight where the function does not know them */
+  around: Set<string>;
+  deletes: RegExp;
+  /** The part of a word that its other forms have too */
+  stem(word: string): string;
+}
 const set = (text: string) => new Set(text.split(' '));
-/** Words that do not say what the person wants */
 const EMPTY = set(
   'a o as os um uma uns umas de do da dos das em no na nos nas num numa e ou que qual quais com para pra pro por pelo pela ' +
     'ao aos se eu me meu minha meus minhas seu sua voce quero queria preciso gostaria como faco fazer faz posso consigo tem ter ha onde fica cade ' +
@@ -30,7 +39,6 @@ const EMPTY = set(
     'the an of in on at to for and or with my your i me how do does can could is are be it its this that there where want need would like ' +
     'please add put insert write make use what which',
 );
-/** They say with what or for whom, not what: little weight where the function does not know them */
 const AROUND = set(
   'nota notas note notes partitura score musica music piano violao guitarra guitar violino violin flauta flute teclado keyboard ' +
     'aluno alunos aluna student students crianca criancas kids mao hand direita esquerda right left jeito',
@@ -48,12 +56,9 @@ const stem = (word: string): string =>
         .replace(/([^s])s$/, '$1')
         .replace(/(ando|endo|indo|ings?)$/, '')
         .replace(/[aeio]r?$/, '') || word;
+/** Portuguese and English, which the app keeps together */
+const RULES: WordRules = { empty: EMPTY, around: AROUND, deletes: DELETES, stem };
 const parts = (text: string): string[] => fold(text).split(' ').filter(Boolean);
-const useful = (text: string): string[] => {
-  const all = parts(text);
-  const some = all.filter((word) => !EMPTY.has(word));
-  return some.length ? some : all;
-};
 
 /** The edits between two words, neighbours swapped counting as one (Damerau); past `most` it stops */
 function distance(a: string, b: string, most: number): number {
@@ -77,32 +82,6 @@ function distance(a: string, b: string, most: number): number {
 }
 const consonants = (word: string): string => word.replace(/[aeiou]/g, '');
 
-const alikes = new Map<string, number>();
-/** How alike the person's word and the dictionary's are, 0 to 1; `last`: it may still be being typed */
-function alike(said: string, known: string, last: boolean): number {
-  if (said === known) return 1;
-  const key = `${said}|${known}${last ? '|' : ''}`;
-  let v = alikes.get(key);
-  if (v !== undefined) return v;
-  v = 0;
-  if (!/^\d/.test(said) && !/^\d/.test(known)) {
-    if (stem(said) === stem(known) && stem(said).length > 2) v = 0.96;
-    else {
-      const shorter = Math.min(said.length, known.length);
-      const most = shorter >= 8 ? 2 : shorter >= 4 ? 1 : 0;
-      const d = most ? distance(said, known, most) : 9;
-      if (d <= most) v = d === 1 ? 0.88 : 0.76;
-      else if (last && said.length >= 3 && known.startsWith(said)) v = 0.8;
-      // Written without its vowels, as in a message: "numrs"
-      else if (said.length >= 3 && said.length < known.length && said[0] === known[0] && consonants(said).length >= 3 && consonants(said) === consonants(known)) v = 0.8;
-      if (v && said[0] !== known[0]) v -= 0.12;
-    }
-  }
-  if (alikes.size > 200_000) alikes.clear();
-  alikes.set(key, v);
-  return v;
-}
-
 interface Known {
   entry: AskEntry;
   phrases: { text: string; words: string[] }[];
@@ -115,12 +94,16 @@ export class AskWords {
   private readonly known: Known[];
   private readonly weights: Map<string, number>;
   private readonly vocabulary: string[];
+  private readonly alikes = new Map<string, number>();
+  private readonly rules: WordRules;
 
-  constructor(catalog: AskEntry[]) {
+  constructor(catalog: AskEntry[], rules = RULES) {
+    this.rules = rules;
+    const { stem, around } = rules;
     this.known = catalog.map((entry) => {
-      const phrases = entry.phrases.map((text) => ({ text: fold(text), words: useful(text) }));
+      const phrases = entry.phrases.map((text) => ({ text: fold(text), words: this.useful(text) }));
       const times = new Map<string, number>();
-      for (const phrase of phrases) for (const word of new Set(phrase.words.filter((w) => !AROUND.has(w)).map(stem))) times.set(word, (times.get(word) ?? 0) + 1);
+      for (const phrase of phrases) for (const word of new Set(phrase.words.filter((w) => !around.has(w)).map(stem))) times.set(word, (times.get(word) ?? 0) + 1);
       return { entry, phrases, words: new Set(phrases.flatMap((p) => p.words)), core: new Set([...times].filter(([, n]) => n >= 4).map(([word]) => word)) };
     });
     const count = new Map<string, number>();
@@ -132,23 +115,56 @@ export class AskWords {
   }
 
   private weight(word: string): number | null {
-    return this.weights.get(stem(word)) ?? null;
+    return this.weights.get(this.rules.stem(word)) ?? null;
+  }
+
+  /** The words that say something; all of them when none does */
+  private useful(text: string): string[] {
+    const all = parts(text);
+    const some = all.filter((word) => !this.rules.empty.has(word));
+    return some.length ? some : all;
+  }
+
+  /** How alike the person's word and the dictionary's are, 0 to 1; `last`: it may still be being typed */
+  private alike(said: string, known: string, last: boolean): number {
+    if (said === known) return 1;
+    const key = `${said}|${known}${last ? '|' : ''}`;
+    let v = this.alikes.get(key);
+    if (v !== undefined) return v;
+    v = 0;
+    if (!/^\d/.test(said) && !/^\d/.test(known)) {
+      if (this.rules.stem(said) === this.rules.stem(known) && this.rules.stem(said).length > 2) v = 0.96;
+      else {
+        const shorter = Math.min(said.length, known.length);
+        const most = shorter >= 8 ? 2 : shorter >= 4 ? 1 : 0;
+        const d = most ? distance(said, known, most) : 9;
+        if (d <= most) v = d === 1 ? 0.88 : 0.76;
+        else if (last && said.length >= 3 && known.startsWith(said)) v = 0.8;
+        // Written without its vowels, as in a message: "numrs"
+        else if (said.length >= 3 && said.length < known.length && said[0] === known[0] && consonants(said).length >= 3 && consonants(said) === consonants(known)) v = 0.8;
+        if (v && said[0] !== known[0]) v -= 0.12;
+      }
+    }
+    if (this.alikes.size > 200_000) this.alikes.clear();
+    this.alikes.set(key, v);
+    return v;
   }
 
   search(text: string): AskAnswer {
+    const { stem, around } = this.rules;
     const whole = fold(text);
-    const said = useful(text);
+    const said = this.useful(text);
     if (!whole) return { kind: text.trim() ? 'none' : 'empty', found: [] };
     const last = said.length - 1;
     // What each word weighs: as the dictionary's most like it; one nothing is like weighs a lot
     const weights = said.map((word, i) => {
-      if (AROUND.has(word)) return 0.2;
+      if (around.has(word)) return 0.2;
       const own = this.weight(word);
       if (own !== null) return own;
       let best = 0;
       let w = 1.3;
       for (const other of this.vocabulary) {
-        const s = alike(word, other, i === last);
+        const s = this.alike(word, other, i === last);
         if (s > best) {
           best = s;
           w = this.weight(other)!;
@@ -162,17 +178,18 @@ export class AskWords {
         let covered = 0;
         said.forEach((word, i) => {
           let m = 0;
-          for (const other of k.words) m = Math.max(m, alike(word, other, i === last));
+          for (const other of k.words) m = Math.max(m, this.alike(word, other, i === last));
           covered += weights[i] * m;
         });
         covered /= total;
         // Less than half of what was said is known: an answer would be a guess, unless the function's own word is there
-        const core = [...k.core].some((c) => said.some((word) => stem(word) === c || alike(word, c, false) >= 0.88));
+        const core = [...k.core].some((c) => said.some((word) => stem(word) === c || this.alike(word, c, false) >= 0.88));
         let score = core ? SURE : 0;
         if (core || covered >= 0.42) {
           for (const phrase of k.phrases) {
             if (phrase.text === whole || (phrase.words.join(' ') === said.join(' ') && phrase.text === phrase.words.join(' '))) {
-              score = 1.05;
+              // (the very words win over the same useful ones: "save as" is not "save")
+              score = k.phrases.some((p) => p.text === whole) ? 1.1 : 1.05;
               break;
             }
             let c = 0;
@@ -181,7 +198,7 @@ export class AskWords {
               const w = this.weight(other)!;
               s += w;
               let m = 0;
-              said.forEach((word, i) => (m = Math.max(m, alike(word, other, i === last))));
+              said.forEach((word, i) => (m = Math.max(m, this.alike(word, other, i === last))));
               c += w * m;
             }
             score = Math.max(score, (c / s) ** 0.45 * covered ** 0.55);
@@ -194,7 +211,7 @@ export class AskWords {
     const [one, two] = scored;
     const near = scored.filter((x) => !x.entry.cannot);
     if (!one || one.score < MAYBE) return { kind: 'none', found: [] };
-    const deletes = (word: string) => DELETES.test(word);
+    const deletes = (word: string) => this.rules.deletes.test(word);
     // "Delete the finger numbers": it names Fingering, but asks to delete. Both are shown.
     if (said.some(deletes) && said.length > 1 && one.score <= 1 && !one.entry.cannot && !one.k.phrases.some((p) => p.words.some(deletes))) {
       const del = this.known.find((k) => k.entry.id === 'action://notation/delete')?.entry;
@@ -205,7 +222,7 @@ export class AskWords {
     const several = said.length === 1 && one.score <= 1 && this.known.filter((k) => !k.entry.cannot && [...k.words].some((word) => stem(word) === stem(said[0]))).length >= 3;
     if (!several && one.score >= SURE && (one.score - (two?.score ?? 0) >= LEAD || one.score > 1)) {
       const others = near
-        .filter((x) => x.entry !== one.entry && x.score >= MAYBE && said.some((word) => !AROUND.has(word) && [...x.k.words].some((other) => alike(word, other, false) >= 0.95)))
+        .filter((x) => x.entry !== one.entry && x.score >= MAYBE && said.some((word) => !around.has(word) && [...x.k.words].some((other) => this.alike(word, other, false) >= 0.95)))
         .slice(0, 2)
         .map((x) => x.entry);
       return { kind: one.entry.cannot ? 'cannot' : 'sure', found: [one.entry], others };
@@ -217,28 +234,29 @@ export class AskWords {
   /** The function, or what the app does not do, that goes by exactly what was said */
   exact(text: string): AskEntry | undefined {
     const whole = fold(text);
-    return this.known.find((k) => (!k.entry.cannot && (fold(k.entry.name.pt) === whole || fold(k.entry.name.en) === whole)) || k.phrases.some((p) => p.text === whole))?.entry;
+    return this.known.find((k) => (!k.entry.cannot && [k.entry.name.pt, k.entry.name.en, k.entry.name.own ?? ''].some((name) => fold(name) === whole)) || k.phrases.some((p) => p.text === whole))?.entry;
   }
 
   byId(id: string): AskEntry | undefined {
     return this.known.find((k) => k.entry.id === id)?.entry;
   }
-}
 
-/** The item of a function the person named: every word of its name was said, and the longest name wins. */
-export function itemSaid(entry: AskEntry, text: string): AskItem | undefined {
-  const said = new Set(parts(text).map(stem));
-  const size = (item: AskItem) =>
-    Math.max(
-      ...[item.name.pt, item.name.en].map((name) => {
-        const words = useful(name.replace(/\(.*\)/, ''));
-        return words.every((word) => said.has(stem(word))) ? words.length : 0;
-      }),
-    );
-  const [one, two] = (entry.items ?? [])
-    .map((item) => [item, size(item)] as const)
-    .filter(([, n]) => n)
-    .sort((a, b) => b[1] - a[1]);
-  // (two as long: which one was not said)
-  return one && (!two || two[1] < one[1]) ? one[0] : undefined;
+  /** The item of a function the person named: every word of its name was said, and the longest name wins. */
+  itemSaid(entry: AskEntry, text: string): AskItem | undefined {
+    const { stem } = this.rules;
+    const said = new Set(parts(text).map(stem));
+    const size = (item: AskItem) =>
+      Math.max(
+        ...(item.name.own ? [item.name.own] : [item.name.pt, item.name.en]).map((name) => {
+          const words = this.useful(name.replace(/\(.*\)/, ''));
+          return words.every((word) => said.has(stem(word))) ? words.length : 0;
+        }),
+      );
+    const [one, two] = (entry.items ?? [])
+      .map((item) => [item, size(item)] as const)
+      .filter(([, n]) => n)
+      .sort((a, b) => b[1] - a[1]);
+    // (two as long: which one was not said)
+    return one && (!two || two[1] < one[1]) ? one[0] : undefined;
+  }
 }

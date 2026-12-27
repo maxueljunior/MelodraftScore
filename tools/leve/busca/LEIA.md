@@ -10,6 +10,9 @@ frase fala. Ele não escreve nada, não mexe na partitura e roda no aparelho da 
 - **`treino.json`:** as frases que ensinam: `[frase, função, origem]`. A função `nada` é assunto de fora do app.
 - **`provas.json`:** as frases que medem, e que nunca entram no treino: `[frase, funções aceitas, prova, língua]`.
   `tambem.json` tem outras respostas que também servem. As frases foram escritas por IA, não por músicos de verdade.
+- **Em espanhol** a busca é separada, para que ensinar uma língua nunca mude as respostas de outra: as palavras e os textos em
+  `leve/src/ask/askData.es.ts` (só quem usa o app em espanhol baixa), as frases em `treino.es.json` e `provas.es.json`, e um
+  modelo só dela, `leve/src/models/ask-small-es.bin`. As funções, os lugares e os itens são os mesmos de `askData.ts`.
 - **`lin.wat`:** a conta mais pesada, em WebAssembly (`wat2wasm lin.wat`; o resultado está em `askModel.ts`).
 
 ## A cada mudança no app
@@ -19,11 +22,11 @@ acrescentar algo na IA.
 
 | O que mudou no app | O que fazer na busca |
 |---|---|
-| função nova | a seção "Uma função nova no app", abaixo, inteira |
-| nome novo de uma função, menu, paleta ou painel | corrigir em `askData.ts`; o nome antigo fica como outra palavra, porque as pessoas ainda o usam |
+| função nova | a seção "Uma função nova no app", abaixo, inteira, **em cada língua da busca** (hoje português e inglês juntos, e espanhol) |
+| nome novo de uma função, menu, paleta ou painel | corrigir em `askData.ts` e em `askData.es.ts`; o nome antigo fica como outra palavra, porque as pessoas ainda o usam |
 | função em outro lugar | corrigir o caminho, no computador, no tablet e no celular (o caminho do toque é outro) |
 | função que faz algo a mais ou de outro jeito | reler a explicação dela e as frases; se já se pede outra coisa com ela, frases novas e ensinar de novo |
-| função retirada | tirar da lista, de `treino.json` e de `provas.json`, e ensinar de novo |
+| função retirada | tirar das listas (`askData.ts`, `askData.es.ts`), dos `treino*.json` e das `provas*.json`, e ensinar de novo |
 | o app passou a fazer algo que a busca diz que ele não faz (`x-...`) | tirar dali e tratar como função nova |
 | barra de cima, menus ou diálogos das telas pequenas | abrir a busca e apertar "Usar agora" e "Mostrar no menu" em 1600×1000, 820×1180, 390×844 e 844×390 |
 
@@ -56,3 +59,23 @@ python empacota.py <pasta do e5> aluno.pt ../../../leve/src/models/ask-small.bin
 ```
 
 4. Medir, a cada mudança: `node tools/leve/busca/mede.mjs erros`
+
+## Em espanhol, e noutra língua que entrar
+
+A linha da função em `askData.es.ts` (`SAYS`: `id@o que faz@frases`) e, em `NAMES`, os nomes que não são dos menus, iguais aos
+que o app mostra nessa língua: `leveAskPlaces.test.ts` confere. Uma frase que falta faz o teste do espanhol falhar. O modelo
+começa do professor do português e do inglês, que já sabe as funções (sem ele, comece do original, com mais épocas):
+
+```bash
+python ensina.py <pasta do e5> professor-es.pt 6 12 --lingua es --parte professor.pt
+python ensina.py <pasta do e5> aluno-es.pt 12 6 professor-es.pt --lingua es
+pip install wordfreq
+python empacota.py <pasta do e5> aluno-es.pt ../../../leve/src/models/ask-small-es.bin es
+node tools/leve/busca/mede.mjs es erros
+```
+
+O `wordfreq` só escolhe quais pedaços de palavras ficam no modelo: a lista dele não vai no arquivo nem no app.
+
+Para uma língua nova, além do arquivo dela: `askOpen.ts` (o nome da busca, que é o que a faz aparecer), `askModelUrl.ts`, o
+`import` em `openAsk` (`main.ts`) e os testes. Em japonês e chinês, que não separam as palavras com espaço, o dicionário
+(`askFold.ts`, `askWords.ts`) precisa de outra forma de cortar o texto.

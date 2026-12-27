@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs';
 import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
+import spanish from '../../leve/src/ask/askData.es';
 import { ASK_TEXTS } from '../../leve/src/ask/askTexts';
 import { test } from './leveCsp';
 
@@ -166,6 +167,21 @@ test.describe('light version, the search "What do you want to do?"', () => {
     }
   });
 
+  test('opened before the AI came ahead, the search asks for its file, and nothing asks for it again', async () => {
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    const page = await context.newPage();
+    await page.clock.install();
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(request.url()));
+    await page.goto(url);
+    await page.locator('#ask-open').click();
+    await expect.poll(() => asked.filter((line) => line.includes('ask-small')).length).toBe(1);
+    await page.clock.fastForward(21_000);
+    await page.waitForTimeout(500);
+    expect(asked.filter((line) => line.includes('ask-small')).length).toBe(1);
+    await context.close();
+  });
+
   for (const [width, height] of [[390, 844], [820, 1180], [844, 390]]) {
     test(`by touch, ${width}×${height}: the menus lead to the function, one after the other`, async () => {
       const { page, errors } = await start({ viewport: { width, height }, hasTouch: true, isMobile: true }, true);
@@ -237,9 +253,70 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await page.locator('#ask-text').fill('the piano is louder than the voice');
     await expect(name(page)).toHaveText('Mixer');
     await page.context().close();
-    const other = await start({ locale: 'es-ES' });
-    await expect(other.page.locator('#menubar .b').first()).toBeVisible();
-    await expect(other.page.locator('#ask-open')).toBeHidden();
-    await other.page.context().close();
+    for (const locale of ['fr-FR', 'de-DE', 'ja-JP', 'zh-CN']) {
+      const other = await start({ locale });
+      await expect(other.page.locator('#menubar .b').first()).toBeVisible();
+      await expect(other.page.locator('#ask-open')).toBeHidden();
+      await other.page.context().close();
+    }
   });
+
+  test('in Spanish: its own small model, the names the app shows, the menus and the buttons', async () => {
+    const S = spanish.texts;
+    const { page, asked, errors } = await start({ locale: 'es-MX' }, true);
+    await expect(page.locator('#ask-open')).toHaveText(S.title, { useInnerText: true });
+    await open(page, S.modelReady);
+    // (only its model comes, not the one of Portuguese and English)
+    expect(asked.filter((line) => /ask-small/.test(line)).map((line) => /ask-small-es/.test(line))).toEqual([true]);
+    await page.locator('#ask-text').fill('está muy alto para mi voz');
+    await expect(name(page)).toHaveText('Transportar');
+    await expect(page.locator('.ask-path li')).toHaveText(['Herramientas', 'Transportar…']);
+    await page.getByRole('button', { name: S.showInMenu }).click();
+    await expect(page.locator('.mi.way')).toHaveText(/^Transportar/);
+    await page.keyboard.press('Escape');
+    await open(page, S.modelReady);
+    await page.locator('#ask-text').fill('calderón');
+    await expect(page.locator('.ask-path li')).toHaveText(['Paletas', 'Agregar paletas', 'Respiraciones y pausas', 'Calderón']);
+    await page.getByRole('button', { name: S.openPalette }).click();
+    await expect(page.locator('.pal-found')).toHaveText(['Respiraciones y pausas']);
+    await page.keyboard.press('Escape');
+    await open(page, S.modelReady);
+    await page.locator('#ask-text').fill('hazme una canción');
+    await expect(page.locator('#want-dlg h2')).toHaveText(S.cannot);
+    await page.locator('#ask-text').fill('qué hora es');
+    await expect(page.locator('#want-dlg h2')).toHaveText(S.unknown);
+    await page.locator('#ask-text').fill('cada músico con su hoja');
+    await expect(name(page)).toHaveText('Partes');
+    await page.getByRole('button', { name: S.useNow }).click();
+    await expect(page.locator('dialog[open]')).not.toHaveId('want-dlg');
+    expect(asked.filter((line) => /músico|calderón|canción/i.test(decodeURIComponent(line)))).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  for (const [width, height] of [[360, 740], [390, 844], [820, 1180], [844, 390]]) {
+    test(`in Spanish by touch, ${width}×${height}: its button, and the menus lead to the function`, async () => {
+      const S = spanish.texts;
+      const { page, errors } = await start({ locale: 'es-ES', viewport: { width, height }, hasTouch: true, isMobile: true }, true);
+      const button = page.locator('#ask-open');
+      const words = button.locator(width < 600 ? '.ask-short' : '.ask-full');
+      await expect(words).toHaveText(width < 600 ? '¿Cómo hago?' : S.title);
+      expect(await words.evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await page.locator('.head').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      if (width < 600) expect((await page.locator('.head .title-sel').boundingBox())!.width).toBeGreaterThanOrEqual(60);
+      await button.tap();
+      await expect(page.locator('.ask-foot')).toContainText(S.modelReady, { timeout: 60_000 });
+      await page.locator('#ask-text').fill('quinta ascendente');
+      await expect(name(page)).toHaveText('Quinta ascendente');
+      expect(await page.locator('.ask-answer').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      for (const each of await page.locator('#want-dlg button:visible').all()) expect((await each.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+      await page.getByRole('button', { name: S.showInMenu }).tap();
+      const target = page.locator('.mi.way:visible').filter({ hasText: 'Quinta ascendente' });
+      await expect(page.locator('.mi.way:visible').first()).toBeVisible();
+      for (const step of ['Añadir', 'Intervalos']) if (!(await target.count())) await page.locator('.mi.way:visible').filter({ hasText: step }).last().tap();
+      await expect(target).toBeInViewport({ ratio: 0.9 });
+      expect(errors).toEqual([]);
+      await page.context().close();
+    });
+  }
 });

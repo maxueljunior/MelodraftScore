@@ -1,6 +1,5 @@
-// The texts of "What do you want to do?" (item L45), in the two languages it knows. The names of the functions and of the
-// menus are not here: they are the menus' own.
-import type { AskLang } from './askCatalog';
+// The texts of "What do you want to do?" (item L45) in Portuguese and English; another language has them in its own file
+// (askData.es.ts). The names of the functions and of the menus are not here: they are the menus' own.
 import type { Theme } from './askData';
 
 const pt = {
@@ -111,4 +110,5 @@ const en: typeof pt = {
     tela: 'Screen and panels', trocar: 'Move and fix', app: 'Help and app settings', pagina: 'Look of the page', arquivo: 'Open, save and print',
   },
 };
-export const ASK_TEXTS: Record<AskLang, typeof pt> = { pt, en };
+export type AskText = typeof pt;
+export const ASK_TEXTS: Record<'pt' | 'en', AskText> = { pt, en };

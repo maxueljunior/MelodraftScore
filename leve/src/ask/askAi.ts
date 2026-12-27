@@ -1,6 +1,7 @@
 // "What do you want to do?" (item L45): the small model as the panel uses it. Its worker starts when the
 // search opens, always: its file (17 MB, once) is already here where it could come ahead (askAhead.ts), or comes then, and
 // the dictionary answers meanwhile.
+import type { Lang } from '../languages';
 import type { AskQuestion, AskReply } from './ask.worker';
 import type { Guess } from './askMix';
 
@@ -20,9 +21,11 @@ export class AskAi {
   private rest = 0;
   private readonly waiting = new Map<number, (guess: Guess | null) => void>();
   private readonly changed: () => void;
+  private readonly lang: Lang;
   private readonly known = new Map<string, Guess>();
 
-  constructor(changed: () => void) {
+  constructor(lang: Lang, changed: () => void) {
+    this.lang = lang;
     this.changed = changed;
   }
 
@@ -46,7 +49,7 @@ export class AskAi {
     this.stop({ is: 'coming', part: 0 });
     let worker: Worker;
     try {
-      worker = new Worker(new URL('./ask.worker.ts', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./ask.worker.ts', import.meta.url), { type: 'module', name: this.lang });
     } catch {
       this.stop({ is: 'failed' });
       return;

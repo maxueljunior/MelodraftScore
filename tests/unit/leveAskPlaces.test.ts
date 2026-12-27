@@ -10,7 +10,9 @@ import { PROPERTIES } from '../../leve/src/propertiesData';
 import { STYLE_PAGES, STYLE_TEXTS } from '../../leve/src/styleData';
 import { buildCatalog, type AskEntry, type Both } from '../../leve/src/ask/askCatalog';
 import { fold } from '../../leve/src/ask/askFold';
+import spanish from '../../leve/src/ask/askData.es';
 import { paletteOf, PREFERENCES, placeOf, STYLE_PAGE_OF } from '../../leve/src/ask/askPlaces';
+import { LOCALES, titlesIn } from './askTitles';
 
 interface Kept {
   pt: string;
@@ -227,5 +229,55 @@ describe("the search's places", () => {
     expect(placeOf('b-loop:Set loop marker left', [])).toEqual({ command: 'loop-in' });
     expect(placeOf('b-midi:Written pitch', ['Barra de cima'])).toBeNull();
     expect(placeOf('b-midi:Audio & MIDI', ['Editar'])).toEqual({ preferences: 'audio-midi' });
+  });
+});
+
+describe("the search's places in Spanish", () => {
+  it('are the names the app shows in Spanish', () => {
+    const { es } = LOCALES;
+    const shown = new Map<string, Set<string>>();
+    const plain = (text: string) => clean(text.replace(/\s*\(&.\)/, '')).replace(/\s+/g, ' ').trim();
+    const know = (en: string, own: string | undefined) => {
+      if (!own) return;
+      const key = plain(en);
+      shown.set(key, (shown.get(key) ?? new Set()).add(plain(own)));
+    };
+    const title = titlesIn('es');
+    const go = (list: (MenuEntry | 0)[]) => {
+      for (const entry of list) {
+        if (!entry) continue;
+        know(entry.en, title(entry));
+        if (Array.isArray(entry.sub)) go(entry.sub);
+      }
+    };
+    go(MENUS);
+    go(PLAYBACK_SETTINGS);
+    for (const [code, action] of Object.entries(ACTIONS)) know(action.en, es.actions[code]);
+    for (const text of STYLE_TEXTS) know(text.en, text.es);
+    for (const text of Object.values(PROPERTIES) as { en: string; es: string }[]) know(text.en, text.es);
+    for (const page of PREFERENCE_PAGES) know(page.en, es.prefs.pages[page.id]);
+    for (const [key, text] of Object.entries(PREFERENCE_TEXTS)) know(text.en, es.prefs.texts[key]);
+    for (const [en, own] of Object.entries(es.texts)) know(en, own);
+    const seen = new Set<string>();
+    for (const [, key, text] of readFileSync('leve/src/i18n.ts', 'utf8').matchAll(/^ {2}(\w+): '((?:[^'\\]|\\.)*)',$/gm)) {
+      if (!seen.has(key)) know(text, (es.messages as Record<string, string>)[key]);
+      seen.add(key);
+    }
+    for (const line of (JSON.parse(readFileSync('leve/src/locales/palette.es.data.ts', 'utf8').match(/export default ("(?:[^"\\]|\\.)*");/)![1]) as string).split('\n')) {
+      const [, en, own] = line.split('\t');
+      know(en ?? '', own);
+    }
+    const lines = spanish.names.trim().split('\n').map((line) => line.split('=') as [string, string]);
+    expect(new Set(lines.map(([en]) => en)).size).toBe(lines.length);
+    const byHand: string[] = [];
+    const used = new Set(buildCatalog(MENUS).flatMap((e) => [e.name.en, ...[e.path, ...(e.touch ? [e.touch] : []), ...(e.items ?? []).flatMap((i) => (i.path ? [i.path] : []))].flatMap((p) => p.en), ...(e.items ?? []).map((i) => i.name.en)]));
+    for (const [en, own] of lines) {
+      expect(used.has(en) || used.has(`${en}…`), `${en}: not used`).toBe(true);
+      const [ownParts, enParts] = [own.split(/ o | y después /), en.split(/ or | and then /)];
+      const pairs = shown.has(plain(en)) || ownParts.length !== enParts.length ? [[en, own]] : enParts.map((name, i) => [name, ownParts[i]]);
+      for (const [a, b] of pairs) if (!shown.get(plain(a))?.has(plain(b))) byHand.push(`${plain(a)} = ${plain(b)}${shown.has(plain(a)) ? ` (the app: ${[...shown.get(plain(a))!].join(', ')})` : ''}`);
+    }
+    // What is left has no name in the app's data (gestures, drawings, bars, names of the search's own), or says why it is another
+    expect(byHand).toMatchSnapshot();
   });
 });

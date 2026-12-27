@@ -1,25 +1,38 @@
-# Ensina o modelo da busca (item L45): python ensina.py <pasta do multilingual-e5-small> <saida.pt> <epocas> <camadas> [professor.pt]
+# Ensina o modelo da busca (item L45): python ensina.py <pasta do multilingual-e5-small> <saida.pt> <epocas> <camadas> [professor.pt] [--lingua es] [--parte ponto.pt]
 # Usa treino.json: [frase, funcao, origem], e provas.json para medir a cada epoca. Precisa de torch e transformers. Passo a passo: LEIA.md
+# Com --lingua es: usa treino.es.json e provas.es.json; metade das frases em portugues e ingles entra junto, a cada epoca,
+# so para ajudar (a lingua nova aprende com elas). --parte: comeca de um modelo ja ensinado, e nao do original.
 import copy,json,os,random,re,sys,time,unicodedata
 import numpy as np, torch
 from torch import nn
 from transformers import AutoModel, AutoTokenizer
 AQUI=os.path.dirname(os.path.abspath(__file__))
+def opcao(nome):
+    if nome not in sys.argv: return None
+    i=sys.argv.index(nome); v=sys.argv[i+1]; del sys.argv[i:i+2]; return v
+LINGUA,PARTE=opcao('--lingua'),opcao('--parte')
 base,out,epochs,LAYERS=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]); teacher=torch.load(sys.argv[5]) if len(sys.argv)>5 else None
 random.seed(1);torch.manual_seed(1);torch.set_num_threads(4)
 R=json.load(open(AQUI+'/treino.json')); kinds=sorted({r[1] for r in R}); num={k:i for i,k in enumerate(kinds)}
 # (as guardadas: as frases da prova "val", que nunca entram no treino)
 val={p[0] for p in json.load(open(AQUI+'/provas.json')) if p[2]=='val'}; hold=[r for r in R if r[0] in val and r[1]!='nada' and r[2]=='meu']; hs=val; data=[(r[0],r[1]) for r in R if r[0] not in hs]
+SO=set(); outras=[]
+if LINGUA:
+    outras=data; Q=json.load(open(AQUI+f'/treino.{LINGUA}.json')); data=[(r[0],r[1]) for r in Q]; SO={r[0] for r in Q}
+    prova=json.load(open(AQUI+f'/provas.{LINGUA}.json')); assert not SO&{p[0] for p in prova},'uma frase de prova esta no treino'
+    hold=[(p[0],p[1].split()[0]) for p in prova if p[2]=='val' and p[1]!='-']
 PT=['quero ','como faço pra ','como eu ','preciso ','onde fica ','dá pra ','queria ','tem como ','me ajuda a ','como ','onde ','pode ','vou ','eu quero ']
+ES=['quiero ','cómo hago para ','cómo ','necesito ','dónde está ','se puede ','quisiera ','hay forma de ','ayúdame a ','dónde ','puedo ','voy a ','me gustaría ','tengo que ']
 EN=['how do i ','i want to ','i need to ','where is ','can i ','how to ','please ','is there a way to ','let me ','i would like to ']
 en=re.compile(r"\b(the|a|an|to|of|my|on|in|and|for|note|notes|with|this|it|up|over|bar|bars|score|song|make|add|put)\b")
 def rough(t):
-    if random.random()<.35: t=(random.choice(EN if en.search(t.lower()) and not re.search('[ãçáéíóúâêô]',t) else PT))+t
+    es=t in SO
+    if random.random()<.35: t=(random.choice(ES if es else EN if en.search(t.lower()) and not re.search('[ãçáéíóúâêô]',t) else PT))+t
     if random.random()<.5: t=t.lower()
     if random.random()<.3: t=unicodedata.normalize('NFD',t).encode('ascii','ignore').decode() or t
     if random.random()<.2 and len(t)>5:
         i=random.randrange(1,len(t)-2); r=random.random(); t=t[:i]+t[i+1:] if r<.4 else t[:i]+t[i+1]+t[i]+t[i+2:] if r<.8 else t[:i]+t[i]+t[i:]
-    if random.random()<.15: t+=random.choice(['?','.',' por favor' if not en.search(t) else ' please','!'])
+    if random.random()<.15: t+=random.choice(['?','.',' por favor' if es or not en.search(t) else ' please','!'])
     return t
 class Net(nn.Module):
     def __init__(s):
@@ -30,12 +43,13 @@ tk=AutoTokenizer.from_pretrained(base)
 def pieces(ts):
     o=tk(['query: '+t for t in ts],padding=True,truncation=True,max_length=48,return_tensors='pt'); return o['input_ids'],o['attention_mask']
 net=Net()
+if PARTE: net.load_state_dict(torch.load(PARTE)['net'])
 if teacher:
     net.load_state_dict(teacher['net']); knows=copy.deepcopy(net).eval()
 if LAYERS<12: net.m.encoder.layer=net.m.encoder.layer[:LAYERS]
 for p in net.m.embeddings.parameters(): p.requires_grad=False
 many=np.bincount([num[k] for _,k in data],minlength=len(kinds)); w=torch.tensor((many.sum()/len(kinds)/np.maximum(many,1))**.5,dtype=torch.float32)
-CE=nn.CrossEntropyLoss(weight=w,label_smoothing=.05); N=32; steps=epochs*(len(data)//N+1)
+CE=nn.CrossEntropyLoss(weight=w,label_smoothing=.05); N=32; total=len(data)+len(outras)//2; steps=epochs*(total//N+1)
 opt=torch.optim.AdamW([{'params':[p for p in net.m.parameters() if p.requires_grad]},{'params':net.h.parameters()}],weight_decay=.01)
 sch=torch.optim.lr_scheduler.OneCycleLR(opt,[1.2e-4,3e-3],total_steps=steps+2,pct_start=.1); t0=time.time(); step=0
 def ver():
@@ -43,9 +57,9 @@ def ver():
     with torch.no_grad(): r=net(*pieces([h[0] for h in hold])).topk(4,-1).indices
     net.train(); return sum(num[h[1]]==int(a[0]) for h,a in zip(hold,r)),sum(num[h[1]] in a.tolist() for h,a in zip(hold,r))
 for ep in range(epochs):
-    net.train(); random.shuffle(data)
-    for k in range(0,len(data),N):
-        b=data[k:k+N]; step+=1; opt.zero_grad(); ids=pieces([rough(t) for t,_ in b]); y=torch.tensor([num[c] for _,c in b]); o=net(*ids); L=CE(o,y)
+    net.train(); vez=data+random.sample(outras,len(outras)//2); random.shuffle(vez)
+    for k in range(0,len(vez),N):
+        b=vez[k:k+N]; step+=1; opt.zero_grad(); ids=pieces([rough(t) for t,_ in b]); y=torch.tensor([num[c] for _,c in b]); o=net(*ids); L=CE(o,y)
         if teacher:
             with torch.no_grad(): q=knows(*ids)
             L=L+.5*(nn.functional.kl_div((o/2).log_softmax(-1),(q/2).softmax(-1),reduction='none').sum(-1)*4*(q.argmax(-1)==y)).mean()

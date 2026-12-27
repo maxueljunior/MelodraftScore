@@ -5,17 +5,22 @@
 import './ask.css';
 import { fold } from './askFold';
 import { AskAi } from './askAi';
-import { buildCatalog, entryOfItem, type AskEntry, type AskLang, type Both } from './askCatalog';
+import { buildCatalog, entryOfItem, inLang, type AskEntry, type AskLang, type AskOther, type Both } from './askCatalog';
 import { THEMES, type Theme } from './askData';
 import { mix } from './askMix';
 import { paletteOf, placeOf, type AskPlace } from './askPlaces';
-import { ASK_TEXTS } from './askTexts';
-import { AskWords, itemSaid } from './askWords';
+import { ASK_TEXTS, type AskText } from './askTexts';
+import { AskWords } from './askWords';
+import type { Lang } from '../languages';
 import type { MenuEntry } from '../menuData';
 
 export interface AskHost {
-  lang: AskLang;
+  lang: Lang;
+  /** The search in the app's language, when that is not Portuguese or English */
+  other?: AskOther;
   menus: MenuEntry[];
+  /** A menu's title in the app's language */
+  title(entry: MenuEntry): string;
   /** Why an action cannot run now ('' when it can): its reason, in the app's words */
   why(code: string): string;
   hasScore(): boolean;
@@ -60,7 +65,7 @@ const noBottomBar = matchMedia('(max-width: 600px), (min-width: 601px) and (max-
 
 export class AskPanel {
   private readonly host: AskHost;
-  private readonly t: (typeof ASK_TEXTS)[AskLang];
+  private readonly t: AskText;
   private readonly lang: AskLang;
   private readonly catalog: AskEntry[];
   private readonly words: AskWords;
@@ -81,10 +86,11 @@ export class AskPanel {
 
   constructor(host: AskHost) {
     this.host = host;
-    this.lang = host.lang;
-    this.t = ASK_TEXTS[host.lang];
-    this.catalog = buildCatalog(host.menus);
-    this.words = new AskWords(this.catalog);
+    const { other } = host;
+    this.lang = other ? 'own' : host.lang === 'pt' ? 'pt' : 'en';
+    this.t = other?.texts ?? ASK_TEXTS[host.lang === 'pt' ? 'pt' : 'en'];
+    this.catalog = buildCatalog(host.menus, undefined, other, other && ((entry) => host.title(entry)));
+    this.words = new AskWords(this.catalog, other?.words);
     const t = this.t;
     this.input = make('input');
     Object.assign(this.input, { id: 'ask-text', type: 'text', autocomplete: 'off', spellcheck: false, enterKeyHint: 'search', maxLength: 90, placeholder: t.title });
@@ -104,7 +110,7 @@ export class AskPanel {
     this.dialog = make('dialog', 'ask', form, this.answer, this.foot, this.said);
     this.dialog.id = 'want-dlg';
     this.dialog.setAttribute('aria-label', t.title);
-    this.ai = new AskAi(() => this.aiChanged());
+    this.ai = new AskAi(host.lang, () => this.aiChanged());
 
     this.input.addEventListener('input', () => {
       clearTimeout(this.timer);
@@ -190,11 +196,11 @@ export class AskPanel {
       this.input.focus();
     };
     if (kind === 'sure') {
-      const item = itemSaid(found[0], text);
+      const item = this.words.itemSaid(found[0], text);
       const entry = item ? entryOfItem(found[0], item) : found[0];
       this.back = null;
       this.show(entry, { asked: text, others, parent: item ? found[0] : undefined });
-      this.say(t.saidSure(entry.name[this.lang]));
+      this.say(t.saidSure(inLang(entry.name, this.lang)));
       return true;
     }
     this.shown = '';
@@ -209,7 +215,7 @@ export class AskPanel {
     } else if (kind === 'cannot') {
       const help = this.words.byId(found[0].help!)!;
       this.back = again;
-      this.draw(...this.heading(t.cannot, found[0].what[this.lang]), make('h3', '', t.canInstead), make('div', 'ask-ops', this.row(help)), this.themesLink());
+      this.draw(...this.heading(t.cannot, inLang(found[0].what, this.lang)), make('h3', '', t.canInstead), make('div', 'ask-ops', this.row(help)), this.themesLink());
       this.say(t.cannot);
     } else {
       this.themes(text);
@@ -243,7 +249,7 @@ export class AskPanel {
   }
   private way(entry: AskEntry): string[] {
     const place = this.place(entry);
-    const steps = place[this.lang];
+    const steps = inLang(place, this.lang);
     const first = place.pt;
     if (first[0] === '☰') return steps.slice(1);
     // (a palette the person has already added is in the panel)
@@ -272,8 +278,8 @@ export class AskPanel {
     return button(
       'ask-op',
       () => this.show(entry, {}),
-      make('b', '', entry.name[this.lang]),
-      make('span', 'ask-what', entry.what[this.lang]),
+      make('b', '', inLang(entry.name, this.lang)),
+      make('span', 'ask-what', inLang(entry.what, this.lang)),
       make('span', 'ask-trail', this.way(entry).slice(0, -1).join(' › ')),
       icon('chevr'),
     );
@@ -309,7 +315,7 @@ export class AskPanel {
   private show(entry: AskEntry, from: { asked?: string; others?: AskEntry[]; parent?: AskEntry }): void {
     const { asked, others = [], parent } = from;
     const t = this.t;
-    const name = entry.name[this.lang];
+    const name = inLang(entry.name, this.lang);
     const inMenu = entry.menu && entry.whole;
     const lead = !inMenu ? '' : !asked || asked.split(/\s+/).length > 3 ? t.menuName : fold(asked) === fold(name) ? t.menuSame : t.menuCalls(asked);
     const foot = asked === undefined ? null : this.others(others);
@@ -336,7 +342,7 @@ export class AskPanel {
         };
         this.backThemes = false;
         this.show(entryOfItem(entry, item), {});
-      }, item.name[this.lang]),
+      }, inLang(item.name, this.lang)),
     );
     const backButton = asked === undefined && back ? button('ask-link ask-back', back, icon('chevl'), ofTheme ? t.backThemes : t.back) : null;
     const { buttons, note } = this.doing(entry);
@@ -349,14 +355,14 @@ export class AskPanel {
           };
           this.shown = '';
           this.show(parent, {});
-        }, t.seeAll(parent.name[this.lang])),
+        }, t.seeAll(inLang(parent.name, this.lang))),
       );
     }
     this.draw(
       backButton,
       make('h2', 'ask-name', name),
       !!lead && make('p', 'ask-lead', lead),
-      make('p', 'ask-does', entry.what[this.lang]),
+      make('p', 'ask-does', inLang(entry.what, this.lang)),
       make('h3', '', this.byMenuButton(entry) ? t.whereMenu : t.where),
       this.path(entry),
       buttons.length > 0 && make('div', 'ask-do', ...buttons),
@@ -381,7 +387,7 @@ export class AskPanel {
             this.input.focus();
           };
           this.show(entry, {});
-        }, entry.name[this.lang]),
+        }, inLang(entry.name, this.lang)),
       ),
       this.themesLink(),
     );

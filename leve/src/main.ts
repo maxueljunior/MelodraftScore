@@ -7315,12 +7315,16 @@ const inScore = <T>(get: () => T): T => {
     app.dataset.area = was;
   }
 };
+let notAhead = () => {};
 async function openAsk(): Promise<void> {
+  notAhead();
   if (!askPanel) {
-    const [{ AskPanel }, menus] = await first('ask', () => Promise.all([import('./ask/askPanel'), loadMenus()]));
+    const [{ AskPanel }, menus, other] = await first('ask', () => Promise.all([import('./ask/askPanel'), loadMenus(), lang === 'es' ? import('./ask/askData.es').then((m) => m.default) : undefined]));
     askPanel ??= new AskPanel({
-      lang: lang === 'pt' ? 'pt' : 'en',
+      lang,
+      other,
       menus,
+      title: menuTitle,
       why: (code) => {
         const command = COMMANDS[code];
         if (!command) return t('notYet');
@@ -7374,11 +7378,11 @@ if (askTitle(lang)) {
   // (its name has the words shown on a phone too: who speaks to the device says what is written)
   askOpen.setAttribute('aria-label', `${askTitle(lang)} ${askShort(lang)}`);
   askOpen.hidden = false;
+  notAhead = modelAhead(lang);
   askOpen.addEventListener('click', () => {
     keepGuideStore({ askHint: HINTS[lang]!.length });
     void openAsk();
   });
-  modelAhead();
   // On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over the guide or a
   // dialog, and, as the guide, not in a browser driven by a test that does not ask for it.
   let hinted = !!navigator.webdriver && !localStorage.getItem('leve.askHintTest');

@@ -1,10 +1,10 @@
 // "What do you want to do?" (item L45): the small model (askModel.ts) away from the page, so typing stays smooth. It
 // downloads the model's file once, from the app's own address (the browser keeps it: its name has its content's hash), and
 // then answers phrases. No phrase leaves the device: this worker sends nothing but that one download's request.
-import modelUrl from '../models/ask-small.bin?url';
 import { again, fetchOnce } from '../fetchAgain';
 import { AskModel } from './askModel';
 import type { Guess } from './askMix';
+import { modelUrl } from './askModelUrl';
 
 export type AskQuestion = { id: number; text: string };
 export type AskReply =
@@ -35,7 +35,8 @@ async function read(response: Response): Promise<Blob> {
   return new Blob(parts);
 }
 
-const model = again(() => fetchOnce(modelUrl, read)).then((file) => AskModel.from(file));
+// (its name is the app's language: askAi.ts)
+const model = again(() => fetchOnce(modelUrl(self.name), read)).then((file) => AskModel.from(file));
 model.then(
   () => tell({ type: 'ready' }),
   (error: unknown) => tell({ type: 'failed', message: String(error) }),
