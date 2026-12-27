@@ -69,7 +69,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L40e. A publicação do PDF longo [Opus]**: o L43c. O serviço primeiro (imagem nova, sem variável; `/limits` com `"continues":true`), depois `test:linux`, `check:exposed` e o push do app; no site, um PDF nosso de 12 páginas. Acrescentar a novidade à lista do L46 (registro, L43c).
 - [ ] **L23k6. Os outros instrumentos no ritmo novo [Opus, xhigh]**: com o L23k5, na prova nada cai e as barras certas vão de 24% para 64% (em gravações, de 19% para 39%), mas as demos do MuseScore pioram (`coral`, em 9/8, vira 3/4): por isso está desligado. Também a barra do piano tocado por gente, ainda fora do lugar em 7 de 10, e a da voz (registro, L23k5). Pede música nova.
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 (coro e teclado) parecem largas demais, e o caso `Dawn`; provar em música nova (registro, L41); e o tempo que falta, que pula no primeiro trecho (L40c).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
