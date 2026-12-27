@@ -108,6 +108,15 @@ console.log(`${drawn} cells drawn`);
 // Item L10g2: the master tree, which the search filters: the same palettes, each with all its cells, drawn
 const master = json(call('leve_action_palettes', 'number', ['string', 'number'], ['', 1])).palettes;
 if (JSON.stringify(master.map((p) => p.name)) !== JSON.stringify(palettes.map((p) => p.name))) fail("the master tree's palettes are not the default tree's");
+// Item L48: what each palette has, in the panel and under More, which tests/unit/leveAskPlaces.test.ts holds the search's
+// places against (tests/fixtures/palettes/cells.json; its Portuguese names are DEFAULT_PALETTES' above)
+const known = JSON.parse(readFileSync(join(fixtures, 'cells.json'), 'utf8'));
+palettes.forEach((palette, index) => {
+  const own = [...new Set(palette.cells.map((c) => c.name))];
+  const more = [...new Set(master[index].cells.map((c) => c.name))].filter((name) => !own.includes(name));
+  const { shown: inPanel, cells, more: under } = known[palette.name] ?? {};
+  if (JSON.stringify([palette.visible, own, more]) !== JSON.stringify([inPanel, cells, under])) fail(`${palette.name}: cells.json is not the engine's`);
+});
 let masterDrawn = 0;
 master.forEach((palette, index) => {
   const [w, h] = palette.grid;

@@ -58,6 +58,8 @@ const LIGHT = [
   { name: 'PP-OCRv6 small (detection and recognition) and ch_ppocr_mobile_v2.0_cls, the text models of PaddleOCR as RapidOCR converted them to ONNX', license: 'Apache-2.0', note: 'Copyright Baidu and the PaddleOCR rights holders, https://github.com/PaddlePaddle/PaddleOCR. The two PP-OCRv6 models were changed by this project: their weights in 8 bits (tools/leve/conversao/homr_int8.py).', files: ['tools/leve/homr-licenses/rapidocr-MODEL_LICENSES.md'] },
   { name: 'pyclipper 1.4.0 (Pyodide\'s build), with Clipper 6.4.2', license: 'MIT (pyclipper); BSL-1.0 (Clipper)', note: 'Downloaded only to convert a PDF or images on a computer.', files: ['tools/leve/homr-licenses/pyclipper-LICENSE.txt'] },
   { name: 'PDFium (@embedpdf/pdfium 2.15.1, its WebAssembly build)', license: 'BSD-3-Clause and Apache-2.0 (PDFium); MIT (@embedpdf/pdfium)', note: 'Downloaded only to convert a PDF on a computer.', files: ['node_modules/@embedpdf/pdfium/LICENSE.pdfium', 'node_modules/@embedpdf/pdfium/LICENSE'] },
+  // Item L48: the search "What do you want to do?" (leve/src/ask/), downloaded when it is first opened.
+  { name: 'multilingual-e5-small (its weights, taught for the search "What do you want to do?" and made smaller, tools/leve/busca/)', license: 'MIT', note: 'Copyright (c) Microsoft Corporation, https://huggingface.co/intfloat/multilingual-e5-small. It runs on the device.', files: [] },
 ];
 /** Item L23h2: what converts the files sent to Melodraft's conversion service (tools/leve/conversao/servico/), which
  *  runs there and is not downloaded; its source is in this project's repository. */

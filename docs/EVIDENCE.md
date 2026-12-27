@@ -7990,3 +7990,69 @@ r_nova_banda), and classicos in `same size`.
   rhythm 5.1 s > 53.9 s (Beat This! 42.1, librosa 4.5, the rest 7.2); 609 MB in the process there was, 640 MB in Beat This!'s. The whole
   conversion, with the two programs that listen, was not measured again.
 - Not done: the piano played by people (L23k7) and the voice (L23k8). p6_piano (48) and p6_mn_piano (47) were chosen, and nothing heard them.
+
+### L48: the search "What do you want to do?" (2026-12-26)
+
+`node tools/leve/busca/mede.mjs`, the app's own dictionary, model and mix, on phrases that were in no training set. "On screen" is the right
+function among the one to four shown; the phrases were written by AI, not by musicians.
+
+| set | phrases | on screen | first | off-topic refused |
+|---|---|---|---|---|
+| list | 204 | 186 (91%) | 71% | 5 of 6 |
+| C | 95 | 94% | 73% | 9 of 12 |
+| D, written after the model was final | 168 | 95% | 82% | 6 of 10 |
+| val | | 88% | 70% | 36 of 52 |
+
+After the places were checked against the app (2026-12-26; the fermata had counted as right in Articulations) and the model taught again;
+the model before, on the corrected answers: 184 of 204, 87 of 95, 160 of 168. The one now:
+
+| set | phrases | on screen | first | off-topic refused |
+|---|---|---|---|---|
+| list | 204 | 181 (89%) | 70% | 3 of 6 |
+| C | 94 | 87 (93%) | 78% | 10 of 12 |
+| D | 168 | 161 (96%) | 83% | 8 of 10 |
+| val | 193 | 172 (89%) | 67% | 35 of 52 |
+| E, the five new functions | 15 | 14 | 10 | - |
+
+In the first table's D, when only one answer is shown, it is right 98% of the time. 19 answers of the list and of C were accepted after seeing the result;
+without them the two together are 88% on screen, not 92%.
+
+The model: multilingual-e5-small (471 MB), cut to 6 layers and 19,772 word pieces, in 8 bits: `ask-small.bin`, 16,997,467 bytes (16,989,067 the first) with gzip.
+`empacota.py` makes the same bytes again. The TypeScript gives the same answer as the prototype in 739 of 739 phrases.
+
+`measure-app.mjs --play` with `triumph.mscz`: 3.77 MB downloaded to open (325.9 KB of it the app's code), 179 MB after the garbage collection;
+the model's file (17.0 MB) comes 20 s after the page, by itself. On https://teste.notavia.pages.dev, from a cloud machine: the score open in
+some 4 s, the AI ready 1.1 to 1.8 s after the search opens. No phone was measured.
+
+In Spanish (2026-12-27; `node tools/leve/busca/mede.mjs es`), with a model of its own taught from the Portuguese and English teacher: 23,491 word
+pieces, `ask-small-es.bin`, 18,339,606 bytes. "First run" is before any answer was seen; "after", with words added to the dictionary for the misses:
+
+| set | phrases | on screen, first run | after | first (first run) | off-topic refused (first run) |
+|---|---|---|---|---|---|
+| list | 136 | 111 (82%) | 118 (87%) | 66% | 3 of 4 |
+| C | 59 | 55 (93%) | 57 (97%) | 81% | 7 of 12 |
+| D | 95 | 93 (98%) | 94 (99%) | 85% | 5 of 6 |
+| E | 9 | 9 | 9 | 7 | - |
+| val, by the same AI that wrote the training phrases | 129 | 126 (98%) | 127 (98%) | 87% | 10 of 10 |
+
+`ask-small.bin` is the same file, and of 2,057 Portuguese and English phrases one is answered differently ("Salvar como": Save as, not Save).
+On https://teste.notavia.pages.dev, by the browser's own count of bytes: the model's file comes once (16,599 KB), then from the cache.
+
+In French, German, Japanese and Chinese (2026-12-27; `mede.mjs fr`, `de`, `ja`, `zh`), one model each, taught as the Spanish one: `ask-small-fr.bin` 18,067,897
+bytes, `-de` 17,814,865, `-ja` 17,211,815, `-zh` 18,017,473. The same sets, translated. On screen, first run -> after words were added for the misses:
+
+| set | phrases | French | German | Japanese | Chinese |
+|---|---|---|---|---|---|
+| list | 136 | 115 -> 126 | 114 -> 131 | 109 -> 127 | 116 -> 132 |
+| C | 59 | 53 -> 55 | 52 -> 56 | 54 -> 59 | 55 -> 58 |
+| D | 95 | 95 -> 95 | 94 -> 94 | 95 -> 95 | 95 -> 95 |
+| E | 9 | 9 -> 9 | 8 -> 9 | 9 -> 9 | 8 -> 9 |
+| val | 129 | 121 -> 126 | 119 -> 125 | 114 -> 128 | 121 -> 127 |
+| off-topic refused (first run) | 32 | 24 | 22 | 22 | 26 |
+
+German refuses none of the list's 4 off-topic phrases. No native speaker read the phrases or the texts, and traditional Chinese was not measured.
+Of the same 2,057 Portuguese and English phrases five are answered differently, all off the subject ("bread recipe"; and "test"): when the model's
+first guess is "nothing of the app", it now wins over a like word of the dictionary. Of 60 web questions written for this (40 Portuguese, 20 English) 48 are
+refused and 4 come as "the closest in Melodraft" (nothing in the dictionary, the model under 0.4). In the test sets of Portuguese, English, Spanish and French, that
+last case holds 18 of the 28 off-topic phrases still answered with options, and 121 of the 534 where the right function is among them: so they stay on screen.
+Besides, `ask-small.bin` and `ask-small-es.bin` are the same files.

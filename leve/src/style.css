@@ -333,6 +333,38 @@ input {
   padding: 0 9px;
   font-size: calc(13.5px * var(--ui-scale, 1));
 }
+/* Item L48: "What do you want to do?", a box in the band, a button with its icon where the menus are one button */
+.ask-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: min(300px, 24vw);
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--on-jacket-soft);
+  background: var(--jacket-deep);
+  color: var(--on-jacket);
+  font-size: calc(13px * var(--ui-scale, 1));
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.ask-open[hidden] {
+  display: none;
+}
+.ask-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-open .ask-short {
+  display: none;
+}
+.ask-open:hover {
+  background: var(--card);
+  color: var(--ink);
+}
 .cat {
   font-size: calc(11px * var(--ui-scale, 1));
   font-weight: 700;
@@ -1697,6 +1729,14 @@ body.dropping .drop {
 html:is(:lang(ja), :lang(zh)) .m-badge {
   letter-spacing: 0;
 }
+/* Item L48: the way to an item, as the search shows it (menus.ts, showWay) */
+.mi.way:not([aria-disabled='true']) {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.mi.way {
+  font-weight: 700;
+}
 /* A submenu opened in its menu's place (a phone): the first row, with the submenu's title, goes back. */
 .mi.back {
   font-weight: 700;
@@ -2639,6 +2679,20 @@ body.mnemonics .menubar u {
   .t-only {
     display: inline-flex;
   }
+  /* (the line is drawn 5px in: the whole height is for the finger) */
+  .ask-open {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: var(--hit);
+    height: var(--hit);
+    margin: 0 6px;
+    border: 0;
+    border-block: 5px solid transparent;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--on-jacket-soft);
+    font-size: calc(14px * var(--ui-scale, 1));
+    -webkit-tap-highlight-color: transparent;
+  }
   .tool .title-sel {
     display: inline-flex;
   }
@@ -2752,6 +2806,28 @@ body.mnemonics .menubar u {
   .page-chip.p-only {
     display: block;
   }
+  /* The search beside the score's name: a short label. For a moment on the first visits (ask/askHint.ts) the whole one,
+     in the place of the name; nothing over the score. */
+  .app[data-area='score'] .ask-open {
+    flex-shrink: 0;
+    margin-inline: auto 2px;
+    font-weight: 700;
+  }
+  .app[data-area='score'] .head:not([data-ask-hint]) .ask-full {
+    display: none;
+  }
+  .app[data-area='score'] .head:not([data-ask-hint]) .ask-short {
+    display: inline;
+  }
+  .app .head[data-ask-hint] .title-sel[data-has-scores] {
+    display: none;
+  }
+  .app[data-area='home'] .ask-open,
+  .app[data-area='score'] .head[data-ask-hint] .ask-open {
+    flex: 1 1 0;
+    margin-inline-start: 4px;
+    font-weight: 400;
+  }
   .app[data-area='score'],
   .app[data-area='score']:not([data-panel]) {
     grid-template:
@@ -2856,6 +2932,16 @@ body.mnemonics .menubar u {
   .toast,
   .slow-open {
     bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
+  }
+}
+/* A narrow phone: the words say what the search is for, the magnifier alone does not; the score's name needs its room, and
+   the question its last word, "Melodraft" (without it, it reads as a search of the internet) */
+@media (max-width: 374px) {
+  .ask-open {
+    padding: 0 8px;
+  }
+  .ask-open .i {
+    display: none;
   }
 }
 

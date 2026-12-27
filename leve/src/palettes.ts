@@ -157,6 +157,15 @@ export function headsOfTree(xml: string, tr: (name: string) => string): Head[] |
     }));
 }
 
+/** Item L48: the palettes in the panel, by their English names, as kept (load does the same with their translations) */
+export function palettesShown(): string[] {
+  const xml = stored(TREE_STORE);
+  const kept = xml ? headsOfTree(xml, (name) => name) : null;
+  if (kept?.length) return kept.filter((head) => head.visible).map((head) => head.name);
+  const list = loadList(SHOWN_STORE);
+  return DEFAULT_PALETTES.filter(([, visible], index) => list?.includes(index) ?? visible).map(([name]) => name);
+}
+
 /** Item L10g5: an index of the tree after an edit, for the palettes kept open: null for a palette gone */
 type Remap = (index: number) => number | null;
 /** PaletteTreeModel::moveRows: the palette `from` put at `to` */
@@ -1279,6 +1288,29 @@ export class Palettes {
     this.layoutAll();
   }
 
+  /** Item L48: a palette by its English name, opened and in view; one that is not in the panel is searched by its name. False
+   *  when there is no such palette (then the panel alone was shown). */
+  async reveal(name: string): Promise<boolean> {
+    await this.refresh();
+    const title = this.tr(name);
+    if (this.searching) this.endSearch();
+    const shown = this.mainShown().find((s) => this.heads[s.index]?.name === title);
+    if (shown) {
+      this.setExpanded(shown, true);
+      this.focusHeader(shown.index);
+      shown.section.scrollIntoView({ block: 'start' });
+      return true;
+    }
+    if (!DEFAULT_PALETTES.some(([known]) => known === name)) return false;
+    this.sought = title;
+    this.searchField.value = title;
+    this.startSearch();
+    return true;
+  }
+
+  /** What `reveal` searched for: it comes into view, below others that have its name in their signs ("線", the lines) */
+  private sought = '';
+
   get isSearching(): boolean {
     return this.searching;
   }
@@ -1311,6 +1343,7 @@ export class Palettes {
     this.results.hidden = !found.length;
     this.results.replaceChildren(...found.map(({ palette, cells }) => this.resultSection(palette, cells)));
     this.layoutAll();
+    if (text === this.sought) [...this.results.children].find((section) => section.querySelector('.pal-found')!.textContent === text)?.scrollIntoView({ block: 'start' });
   }
 
   /** A palette found: its name (opened while searching: PaletteTree's expanded) and its cells found */

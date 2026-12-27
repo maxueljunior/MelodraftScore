@@ -341,6 +341,10 @@ Below: the libraries, fonts and sounds inside it, then the full text of each lic
   Licence: BSD-3-Clause and Apache-2.0 (PDFium); MIT (@embedpdf/pdfium)
   Downloaded only to convert a PDF on a computer.
 
+* multilingual-e5-small (its weights, taught for the search "What do you want to do?" and made smaller, tools/leve/busca/)
+  Licence: MIT
+  Copyright (c) Microsoft Corporation, https://huggingface.co/intfloat/multilingual-e5-small. It runs on the device.
+
 ==============================================================================
 3. The Emscripten runtime compiled into the program
 ==============================================================================
