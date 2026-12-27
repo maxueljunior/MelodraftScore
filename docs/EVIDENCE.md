@@ -7627,3 +7627,17 @@ The model: multilingual-e5-small (471 MB), cut to 6 layers and 19,772 word piece
 `measure-app.mjs --play` with `triumph.mscz`: 3.77 MB downloaded to open (325.9 KB of it the app's code), 179 MB after the garbage collection;
 the model's file (17.0 MB) comes 20 s after the page, by itself. On https://teste.notavia.pages.dev, from a cloud machine: the score open in
 some 4 s, the AI ready 1.1 to 1.8 s after the search opens. No phone was measured.
+
+In Spanish (2026-12-27; `node tools/leve/busca/mede.mjs es`), with a model of its own taught from the Portuguese and English teacher: 23,491 word
+pieces, `ask-small-es.bin`, 18,339,606 bytes. "First run" is before any answer was seen; "after", with words added to the dictionary for the misses:
+
+| set | phrases | on screen, first run | after | first (first run) | off-topic refused (first run) |
+|---|---|---|---|---|---|
+| list | 136 | 111 (82%) | 118 (87%) | 66% | 3 of 4 |
+| C | 59 | 55 (93%) | 57 (97%) | 81% | 7 of 12 |
+| D | 95 | 93 (98%) | 94 (99%) | 85% | 5 of 6 |
+| E | 9 | 9 | 9 | 7 | - |
+| val, by the same AI that wrote the training phrases | 129 | 126 (98%) | 127 (98%) | 87% | 10 of 10 |
+
+`ask-small.bin` is the same file, and of 2,057 Portuguese and English phrases one is answered differently ("Salvar como": Save as, not Save).
+On https://teste.notavia.pages.dev, by the browser's own count of bytes: the model's file comes once (16,599 KB), then from the cache.

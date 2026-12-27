@@ -9086,6 +9086,19 @@ Itens que o usuário adiou em 2026-12-15: ficam parados até ele pedir. Saíram 
   - Salvar automaticamente está em Salvar e publicar; Cor, em Aparência; ocultar pautas vazias e mover compassos de linha, nas Propriedades; cinco grupos de menu escritos ali não existiam;
   - "Usar agora" em Marcador de repetição e em Áudio e MIDI rodava a ação da função, não a do item; as de Estilo abrem na página certa;
   - no celular, a barra de notas vem depois do lápis, Layout fica em Mais, e o que é da barra de baixo fica no botão do menu.
+- **Em espanhol** (2026-12-27, a primeira parte do L45b; pedido do usuário: as outras línguas sem que o português e o inglês piorem). Uma busca à parte: as palavras, os nomes e os textos em `askData.es.ts` (17 KB, só para quem usa o app em espanhol) e uma IA só dela, `ask-small-es.bin` (18,3 MB). Quem usa outra língua não baixa nada disso. As mesmas 197 funções; os nomes e os caminhos são os que o app mostra em espanhol (conferidos por teste, e cada botão apertado no app aberto).
+
+  | prova em espanhol | certa na tela | depois das palavras que faltavam | assunto de fora recusado |
+  |---|---|---|---|
+  | lista (136 frases) | 82% | 87% | 3 de 4 |
+  | C (59) | 93% | 97% | 7 de 12 |
+  | D (95) | 98% | 99% | 5 de 6 |
+  | E (9) | 9 de 9 | 9 de 9 | - |
+  | val (129) | 98% | 98% | 10 de 10 |
+
+  Valem os números da segunda coluna: os da terceira vieram depois de ver os erros. As frases são traduções das provas em português e outras (val) escritas pela mesma IA que escreveu as do treino: a val é otimista. **Falta** alguém que fale espanhol ler os textos e testar.
+  - **O português e o inglês não mudaram:** o arquivo da IA é o mesmo, byte a byte, e de 2.057 frases só "Salvar como" responde diferente (antes achava Salvar; agora, Salvar como).
+  - **A IA desce uma vez só:** se a busca abre antes dos 20 s, o pedido antecipado é cancelado (`modelAhead`). Medido no endereço de teste: uma descida, e depois o cache.
 - **A IA fica sempre ligada** (pedido do usuário em 2026-12-26: sem o botão "Usar a IA"), e o rodapé diz quem responde: "Quem responde aqui é uma IA. Ela pode errar." Enquanto ela não chega, ou se não abre, ele diz que quem responde é o dicionário.
 - **O que baixa.** O modelo tem 17,0 MB, mais de quatro vezes o que o app baixa para abrir. O usuário pediu que já viesse baixado se fosse leve; então vem antes só onde não pesa (`askAhead.ts`): 20 s depois de a página abrir, em segundo plano, no computador e no celular que diz estar no Wi-Fi. Com dados móveis, rede lenta, economia de dados, ou num aparelho de toque que não diz a conexão (todo iPhone), vem ao abrir a busca. O navegador o guarda por um ano. Fechada a busca, a memória do modelo é devolvida um minuto depois.
 - **Decisões.** Um modelo próprio num arquivo só, com 339 bytes de WebAssembly para a conta pesada, e não o ONNX Runtime (mais uns 3 MB, e mais memória). Em francês, alemão, japonês e chinês não há frases nem provas, e a busca não aparece (L45b). A lista de fora do menu (paletas, painéis, barra de notas, Preferências) é escrita à mão em `askData.ts`, e o teste avisa quando um item dos menus fica sem lugar. O passo a passo da Digitação, que estava no protótipo, não entrou.

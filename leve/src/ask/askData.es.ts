@@ -29,8 +29,8 @@ instrument-change-text@Cambia el instrumento a mitad del pentagrama.@cambiar de 
 part-text@Escribe el nombre de la parte en lo alto de la página.@nombre de la parte;nombre del instrumento arriba
 tempo@Escribe la velocidad de la música: Allegro, o negra igual a 120.@tempo;velocidad de la música;bpm;más rápido;más lento;acelerar la música;allegro;marca de metrónomo;negra igual a 120;tempo de la canción
 add-slur@Une notas distintas, tocadas en un soplo o en una sola arcada.@ligadura de expresión;ligadura de fraseo;ligar notas;arco encima de las notas;legato;frase;unir dos notas;curva sobre las notas
-add-hairpin@Pone el signo de tocar cada vez más fuerte.@crescendo;subir el volumen poco a poco;cada vez más fuerte;regulador;regulador que se abre
-add-hairpin-reverse@Pone el signo de tocar cada vez más suave.@diminuendo;decrescendo;bajar el volumen poco a poco;cada vez más suave;regulador que se cierra
+add-hairpin@Pone el signo de tocar cada vez más fuerte.@crescendo;subir el volumen poco a poco;cada vez más fuerte;regulador;regulador que se abre;creciente;de suave a fuerte;de piano a forte
+add-hairpin-reverse@Pone el signo de tocar cada vez más suave.@diminuendo;decrescendo;bajar el volumen poco a poco;cada vez más suave;regulador que se cierra;decreciente;de fuerte a suave;de forte a piano
 add-8va@Dice que el pasaje suena una octava más arriba de lo escrito.@8va;octava alta;tocar una octava más arriba;octava arriba con línea
 add-8vb@Dice que el pasaje suena una octava más abajo de lo escrito.@8vb;octava baja;tocar una octava más abajo;octava abajo con línea
 add-noteline@Une dos notas con una línea recta.@línea entre notas;línea recta de una nota a otra;línea anclada
@@ -42,11 +42,11 @@ join-measures@Une los compases elegidos en uno solo.@unir compases;juntar compas
 del-empty-measures@Quita los compases vacíos que sobraron al final.@quitar compases vacíos;borrar compases en blanco;sobran compases vacíos;eliminar compases del final
 time-delete@Borra el pasaje y cierra el hueco, con los compases.@eliminar compás;borrar compás;borrar compases;quitar un compás;eliminar rango;suprimir compás
 transpose@Pasa toda la música, o un pasaje, a otra tonalidad.@transportar;transponer;cambiar el tono;cambiar la tonalidad;otra tonalidad;subir el tono;bajar el tono;medio tono arriba;subir un tono;pasar de do mayor a re mayor
-explode@Separa los acordes en una nota para cada instrumento.@expandir;separar las voces del acorde;repartir el acorde;distribuir el acorde entre instrumentos
+explode@Separa los acordes en una nota para cada instrumento.@expandir;separar las voces del acorde;repartir el acorde;distribuir el acorde entre instrumentos;separar soprano y contralto;una voz en cada pentagrama
 implode@Junta varios pentagramas en uno solo.@reducir;juntar pentagramas;reducir a un pentagrama;combinar pentagramas
 reset-groupings@Rehace la agrupación de las corcheas según el compás.@reagrupar ritmos;ordenar las corcheas;agrupar corcheas;arreglar la agrupación
 edit-style@Cambia el aspecto de la partitura: letras, distancias, números de compás.@estilo;aspecto de la partitura;espacio entre pentagramas;distancia entre sistemas
-page-settings@Cambia el tamaño del papel, los márgenes y el tamaño de los pentagramas.@tamaño de la página;hoja a4;tamaño carta;márgenes;hoja horizontal;apaisado;agrandar las notas;notas más grandes;pentagrama más grande;tamaño de la hoja;papel
+page-settings@Cambia el tamaño del papel, los márgenes y el tamaño de los pentagramas.@tamaño de la página;hoja a4;tamaño carta;márgenes;hoja horizontal;apaisado;agrandar las notas;notas más grandes;pentagrama más grande;tamaño de la hoja;papel;borde de la hoja;espacio en los bordes
 measures-per-system@Elige cuántos compases caben en cada línea.@compases por sistema;compases por línea;cuatro compases por línea;compases por renglón
 insert-textframe@Pone un cuadro de texto entre los pentagramas.@cuadro de texto;caja de texto;párrafo;marco de texto;explicación del ejercicio
 file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla
@@ -54,9 +54,9 @@ file-open@Abre una partitura guardada en tu dispositivo.@abrir;abrir archivo;abr
 file-save@Guarda la partitura en tu dispositivo.@guardar;guardar el archivo;grabar la partitura;no perder el trabajo;salvar
 file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
 file-save-a-copy@Guarda una copia y deja la original como está.@guardar una copia;duplicar la partitura;copia del archivo
-file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura
+file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura;convertir en imagen;guardar como imagen
 file-convert-to-score@Lee una foto, un PDF o un audio y escribe la partitura. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura
-print@Imprime la partitura.@imprimir;impresora;pasar al papel;imprimir en papel
+print@Imprime la partitura.@imprimir;impresora;pasar al papel;imprimir en papel;sacar en papel;en papel
 parts@Muestra o crea la hoja de cada instrumento.@partes;partichelas;particellas;partitura de cada instrumento;separar por instrumento;hoja de cada músico;parte individual
 project-properties@Guarda los datos de la obra: título, autor, derechos.@propiedades del proyecto;derechos de autor;copyright;datos de la obra
 action://notation/undo@Vuelve atrás en el último cambio.@deshacer;volver atrás;me equivoqué;ctrl z;cancelar lo que hice
@@ -69,7 +69,7 @@ notation-select-all@Selecciona toda la partitura.@seleccionar todo;marcar todo;t
 find@Va directo a un compás, una página o una marca.@encontrar;ir a;ir al compás;ir a la página;buscar compás
 preference-dialog@Cambia cómo funciona la aplicación: idioma, colores, atajos.@preferencias;configuración;ajustes;opciones
 fullscreen@Usa toda la pantalla del dispositivo.@pantalla completa;pantalla entera
-toggle-mixer@Ajusta el volumen y el sonido de cada instrumento.@mezclador;mixer;volumen de cada instrumento;bajar un instrumento;silenciar un instrumento;mute;subir el volumen de un instrumento;subir el volumen de la guitarra;bajar el volumen del piano;cambiar el sonido
+toggle-mixer@Ajusta el volumen y el sonido de cada instrumento.@mezclador;mixer;volumen de cada instrumento;bajar un instrumento;silenciar un instrumento;mute;subir el volumen de un instrumento;subir el volumen de la guitarra;bajar el volumen del piano;cambiar el sonido;callar un instrumento;callar la flauta
 toggle-piano-keyboard@Abre un teclado de piano para tocar y escribir notas.@teclado de piano;teclas del piano;piano en pantalla;mostrar el piano;abrir el piano
 toggle-instruments@Muestra los instrumentos: añadir, ocultar, cambiar el orden.@diseño;añadir instrumento;agregar instrumento;otro instrumento;quitar instrumento;un pentagrama más;poner una flauta;agregar violín;orden de los instrumentos
 toggle-palettes@Abre las Paletas: claves, armaduras, barras, signos.@paletas;símbolos;signos musicales;dónde están los símbolos
@@ -80,10 +80,10 @@ toggle-selection-filter@Elige qué entra en la selección: solo notas, solo letr
 manage-plugins@Activa y abre los complementos de la aplicación.@complementos;plugins;administrar complementos;extensiones
 online-handbook@Abre el manual en internet.@manual;manual en línea;ayuda
 p-clave@Cambia la clave: de sol, de fa, de do.@clave;claves;clave de fa;clave de sol;clave de do;cambiar la clave
-p-armadura@Pone los sostenidos o bemoles al comienzo del pentagrama.@armadura;armadura de clave;sostenidos al comienzo del pentagrama;bemoles al comienzo del pentagrama
+p-armadura@Pone los sostenidos o bemoles al comienzo del pentagrama.@armadura;armadura de clave;sostenidos al comienzo del pentagrama;bemoles al comienzo del pentagrama;bemol fijo;sostenido fijo;poner los bemoles una sola vez
 p-formula@Cambia el compás: 4/4, 3/4, 6/8.@indicación de compás;cifra de compás;cambiar el compás;compás de 3 por 4;3 por 4;6 por 8;compás de vals
-p-repeticao@Pone los signos de repetición, D.C., coda y las casillas 1 y 2.@repetición;repetir un pasaje;signo de repetición;barras de repetición;casilla 1 y casilla 2;primera y segunda casilla;coda;da capo;segno;volver al comienzo
-p-barra@Cambia la barra: doble, final, de repetición.@barra de compás;doble barra;barra final
+p-repeticao@Pone los signos de repetición, D.C., coda y las casillas 1 y 2.@repetición;repetir un pasaje;signo de repetición;barras de repetición;casilla 1 y casilla 2;primera y segunda casilla;coda;da capo;segno;volver al comienzo;barra con puntitos;dos puntitos en la barra
+p-barra@Cambia la barra: doble, final, de repetición.@barra de compás;doble barra;barra final;raya gruesa del final;se acabó la música
 p-artic@Pone staccato, acento, tenuto, marcato y las arcadas. Los cuatro primeros también están en la barra de notas.@articulación;staccato;picado;puntito encima de la nota;acento;tenuto;marcato;staccatissimo;arco arriba;arco abajo;arcadas
 b-sustenido@Sube la nota medio tono.@sostenido;poner sostenido;numeral en la nota
 b-bemol@Baja la nota medio tono.@bemol;poner bemol
@@ -91,7 +91,7 @@ b-pausa@Escribe un silencio.@silencio;pausa;poner silencio
 b-ponto@Alarga la nota en la mitad de su valor.@puntillo;nota con puntillo;punto al lado de la nota;negra con puntillo
 b-prolongar@Suma dos notas iguales en una sola, más larga.@ligadura de prolongación;ligadura de unión;unir dos notas iguales;prolongar la nota;unir dos notas
 b-tocar@Toca la partitura.@reproducir;tocar;escuchar la partitura;oír;play;dar play
-b-metronomo@Activa el clic del tiempo mientras suena.@metrónomo;clic del tiempo
+b-metronomo@Activa el clic del tiempo mientras suena.@metrónomo;clic del tiempo;marcar el pulso;escuchar el pulso
 x-nuvem@Melodraft no guarda partituras en internet. Se quedan en tu dispositivo.@guardar en la nube;nube;google drive;guardar en internet;copia de seguridad en línea;sincronizar
 x-junto@Dos personas no pueden trabajar en la misma partitura al mismo tiempo.@trabajar con un amigo por internet;editar juntos;colaborar;colaboración;dos personas al mismo tiempo;tiempo real con un amigo
 x-enviar@Melodraft no envía mensajes. Exportas el archivo y lo envías desde tu aplicación.@mandar por whatsapp;whatsapp;enviar por correo;mandar a alguien;compartir;compartir enlace;publicar
@@ -120,7 +120,7 @@ b-visao@Muestra la partitura en páginas o corrida, en horizontal o en vertical.
 b-zoom@Agranda o achica la partitura en la pantalla, sin cambiar el papel.@zoom;agrandar en pantalla;achicar en pantalla;acercar;alejar;página entera en la pantalla;ancho de página
 b-concerto@Muestra los instrumentos transpositores en el sonido real o en el tono escrito.@afinación de concierto;tono de concierto;sonido real;en do;instrumento transpositor
 g-notas@Escribe la nota con su letra: C es do, D es re, E es mi.@nota do;nota re;nota mi;nota fa;nota sol;nota la;nota si;letras de las notas
-g-acorde@Pone otra nota junto a la que ya existe, y forma un acorde.@añadir al acorde;hacer un acorde;notas juntas;dos notas al mismo tiempo;escribir acorde
+g-acorde@Pone otra nota junto a la que ya existe, y forma un acorde.@añadir al acorde;hacer un acorde;notas juntas;dos notas al mismo tiempo;escribir acorde;apilar notas;una nota encima de otra
 g-intervalos@Añade a la nota otra, a la distancia que elijas, hacia arriba o hacia abajo.@intervalos;añadir intervalo;tercera;quinta;sexta;octava;segunda voz en terceras;tercera arriba;intervalo de tercera;doblar en octavas;una octava arriba de la nota;intervalo de octava;armonizar en terceras
 g-quialteras@Pone otro número de notas en el tiempo: 2, 4, 5, 6, 7 y otros.@grupo irregular;grupos irregulares;grupos de valoración especial;grupillos;dosillo;cuatrillo;quintillo;cinquillo;seisillo;septillo;otros grupos irregulares
 g-inserir-compassos@Abre compases nuevos antes o después del pasaje, o al comienzo de la música.@insertar compases;insertar compás antes;insertar compás después;compás al comienzo;compás en el medio;insertar compases en el medio;añadir un compás en el medio
@@ -140,7 +140,7 @@ b-inverter@Pasa la plica, la ligadura o el signo al otro lado.@invertir direcci�
 b-modos@Elige cómo entran las notas: por nombre, por duración, solo el ritmo, cambiando las alturas o en tiempo real.@modos de entrada;entrada por duración;entrada por nombre de nota;solo ritmo;cambiar solo las alturas;tiempo real
 b-loop@Toca el mismo pasaje sin parar.@reproducción en bucle;bucle;loop;tocar en bucle;repetir un pasaje al escuchar;marcas de bucle
 b-rebobinar@Vuelve la reproducción al comienzo.@retroceder;rebobinar;volver al comienzo de la reproducción;tocar desde el principio
-b-velocidade@Toca más lento o más rápido, sin cambiar el tempo escrito.@velocidad;velocidad de reproducción;tocar más lento;tocar más rápido;escuchar más despacio
+b-velocidade@Toca más lento o más rápido, sin cambiar el tempo escrito.@velocidad;velocidad de reproducción;tocar más lento;tocar más rápido;escuchar más despacio;más lento sin desafinar
 b-contagem@Da un compás de clics antes de que empiece la música.@cuenta inicial;cuenta regresiva;contar antes de tocar;compás de entrada;claqueta
 b-midi@Escribe las notas que tocas en un teclado conectado a la computadora.@teclado midi;entrada midi;conectar teclado;teclado controlador;conectar el piano digital
 b-ajustes-tocar@Elige qué suena: repeticiones, acordes y el sonido al editar.@controles de reproducción;tocar repeticiones;tocar los acordes cifrados;sonido al editar;escuchar al editar
@@ -570,7 +570,7 @@ const spanish: AskOther = {
     saidMaybe: (n) => `${n} opciones.`,
     modelReady: 'Aquí responde una IA.',
     modelReadyMore: 'Puede equivocarse. Funciona en este dispositivo: nada de lo que escribes aquí se envía.',
-    modelComing: (part) => (part ? `Descargando la IA (17 MB, solo la primera vez): ${part}%` : 'Abriendo la IA…'),
+    modelComing: (part) => (part ? `Descargando la IA (18 MB, solo la primera vez): ${part}%` : 'Abriendo la IA…'),
     modelComingMore: 'Mientras llega, responde un diccionario.',
     modelFailed: 'La IA no se abrió esta vez.',
     modelFailedMore: 'Está respondiendo un diccionario. Abre la búsqueda de nuevo para intentarlo otra vez.',
