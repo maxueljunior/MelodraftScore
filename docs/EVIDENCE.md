@@ -8270,3 +8270,40 @@ digits are taken for a C; two real C stay as digits, and one cut C written by ha
 
 `homr.zip`: 289,023 to 298,846 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`): `full1_pdf` 59.5 s and 2071 MB at the peak (the
 first, with the 97 MB of models), `short1_pdf` 44.8 s; both with their numbers and the C.
+
+### L35b: the texts of the staffs and the fingerings (2026-12-28)
+
+Our own pages (`textos_make.py`, `textos_draw.mjs`; kinds part, piano, voice, guitar, fingers, none), as a PDF, a photo and a scan. `dev` (seed 42, 36
+files): tuned on. `proof` (5 of each kind, seed 3512, 90 files): read whole once by homr with the rule finished; before and after are the same recorded readings
+put together by both packages. A text is right when its words, measure and side are; a fingering, when its note and number are. "final" is the rule that was
+committed, after `proof` was seen: the period of "sul pont.", a text printed twice in a row given once, and "TempoI".
+
+| set | files | rule | texts right | at the note | false | fingerings right | given | wrong | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| dev | 36 | tuned | 226 of 234 | 220 | 0 | 1162 of 1356 | 1182 | 20 | 97.8 |
+| proof | 90 | before | 0 of 591 | 0 | 0 | 0 of 3465 | 0 | 0 | 97.8 |
+| proof | 90 | **read once** | 547 | 532 | 25 | 2821 | 3011 | 190 | 97.8 |
+| proof | 90 | final | 560 | 545 | 12 | 2821 | 3011 | 190 | 97.8 |
+
+`proof`, read once, by form: PDF 187 of 197 texts (5 false), 1046 of 1155 fingerings (6 wrong); photo 178 (10), 865 (89); scan 182 (10), 910 (95). 160 of
+the 190 wrong are `guitar2_photo` and `guitar2_scan`, where homr adds a measure (notes 30.6 and 34.7, the same before); without these two, 30 of 2824. The
+notes and the measures are the same as before in 90 of 90.
+
+The sets that were there already, final rule against the version before (`cmpn.py`), all but the texts and the fingerings compared. The replay was done
+with the rule read once; the three changes of "final" only touch those three texts:
+
+| set | files | same notes | same bytes | texts | fingerings |
+|---|---|---|---|---|---|
+| L42's 423 pages | 423 | 423 | 272 | 474, in 150 pages | 6, in 1 page |
+| L44's scores and the long PDFs | 137 | 137 | 134 | 9 | 0 |
+| L44b's new parts | 87 | 87 | 69 | 46 | 0 |
+| L42c's three sets | 224 | 224 | 184 | 70 | 4214, in 40 files |
+
+The texts of the 423 were read as a list of the different ones, not page by page. The 6 fingerings are printed ones. In L42c's sets, which have fingerings
+of their own, 3987 of 4789 are right; the wrong ones looked at (4 files) are where homr's measures or octaves are wrong too.
+
+The network of the digits (12,215 weights, int8): 97.9% of the digits right, 86.4% right and sure, 0.04% sure and wrong; 0.35% of what is no digit taken for one.
+
+`homr.zip`: 298,846 to 331,560 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`, one run each, the first visit with the
+97 MB of models), this version against the one before on the same build: a PDF of two pages 128.8 s and 2372 MB at the peak (116.1 s, 2100 MB); a
+photo 89.1 s and 2200 MB (73.2 s, 1820 MB). The notes are the same, and the texts and the fingerings of the second page come out too.

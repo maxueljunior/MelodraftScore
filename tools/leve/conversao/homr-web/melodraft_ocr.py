@@ -1,4 +1,4 @@
-# Item L23m2: the title and the composer in the browser. homr reads them with RapidOCR 3.10.1 (title_detection.py, with
+# Items L23m2 and L35b: the title, the composer and the texts of the staffs in the browser. homr reads them with RapidOCR 3.10.1 (title_detection.py, with
 # the rules of homr_patch.py, the same as on the service); here RapidOCR's own Python code runs in Pyodide, with its
 # default models in 8 bits (homr_int8.py) in onnxruntime-web (onnxruntime.py). What it imports and Pyodide does not have,
 # or is large for the little it is used for, is stood in for below: omegaconf (its settings, read from its config.yaml),
@@ -8,6 +8,7 @@ import logging
 import re
 import sys
 import types
+from collections.abc import Callable
 from concurrent.futures import Future
 
 import numpy as np
@@ -117,33 +118,51 @@ def _reader(models: str) -> object:
     return RapidOCR(params=params)
 
 
-def read_titles(models: str) -> None:
-    """homr's detect_title from here on: read at once (Pyodide has no threads), and only on the first page with music,
-    whose title, and names of the parts (item L23x), are those the score of all the pages gets. A title that cannot be
-    read is no title: the score goes on. The models are let go before the notes are read, which takes far more memory."""
+def _with_reader(models: str, what: str, read: Callable[[], object], nothing: object) -> Future:
+    """What is read with RapidOCR's models, at once (Pyodide has no threads); nothing when it cannot be. The models are
+    let go before the notes are read, which takes far more memory."""
     import homr.main as hm
+    import homr.title_detection as td
+
+    found = nothing
+    try:
+        td._reader = _reader(models)
+        found = read()
+    except Exception as error:  # noqa: BLE001
+        hm.eprint(what, 'could not be read:', repr(error))
+    finally:
+        reader, td._reader = td._reader, None
+        for part in ('text_det', 'text_cls', 'text_rec'):
+            model = getattr(reader, part, None)
+            if model is not None:
+                model.session.session.release()
+    future: Future = Future()
+    future.set_result(found)
+    return future
+
+
+def read_titles(models: str) -> None:
+    """homr's detect_title from here on: only on the first page with music, whose title, and names of the parts (item
+    L23x), are those the score of all the pages gets. And the texts of the staffs (item L35b), on every page."""
+    import cv2
+    import homr.main as hm
+    import homr.printed_texts as pt
     import homr.title_detection as td
 
     read = False
 
     def detect_title(debug: object, top_staff: object, systems: object) -> Future:
         nonlocal read
-        title = ''
-        if not read:
-            read = True
-            try:
-                td._reader = _reader(models)
-                title = td._detect_title_and_names(debug, top_staff, systems)
-            except Exception as error:  # noqa: BLE001
-                hm.eprint('The title could not be read:', repr(error))
-            finally:
-                reader, td._reader = td._reader, None
-                for part in ('text_det', 'text_cls', 'text_rec'):
-                    model = getattr(reader, part, None)
-                    if model is not None:
-                        model.session.session.release()
-        future: Future = Future()
-        future.set_result(title)
-        return future
+        if read:
+            future: Future = Future()
+            future.set_result('')
+            return future
+        read = True
+        return _with_reader(models, 'The title', lambda: td._detect_title_and_names(debug, top_staff, systems), '')
+
+    def read_in_background(image: np.ndarray, staffs: list) -> Future:
+        color = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image
+        return _with_reader(models, 'The texts of the staffs', lambda: pt.read_page(color, td._reader, staffs), [])
 
     hm.detect_title = detect_title
+    hm.read_in_background = read_in_background

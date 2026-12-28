@@ -5,7 +5,8 @@
 # L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; L42's, the
 # measures which do not fill their time, read again; L43c's, the time signature a score goes on in; L44's, the
 # measures left blank in one staff, and the two hands of a piano whose brace can't be seen; L44b's, the rests of many
-# measures; and L42c's, the numbers of a book of exercises and the C of a time signature):
+# measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
+# L35b's, the texts of the staffs and the fingerings):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -4731,6 +4732,1109 @@ RELIEUR_L42C = [
      '    if time.get("symbol"):  # Melodraft L42c\n        attributes["Sign"] = time.get("symbol")\n    for a in get_children_of_type(time, "interchangeable"):\n'),
 ]
 
+# Item L35b (docs/LEVE-REGISTRO.md, L35b): the words over and under the staffs ("rit.", "pizz.", "dolce") and the
+# fingerings were lost. (1) printed_texts.py: every line of text of the page is read by RapidOCR, which reads the title too;
+# only a line whose words are all words of music, read with no doubt, near one staff and not in a row of words that are sung, is
+# a text of the staff; it goes to the note it is over or under. (2) fingerings.py: the digits from 0 to 5 beside, over and under
+# the heads of the notes are read by a small network of ours (tools/leve/conversao/dedos_treino.py; trained on digits drawn with
+# fonts and on what is near the notes of pages without fingerings, none of them sent by a person); they are fingerings if
+# there are enough of them on the page, as tall as each other, and not all the same; the 3 of a triplet, the number of a measure
+# and a piece of a stem are not. What is in doubt is left out. The notes are not changed by any of this.
+MARK_L35B = '# Melodraft L35b'
+
+PRINTED_TEXTS = r'''# Melodraft L35b: the texts of the staffs (docs/LEVE-REGISTRO.md, L35b)
+"""The words printed over and under the staffs, as "rit.", "pizz." or "dolce": each goes to the note it is over or under."""
+
+import copy
+import re
+import unicodedata
+from concurrent.futures import Future
+
+import cv2
+import numpy as np
+from rapidocr import RapidOCR
+
+from homr import title_detection
+from homr.long_rests import _dark
+from homr.model import Staff
+from homr.simple_logging import eprint
+from homr.staffs_together import _is_played, _lean, _place, _Row
+from homr.title_detection import TextBox, _merge_texts
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+SURE = 0.9  # how sure RapidOCR has to be of a line
+FAR = 11.0  # staff spaces a text may be from its staff
+TALL = 0.9, 4.2  # and how tall its line is
+SMALLER = 0.8  # the page on which the lines of text are looked for, of the page
+# What may stand by itself, without accents ("piu" is written "più" below). A line with any other word is left out.
+WORDS = set(
+    """accel lib accelerando affrettando agitato allargando allarg amabile amoroso animando animato animez appassionato appass
+    appoggiato arco archi arpeggio arpeggiato arpegg armonico armonici attacca ausdrucksvoll barre bewegt bisbigliando bouche
+    bravura breit breiter brillante brio brise calando calma calmato calme calmo cantabile cantando cant capo capriccioso
+    cedere cedez cesura chiuso clair coda comodo coperto cresc crescendo cuivre dampfer dampfung deciso decresc decrescendo
+    delicato delicatamente delicatissimo delicatement dim diminuendo diminuer distinto div divisi dolce dolcissimo dolciss dolente doloroso
+    douce doucement doux doppio drammatico dringend durchaus eco echo eilen einfach elargissez energico energique enchainez espress
+    espressivo espressione estinto etwas expressif expressive expressivo express falsetto fermata feroce fine flatterzunge flautando flautato
+    fluido flutter frei frisch frullato fuoco gebunden gedampft gestopft gettato giocoso giusto gliss glissando grave gracioso grandioso grazia grazioso
+    gradually growl gut hammer harm harmonic harmonics harmon hervortretend immer incalzando innig intimo jete joyeux kraftig laissez langsam
+    langsamer largamente larghetto largo lebendig lebhaft legato legatissimo leger legerement leggero leggiero legg leise lent lento licenza liberamente
+    libero libre lointain lontano lugubre luminoso lunga lungo lusingando maestoso maggiore marc marcatissimo marcato marcia markiert marque martellato martele marziale
+    mesto metalico metallico mezza minore misterioso moderato mosso morendo mormorando murmure mutes muted mute muta nachlassend natural naturale nat niente nobile open
+    opt ord ordinario ossia ottava parlando parlato passionato passione pastoso pausa perdendo perdendosi perd pesante piacere piacevole pizz pizzicato
+    play plunger ponticello pont portamento portato precipitando precipitato prestissimo presto pressez quieto rall rallentando rallent rallentir
+    ralentir rapido rapide rasch rasg rasgueado rasgueo recit recitativo retenez retenu rinf rinforzando risoluto rit ritard ritardando ritardato riten ritenuto roll
+    rubato ruhig ruhiger ruvido scherzando scherzoso schnell schneller schwer schwungvoll schwach scorrevole secco segno segue semplice semplicemente sempre senza
+    sereno serrez sfumato silenzio simile sim simply singend slargando slower smorz smorzando soave soft softly soli solo sonore sonoro soprasord sordini
+    sordino sordina sord sostenuto sost sostenendo sotto sourdine sourdines spiccato spicc spirito spiritoso staccato staccatissimo stacc steady stopped straight
+    stretto string stringendo strepitoso stringere strofico subito swing swung tacet tapping tasto tempo teneramente tenero ten tenuto
+    tenute tornando tranquillamente tranquillo tranq tratt trattenuto tratenuto trem tremolo tristamente triste trillo tutte tutti unis unisono unison vamp veloce
+    velato verklingend vibrato vib vif vigoroso vite vivace vivacissimo vivo voce voila volante volti warmly wuchtig zart zogernd zurtuckhalten zuruckhaltend zurnend
+    faster freely broadly gently lightly slowly quickly lively expressively sweetly smoothly boldly brightly tenderly singing marching
+    relaxed detached accented sustained hushed distant flowing majestic mysterious mysteriously playful playfully detache staccate louré loure
+    allegro allegretto allegrissimo adagio adagietto andante andantino vivamente
+    crescente diminuindo apressando apressado cedendo cantado cantando devagar depressa expressivo suave suavemente lentamente ligado destacado
+    abafado abafada alegre dolcemente gracioso livremente rapidamente ritmico ritmado ritmicamente saudoso solene choroso chorosa tranquilamente anima espressione sentimento tenerezza
+    rallentato animando affretando stentando stentato stent sciolto saltando saltato sautille sulla sultasto sulponticello punta talon talone tallone
+    legno mano destra sinistra damped damp choke staccati ondeggiando religioso ringing laisser vibrer""".split()
+)
+# What may be next to those
+BESIDE = set(
+    """ad a al alla allo all agli ai and an as assai au avec ben bene c ce chi colla col coll come con d da dal de degli del della delle di
+    du e ed en et gli g i ii iii iv v vi il im in ins at l la le les lo ma mais meno mehr mit moderate moins molto m d s mg md moto mp mf more much ne nel nella nicht non
+    note o ohne on one op or ou past peu per pesante piu plus pochissimo poco pp prima primo primero punto qualche quasi que
+    sans se sehr sfz si so sopra sord sub sul sur te the to troppo tres tout tous toujours tosto tanto tr un una und une uno very viel volta
+    volte wie with without wenig x zu bit little time times only both each first second third 1st 2nd 3rd 4th way gradually then until end fill fills
+    cue cues cup bucket hat stick sticks brush brushes brushed hand hands left right l r h side rim shot near bridge bow tip frog dal
+    anima animo dolore gusto energia forza tenerezza semplicita espressione sentimento calore delicatezza eleganza sentito
+    ausdruck empfindung ganz halb viel leicht bogen steg griffbrett holz am tempi istesso stesso l'istesso
+    let ring notes repeat optional feel slight laid back half double doppelt voix voce poi piano forte pianissimo fortissimo mezzo
+    ped pedal pedale sentido muito pouco mais menos com sem alma calor ao fim e movimento anterior volta voltar surdina arcos arco corda cordas corde string strings
+    d'arco dell'arco dell nell sull c. g. b f fis cis es as des ges h position pos bass treble""".split()
+)
+# ("f" and the others are the dynamics, which homr reads by itself)
+LOUD = {"p", "pp", "ppp", "f", "ff", "fff", "mf", "mp", "sf", "sfz", "fp", "fz", "sfp", "rfz", "sffz"}
+SHORT = set(  # what is written with a period
+    """accel lib allarg appass arpegg cant cresc decresc dim div dolciss espress express harm legg marc nat opt ord ped perd pizz rall rallent
+    rasg recit rinf rit ritard riten sim smorz sord sost spicc stacc stent string ten tranq tratt trem unis vib""".split()
+)
+ACCENTS = {  # how those read without an accent, or with another one, are written
+    "piu": "più", "bouche": "bouché", "cuivre": "cuivré", "detache": "détaché", "metalico": "metálico", "tres": "très",
+    "legerement": "légèrement", "gedampft": "gedämpft", "dampfer": "Dämpfer", "kraftig": "kräftig", "zogernd": "zögernd",
+    "zuruckhaltend": "zurückhaltend", "energique": "énergique", "cedez": "cédez", "elargissez": "élargissez", "louré": "louré", "jete": "jeté",
+    "martele": "martelé", "leger": "léger", "marque": "marqué", "sautille": "sautillé", "ritmico": "rítmico", "enchainez": "enchaînez",
+}
+MISREAD = {"crese": "cresc", "creso": "cresc", "gresc": "cresc", "ril": "rit", "rall1": "rall"}
+# Whole lines of digits and letters which are texts too
+WHOLE = [
+    r"d\.? ?[cs]\.?( ?al (fine|coda|segno))?( e poi( la)? coda)?", r"(to|al|alla) coda", r"tempo ?(i|l|1|1o|1\u00ba|10|1\u00b0|ii)\.?", r"[ao] ?[23]",
+    r"(1st|2nd|3rd|1a|2a|1\u00aa|2\u00aa)\.? (time|volta|vez)( only)?", r"capo ?[1-9]", r"(tacet|play|solo) (1st|2nd) (time|x)( only)?", r"(1st|2nd) x( only)?",
+    r"(con|senza|sempre|col|with|no|without|sans|avec|ohne|mit) (ped|pedal|pedale)\.?", r"sul [gdaec]", r"div\.? a [2-4]",
+]
+
+
+def _plain(text: str) -> str:
+    text = text.replace("\u2019", "'").replace("\u00df", "ss").lower()
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def _letters(word: str) -> str:
+    """A word with the letters which are read as digits ("so1o", "F1.")."""
+    return word if word.isdigit() else word.replace("1", "l").replace("0", "o")
+
+
+def _word(text: str) -> list[str] | None:
+    """One word as it is to be written, if it is of the music; several, when their spaces were lost ("conmoto"); or None."""
+    start, core, end = re.fullmatch(r"(\W*)(.*?)(\W*)", text, re.DOTALL).groups()  # type: ignore[union-attr]
+    if not core:
+        return []
+    core = _letters(core)
+    plain = _plain(core)
+    known = WORDS | BESIDE
+    if plain in MISREAD:
+        core = plain = MISREAD[plain]
+        end = "." + end
+    if plain in known:
+        words = [core]
+    elif len(plain) >= 7 and len(near := [w for w in WORDS if len(w) == len(plain) and sum(a != b for a, b in zip(w, plain, strict=True)) == 1]) == 1:  # noqa: PLR2004
+        words = [near[0].capitalize() if core[0].isupper() else near[0]]  # (one letter of a long word read as another)
+    else:
+        inside = [w for w in known if len(w) > 2 or w in ("a", "e", "un", "al", "la")]
+        ways: list[list[int] | None] = [[]] + [None] * len(plain)  # the best way to cut it: the fewest words
+        for at in range(1, len(plain) + 1):
+            for word in inside:
+                before = ways[at - len(word)] if len(word) <= at else None
+                if before is not None and plain.endswith(word, 0, at) and (ways[at] is None or len(before) + 1 < len(ways[at] or [])):
+                    ways[at] = [*before, at]
+        cuts = ways[-1]
+        if cuts is None or len(plain) != len(core) or len(cuts) > 3 or not any(plain[a:b] in WORDS and b - a > 3 for a, b in zip([0, *cuts], cuts)):  # noqa: PLR2004
+            return None
+        words = [core[a:b] for a, b in zip([0, *cuts], cuts)]
+    written = []
+    for word in words:
+        plain, accented = _plain(word), ACCENTS.get(_plain(word), "")
+        right = accented or plain
+        if word.lower() not in (plain, right.lower()):  # (an accent where there is none, or another one)
+            word = right.capitalize() if word[0].isupper() else right
+        written.append(word)
+    last = _plain(written[-1])
+    period = "." if end.startswith((".", ",")) and (last in SHORT or len(last) == 1 or last in ("op", "mg", "md", "ms")) else ""
+    written[-1] += period + "".join(c for c in end if c in ")]\"\u201d")
+    written[0] = "".join(c for c in start if c in "([\"\u201c") + written[0]
+    return written
+
+
+def direction(text: str) -> tuple[str, float]:
+    """A line of the page as a text of the staff, and how much of its beginning is left out (of 1); "" when it is none."""
+    text = re.sub(r"[\s\-_\u2010-\u2015\u2022\u00b7\u2026~]+$|\s*\.(\s*\.)+$", "", re.sub(r"(?<=\d)[\u0105\u0103]", "a", text.strip()))
+    text = re.sub(r"(?<=[^\W\d]{2}\.)(?=[^\W\d])", " ", text)  # ("dim.e rit.")
+    whole = _plain(text)
+    if any(re.fullmatch(one, whole) for one in WHOLE):
+        return re.sub(r"(?i)^(tempo) ?(1o|10|1\u00b0|1|l|i)\.?$", "\\1 I", text), 0.0
+    cut = re.split(r"[=\uff1d]|\s[(\[]?[\u2669\u266a\u266b]", text)  # (a metronome mark after the words)
+    if len(cut) > 1:
+        text = re.sub(r"\s*[(\[]?\s*\S{0,2}\s*$", "", cut[0])
+    # (the number of a measure, or a finger, next to it)
+    number = re.match(r"\d+(\s+(?=[^\W\d])|(?=[^\W\d]{2}))(?!(st|nd|rd|th|volt[ae]|times?|x)\b)", text)
+    left = number.end() if number else 0
+    text_only = re.sub(r"\s*\d+$", "", text[left:])
+    words, result = re.findall(r"\S+", text_only), []
+    while words and _plain(words[0]).strip(".,;:<>") in LOUD:
+        left += len(words.pop(0)) + 1
+    for word in words:
+        written = _word(word)
+        if written is None:
+            return "", 0.0
+        result += written
+    # (how loud, after the words; and a letter by itself, which is a flat or a speck)
+    while len(result) > 1 and (_plain(result[-1]).strip(".,;:<>") in LOUD or re.fullmatch(r"[b-hj-z]", _plain(result[-1]).strip("."))):
+        result.pop()
+    plain = [_plain(re.sub(r"\W+", "", word)) for word in result]
+    if plain[:1] == ["to"] and plain[1:2] != ["coda"]:  # ("Tempo" shortened to a T with an o above it)
+        return "", 0.0
+    if plain == ["pont", "a"]:
+        result = ["".join(result)]
+    if plain[-2:] == ["sul", "pont"]:
+        result[-1] = "pont."
+    half = len(plain) // 2
+    if half > 1 and plain[:half] == plain[half:]:  # (the same text twice, one after the other)
+        result = result[:half]
+    if not any(word in WORDS for word in plain) or sum(len(word) for word in plain) < 3 or not "".join(plain).isalnum():  # noqa: PLR2004
+        return "", 0.0
+    if any(re.search(r"\d", word) and not re.fullmatch(r"(1st|2nd|3rd|4th|[1-4])", word) for word in plain):
+        return "", 0.0
+    return " ".join(result), min(0.8, left / max(1, len(text)))
+
+
+def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff]) -> list[TextBox]:
+    """The lines of text near the staffs. They are looked for on the page made smaller, and read as they are: most of what
+    is found on a page of music is no text, and reading it would take longer than all the rest."""
+    small = cv2.resize(image, None, fx=SMALLER, fy=SMALLER, interpolation=cv2.INTER_AREA)
+    try:
+        found = reader(small, use_cls=False, use_rec=False).boxes
+    finally:
+        reader.update_params(use_det=True, use_cls=True, use_rec=True)
+    lines = []
+    for corners in [] if found is None else np.asarray(found, dtype=np.float32) / SMALLER:
+        one = TextBox("", corners)
+        one.tall = float(np.hypot(*(corners[3] - corners[0])))  # type: ignore[attr-defined]  (the line may climb or fall)
+        if one.width >= 0.95 * one.tall and _near_a_staff(one, staffs):  # type: ignore[attr-defined]  # noqa: PLR2004
+            lines.append((one, corners))
+    if not lines:
+        return []
+    read = reader.recognize_txt(reader.crop_text_regions(image, np.stack([corners for _, corners in lines])))
+    for (one, _), text, sure in zip(lines, read.txts or (), read.scores or (), strict=False):
+        one.text, one.sure = text, float(sure)  # type: ignore[attr-defined]
+    return [one for one, _ in lines if one.text.strip()]
+
+
+def _near_a_staff(box: TextBox, staffs: list[Staff]) -> bool:
+    """Whether it is close enough to a staff to be of it, and not on its lines."""
+    x, y, near = float(box.center), float(box.top + box.bottom) / 2, False
+    for staff in staffs:
+        point, unit = min(staff.grid, key=lambda p: abs(p.x - x)), float(staff.average_unit_size)
+        for first in range(0, len(point.y) - 4, 5):
+            top, bottom = float(point.y[first]), float(point.y[first + 4])
+            if top - 0.2 * unit < y < bottom + 0.2 * unit:
+                return False
+            near = near or top - (FAR + 2) * unit < y < bottom + (FAR + 2) * unit
+    return near
+
+
+def read_in_background(image: NDArray, staffs: list[Staff]) -> Future:
+    """The lines of text of the page, read while the notes are (in the thread that reads the title, one after the other)."""
+
+    def read() -> list[TextBox]:
+        if title_detection._reader is None:
+            title_detection.download_ocr_weights()
+        return read_page(cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image, title_detection._reader, staffs)  # noqa: PLR2004
+
+    return title_detection._executor.submit(read)
+
+
+class Lane:
+    """One staff of five lines (each hand of a piano), and where its notes and rests are."""
+
+    def __init__(self, system: int, row: _Row, hand: int):
+        self.system, self.row, self.hand, self.unit = system, row, hand, row.unit
+        grid = [p for p in row.staff.grid if len(p.y) == (10 if row.staff.is_grandstaff else 5)]
+        first = 5 * (hand - 1)
+        self.x = np.array([p.x for p in grid], float)
+        self.tops = np.array([p.y[first] for p in grid], float)
+        self.bottoms = np.array([p.y[first + 4] for p in grid], float)
+        self.played = []  # (where, which symbol), in the order they are played
+        for i, symbol in enumerate(row.symbols):
+            at = _place(row, i) if _is_played(symbol.rhythm) else None
+            if at is not None and (not row.staff.is_grandstaff or ("lower" in symbol.position) == (hand == 2)):  # noqa: PLR2004
+                self.played.append((at, i))
+
+    def top(self, x: float) -> float:
+        return float(np.interp(x, self.x, self.tops))
+
+    def bottom(self, x: float) -> float:
+        return float(np.interp(x, self.x, self.bottoms))
+
+
+def lanes_of(systems: list[list[tuple[Staff, list[EncodedSymbol]]]]) -> list[Lane]:
+    lanes = []
+    for number, system in enumerate(systems):
+        lean = _lean([staff for staff, _ in system]) if system else 0.0
+        for staff, symbols in system:
+            row = _Row(staff, symbols, lean)
+            lanes += [Lane(number, row, hand) for hand in ((1, 2) if staff.is_grandstaff else (1,))]
+    return lanes
+
+
+def _slant(gray: NDArray, box: TextBox) -> float:
+    """How far the letters lean to the right, for each step up: 0 for upright ones."""
+    part = gray[max(0, int(box.top)) : int(box.bottom) + 1, max(0, int(box.left)) : int(box.right) + 1]
+    if min(part.shape) < 6:  # noqa: PLR2004
+        return 0.0
+    ink = (part < (np.percentile(part, 97) + np.percentile(part, 3)) / 2).astype(np.float32)
+    best, result = 0.0, 0.0
+    for lean in np.arange(-0.1, 0.45, 0.05):
+        turned = cv2.warpAffine(ink, np.float32([[1, lean, -lean * len(ink) / 2], [0, 1, 0]]), ink.shape[::-1])
+        sharp = float((turned.sum(0) ** 2).sum())
+        if sharp > best:
+            best, result = sharp, float(lean)
+    return result
+
+
+class PageText:
+    """A text and the symbol it goes with."""
+
+    def __init__(self, text: str, above: bool, lane: Lane, index: int, italic: bool):
+        self.text, self.above, self.lane, self.index, self.italic = text, above, lane, index, italic
+        self.symbol = lane.row.symbols[index]
+
+
+def _its_staff(box: TextBox, lanes: list[Lane]) -> tuple[Lane, bool] | None:
+    """The staff a text is over (True) or under."""
+    x, y = float(box.center), float(box.top + box.bottom) / 2
+    here = [lane for lane in lanes if lane.x[0] - 2 * lane.unit < box.right and box.left < lane.x[-1]]
+    if any(lane.top(x) - 0.2 * lane.unit < y < lane.bottom(x) + 0.2 * lane.unit for lane in here):
+        return None
+    over = max((lane for lane in here if lane.bottom(x) < y), key=lambda lane: lane.bottom(x), default=None)
+    under = min((lane for lane in here if lane.top(x) > y), key=lambda lane: lane.top(x), default=None)
+    down = (under.top(x) - float(box.bottom)) / under.unit if under else 99.0  # (how far the staff under it is)
+    up = (float(box.top) - over.bottom(x)) / over.unit if over else 99.0
+    if min(up, down) > FAR:
+        return None
+    if over and under and over.system == under.system and over.row is under.row:
+        return (under, True) if down < 0.35 * up else (over, False)  # (between the hands of a piano)
+    if down <= up and under:
+        return under, True
+    return (over, False) if over else None
+
+
+def find_texts(lanes: list[Lane], image: NDArray, boxes: list[TextBox], known: str = "") -> list[PageText]:
+    """The texts of the staffs, among all the lines of text of the page. known: the tempo which the score has already."""
+    if not lanes or not boxes:
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    # (what was read in pieces goes together, but for texts which are one each)
+    whole = [box for box in boxes if direction(box.text)[0]]
+    boxes = whole + _merge_texts([copy.copy(box) for box in boxes if not any(box is one for one in whole)])
+    result = []
+    said = _plain(known).split()
+    for box in boxes:
+        text, cut = direction(box.text)
+        if not text or getattr(box, "sure", 0.0) < SURE:
+            continue
+        staff = _its_staff(box, lanes)
+        if staff is None:
+            continue
+        lane, above = staff
+        if not lane.played or not TALL[0] * lane.unit <= getattr(box, "tall", box.height) <= TALL[1] * lane.unit:
+            continue
+        # a line of the words that are sung
+        row = [b for b in boxes if b is not box and abs(b.top + b.bottom - box.top - box.bottom) < 1.2 * max(box.height, lane.unit) and re.search(r"[^\W\d]{2}", b.text)
+               and not direction(b.text)[0] and _its_staff(b, lanes) == staff]
+        if len(row) > 1:
+            continue
+        first = lane.system == 0 and above
+        if first and said and set(said) <= set(_plain(text).split()):
+            said = []
+            continue
+        left = float(box.left) + cut * float(box.width) + 0.6 * lane.unit
+        _, index = min((abs(at - left), i) for at, i in lane.played)
+        result.append(PageText(text, above, lane, index, _slant(gray, box) > 0.12))  # noqa: PLR2004
+    if result:
+        eprint("The texts of the staffs:", [text.text for text in result])
+    return result
+
+
+def put_texts(texts: list[PageText]) -> bool:
+    """Each text goes with its note, for the score to have it there (the note may have been read again since)."""
+    for text in texts:
+        symbols = text.lane.row.symbols
+        symbol = text.symbol
+        if not any(symbol is one for one in symbols):
+            row = _Row(text.lane.row.staff, symbols, text.lane.row.lean)
+            lane = Lane(text.lane.system, row, text.lane.hand)
+            read = getattr(text.lane, "read", None) or {i: x for x, i in text.lane.played}
+            at = read.get(text.index)
+            if at is None or not lane.played:
+                continue
+            symbol = symbols[min((abs(x - at), i) for x, i in lane.played)[1]]
+        if not hasattr(symbol, "melodraft_texts"):
+            symbol.melodraft_texts = []  # type: ignore[attr-defined]
+        said = (text.text, text.lane.hand, text.above, text.italic)
+        if said not in symbol.melodraft_texts:  # type: ignore[attr-defined]
+            symbol.melodraft_texts.append(said)  # type: ignore[attr-defined]
+    return bool(texts)
+
+
+def wordy(boxes: list[TextBox]) -> list[tuple[float, float, float, float]]:
+    """Where the page has words, for a letter not to be taken for the digit of a finger."""
+    return [(b.left, b.top, b.right, b.bottom) for b in boxes if getattr(b, "sure", 0) > 0.8 and re.search(r"[^\W\d_]{3}", b.text)]  # noqa: PLR2004
+'''
+
+FINGERINGS = r'''# Melodraft L35b: the fingerings (docs/LEVE-REGISTRO.md, L35b)
+"""The digits printed beside the notes, over them or under them, which say with which finger each one is played."""
+
+import base64
+import re
+from collections.abc import Sequence
+
+import cv2
+import numpy as np
+
+from homr.long_rests import _dark
+from homr.printed_texts import Lane
+from homr.simple_logging import eprint
+from homr.staffs_together import _is_bar, _Row
+from homr.type_definitions import NDArray
+
+TALL = 0.5, 1.6  # staff spaces: a digit
+SIDE = 24, 20  # pixels of its picture for the network, and how tall the digit is in it
+SURE = 0.75  # how likely a digit has to be
+SURER = 0.93  # and one which is in pieces
+ALIKE = 0.2  # how much taller or shorter than each other they may be
+LEAST = 4  # how many of them there are on a page which has any
+MOST = 0.75  # and how many of those may be the same digit
+GRAIN = 0.05  # and of all that was looked at: in the grain of a photo made too sharp there are digits too
+ROUND = 0.85  # how wide a 0 is, of its height, at the most: the circle of a harmonic is wider
+LETTERS = "CDEFGAB"
+LINES = {"G": 4 * 7 + 4, "F": 3 * 7 + 3, "C": 4 * 7}  # the note on the line of each clef, in steps from C0
+
+
+class Head:
+    """The head of a note which was read, where it is in the picture."""
+
+    def __init__(self, x: float, y: float, index: int, lane: Lane, chord: int):
+        self.x, self.y, self.index, self.lane, self.chord = x, y, index, lane, chord
+
+
+def _likeness(ink: NDArray, unit: float) -> NDArray:
+    """How much each place of the picture is like the middle of a head, filled or hollow: 1 at the most."""
+    half = int(np.ceil(unit))
+    y, x = np.mgrid[-half : half + 1, -half : half + 1] / unit
+    turned = x * 0.94 - y * 0.34, x * 0.34 + y * 0.94
+    away = np.hypot(turned[0] / 0.66, turned[1] / 0.47)
+    inside, around = away <= 1, (away > 1.12) & (away < 1.5) & (np.abs(y) < 0.75)  # noqa: PLR2004
+    core = np.hypot(turned[0] / 0.45, turned[1] / 0.2) <= 1
+    best = None
+    for good, bad in ((inside, around), (inside & (away > 0.75), around | core)):  # noqa: PLR2004
+        kernel = good / good.sum() - 0.6 * bad / bad.sum()
+        found = cv2.filter2D(ink.astype(np.float32), -1, kernel.astype(np.float32), borderType=cv2.BORDER_CONSTANT)
+        best = found if best is None else np.maximum(best, found)
+    return best  # type: ignore[return-value]
+
+
+def heads_of(lane: Lane, ink: NDArray) -> list[Head]:
+    """
+    The heads of the staff's notes: the note says how high its head is, and the picture where, with the notes one after the
+    other from left to right (where homr looked for a note is up to some spaces away from it). ink: without the lines.
+    """
+    symbols, unit = lane.row.symbols, lane.unit
+    at, low = {i: x for x, i in lane.played}, 4 * 7 + 2
+    first, left = max(0, int(lane.tops.min() - 8 * unit)), max(0, int(lane.x[0] - 2 * unit))
+    like = _likeness(ink[first : int(lane.bottoms.max() + 8 * unit), left : int(lane.x[-1] + 2 * unit)], unit)
+    chords: list[list[tuple[int, float, NDArray, NDArray]]] = []  # the notes played together: which symbol, where it was read, its row
+    joined = False
+    for i, symbol in enumerate(symbols):
+        if symbol.rhythm == "chord":
+            joined = True
+            continue
+        if symbol.rhythm.startswith("clef_") and ("lower" in symbol.position) == (lane.hand == 2):  # noqa: PLR2004
+            sign, line = symbol.rhythm[5], symbol.rhythm[6:7]
+            if sign in LINES and line.isdigit():
+                low = LINES[sign] - 2 * (int(line) - 1)
+        together, joined = joined, False
+        if not together:
+            chords.append([])
+        if i not in at or symbol.pitch[:1] not in LETTERS or not symbol.pitch[1:].isdigit() or not symbol.rhythm.startswith("note"):
+            continue
+        steps = 7 * int(symbol.pitch[1:]) + LETTERS.index(symbol.pitch[0]) - low
+        x = np.arange(like.shape[1]) + left
+        tops, bottoms = np.interp(x, lane.x, lane.tops), np.interp(x, lane.x, lane.bottoms)
+        rows = np.round(bottoms - steps * (bottoms - tops) / 8 - first).astype(int)
+        near = max(1, round(0.2 * unit))
+        if rows.min() < near or rows.max() >= len(like) - near:
+            continue
+        chords[-1].append((i, at[i], np.max([like[rows + d, x - left] for d in range(-near, near + 1)], axis=0), rows + first))
+    chords = [chord for chord in chords if chord]
+    # the best way through them: each chord somewhere to the right of the one before, or left out
+    reach = round(1.2 * unit)
+    ways: list[tuple[float, float, int, int]] = [(0.0, -9.0 * unit, -1, -1)]  # how good, where, which chord, after which way
+    for k, chord in enumerate(chords):
+        wide = [cv2.dilate(row[None].astype(np.float32), np.ones((1, 2 * reach + 1)))[0] if len(chord) > 1 else row for _, _, row, _ in chord]
+        score = np.mean(wide, axis=0)
+        score = np.where(np.max([row for _, _, row, _ in chord], axis=0) >= score - 0.1, score, -1)
+        middle = float(np.mean([x for _, x, _, _ in chord]))
+        around = range(max(1, int(middle - left - 14 * unit)), min(len(score) - 1, int(middle - left + 14 * unit)))
+        tops_of = [x for x in around if score[x] > 0.5 and score[x] >= score[max(0, x - reach // 2) : x + reach // 2 + 1].max()]  # noqa: PLR2004
+        new = []
+        for x in tops_of:
+            worth = float(score[x]) - 0.3 - 0.02 * abs(x + left - middle) / unit
+            before = max((j for j in range(len(ways)) if ways[j][1] < x + left - 0.8 * unit), key=lambda j: ways[j][0], default=-1)
+            if before >= 0:
+                new.append((ways[before][0] + worth, float(x + left), k, before))
+        ways += new
+    end = max(range(len(ways)), key=lambda j: ways[j][0])
+    result: list[Head] = []
+    while end > 0:
+        _, x, k, end = ways[end]
+        for i, _, row, high in chords[k]:
+            begin = max(0, int(x - left - reach))
+            here = row[begin : int(x - left + reach) + 1] - 0.05 * np.abs(np.arange(begin, min(len(row), int(x - left + reach) + 1)) - (x - left)) / unit
+            best = int(here.argmax())
+            if here[best] > 0.45:  # noqa: PLR2004
+                hx = best + begin + left
+                result.append(Head(float(hx), float(high[best + begin]), i, lane, k))
+    return result[::-1]
+
+
+def without_lines(dark: NDArray, lane: Lane) -> NDArray:
+    """The ink over, in and under a staff without the staff's lines: what stands on one keeps its strokes across it."""
+    result = dark.copy()
+    height, unit = len(dark), lane.unit
+    columns = np.arange(max(0, int(lane.x[0])), min(dark.shape[1], int(lane.x[-1]) + 1))
+    tops, bottoms = np.interp(columns, lane.x, lane.tops), np.interp(columns, lane.x, lane.bottoms)
+    reach, thick = max(2, round(0.2 * unit)), 0.26 * unit
+    for line in range(5):
+        ys = np.round(tops + (bottoms - tops) * line / 4).astype(int)
+        for x, y in zip(columns, ys, strict=True):
+            here = dark[max(0, y - 2 * reach) : min(height, y + 2 * reach + 1), x]
+            on = np.flatnonzero(here[reach:-reach]) if len(here) > 2 * reach else []
+            if not len(on):
+                continue
+            middle = reach + int(on[np.abs(on - reach).argmin()])
+            first = last = middle
+            while first > 0 and here[first - 1]:
+                first -= 1
+            while last < len(here) - 1 and here[last + 1]:
+                last += 1
+            if last - first + 1 <= thick + 1:
+                result[max(0, y - 2 * reach) + first : max(0, y - 2 * reach) + last + 1, x] = False
+    return result
+
+
+def pieces(lane: Lane, ink: NDArray) -> list[tuple[int, int, int, int]]:
+    """The pieces of ink near a staff which may be digits, parts of one or some together: left, top, width and height."""
+    unit = lane.unit
+    top, bottom = max(0, int(lane.tops.min() - 10 * unit)), int(lane.bottoms.max() + 10 * unit)
+    left = max(0, int(lane.x[0]))
+    part = ink[top:bottom, left : int(lane.x[-1])].astype(np.uint8)
+    whole = cv2.morphologyEx(part, cv2.MORPH_CLOSE, np.ones((3, 1), np.uint8))
+    count, _, stats, _ = cv2.connectedComponentsWithStats(whole, connectivity=8)
+    result = []
+    for x, y, w, h, area in stats[1:count]:
+        if 0.25 * unit <= h <= 4.5 * unit and 0.12 * unit <= w <= 1.5 * unit and area > 0.1 * w * h:  # noqa: PLR2004
+            result.append((int(x) + left, int(y) + top, int(w), int(h)))
+    return result
+
+
+def picture(gray: NDArray, box: tuple[int, int, int, int]) -> NDArray:
+    """A digit as the network knows it: as tall as each other, in the middle, the ink 1 and the paper 0."""
+    x, y, w, h = box
+    high, wide = SIDE
+    tall = high - 4
+    size = tall / h
+    across = np.arange(wide, dtype=np.float32) - (wide - 1) / 2
+    down = np.arange(high, dtype=np.float32) - (high - 1) / 2
+    source = cv2.GaussianBlur(gray[max(0, y - h) : y + 2 * h, max(0, x - 2 * h) : x + w + 2 * h], (0, 0), 0.45 / size) if size < 0.8 else gray[max(0, y - h) : y + 2 * h, max(0, x - 2 * h) : x + w + 2 * h]  # noqa: PLR2004
+    cx, cy = x + (w - 1) / 2 - max(0, x - 2 * h), y + (h - 1) / 2 - max(0, y - h)
+    mapped = cv2.remap(source, np.repeat((across / size + cx).astype(np.float32)[None], high, 0), np.repeat((down / size + cy).astype(np.float32)[:, None], wide, 1),
+                       cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+    inside = mapped[2:-2]
+    paper, ink = float(np.percentile(mapped, 90)), float(np.percentile(inside, 3))
+    return np.clip((paper - mapped) / max(12.0, paper - ink), 0, 1)
+
+
+class Digit:
+    """What may be a digit near a note: which head it goes with, and from which side."""
+
+    def __init__(self, box: tuple[int, int, int, int], side: str, heads: list[Head]):
+        self.box, self.side, self.heads = box, side, heads
+        self.chances: NDArray = np.zeros(7)
+        self.far = 0.0  # staff spaces from the note
+
+    @property
+    def height(self) -> int:
+        return self.box[3]
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return self.box[0] + (self.box[2] - 1) / 2, self.box[1] + (self.box[3] - 1) / 2
+
+    @property
+    def value(self) -> int:
+        return int(self.chances.argmax())
+
+
+def beside_a_note(box: tuple[int, int, int, int], lane: Lane, chords: dict[int, list[Head]], beside: bool) -> Digit | None:
+    """The digit with its note, to the left of the head (beside), or over or under the chord."""
+    unit, (left, top, wide, high) = lane.unit, box
+    x, y = left + (wide - 1) / 2, top + (high - 1) / 2
+    if beside:
+        near = [h for heads in chords.values() for h in heads if 0.55 * unit < h.x - left - wide < 1.9 * unit and abs(h.y - y) < 0.8 * unit]  # noqa: PLR2004
+        return Digit(box, "left", [min(near, key=lambda h: (abs(h.y - y) > 0.4 * unit, h.x - x + abs(h.y - y)))]) if near else None  # noqa: PLR2004
+    best: tuple[float, str, list[Head]] | None = None
+    for heads in chords.values():
+        middle = (min(h.x for h in heads) + max(h.x for h in heads)) / 2
+        away = min(abs(x - middle), min(abs(x - h.x) for h in heads))
+        if away > 0.9 * unit:  # noqa: PLR2004
+            continue
+        high_one, low_one = min(h.y for h in heads), max(h.y for h in heads)
+        for side, far in (("above", high_one - y), ("below", y - low_one)):
+            if 0.9 * unit < far < 9 * unit and (best is None or far + 2 * away < best[0]):  # noqa: PLR2004
+                best = far + 2 * away, side, heads
+    if best is None:
+        return None
+    digit = Digit(box, best[1], best[2])
+    digit.far = best[0] / unit
+    return digit
+
+
+def _alone(box: tuple[int, int, int, int], others: list[tuple[int, int, int, int]]) -> bool:
+    """Whether nothing as tall as it is next to it, as in "12" or "C7", nor a dot after it, as in the "1." of an ending."""
+    left, top, wide, high = box
+    for x, y, w, h in others:
+        gap = max(x - left - wide, left - x - w)
+        shared = min(y + h, top + high) - max(y, top)
+        if (x, y, w, h) == box or gap < -1:
+            continue
+        if h > 0.6 * high and shared > 0.6 * min(h, high) and gap < 0.5 * high and h < 1.7 * high:  # noqa: PLR2004
+            return False
+        if h < 0.35 * high and w < 0.4 * high and x > left and gap < 0.4 * high and abs(y + h - top - high) < 0.15 * high:  # noqa: PLR2004
+            return False
+    return True
+
+
+def straighten(lanes: list[Lane], image: NDArray) -> list[Lane]:
+    """The notes of each staff put where their heads are, and what is between them as far as they were moved."""
+    if not lanes:
+        return lanes
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    dark = _dark(gray, float(np.median([lane.unit for lane in lanes])))
+    for lane in lanes:
+        ink = without_lines(dark, lane)
+        lane.dark, lane.ink, lane.heads = dark, ink, heads_of(lane, ink)  # type: ignore[attr-defined]
+        found = {head.index: head.x for head in lane.heads}  # type: ignore[attr-defined]
+        moved = [(at, found[i] - at) for at, i in lane.played if i in found]
+        if not moved:
+            continue
+        lane.read = dict((i, at) for at, i in lane.played)  # type: ignore[attr-defined]
+        by = np.interp([at for at, _ in lane.played], *np.array(sorted(moved), float).T)
+        lane.played = [(found.get(i, at + float(more)), i) for (at, i), more in zip(lane.played, by, strict=True)]
+    return lanes
+
+
+def found_near(lane: Lane, gray: NDArray, dark: NDArray) -> list[Digit]:
+    """Everything on a staff which stands where a fingering may be, with its picture read."""
+    ink = lane.ink  # type: ignore[attr-defined]
+    chords: dict[int, list[Head]] = {}
+    for head in lane.heads:  # type: ignore[attr-defined]
+        chords.setdefault(head.chord, []).append(head)
+    every = pieces(lane, ink)
+    lane.chords, lane.pieces = chords, every  # type: ignore[attr-defined]
+    boxes = [b for b in every if TALL[0] * lane.unit <= b[3] <= TALL[1] * lane.unit and b[2] <= 1.1 * b[3]]  # noqa: PLR2004
+    result = []
+    for box in boxes:
+        for beside in (True, False):
+            digit = beside_a_note(box, lane, chords, beside)
+            if digit is not None and (beside or _alone(box, boxes)):
+                digit.picture = picture(gray, box)  # type: ignore[attr-defined]
+                digit.lane = lane  # type: ignore[attr-defined]
+                result.append(digit)
+    return result
+
+
+SHAPES = [
+    ((12, 1, 3, 3), 0.0100505),
+    ((12,), 0.0062579),
+    ((24, 12, 3, 3), 0.0173611),
+    ((24,), 0.0024253),
+    ((32, 288), 0.0113623),
+    ((32,), 0.0077218),
+    ((7, 32), 0.0068539),
+    ((7,), 0.0034749),
+]
+WEIGHTS = """
+Fy`es7N;yHydeMw+4c_#9Ug%rR+Z~g@&q~@@zM|Xt2iy{EZN#C2mJLQKq?*=7vvcf@aq&ZO3L&?p~(K^<|g$D9`z&n?jtr97AyV=0zVxIQ}4em@}jKC%>ncTG&@6FI1B^(?ajf}7WNcI>ih~Kf$AkI
+2>1R0_5cC^1O)Q$1^(_20N&ZV-URLP0PVjF3JC=Z5D5eY4EFO1{q_w2?+5$p2mSC10QU0+_WS-
+4^z#t=0RaF70t5f^3H<T|01N~A_x|kg0qy7p1P2@l0{!|36a@eB^#<$p5AOFC`~dU%`1Ae${Q?0F0RI0C2n!n%3jpD>2HM8<=I8<a{rdO&@dO9>`~Maa5&#bm|NZ_41P25I65r+s2n-
+7g0~G}Q0SE>I{{9O5`TF_+0|pHU2J`Om@bdfg0Q&+2><0_!0T}BF3-
+jsY85sNe2=?#y|MLJ1`33|01OoXR8733`EC1;N4b|)O)7;$L@$?V%2MqHH0O0ck@B0eu2?Fx_5Df435Ag%+`Ud|1`TzX$1PBin3=a$u3<VVP_964+{0spT1p58{>hb9b=K}Ee@Y~-
+A^78Zg1?&hD5cvBC0|EC73;@=;^Zm)u8WQCU4i5hV1N;LL`2Ys{1@Z<6`1$t({tWyH5&aJyB?J}_1OWi~0s;yL{SXoO?gI<+00sK~?A_Gk=IzY`69^Xz{s{&N`2hC@2oUn}=-%-
+F`vnF6`}p<;3;+Q71_1y83<4bu?)mfi{T1@x>KE+m0RH<40|*2O{{RRI2mlTH3IO{60|fH)-
+}U?b3J329`ttz!`}qX;5Dftd{{aR7|Nj>a0`~;e?h*gu4D#p+%I^NQ0rBMR2@KZs{s8~}`T_g>0Qva=`1%F^0|Ed50{Q|3|NQ*^0Qma)|N8v;0Q&g&`1<<%{Q&v<0saB}{`&v@{`~m?0Qda+0Q&&`0
+|o#8`2Gj`0si{?{Qv#=00Q{_`vUs^0RZ~;{r>p|0QUd+`~v^}`vv|40tEW||Nj2{1^fU2`}zR;{Qdv{1pEW}`~Cs``~Lz3{R8^~{Qd+3|NZ{~1pfd1{`~^|1pfO0{rds@`}+I>`T+y`0R;v8{s992|
+Ni{_0{j95`~Uz2`~3d_{R8^@`}+d~`~ds`2LcKE2KxE*&jSqk`vdy^{0qg@?dtge(%c6A3=04Y3;+cP{0Q#!_uuvP3lRkP{{;I20|f{J_3;V__x=9~2n-Vn2nhxV^Y-
+`m^y~!!0Rrgj_38Th?#25A0RaI4{Ra>P0{Z|476=#&0RaR1{QUq00R#T}1p)v80sj5}{rmy@|NZ{`0R9F0{Qmy}009C11pog40RaL0`~m>{{`>v_0sQ{``~d#@`vV00{{I600R9900RI31{{H{|0{r
+{^`~d&{{r~;^0Q~{|00I620RjL41P1*I1pEpM0s{j43Ig>80O=Y41Na3O{T%k`_5t$(1M~z41PA*H1Md(B<_ZG<1pWRD0Q%+n8SCs53Hbd81P1^8{{Q;z2n7TO_W1z)?*kVG2MGW40}l=H|N83$(BI
+<a{toK(6Y|{;1@_(m0POt+^$q(A2>t~01qXreG^+Ox?+OO`3*q<#^7{Y(5&Q!F1_byA4-
+NSZ3jYH81Pbu&4fXc<{s!m+`VRvI0sR95{qhI^{sQ;_`uy<q2>9vv0sjIC@%Z=w`1<_<0rd$D=@9JV@%;b&{0Rc~2nq!R0{#951pWc-
+^6&HK(b&%N{ty285C!}X0}1>B{qzn7`U?yI2?PWY2Lk^D{qg(c@%ZQq0tf>G1p^BF1Nrs-^6vWc-39mi`u+a__V)n<2m|~56aD-
+I{Pg|>2o(|&`1lYD0}u2D{QCUs1_$^A3<KTpyYKeU1q%oM1rF)=9PsQF0r~9&5B~xO2mbm02?p@_|NPGY7Y_gCAPN5k2<`s>=lufv{{RRQ1nC9{|NZU@0SN}>`tUa&>+$LT+20NS{wC(^<_`GN{RtW
+W1_J5&>H!M;{Qvy?{s{aS^xyj9^6vr??+F3-_74gE3JCQC|LN@M`vMOQ1PlE0{R0CK=nDYh4EE{)2>SmA{rU<I{{-~;@#pB-+wcPx|NaE>>*oUg-tPVN6Al&P^9mLT4-
+^sy3HJF0{|OEK1rY`N2?hBN1Mt=T1MmU|?eYWt4gUrR1_cQR7zqIf`}`09_Z0j41O5FA0RH#=1n&h2=>HM<0R{R11q1*C0{Hm*0{Qy)?HB3y1o96601Ed10{a02{P_3=?eqBY_~-
+5g_x<_}`|=F(`U?pJ2?PiP`~DvA^c?2@4&D9e^a}O;1OxsF0|EX7`~MOD1_lWa3<CfM1P1K(2J!U|?*a%72nG!b2?_rU{_yno=l1&O{1OKB2><E~@ALud1nu$&_x%Lu_Vwid1pNXH0|EX63GxB)-
+uL+i`St(&^5zZ^5$y!|=jzl7`|}S0`wt2U`~Up^|M>w9@c8@+`v3p(<mm|v3l0(x4-
+*&&2oVDV2L$@~00|ET5CISh+voWP@8anH*~<X;^aA?)3K0bC`Tz9)2MP`)+U@=4{09pB`Tqq7`vD3G_WJ_|3>X3S_1^jf?%(<J2nGHI`UDO1`~3*^_x%VA{Rs&Q{QUUr_woGs;r0jw2@?qc3IhNI{q
++a)_4EMp^YQWi;QI*$0{;CE2Nw0?3H}Nd2LRXg8Riu)<@5&N`3v~?3k3cG0|5mF1q1*41OoR0;QbK)_5A7U`0w@-
+{Q(6D1O^8M3I7HJ1^)sJ{{H>x@ALWr{tf{K`~?96|N8_1^!NY(0s#8^|M~_8@%RV`_4No1{ucY~4fyaY6Y&4{^CJ-I_5=d#3kvk}^$!XD{0si|0S4~ltOW<~_XG{-
+1TO>k8VdyN5)uOM2oLxC4i*If009E~{s0mK`xXrW015&G1NZ_100aR73is>w{`B?z{{rac*z@h@;pNy1C;IgQ1pDF#>gekI@%0P??EDS(><t*<2L})W`2P#~0Sy5G=KA;s=Kc@z<sSPA1`G%I{1FuJ
+{}KQB6ABIh{|E>Q`UC<I2?P)g^$Z3I1^oZ}`2YS000Q>!`~UR+4*2Et{NL&+*6;i50|ol-2mA5m`|joK?gj<s-
+wW{A|LV%~^ZN_}{Rs#93HlZZ&lURP1^3?m3kLoD>G}us`UVO13JUW92>AvH^8f_%0tN~R5DNkk5cdNM1M~?81PBB7`T_I(2J-{``1u0r(f#SX>iYTf5C-`W^#&I3-
+T(Id2^a$!+y4~d{Qlwh2l@mF_yhv?3;+2F3-
+AFF?fm`z`u+X+_4w@h`2!06{R8|40QCb4_5=n4{s;*R2><;04fyK>1_K2C1OWm2^aKb100#jA`}6G%=KuiW@(>I9>l6L;3i<&G>jMV>0Uz}G{Qd>}1^D^+^aKbA0sjaF{sIB-
+@dx|><l*r1_y7?B`4b5N4-X6j3k?VS`UnXK0}KoX0R##G{sjgK0|N#G015>H2>b>8{rdIx_W<hj_4@So^7ioX?cVeO4g>-
+B3JwYZ`t|Mn4fg~SGh~uG<I>W9`Py%4=08Dp5@IGt<5(pb^&}G$@Dcj)1pMs&;r;^v{P6?_2>1RE3jyi~{q^<y2LlTP5f%y$0}%fG;p`0u_zVvF0}%uG{r>6m0saI9{{#d7{{Z^^1^xj91p5R4{{j5
+{1MmF%2H^Sz_x1-10RaO4{r>>}|NH?1+yMgP^#R!D`}*DR5)Bgg{P^<&Ao%eJ4GaAQ`2GC%`~V#Y`5+Jh2L}HQ{o?u<`t-
+vA{savY;SC%T68sAQ_yYOz{Nd*Q^ZD@k|NjvH2>%fX?GGyS2L$~H4&BrF+3vy}64xml1{gCS5EBFf2MYlH3IzZJ{2Bi94GsG2<nG+s3K9PQ4JH2V1n|<=0tF5G_6qs({qXbE1n~3t`~dL*1NHXZ{r3
+;_1p4{^2KDd~75@bQ0uTNH3HbaE2>1sK2MY=I@CE+}0|Frg{{{r~?ep>l{sa9B+q%^7_UsKG`5zGV3jqlO{r~?G0R#L40|oy6`~L$4{r&v=00aa40RjU8C?op*_x<kx?(FjC`~?C2`~m|3{rm(0_x}
+O~{Q?dK2@3lA^9dO8`t$w*`v?OID*Fct2M-
+1K2mj&u2J7bg*5&^2`vn3aBmnm3><s7W0Tb)$^#B0<`vMXK1rhiB{`U+N1qde&01*WH;qdg{=J);s`VJKe@cjD=2KyNW(+dCF{{8<53jh=h0{IOY+veNk*4+pG6cH91>F@Cd{qY9;76$|<&jS_n1qB
+of00#vZ@CYjX1P}W92LSvJ`Sbbn`3VaI0T~wp*bEZQ2?wXx|Dz5O?dR<F@A?M$75*C`>+9X{_yh3>6#@wT0TLMf^ymG?-
+|+Jf+zbED0{YVd0>1+U1p5U0{`&y?{`><30R#L6{s8>}1Oxy3_VWMi0SyKH2olou{{R01{sR5~{R061>jMM~2>z)C0>}9Lv((w~3K#$h`Uw22#q0(H_W=V63&Ri#>H`}d4H^0V{q52P_2<6>7t<O9_
+xkAoz4`>~{r|w%0-
+W0k@bLi)00;K;3F8F<_v{@9?(hcp;p6Dx5B~`p`uYY58tD%I0T>Aj3jG!d5c==|?g1M7_!9o|?DF&v`vVUS0u22C^zH%&=j{FZ1^n6g_2&5d<ofvf0u}lN1o;5y3J(Vb3<U}U`TGbLF#Q7o3JUNC3G
+M9&4;&)_3={DB`~Lg*0tW*E3<3uK2jT()^8x?^5+ni_8Vm{w{rU3y1o!p_`}Fwq|NH>^0{#B}0RjO40s;U2{{RI5`~?8}5DXOu4-
+W?o2M7iU`vLy_{{I320ssUB?d$yM?gRJ*2LuEKAqeRT@$B>c{r3VA4F(wK^$6$k3GD9*?d$ad_X!Rb8wC6d{1y}rBOwYK`X3Yx3kLo8_W<$x1rh)O5djAa0RsvB1{C@S0~s9w5*PdY69WGS_WB6?@b
+MV@0Q(XX1oZL$2LcKV0u=fA@&ozm^9=d%5&Z-F1@-Ir0Q~#~6#@L`5fT0l0`&j-0r&v;6%zRc1M>p}1p5dG`}hj@01o~I4-
+EkN?C=fl_xQZ_@Zt~o{{;a74Gj7P8|wZA3;f_92J{aJ5C{?*3l|jq=Lh=c>m&K~`1R`q_xJY<3Fij}1Ofm90s{s90RsH|{{8;_{Qm*}1ONT~`|AS#01XKICk_7-
+`~3j@1pWN}1Ofp65C8QT4fF34`~La{2>JXI4H5wU{{a8_0Rs*d015>E{pj=i@CFI=-|yJ)=I<5!`}h0<{|glI@(AhO2lf070{zzm1rP2C8x8*S6As!24AlY;`Q`8Z;^-
+vw0SEx{?)L=x{{;c~{{jF32?PEP{q+t63kL-S1Pl7-
+>hkdR;@=(!@%#Aj=<oyV;`|#17zX$p2l)2~{^tVv0rA`t0`?UP{|prP4iN_k^7an!0Qm(H1M3Uc;0Ema0MHp72>{sj?(+2z5*rL21NG_y2pk0e3kwAH67csO@|6bd?&|&_^ZgC!`~3C<^!)Sf1ONmB
+{rv#|{Qv+20s8~|009O60Q>>`00a*gB@YDt=+w&c0s{X81^@d1|NQ&{^7jS!0s<ZJ{=44#93CYV6dw5i?gak56YTy80|DR$5A_ci1`Gqxz}CsGjNIf4{{x{78Snl87WEGf`TGmw?)ca6`Of+N3KJ6U
+01E8@1r`kl3K+)&`Lyq*>H-@D{siIw2@MGm3=#tF1L*Pm==lW!000pg3nLZ^6Zqx>f&Asj2NWah^!578#^au>><0|<_W$MS?jaZT`4uAk2q5+O3jXro2n^*0`Re}c4iF|7Bqj0m2-
+@rZ`1b+%69yCi{{s5&{|oH|3l1Fa?F;b)0ssU38U_6Z6xb02%?Iq|ISu~+`TFwi2KWUd0098~0RjF5{r&y?`~Cj`1^oX60{s2|>hJ6W7Wf7g^!4`s`~d^}{{8~{0Q&#{5&RAN`33Rr3=0hl0sbKS01
+^%e4h8%P1q=J~{N?-
+e`z;#x4*UiT5dPix@A~>61px2|3CQ~V)cFGmFA)d(`vCO+0}TiU1^fj0{sIXD1{n?c4G;kY1^D6Z1m^rj@%R4m_v;1r{{#K<3I`Df1`Y)S6b}9oAPV*c0`~v&=;_=F8TtVa0RZ&+{pA5XK_~PK2KNL
+2{s;RI919Ev2nh)W2m<>63=IeJ3I5~&_Uz{q|IO{@?(6dc|LhC?^9BIx6a5GR<^Bo{009E~`27F_76kzg4FUq<0|oU7^8g6t<^2cQ^9J+!1PK8T{Q~~{1pEF41pWg70sR61`~d?2{Qdv@6ZqZ;^#b`
+S0S^=R0R#g31Ofp2|NsB~;RXx(`W5;54EzBP`}ybm1q%WY6#@eX`vnQ~3j_iC|KsrY>gEdl4g=cq^4sUo^Xu&P=j#y;-WC4-#me*B^#S$u1L^h!#`*^L3kC-
+V2M7cT@y^il2l)#L)eG+C>JtnB5A_fF3j6^H{ty=b`u+(9`2_dz66@^;3;O%~{p{}i((Co(1PJ8v_Ve`p=lb#n00kBT1^@R2`UBwr1o#L92L=fP1QQ+z5(*Uy_5Aqw-rNcK`3wvX1r8$K|MK@21>Fe
+){r&3&{ulxE_v`ZW-R9=+0`vdg#qZkf+VI%F_yQF21OE9600RyU|NjL70RI630{R980RI32{{Q^`{r&>{0T}NC8~o4|{p1J>0|fg4{sR90{r~_3`vwmF0RjC0{{I*O1PK-K_yYa>0r>q2820l7`}PF
+`69V@Q<?8X~y5QU2yX*PV5%Qwa>(bfY*aY$r@DB|41OW#L0s{gD6ABO&2?8Sv0U`_l$Kdp<0RsE@{R|Ti`ve^T^zQ@X?EUuqBKray0}&$)149q?z5Dyt?)VYy@(By?$^i=d2?GWO3J47q0sayF_XHC
+R2nh-
+d6aE4Q{{967{tgQRBM1il2l@vE{}BiUHRkCG@9_}>{Ri~$8Yn6X6Cel!`343B3K9bb5E%yg65{v@6$$qLEhYdc7#k!F68Fdr^XLTn`S<_v0{sC1{s8|2{saUD{rdy|1Oxy81pNI2`Tp?$1PKlK5eV@
+6`~L#}{{Z~{`~m(2{N&sV^!f$n|NQ>!9{%|a`vCav3G?j;Ivx!Z1qufJ?-~8?<InI8`3FK4ARHYX>moz@9xo6Z4-
+fJQ9RKST_xBP0`xgH876<bR0rmy`_w@Vz(FXGZ0R0dB`t|w^`Stez?d1mZ5cdWP?)nG#_y7M03<mrB`sMfY`3VI34hH=n`Qiln0tfm51^58{FD?NR8TbAG?(gyI3<BB_2k;3B@%;Yo==K)v{R{d64-
+5JR`T_vt^$+3a5%K!><m2t=^Y{1v4+QlC@$2RH_Zsv76YTN~5)J$E_vQ!*;0+kp;Q0#W{}JW^9O&*G{{I62{`~+2`~U>`{{s8~1^xd10{!~}2?G-
+d2m<@*^zHH%{{;U61qA*70005~>FxdS@e1eL4%_$=@d66;2@vTA`uPMB@#OII<p}HD2=Vdx`2YSD1@ajS?-
+Cpi75&Eo4$2Vx#1;eV?eG5U@&@hj{`>3l^#T0(1qk^30s#063Hb*C@z4<e2?_cO2?X*O8vYX)_Zb%X1^)y5{1o#GCIS!)^926?2kj*h^A-
+UH00s&I1^@yJ00Iao*YN%A^Zf@0{SyQQ>i!Y+0T%TN3jh-h4+8lR1oI&o`yLkm^bGqD2J{N${08Lw<M{Xh0s;OE0^0Eg_xkt%1oQ(0-
+vtZp_y7SW%h&<&<mK$<2NM7Z1^o5`0pA4z0{sH~0{s2_{Q&>`0|EX6`~3m`1O5E~4*muZ>;Mw?2N3WQ0sH&>{rv*|`~Ut0*#iLM`vCF-0_h6}-
+sZvh{g?y(wgd&Y?HCFH90v^t1^N#L4gmZm_x<tH$mZDJ=IG_@?AZVA$q(`H>Iwwt0tpBH2hscmp!y5(5)1Pb4BrY03=#wjF#!Vv90m|0`~UC;0{HFx_yz{{7!L^_0t*%h03Hnj`r)|{3ikZ~2-
+@@f`TV5{0O$(@5&;JV*#-Io4Fl^80oMi!3J3oT2Jr+5_6!I90qOw`2m%EB75?}U0>1&iya%tv6!-1-*8l_v{1EQ}3GWsW@%Rei1Ongb?e+l&2ju$<+4BPo?(Z1x^!WL_^8>i-
+3dH0E00ad4`~Lm~1poa1{{;X9{rvs{{Q&*|1MTn&>Ej3b+4tqw0ssX6{s8>}0RjI4APff0&jHDp|LVi>0SFKA{RGkP_w@o7?c@#N*apww1jq9T_Ui)B=LiK81qKK19~A2r4D<UB{|EO3{OI)M;Pv9!
+3GVjz5DEP4{t4p&`vndL6A9W94&w|I2@VqV_X-{X7995n4F2^C0{RvX3=s(q6A2I&_WlU;_5unA5)=Rl{Q(2|_xjuh3i|;71o-
+dq`ttJs{2d(n1@;O7{sr;)0}}ZF{`d|A0s;XF0|o&FE%WaU3+@OF^7sw-8YU4D2?+}a2j&X_925u<|K9@t=J*X0^6~iX9VgfV3-
+S;k6AA7d2Iv0%@$UQh0|5R41N;U3`v(2~{rdw00RjaD00aX94gvob2k;XB^%f2I{`>y_1qA>61O5K~4+8oG{Q(92{`vv=5%cX0@$vxt^$G>~4i*9o68#VZ{O9-
+n`04=T6%gD32;2G#*9Rcn_#yrYCK~P$EhGXD0|NT@0`2|+6$=6k2LS>D1M&z4{}u)R3@i!|`v?x>^aLCE_aXfU4Fm!X`T7h400sa0{{#60{`l|`1_jgz9P;-
+G@Z{_Z|Md0)1M~Rq2?_QO4)**80R03K7Xj)I`r`lr?*|3?>-rV_1rPWS4g3BL`2zm{{`~^~|N8*>{QCm^0Rj8{`2ha<`T+d``~Cp?`2ha_`}zL(_xb+<0sH|2`}_d>{`vp~`TY9-
+{{#gB0|fj60ssB}{R062{rm*|1^)v9{{Hs;0t5Z|`U3#^{Qdv}009L3`vd;`{`vs@`uq9>|NH|1`2qj~0{Z^`{Qm;}`2qU?0s#H|0R#K}{P_U?{QCO?`~3m`0sR31|Ni{{{R8{~0RQ>;`ThI>0sH*?
+{{Z>@0|Na5`vCs`0{Hv>0s8>^`vv&{{r&*~{r>&``~3j>{saC2{{Q{~{Qmv>1^WE|`~Cj<{{Q;`1^NR0{{sg81pxyA`~Uy{1^oL1{Qmj^{{jI4`~3X;1O)^D0RjL30|Wc~0sjF01OEjG2mB2b3=9hS
+@$ByT_4o1v{0A2q0POS*5FZ8rAR-<f4iXOi=<n&-=El|a2Jz+x4hZ)N{`Lq4{Qd(21N{U60|Wj4`~3X>0s;jC`vU#~2^A+E6#fV7?(*0K{sR60{{#H}0Q>_3-
+Ujyc8VdLb1l0r$7551I{|yN8{t*TK6ao7G6#@DU1k(T%2nGb~_v{Pw@elv@00IRX1MLOn`q}Xb1M~p&?Fjb#4E^%~=;!tJ?EM7(0vi$t0}A~0-1^S9+U@Dv{PhF}`4I&cAOiRU`2-XC01o*5?E?-
+483_XC>jM1h?+6eB@$&lZ{t)~S3Hc5T@bB^3?)~)t_z?#P?(*gG0|WE?|NRLP4iEbV1OxBt@C@<M;P3PP@%|7F1o`{|016-
+l3K#wZ@&xqo6d4Wl1_kx+1nKMw5fuso4h#?+{Rau|0^{Hb{qx=c|L6hw0R;T~1ONd6`~m#}1pNO5{`&m=`~(026a5GX4h;nn{15o}{`~*}0sa8|{sI5{_4MuT^84EH1M~s~|MBJs{M!cy1^opO4-
+gOt1_k!)^$_v>>hkdZ==>S^0RtBZ*bW!$925u{?*Rt<@Z$6m{{agF0~!SX@(2I`2L$^B1_1^I@#NA23d{oi@&Wq*=>iw@`tSPt_Xr0N`|}6`_5K3`2?Y584*<aW2@VVX00ICB{^Yp<1_Sj93iSj47Z
+~^%84(K!2=)gC7Xh~o3d#cw^!Ew>_xv6K1s4Ya7ytVS`3?^Y;qE}b_$%=K;Ophz`ugJ&1nUF_1PuZO{Qm#-
+`2q6c`}+{=yz%h!`uz754+0AU`2pbS`sfMi0{{H|00R5{0|o&2{ssL1`~Lm_{sI8|3;z87`O)U>)(a^P{saU6|NaB~{Q~;}_6!3B`v&^-
+^z0A;2M!SZ4GRbX0}K4`3I_4&_W=Iu`X2rR`VkQO?gIq~`0Nq>>hJyZ_Wt|>9{B|c=nE6@3;rAd^ceQ>(h2<W2>l2J_yqF)3LW|W01pZa8wMT{<NfyY{{0953j+lV{_5%X_XP0y1M>v+7#<%25)<|S
+0`3F(3?CTu2Lk{3@BIAW?FSbD1QG!h|Ni*!5(WYX0}KKC0{H{&=jrVF@azo<0{RE|7XtDT2=)a4`1bGs1^?~#|NHX>0PzU(^7;Px1N-
+&y1Nr*+0R#L12Lb{U3i9_2`}qX)0QB$r@cjGr1pfd90RH{~0{{a3{{jI70|WyE0Q>+10}THC1_t~2_5u0<00I2|{RIR91^@j2`}y$y_w@tm?)CKQ^Z*X?{`vs*2<!s|82$P8`Sbq&_Wk_$0rvj+`1J
+k-`T7F){{Hg^6Z`f5_6z&}0s;ID0`my_@%;q)2><Q}_wxGp_VfJi{`m_10ulQA^Zok-_517e_6zz2`SS$+^7!@m{__3;4+8)J`1}z8?(_Hr_yYj^^!OM6?g|3|`S<|-
+_wftz>H7Hq^#1V#@9+ch{Rj8%3H|K-
+0s;jH{{aU71PK2T1q2EF>HPEq{R0H_3;g#H5EU62`x5;E?eGHi0R|WR+8q7c8~OMX1MdD35aH(n{QV2?00Z|3?H2~y`vd_20|EQ|1O5R50|EX00R994|NjO3<I?I12LJx~{PO(s1q1s70{{H}1p@p3
+0R0T`_W<<={Vf>s^c)ol1oivu<?!|J6aD%3@&Ww{|05U)Bn%7z{{8a?2LBr20QKV(^z6*pEZp%O{Rj;1`vvX(2ni7l1pEg500#yM10)vs3=a+f?-tzwDESo=|MBVT?iK$D4IudcBK-
+0I{ul}m0u=rK_67|U`Sj}Z7x(=S5e*Lt`0nlo0s#W}3jPWP0saE?^$Y?Q0UIg%3k(VO?-2U!4G|6j^#tw-Ao2bX`~mm>`}h3<0RR2@0{r|01Oxv80|Ws4`vL&`{{aI30{#O2{rL9!{`md`{rda#{Q3
+a{{`~_31OEH^`~?351^)p5`~m_0`v3w1`vUy_`~?O4{P_0&0s#T?{Q>;`{Qd#^`v3w2{sR96`~3R-
+00963{sH{``~3U^1OEX21pEL2{{jU20sI340Q>?3|M&d=0r&g*_V@Mu00RB}0R92~{`&p<1pfm5008^|0R#Q}{sRF3|NHs_1OWW|`~dy~`~v#={`><1`uqR<|NR34{rv&|0{s920R#I3`vU<3|Nj61
+{R093{Q(32{QUm;_xJhx`2PF={r~_1{rv#`0sQ>?0s#N||NH>|0R8&>{{#E}1pNg20s8;?5#9Co^auF;{uBW53K|gX1N!y(`wkNn^auU$1@rs_{qOAr4C(qJ1s@$58zv_P_9GSh0t5yI|N9dJ`vLs~
+{Qv*^{saB{{Q>*}1Ofm4{{jO81rQVh0u%rf1MvI%0|NpA{{#H}0|Eg7_7e&c1OyfV{S6HQ1`6>0{{Z;&3G(v?FAWF}5&;DP{TJ-
+)`OLiq^6MlC1PTBM5e*;@1rQJ!8wmXU_yr5=3I6>I{0|TN`VR^5_yYLx{Q~s-
+>iGou3km@i3HJvBp3dme*3J0n0qocF4g=*D1nUb9^b!{L(Ax3x^9K3z`rhsT1_T290098~_zx5i?+Ok7`3wX32;1=d_zeL31^@X2{qp|;6Z`%X`~MmB2p9<p*$4&n`T6GH^zY>R_5BM53kCiY7W@t!
+^!WP$1_=8F69N<>{2vVS<^li(<?Hg{(CqO50R;B}1>FD-{rms{0{s02`~?610RII1{Qdm|`v3t0@8#eI4*e1s3MvTw|Na631N;F0`~3v}1_A>L|Nq+R`_}#m3l0Pd3kL-K0So!-
+`ThI;`vC0&1@Hy`{P_JE_4*U>&FA#p3IpH%?+h6Q=o|Ou?E(b}2?O@|_14$;84dvn0{!mv1l#ir`UK_v7V;t$;|koR0{;Q@`TF?v4DI*&68;Pe{0|8M7zqCT_znmO`2HsU(c|a7`2qj^2mc85;Oy|*
+1_=ZY2MiAg0QLd(68+{31^fmD0uK!R6A2#^2niYc0|WQ_wfFyl1_|c(5BKB?84v#m3<VMl0v7-5^aM2d`Rw=f^VsJ0>;?eQ^ZpS26eR-
+f>jVPg3H#6f`_BCX1OEN|`~v*^1pEO60{i{@0s;L0{`~s^@+KPN;SKEV^5p;m{s05}{{#O1{Q~_0{rm&M_5`Wo`>^l;;?|k>;;I4$?*R-4;T{R#2npWZ3dsHl%MbqB5C|0+0u})I{uCMT?-
+K{>;|UW2r|1UR@eJ_w1Oxy33-<sO2>|{E0|EXC0LA0?0`>m*@&okY8v67Q8u$qR1^)s72n`Mm5eD)C3<drD^zz5{0SpKa0uBN61o5=^2nzoM0q_b40Q&6o`TPS44-
+)kS3H}5H0rLO@3H}8d2nqBL4+Rhf=L-bl_#F=G3K9(L4+i-
+U+wK6~=jQJB@8SCv`0nxt0T>eh7Z(@|3l|Lp3IzN8@Z;Xy{R0B`3=0Pa5B(4v0{#I4{{s8|0R{T}`~Um=0{Z;}0Q?04At)#q6d?ow{SpP_|Ns5{0t5T~{R966_VoPx1P%lW4*T{F>;@0?{0#~N4+{?
+w1Pk~J0sRyJ2QBvj=K=or<NE99^Y-)n75w=a6X@{)-4*-w@(>O80}UJj3<moJ@c0Y-
+1Op5b0t5^L6C67a3<e4K=n41o@AU})0{IgL`uz#~3Hta14jcpr4)pi}{Qmyw0Q=zW`uXtw{qq0*3H<#F5C9St{QCR(0R9FF1P2lq`T7L|1_=uY2?GoW0p#)U>h|O91o`d(`TO|q^!(rQ-
+L&7P1o{L0{__?F^dblg`QY>I>FEUL-wNyL1O5H#1nt=U>dWWT3h(Xs^#|+(2^9$Z{008}`~m|5{{H~~{QU$3{rvs_{s92|0Tl!7^a0Tn=++MW0R98}{Q>~~`~Cg>4G#MH`vUpx4HFUj_WAws`uF(&0
+QLYD6$0@E{reLD`UMB?2Mz@n91jv15eXjm0r>9m3GU|m6zBH*4FUlY1`78D{TB%S3itvN2Lvw-
+`8f;!@DCpF>kH`X9q$7X2mBKP1^E*I3MBpd9|{5p2m%2G0T2QN==%T(1P&Gw5dRGg`vd#{0uTZG3<LTP?dtXe0{I*S^9}X)^YHcj`Tz{@01oH*2Mrnb0~G=a2M-
+Df8TafC^Wg>i{}A;K1nuSb`UCj+0}2TP`2Pw11Q+fB9ufiv1`YWU^X(G=3lbI-
+0}TNK2K)#J`2z;`0s;mA1pNH{{|EQ`0sR8~`~Cp}1pE8`1o_VN?D`4o{`>?21OEL2|NjO5{r~#{`}zwE7!4N%`TX?u`}q>~{Sy29^#J?y_VNA<1rQ7d01_7n1N-e02mLGv{UZt-
+5fK~m2qgsw7x@zk9P<Di{s0;V1u6*w6a^0h{RsH_`w0N~4g~8D0Q&v=2>S*P5(yL+9vA2W74h{8<qQx23+npr{O$%56zc*50R{UI1`!4Y76up&0s#yN{R{x`2Lb-
+;`S|GY{|EZ=<O&h<1OD;&^Y!xc>-hfy0t^2K2muTb;1T@L@bumO^yUEKBlP+a_Xh_BBo*!o?AZ1Q1sWO+5eoML78MNi8vpd~_zU&-
+_~rZg000FD02BH6|Nj90`~3a{1Nr*`0Q?38{{jI50sjI0*XiO33f&Iv@A2*h`~&>`{RIU5`~CX>{pj=i^Y{1u{}KNJ`3f8Y2ov`B`}gz?-
+1hSF)&TDG3Hk~C77_*b5(MV?1oG?$2od8J8|eM=2kr^^+W!I;{{8*={xuQzE&KTs1_$g201FcN6d3>q=kg5f=Liq$I0X0*0UQVq9Ty4i3;+xG^9uL~9t-
+pN3<n1q5dQuW3hDL@2MiAU`T70<1o#6VGzkI`0sHv_{0#g13ibQ|{{9R6^$PUr4j&W-2le+92j&z9)(rvr3j)sQ4yfS%>hSXL_!0H}1nUL-
+{rL_G1_t5*|M~>{`}_YW^xqcg5C{PH^bQFB2map%0MPXY{s0340|Nd2{Q?611O@&A|N8+21p)yB0R8d)_woq+<P#we{Qm?0|Nj5~1pog3?*stm`UKbY3orWy_3!rm|Ns8@>izl!?gRt*`UV2=039Is
+>HG}#6bk(j5EA-34))s&4eA{Y;Pe6Q0Pp|*;{oT`1?vO-?(g{C<O0*%|K#fg{sj#R{nG>p3f>Oq1oZ(C1`-
+Sq4+aYF?h_XI4h;ef4FLoO1P2WP?EA$17vlab3;g{I|N8L;2j>GU^ZWJu|N6Q12Ep$K{sRvJ1qk>A1@Z<7{}L1r1^pBU2mJm8<?a0e`V9g3^8g0Z7852D2LSrn-RkG`_XQ052Mq@c1n>9#2MG8K0q_
++ezwa2S|NIU82MYrD2l(z3{{H^|1pNF1`~ds}1pfm8`~Uw1{R0IA0P@-
+o8tWVo7Tf#{`~&;{0|Ed70|5Q|{O<z&{to{74jdK*@E#=n2?qBF{{0LH{1F5L1NsvC0}&St==1pZ@#+8S+W+*l^yaqh>Z#-6(-
+sI101X2D{{#vG2NDef6bu#n`wjyI4Fv@M2?xg$9rFVW2?gv31oq_q_T~Tm|MUz68tVBC0~-nm6d?QW*a`pq{Otw=`w{xr1p5OE|MCA21pojD5h@z}2L$o~2L%8D9}gb}1r7fQ2?hcO4-
+5nU1OM<57Xkeh)AIS^^bztP>-
+;Y20{{gE2mb;00r~L?78xQF4h9DT_2K>z2nG5K{OJDu_3!x$@C6C_0SOcP0QTth{Q?C1`vLp}0ssL2`~m|20|oy8|NaI40TTuR2kr?P6a@4d0{;H|{Qv#_0R#R00Q3O+?eYN*`~(B{5B3NF_ww!p0p
+tJ+5d9Ja1`PTS5a9U)1pM>*=j;8~$N%o`5C{AT0|O5R^bQFA1M~j|@dF0*2m1F00qFD;`UD0F65{&}`2Fnm6a)qW3ltU%6Z!NL1_J{5`U(i%{t6QU1p*Hf0TBlY7W>!(-
+`n@Z($VJW2mj>v@dX0!@Du9o0Sf;E1OfQ`1J?Qt1@sC0{R0923H}866B6<c5&{+a_yPV0^WF9Z`|cO@02TZS0sQm>0TKKK0s;u>0QB<$0Qds}{tNr=0`d6P8wv{#8x|k^?(+8h?ClHx{}c)N`}+d~`
+~C#{{s;m81pfd40{;8_1^oQ|_6rH|=n4GZ4F~E81pNdA0RR60{R9L9`RMHl_4xt{2HgP&0rvO<{{jyE{s{i-0|o~G_X`345Bv-
+n=H&<s=L0Pl7bp_@4jmvGBnAZx0O0)z^XdE&1NR{Y0t5sK8wdUl3jXs12Icw*1^fLN_x1|r=Lz=xClvh^4;lFc1Lyb*^#=#}_WAAm1NH^}`sDTX^8+Ca_AC$i@$UBg@9`M{_ZA823iImt`1St?_aGA
+X{p<Vx>-!4z_6_^&`~dFx`~3z8?+Xq60R%D$1s(qzSb;H986x=t2<-
+Y7`y&_)Of3sB?k;T#{<Ye*CK!P!LqUwJ8r=~01ri&Z2@<vXBP8)EI79OLh_x;02_X6Zwr~ni_3HEG#{dK``IQJ684Kj9DE%hoK^Hyn*ggmy<`>t(Cjt|$_MiVG7z|DS2gnW*(#ppG^3EwcKDqhd?G!
+A>J=PE8&fDS~692#$(YqKK3J|Bx-838xtlb70Dmy9?E9~=J+$jY464=HJ>Ad0#m$@R|7C-9_4hRq&xdy`hCj$T%QUL<m_Zi?hxcA!_057BgArs0P7soin*S-
+tqu|D$v88h@7_fa^lARspf0Qe_3bMk@e-G$f
+"""
+
+
+def _network() -> list[NDArray]:
+    """The weights of a small network of ours (dedos_treino.py), in 8 bits: two convolutions and two layers."""
+    raw, result, at = np.frombuffer(base64.b85decode("".join(WEIGHTS.split())), dtype=np.int8), [], 0
+    for shape, scale in SHAPES:
+        size = int(np.prod(shape))
+        result.append(raw[at : at + size].reshape(shape).astype(np.float32) * scale)
+        at += size
+    return result
+
+
+def read_digits(pictures: list[NDArray]) -> NDArray:
+    """How likely each picture is each digit from 0 to 5, and none of them."""
+    a, a0, b, b0, c, c0, d, d0 = _network()
+    x = np.stack(pictures).astype(np.float32)[:, None]
+    for kernel, bias in ((a, a0), (b, b0)):
+        count, _, high, wide = x.shape
+        out = np.zeros((count, len(kernel), high - 2, wide - 2), np.float32) + bias[None, :, None, None]
+        for i in range(3):
+            for j in range(3):
+                out += np.einsum("ncyx,kc->nkyx", x[:, :, i : high - 2 + i, j : wide - 2 + j], kernel[:, :, i, j], optimize=True)
+        out = np.maximum(out, 0)[:, :, : (high - 2) // 2 * 2, : (wide - 2) // 2 * 2]
+        x = out.reshape(count, len(kernel), out.shape[2] // 2, 2, out.shape[3] // 2, 2).max(axis=(3, 5))
+    last = np.maximum(x.reshape(len(x), -1) @ c.T + c0, 0) @ d.T + d0
+    last = np.exp(last - last.max(axis=1, keepdims=True))
+    return last / last.sum(axis=1, keepdims=True)
+
+
+class Fingering:
+    """A finger, the note it is of and the side of the note it is printed at."""
+
+    def __init__(self, finger: int, side: str, head: Head):
+        self.finger, self.side, self.head = finger, side, head
+        self.symbol = head.lane.row.symbols[head.index]
+
+
+def _a_long_line(dark: NDArray, box: tuple[int, int, int, int]) -> bool:
+    """Whether what is in the box is a piece of a stem or of a bar line, which go on over or under it."""
+    x, y, w, h = box
+    more, start, end = round(0.4 * h), max(0, x + round(0.15 * w)), x + round(0.85 * w)
+    ends = dark[max(0, y - more) : max(0, y), start:end], dark[y + h : y + h + more, start:end]
+    return any(len(part) >= more / 2 and part.shape[1] > 0 and (part > 0).mean(axis=0).max() >= 0.9 for part in ends)  # noqa: PLR2004
+
+
+def _by_itself(dark: NDArray, box: tuple[int, int, int, int]) -> bool:
+    """Whether there is nothing as tall as it on either side, as there is in the number of a measure or in a word."""
+    x, y, w, h = box
+    wide = round(0.45 * h)
+    sides = dark[max(0, y) : y + h, max(0, x - wide) : max(0, x - 1)], dark[max(0, y) : y + h, x + w + 1 : x + w + wide]
+    return all((part > 0).any(axis=1).mean() < 0.55 for part in sides if part.size)  # noqa: PLR2004
+
+
+def _in_pieces(lanes: list[Lane], gray: NDArray, dark: NDArray, kept: list[Digit], taken: list[Digit]) -> list[Digit]:
+    """The digits which are in pieces, where a staff line went through them, or joined to each other, as in a chord: looked for
+    where such a piece is, as tall as the others of the page."""
+    usual = float(np.median([d.height / d.heads[0].lane.unit for d in kept]))
+    found: list[Digit] = []
+    for beside in sorted({d.side == "left" for d in kept}):
+        for lane in lanes:
+            tall = max(4, round(usual * lane.unit))
+            for x, y, w, h in lane.pieces:  # type: ignore[attr-defined]
+                centers = np.arange(y + tall / 2, max(y + h - tall / 2, y + tall / 2) + 1, 0.15 * tall) if h > tall else y + h / 2 + np.array([-0.4, -0.2, 0, 0.2, 0.4]) * tall
+                for cy in centers:
+                    for cx in x + w / 2 + (np.array([-0.3, -0.15, 0, 0.15, 0.3]) * tall if w < 0.6 * tall else np.array([-0.1, 0.1]) * tall):  # noqa: PLR2004
+                        box = (round(cx - 0.3 * tall), round(cy - tall / 2), max(2, round(0.6 * tall)), tall)
+                        digit = beside_a_note(box, lane, lane.chords, beside)  # type: ignore[attr-defined]
+                        if digit is not None:
+                            found.append(digit)
+    if not found:
+        return []
+    for digit, chances in zip(found, read_digits([picture(gray, d.box) for d in found]), strict=True):
+        digit.chances = chances
+    found = sorted((d for d in found if d.value < 6 and d.chances.max() >= SURER and not _a_long_line(dark, d.box)), key=lambda d: -d.chances.max())  # noqa: PLR2004
+    result: list[Digit] = []
+    for digit in found:
+        (x, y), high = digit.center, digit.height
+        if digit.side != "left" and not _by_itself(dark, digit.box):
+            continue
+        if not any(abs(x - o.center[0]) < 0.7 * high and abs(y - o.center[1]) < 0.75 * high for o in [*taken, *result]):  # noqa: PLR2004
+            result.append(digit)
+    return [d for d in result if d.side == "left" or d.value != 3 or not _of_a_triplet(d, [*kept, *result])]  # noqa: PLR2004
+
+
+def _of_a_triplet(digit: Digit, digits: list[Digit]) -> bool:
+    """Whether a 3 is the one of a triplet: in the middle of three notes, and not in a row of digits like it."""
+    head = digit.heads[0]
+    symbols = [s for s in head.lane.row.symbols[: head.index + 1][::-1] if s.rhythm.startswith(("note", "rest"))][:2], [
+        s for s in head.lane.row.symbols[head.index + 1 :] if s.rhythm.startswith(("note", "rest"))][:4]
+    own = head.lane.row.symbols[head.index]
+    length = re.match(r"note_(\d+)", own.rhythm)
+    third = bool(length) and int(length[1]) % 3 == 0  # type: ignore[index]
+    beamed = "beamContinue" in own.slur or any("beamContinue" in s.slur for s in symbols[0][:1])
+    if not third and not beamed:
+        return False
+    # (a finger 3 may be there too: then there are two of them, and the one nearer to the note is the finger's)
+    return not any(d is not digit and d.value == 3 and d.heads[0] is head and d.far > digit.far for d in digits)  # noqa: PLR2004
+
+
+def _fingers(digits: list[Digit]) -> list[Digit]:
+    """Those which are fingerings, of the digits found on the page: as tall as each other, enough of them, and not all the same."""
+    # the same one may have been found from two staffs, or be both beside a note and over another one
+    aside = sum(d.side == "left" for d in digits) - sum(d.side != "left" for d in digits)
+    digits = sorted(digits, key=lambda d: ((d.side == "left") != (aside > 0), d.far))
+    kept: list[Digit] = []
+    for digit in digits:
+        x, y = digit.center
+        if not any(abs(x - k.center[0]) < 0.5 * digit.height and abs(y - k.center[1]) < 0.5 * digit.height for k in kept):  # noqa: PLR2004
+            kept.append(digit)
+    if not kept:
+        return []
+    tall = [d.height / d.heads[0].lane.unit for d in kept]
+    usual = max(sorted(tall), key=lambda t: sum(abs(o / t - 1) < 0.12 for o in tall))  # noqa: PLR2004
+    kept = [d for d, t in zip(kept, tall, strict=True) if abs(t / usual - 1) < ALIKE]
+    kept = [d for d in kept if d.side == "left" or d.value != 3 or not _of_a_triplet(d, kept)]  # noqa: PLR2004
+    values = [d.value for d in kept]
+    if len(kept) < LEAST or len(set(values)) < 2 or max(values.count(v) for v in values) > MOST * len(values):  # noqa: PLR2004
+        return []
+    # (the numbers of the exercises, of the endings and of the measures: few in a line, and each where a measure begins)
+    over = [d for d in kept if d.side != "left"]
+    if set(d.value for d in over) == {1, 2} or (over and sum(map(_begins_a_measure, over)) > 0.75 * len(over)  # noqa: PLR2004
+            and len(over) < 3 * len({id(d.heads[0].lane) for d in over})):  # noqa: PLR2004
+        return [d for d in kept if d.side == "left"] if len(kept) - len(over) >= LEAST else []
+    return kept
+
+
+def _begins_a_measure(digit: Digit) -> bool:
+    """Whether its note is the first one of a measure."""
+    head = digit.heads[0]
+    before = next((s.rhythm for s in head.lane.row.symbols[: head.index][::-1] if s.rhythm.startswith(("note", "rest")) or _is_bar(s.rhythm)), "barline")
+    return _is_bar(before)
+
+
+def _in_words(digit: Digit, words: Sequence[tuple[float, float, float, float]]) -> bool:
+    """Whether it is a letter or a number of a text of the page (each one's left, top, right and bottom)."""
+    x, y = digit.center
+    return any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in words)
+
+
+def find_fingerings(lanes: list[Lane], image: NDArray, words: Sequence[tuple[float, float, float, float]] = ()) -> list[Fingering]:
+    """The fingerings of a page, each with its note; none when there is any doubt that they are fingerings."""
+    if not lanes:
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    dark = lanes[0].dark  # type: ignore[attr-defined]
+    digits = [digit for lane in lanes for digit in found_near(lane, gray, dark)]
+    if not digits:
+        return []
+    for digit, chances in zip(digits, read_digits([d.picture for d in digits]), strict=True):  # type: ignore[attr-defined]
+        digit.chances = chances
+    sure = [d for d in digits if d.value < 6 and d.chances.max() >= SURE and not (d.value == 0 and d.box[2] > ROUND * d.box[3])]  # noqa: PLR2004
+    result = []
+    groups: dict[tuple[int, int, str], list[Digit]] = {}
+    kept = _fingers([d for d in sure if not _in_words(d, words)])
+    if len(kept) < GRAIN * len(digits):
+        return []
+    if kept:
+        kept += [d for d in _in_pieces(lanes, gray, dark, kept, sure) if not _in_words(d, words)]
+    for digit in kept:
+        groups.setdefault((id(digit.heads[0].lane), digit.heads[0].chord, digit.side), []).append(digit)
+    for (_, _, side), those in groups.items():
+        if side == "left":
+            result += [Fingering(d.value, side, d.heads[0]) for d in those]
+            continue
+        # (the ones of a chord, one over the other: the one on top is of the highest note)
+        those.sort(key=lambda d: d.box[1])
+        heads = sorted(those[0].heads, key=lambda h: h.y)
+        if len(those) > len(heads):
+            those = those[-len(heads) :] if side == "above" else those[: len(heads)]
+        heads = heads[: len(those)] if side == "above" else heads[-len(those) :]
+        result += [Fingering(d.value, side, h) for d, h in zip(those, heads, strict=True)]
+    if result:
+        eprint("Fingerings:", len(result), "of", len(digits), "places")
+    return result
+
+
+def put_fingerings(fingerings: list[Fingering]) -> bool:
+    """Each finger goes to its note, for the score to have it there; one of a note which was read again as another is left out."""
+    for one in fingerings:
+        if one.side == "above" and getattr(one.symbol, "melodraft_number", "").rstrip(".") == str(one.finger):
+            continue  # (the number of an exercise)
+        symbols, symbol = one.head.lane.row.symbols, one.symbol
+        if not any(symbol is other for other in symbols):
+            lane = one.head.lane
+            near = [(abs(at - one.head.x), i) for at, i in Lane(lane.system, _Row(lane.row.staff, symbols, lane.row.lean), lane.hand).played if symbols[i].pitch == symbol.pitch]
+            if not near or min(near)[0] > 3 * lane.unit:
+                continue
+            symbol = symbols[min(near)[1]]
+        if not hasattr(symbol, "melodraft_fingers"):
+            symbol.melodraft_fingers = []  # type: ignore[attr-defined]
+        if (one.finger, one.side) not in symbol.melodraft_fingers:  # type: ignore[attr-defined]
+            symbol.melodraft_fingers.append((one.finger, one.side))  # type: ignore[attr-defined]
+    return bool(fingerings)
+'''
+
+STAFF_PARSING_L35B = [
+    ('from homr.exercises import find_numbers, put_numbers, signs_of_numbers  # Melodraft L42c\n',
+     'from homr.exercises import find_numbers, put_numbers, signs_of_numbers  # Melodraft L42c\n'
+     'from homr.fingerings import find_fingerings, put_fingerings, straighten  # Melodraft L35b\n'),
+    ('from homr.point_mapping import PointMapping,',
+     'from homr.printed_texts import find_texts, lanes_of, put_texts, wordy  # Melodraft L35b\nfrom homr.point_mapping import PointMapping,'),
+    ('    inherited_times: list[tuple[str, str] | None] | None = None,  # Melodraft L42\n',
+     '    inherited_times: list[tuple[str, str] | None] | None = None,  # Melodraft L42\n'
+     '    read_texts: Callable[[], tuple[list, str]] | None = None,  # Melodraft L35b\n'),
+    ("""        exercises, others = [], []
+""", """        exercises, others = [], []
+    boxes, known, texts, fingerings, lanes = [], "", [], [], []  # Melodraft L35b
+    try:
+        lanes = straighten(lanes_of(systems), image)
+        if read_texts is not None:
+            boxes, known = read_texts()
+        texts = find_texts(lanes, image, boxes, known)
+    except Exception as e:  # noqa: BLE001 (a score without its texts, not no score)
+        eprint("The texts of the staffs could not be read:", repr(e))
+    try:
+        fingerings = find_fingerings(lanes, image, wordy(boxes))
+    except Exception as e:  # noqa: BLE001
+        eprint("The fingerings could not be read:", repr(e))
+"""),
+    ("""    if put_numbers(exercises) or completed or dropped:  # Melodraft L42c: the numbers last, on the symbols which are left
+        voices = put_together()
+""", """    changed = put_numbers(exercises) or completed or dropped  # Melodraft L42c: the numbers last, on the symbols which are left
+    try:
+        changed = put_texts(texts) or changed  # Melodraft L35b
+        changed = put_fingerings(fingerings) or changed
+    except Exception as e:  # noqa: BLE001
+        eprint("The texts and the fingerings could not be put in the score:", repr(e))
+    if changed:
+        voices = put_together()
+"""),
+]
+
+MAIN_L35B = [
+    ('from homr.title_detection import detect_title, download_ocr_weights\n',
+     'from homr.printed_texts import read_in_background  # Melodraft L35b\nfrom homr.title_detection import detect_title, download_ocr_weights\n'),
+    ("""        transformer_config = Config()
+        transformer_config.use_gpu_inference""", """        words = None if config.read_staff_positions else read_in_background(image, [staff for row in multi_staffs for staff in row.staffs])  # Melodraft L35b
+
+        def read_texts() -> tuple[list, str]:  # Melodraft L35b: and the tempo over the first staff, which is in the score already
+            tempo = getattr(title_future.result(60), "tempo", None) or {}
+            return words.result(120), tempo.get("words", "")
+
+        transformer_config = Config()
+        transformer_config.use_gpu_inference"""),
+    ("""            inherited_times=inherited_times,  # Melodraft L42
+        )
+""", """            inherited_times=inherited_times,  # Melodraft L42
+            read_texts=read_texts if words is not None else None,  # Melodraft L35b
+        )
+"""),
+]
+
+MODEL_L35B = [
+    ("""    text: str
+    time: int = 0
+""", """    text: str
+    time: int = 0
+    staff: int = 0  # Melodraft L35b: a text of a staff, which is not a number of an exercise
+    placement: str = "above"
+    italic: bool = False
+"""),
+]
+
+BUILDER_L35B = [
+    ("""                    self.measure.items.append(m.Words(symbol.melodraft_number, self.time))
+""", """                    self.measure.items.append(m.Words(symbol.melodraft_number, self.time))
+                for text, staff, above, italic in getattr(symbol, "melodraft_texts", ()):  # Melodraft L35b
+                    self.measure.items.append(m.Words(text, self.time, staff, "above" if above else "below", italic))
+"""),
+    ("""        slurs, beam = split_slur_and_beam(symbol.slur)
+""", """        note.melodraft_fingers = getattr(symbol, "melodraft_fingers", ())  # Melodraft L35b
+        slurs, beam = split_slur_and_beam(symbol.slur)
+"""),
+]
+
+WRITER_L35B = [
+    ("""        if isinstance(item, m.Dynamics | m.OctaveShift):
+""", """        if isinstance(item, m.Dynamics | m.OctaveShift) or (isinstance(item, m.Words) and item.staff):  # Melodraft L35b
+"""),
+    ("""    return (item.start, 1) if isinstance(item, m.Note) else (item.time, 0)
+""", """    if isinstance(item, m.Words) and item.staff:  # Melodraft L35b: after the attributes, which are one element
+        return (item.time, 0.5)
+    return (item.start, 1) if isinstance(item, m.Note) else (item.time, 0)
+"""),
+    ("""    if not any(parts) and not note.has_tremolo:
+        return
+""", """    fingers = getattr(note, "melodraft_fingers", ()) if note.pitch is not None else ()  # Melodraft L35b
+    if not any(parts) and not note.has_tremolo and not fingers:
+        return
+"""),
+    ("""    if note.articulations:
+        articulations = _sub(xml, "articulations")
+""", """    if fingers:  # Melodraft L35b
+        technical = _sub(xml, "technical")
+        for finger, side in fingers:
+            _sub(technical, "fingering", finger, **({"placement": side} if side != "left" else {}))
+    if note.articulations:
+        articulations = _sub(xml, "articulations")
+"""),
+    ("""    direction = _sub(parent, "direction", placement="above")
+    text = {"font-size": "14", "font-weight": "bold"}
+""", """    direction = _sub(parent, "direction", placement=words.placement)
+    if words.staff:  # Melodraft L35b
+        _sub(_sub(direction, "direction-type"), "words", words.text, **({"font-style": "italic"} if words.italic else {}))
+        _sub(direction, "staff", words.staff)
+        return
+    text = {"font-size": "14", "font-weight": "bold"}
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -4799,6 +5903,13 @@ STEPS = [
     ('music_xml/writer.py', MARK_L42C, WRITER_L42C),
     ('music_xml_generator.py', MARK_L42C, MUSIC_XML_L42C),
     ('relieur.py', MARK_L42C, RELIEUR_L42C),
+    ('printed_texts.py', MARK_L35B, PRINTED_TEXTS),
+    ('fingerings.py', MARK_L35B, FINGERINGS),
+    ('staff_parsing.py', MARK_L35B, STAFF_PARSING_L35B),
+    ('main.py', MARK_L35B, MAIN_L35B),
+    ('music_xml/model.py', 'Melodraft L35b', MODEL_L35B),
+    ('music_xml/builder.py', MARK_L35B, BUILDER_L35B),
+    ('music_xml/writer.py', MARK_L35B, WRITER_L35B),
 ]
 
 

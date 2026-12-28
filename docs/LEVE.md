@@ -71,7 +71,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: **antes do L40g (usuário, 2026-12-28)**. Se a clave não diz qual pauta falta no sistema, tudo toca em fila (um PDF de usuário: 240 compassos viram 528); e a parte que só aparece depois da 1ª página some (registro, L32, L43c, L44 e "O concerto de 2026-12-28").
 - [ ] **L50. O resto do mesmo PDF [Opus, high]**: **antes do L40g**. Um staccato falso em cada nota, os três andamentos, "Voice", compositor e subtítulo, "sempre p", ligaduras e pausas (a lista: registro, "O concerto de 2026-12-28").
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
@@ -86,6 +85,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: não por um compasso vazio, mas por uma barra que o homr perdeu ou inventou; 8 de 554 sistemas dos conjuntos (registro, L44).
 - [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus, high]**: 3 de 87 arquivos: a pauta cortada antes da pausa do fim, a última linha curta e um sinal antigo numa foto (registro, L44b).
 - [ ] **L42d. Os números de exercício que ainda escapam [Opus, high]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
+- [ ] **L35c. O resto dos textos e da digitação [Opus, high]**: p, i, m, a, cordas em círculo e pestana; dedos que faltam na foto; textos fora do vocabulário; D.C., Fine e Coda que toquem (registro, L35b).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas (e 2 sem barra); e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
