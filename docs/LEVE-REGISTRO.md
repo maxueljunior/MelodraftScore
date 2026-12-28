@@ -9961,4 +9961,17 @@ Converter arquivo, pelo serviço em `convert.melodraft.com` (6 fotos ao mesmo te
 Um PDF limpo de 15 páginas (violino solo, violinos 1 e 2, violas e baixo), convertido no site, com o app de antes do L44. O arquivo é de uma pessoa: fica fora do Git. Olhado nas páginas, sem rodar o conversor:
 
 - **As pautas em fila (L32b).** O original tem 240 compassos em 15 páginas; o nosso, 528 em 43. A página 1, com as 5 pautas em todos os sistemas, sai certa. Da página 2 em diante, onde o sistema mostra só as pautas que tocam (2, 2, 5, 3 e 3), elas saem uma depois da outra na 1ª parte, até com a clave de fá, e as outras quatro ficam em pausa. Oito páginas misturam sistemas de tamanhos diferentes (2, 3, 4, 5, 10, 11, 12 e 14); a 7 e a 8 têm 4 pautas em todos, sem o baixo. O nome abreviado está impresso ao lado de cada pauta ("Vln.Solo", "Vlns.1", "Vlns.2", "Vlas.", "Basso") e diz qual é a parte. A clave sozinha não basta: três partes usam a de sol.
-- **O que mais sai errado (L50).** Um staccato em quase toda nota, e o original não tem nenhum nas páginas vistas; "Violin Solo" sai "Voice"; o andamento sai Moderato, e o impresso é Allegro (conferir se foi o conversor ou uma escolha na faixa do L33). "Solo" e "Tutti" não saem (L35b). As notas da página 1 conferidas estão certas.
+- **Conferido depois no arquivo inteiro** (as 15 páginas do original olhadas, 12 das 43 nossas, e os símbolos dos dois PDFs contados e comparados por programa). As que saem erradas são exatamente as 8 que misturam sistemas de tamanhos diferentes; a 1, a 6 a 9, a 13 e a 15 saem com as pautas no lugar. A fila nem sempre cai na 1ª parte: na página 3 vai para os violinos 1, e na 12, para os violinos 2.
+- **Outra forma do mesmo defeito (L32b), na página 10:** os dois últimos sistemas, de 2 e de 3 pautas, foram juntados num só de 5, e tocam ao mesmo tempo (nossos compassos 310 a 313): somem 4 compassos, e o baixo aparece nos violinos 1. Duas pautas mais três dão as cinco do sistema cheio: conferir se é por isso.
+- **Ligaduras que atravessam a fila (L32b):** a que passa de um sistema ao outro acaba na pauta errada e vira um arco sobre muitos compassos vazios (nossas páginas 10 e 34).
+- **As notas:** 5220 cabeças no original e 5223 no nosso. Por programa, 5012 de 5291 têm a mesma altura na mesma ordem; as outras não estão decididas, porque ele se perde nas notas muito agudas entre duas pautas. Os programas estão em `.cache/conversao/concerto/`.
+- **O que mais sai errado (L50):**
+  - *Staccatos:* 5216 no nosso, um em quase toda nota, e nenhum no original.
+  - *Andamentos:* Allegro (compasso 1), Grave (86) e Allegro (123); sai só "Moderato", no começo. O usuário acha que ninguém o escolheu na faixa do L33: tratar como erro nosso e converter de novo sem informar nada.
+  - *Nomes:* "Violin Solo" sai "Voice"; a 1ª parte e o baixo ficam sem o nome abreviado ("Vln.Solo", "Basso").
+  - *Capa:* faltam o compositor ("Vivaldi, Antonio") e o subtítulo ("From La Stravaganza, Op.4").
+  - *Textos:* "sempre p" do solo, no Grave, sai "pp" e "dolce", um em cima do outro. "Solo", "Tutti", "Solo e Cantabile", "Violoncello" e "Pedale (ORGANO)" não saem (L35b).
+  - *Ligaduras de expressão:* faltam muitas, como as de cada tercina da página 14 e as dos pares de semicolcheias da 10.
+  - *Pausa de compasso inteiro no 3/4:* em 43 lugares sai como mínima pontuada, fora do centro; soa igual.
+  - *Acidentes:* 5 bequadros a menos (26 de 31). Conferir quais mudam o som e quais são só de lembrança.
+- **Não conferido:** a duração de cada nota sob as barras de ligação e cada ligadura, uma a uma.
