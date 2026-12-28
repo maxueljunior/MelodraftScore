@@ -1,0 +1,85 @@
+// The pen's reader (leve/src/ink/inkRead.ts): what each drawing is, in the hands tests/ink/hands.ts makes by code.
+import { describe, expect, it } from 'vitest';
+import { isLasso, isScratch, readInk, type ReadNote, type ReadRest } from '../../leve/src/ink/inkRead';
+import { hand, measure, write, type Hand, type TNote, type Truth } from '../ink/hands';
+import { check } from '../ink/score';
+
+/** A steady hand: what is tested is the symbol, not the trembling */
+const steady = (more: Partial<Hand> = {}): Hand => ({ ...hand(5), tremble: 0.015, miss: 0.03, slant: 0.05, head: 'slash', headSize: 1, gap: 0, flag: 'curved', order: 'notes', joined: 'none', sample: 0.1, grid: 0, ...more });
+const n = (x: number, y: number, base: TNote['base'], more: Partial<TNote> = {}): TNote => ({ type: 'note', x, heads: [y], base, dots: 0, up: y >= 2, ...more });
+const rest = (x: number, base: TNote['base'], dots: 0 | 1 = 0): Truth => ({ type: 'rest', x, base, dots });
+const read = (truth: Truth[], h = steady()): ReturnType<typeof readInk> => readInk(write(h, truth).map((points, id) => ({ id, points })));
+const said = (items: ReturnType<typeof readInk>['items']): string =>
+  items
+    .filter((i): i is ReadNote | ReadRest => i.type !== 'tie')
+    .map((i) => `${i.type === 'rest' ? 'r' : 'n'}${i.base}${'.'.repeat(i.dots)}${i.type === 'note' ? i.heads.map((q) => q.sign ?? '').join('') : ''}`)
+    .join(' ');
+
+describe('the pen: what a drawing is', () => {
+  for (const head of ['slash', 'blob', 'loop'] as const) {
+    it(`notes from the whole to the thirty-second, the head a ${head}`, () => {
+      const out = read([n(2, 2.5, 1), n(6, 2.5, 2), n(10, 3, 4), n(14, 3, 8), n(18, 3, 16), n(22, 3, 32)], steady({ head }));
+      expect(said(out.items)).toBe('n1 n2 n4 n8 n16 n32');
+    });
+  }
+  it('rests from the whole to the thirty-second', () => {
+    expect(said(read([rest(2, 1), rest(6, 2), rest(10, 4), rest(14, 8), rest(18, 16), rest(22, 32)]).items)).toBe('r1 r2 r4 r8 r16 r32');
+  });
+  it('dots and accidentals', () => {
+    expect(said(read([n(3, 3, 4, { dots: 1 }), n(9, 2.5, 4, { acc: ['sharp'] }), n(14, 2.5, 2, { acc: ['flat'] }), n(20, 1.5, 4, { acc: ['natural'] })]).items)).toBe('n4. n4sharp n2flat n4natural');
+  });
+  it('a chord is one note with its heads', () => {
+    const [chord] = read([n(3, 0, 4, { heads: [1, 2, 3], up: true })]).items as ReadNote[];
+    expect(chord.heads).toHaveLength(3);
+  });
+  it('beams of one, two and three, mixed in one group', () => {
+    const at = (x: number, base: TNote['base'], dots: 0 | 1 = 0): TNote => n(x, 3, base, { beam: 1, up: true, dots });
+    expect(said(read([at(2, 8), at(5, 16), at(8, 16)]).items)).toBe('n8 n16 n16');
+    expect(said(read([at(2, 8, 1), at(5, 32), at(8, 32)]).items)).toBe('n8. n32 n32');
+  });
+  it('a ledger line goes with its note, and changes nothing in it', () => {
+    for (const y of [-1, -1.5, 5, 5.5]) {
+      const strokes = write(steady(), [n(4, y, 4, { up: y > 2 })]);
+      const at = y < 0 ? -1 : 5;
+      const all = [...strokes, [{ x: 3.2, y: at }, { x: 3.7, y: at + 0.01 }, { x: 4.2, y: at }, { x: 4.8, y: at + 0.02 }]].map((points, id) => ({ id, points }));
+      const { items, waiting, doubts } = readInk(all);
+      expect([said(items), waiting, doubts, Math.round((items[0] as ReadNote).heads[0].y * 2) / 2], `${y}`).toEqual(['n4', [], [], y]);
+    }
+  });
+  it('a head with no stem waits, and is never a note', () => {
+    const out = readInk([{ id: 0, points: [{ x: 2, y: 3.2 }, { x: 2.5, y: 3 }, { x: 3, y: 2.8 }] }]);
+    expect(out.items).toHaveLength(0);
+    expect(out.waiting).toEqual([0]);
+  });
+  it('a scribble is a doubt, not a note', () => {
+    const curl = Array.from({ length: 60 }, (_v, i) => ({ x: 3 + i * 0.05 + 1.6 * Math.cos(i * 0.6), y: 2 + 1.7 * Math.sin(i * 0.41) }));
+    expect(readInk([{ id: 0, points: curl }]).items).toHaveLength(0);
+  });
+  it('the strokes come in any order', () => {
+    const strokes = write(steady(), [n(2, 3, 8, { beam: 1, up: true }), n(5, 2.5, 8, { beam: 1, up: true })]);
+    const back = [...strokes].reverse();
+    expect(said(readInk(back.map((points, id) => ({ id, points }))).items)).toBe('n8 n8');
+  });
+  it('a zigzag is a scratch and a closed line is a lasso; a note is neither', () => {
+    const zigzag = Array.from({ length: 7 }, (_v, i) => ({ x: i * 0.4 + (i % 2 ? 2 : 0), y: 1 + i * 0.25 }));
+    expect(isScratch(zigzag)).toBe(true);
+    const loop = Array.from({ length: 40 }, (_v, i) => ({ x: 6 * Math.cos((i / 39) * 6.3), y: 4 * Math.sin((i / 39) * 6.3) }));
+    expect(isLasso(loop)).toBe(true);
+    for (const stroke of write(steady({ head: 'loop' }), [n(2, 3, 4), n(6, 2, 1), rest(10, 4)])) {
+      expect(isScratch(stroke)).toBe(false);
+      expect(isLasso(stroke)).toBe(false);
+    }
+  });
+  it('60 measures in 20 hands: at least 95% right of what it converts', () => {
+    let [right, wrong] = [0, 0];
+    for (let i = 0; i < 60; i += 1) {
+      const truth = measure(i + 1);
+      for (const c of check(truth, write(hand((i % 20) + 1), truth)).counts.values()) {
+        right += c.right;
+        wrong += c.wrong;
+      }
+    }
+    expect(right).toBeGreaterThan(200);
+    expect(right / (right + wrong)).toBeGreaterThan(0.95);
+  });
+});
