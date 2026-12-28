@@ -220,6 +220,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   drawMode: 'Hacer clic o dibujar',
   drawClick: 'Clic',
   drawDraw: 'Dibujar',
+  drawNotes: 'Dibujar las notas',
   drawTitle: 'Dibuja con el lápiz o el dedo y se convierte en notas',
   drawHint: 'También puedes escribir a mano: elige Dibujar, encima de la partitura.',
   drawFailed: 'No se ha podido abrir el dibujo. Comprueba la conexión y elige Dibujar otra vez.',

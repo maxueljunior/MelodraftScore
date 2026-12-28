@@ -105,7 +105,7 @@ test.describe('light version, the pen mode', () => {
     const original = await mscxOf(page);
     const step = async (measures: string[]): Promise<void> => {
       const now = music(await mscxOf(page));
-      expect(now.slice(0, measures.length)).toEqual(measures);
+      expect(now.slice(0, measures.length), JSON.stringify(await pen.state())).toEqual(measures);
       steps.push(now);
       await pause(700);
     };
@@ -406,6 +406,117 @@ test.describe('light version, the pen mode', () => {
     expect(music(await mscxOf(page))[1]).toBe(full);
     await page.locator('.ink-ask .ink-drop').click();
     expect((await pen.quiet()).ink).toBe(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('what is in doubt is asked by the ink, and the notes chosen are doubled and erased from their bar', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    // (hands whose flat half note the reader does not tell from a quarter note)
+    const strokes = write(hand(44), [n(4, 2.5, 2, { acc: ['flat'] })]);
+    await page.locator('.ink-how .b').nth(1).click();
+    await pen.write(await pen.paper(), strokes);
+    await page.locator('.ink-convert').click();
+    await pen.quiet();
+    const ask = page.locator('.ink-ask');
+    await expect(ask).toContainText('Qual destas é?');
+    await expect(ask.locator('.ink-choice')).toHaveText(['Mínima', 'Semínima']);
+    expect(music(await mscxOf(page))[0]).toBe('m:r');
+    await ask.getByRole('button', { name: 'Semínima' }).click();
+    await pen.quiet();
+    await expect(ask).toBeHidden();
+    await expect(page.locator('.ink-count')).toHaveText('');
+    const written = music(await mscxOf(page))[0];
+    expect(written).toMatch(/^4:\d+ 4:r 2:r$/);
+    // The lasso, and its bar
+    const lasso = async (): Promise<void> => {
+      const [note] = await pen.notes();
+      await pen.stroke(Array.from({ length: 40 }, (_v, i) => ({ x: note.x + 2.4 * note.sp * Math.cos((i / 39) * 6.4), y: note.y + 2.6 * note.sp * Math.sin((i / 39) * 6.4) })));
+      await pen.quiet();
+    };
+    const bar = page.locator('.ink-pick');
+    await lasso();
+    await bar.getByRole('button', { name: 'Duplicar' }).click();
+    await pen.quiet();
+    const one = written.split(' ')[0];
+    expect(music(await mscxOf(page))[0]).toMatch(new RegExp(`^${one} ${one} `));
+    await undo(page, pen);
+    expect(music(await mscxOf(page))[0]).toBe(written);
+    await lasso();
+    await bar.getByRole('button', { name: 'Apagar' }).click();
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).not.toMatch(/\d:\d/);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('two staves of a piano take the ink each on its own; a tablature and the percussion say why they do not', async () => {
+    const two = blank(4, '<key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
+    const piano = await start(two);
+    await piano.page.locator('.ink-how .b').nth(1).click();
+    const top = await piano.pen.paper(0);
+    const h = hand(3);
+    await piano.pen.write(top, write(h, [n(3, 3, 4)]));
+    // (a stroke on the lower staff opens its room: then it is known where that is, and the stroke goes)
+    await piano.pen.stroke([0, 1, 2].map((i) => ({ x: top.x + (3 + i) * top.sp, y: top.y + 9.5 * top.sp })));
+    await piano.pen.quiet();
+    await expect.poll(async () => (await piano.pen.state())!.papers.length).toBe(2);
+    const papers = [await piano.pen.paper(0), await piano.pen.paper(1)];
+    const bottom = papers.find((at) => at.y > top.y + 5 * top.sp)!;
+    await undo(piano.page, piano.pen);
+    await piano.pen.write(bottom, write(h, [n(3, 3, 2)]));
+    await piano.page.locator('.ink-convert').click();
+    await piano.pen.quiet();
+    expect((await mscxOf(piano.page)).match(/<pitch>\d+</g)).toEqual(['<pitch>67<', '<pitch>47<']);
+    expect(piano.errors).toEqual([]);
+    await piano.page.context().close();
+    for (const [first, says] of [
+      ['<time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>TAB</sign><line>5</line></clef><staff-details><staff-lines>6</staff-lines></staff-details>', /tablatura/],
+      ['<time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign></clef>', /percussão/],
+    ] as const) {
+      // (a drum set is one by its instruments, not by the clef)
+      const drums = '<part-name>Bateria</part-name><score-instrument id="P1-I36"><instrument-name>Bass Drum 1</instrument-name></score-instrument><midi-instrument id="P1-I36"><midi-channel>10</midi-channel><midi-program>1</midi-program><midi-unpitched>36</midi-unpitched></midi-instrument>';
+      const hit = '<note><unpitched><display-step>F</display-step><display-octave>4</display-octave></unpitched><duration>32</duration><instrument id="P1-I36"/><type>whole</type></note>';
+      const score = first.includes('percussion') ? Buffer.from(blank(4, first, { 1: hit }).toString().replace('<part-name>Flauta</part-name>', drums)) : blank(4, first);
+      const { page } = await start(score, {}, false);
+      await page.locator('#draw-mode button').nth(1).click();
+      await expect(page.locator('.ink-say, #toast').filter({ hasText: says })).toBeVisible();
+      await page.context().close();
+    }
+  });
+
+  for (const [width, height] of [[1600, 1000], [820, 1180], [390, 844], [844, 390]]) {
+    test(`the search finds Draw, and "Use now" turns it on: ${width}×${height}`, async () => {
+      const { page, errors } = await start(blank(4), { viewport: { width, height }, isMobile: width === 390 || height === 390 }, false);
+      await page.locator('#ask-open, [data-a="ask"]').first().click();
+      await page.locator('#ask-text').fill('desenhar com a caneta');
+      await expect(page.locator('.ask-path li').last()).toHaveText('Desenhar');
+      await page.getByRole('button', { name: 'Usar agora' }).first().click();
+      await expect(page.locator('.ink-bar')).toBeVisible();
+      await expect(page.locator('#draw-mode button').nth(1)).toHaveAttribute('aria-pressed', 'true');
+      expect(errors).toEqual([]);
+      await page.context().close();
+    });
+  }
+
+  test('on a phone Draw is in Add > Notes, and beside the note keys', async () => {
+    const { page, pen, errors } = await start(blank(6), { viewport: { width: 390, height: 844 }, isMobile: true }, false);
+    await expect(page.locator('#draw-mode')).toBeHidden();
+    await page.locator('.tp [data-a="note-input"]').first().click();
+    await expect(page.locator('#draw-mode')).toBeVisible();
+    await page.locator('#draw-mode button').nth(1).click();
+    await expect(page.locator('.ink-bar')).toBeVisible();
+    await expect(page.locator('.keys')).toBeHidden();
+    await pen.quiet();
+    // The pencil goes back to the notes by touch
+    await page.locator('.tp [data-a="note-input"]').first().click();
+    await expect(page.locator('.ink-bar')).toBeHidden();
+    await expect(page.locator('.keys')).toBeVisible();
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: 'Notas', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: /Desenhar as notas/ }).click();
+    await expect(page.locator('.ink-bar')).toBeVisible();
     expect(errors).toEqual([]);
     await page.context().close();
   });

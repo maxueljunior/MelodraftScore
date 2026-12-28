@@ -6078,6 +6078,8 @@ function showNoteBar(): void {
   // Item L9i: on a phone the toolbar, with the touch keys, while there is a selection or note input (style.css); the
   // keys' notes, rest, arrows and Delete on as the toolbar's buttons are (Undo and Redo have their own state)
   const writing = inInput || (shown && !!selectionShown && !selectionShown.none);
+  // (note input asked for with Draw on is to click the notes in)
+  if (inInput && drawing && ink) setDrawing(false);
   if (app.hasAttribute('data-writing') !== writing) {
     app.toggleAttribute('data-writing', writing);
     resetToolbars();
@@ -6938,6 +6940,8 @@ const COMMANDS: Record<string, Command> = {
   // Item L10j: Format > Style, Load style and Save style
   'edit-style': { ...needsScore, run: () => void noteAction('edit-style') },
   // docs/CANETA.md: Click | Draw
+  // (the search's "Use now": on, also when it is on already)
+  'draw-on': { ...needsScore, run: () => setDrawing(true) },
   'draw-mode': { ...needsScore, run: () => setDrawing(!drawing), checked: () => drawing },
   'load-style': { ...needsScore, run: () => void loadStyle() },
   'save-style': { ...needsScore, run: () => void saveStyle() },
@@ -7328,7 +7332,7 @@ function itemFor(code: string, label: string, ownShortcut?: string, checkable = 
     checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
     run: command.run,
     // Item L23i: the function most awaited, marked in the File menu
-    badge: code === 'file-convert-to-score' ? t('newBadge') : undefined,
+    badge: code === 'file-convert-to-score' ? t('newBadge') : code === 'draw-mode' ? 'Beta' : undefined,
   };
 }
 
@@ -7354,7 +7358,9 @@ function toNode(entry: MenuEntry): MenuItem {
   if (entry.c === 'menu-workspaces') return { label, sub: workspaceItems };
   if (Array.isArray(entry.sub)) {
     const items = entry.sub;
-    return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
+    // docs/CANETA.md: Draw, after Note input in Add > Notes: an item of this app's own, for the phone too
+    const own = (nodes: MenuNode[]): MenuNode[] => (entry.c === 'menu-notes' ? nodes.toSpliced(1, 0, { code: 'draw-mode', ...itemFor('draw-mode', t('drawNotes')) }) : nodes);
+    return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => own(toNodes(items)) };
   }
   return { code: entry.c, ...itemFor(entry.c, label, entry.k, entry.check === 1) };
 }

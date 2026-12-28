@@ -48,7 +48,7 @@ export interface Picked {
   from: number;
   to: number;
   notes: NoteAt[];
-  heads: { x: number; y: number; w: number; sp: number }[];
+  heads: { x: number; y: number; w: number; sp: number; open: boolean }[];
   box: { x0: number; y0: number; x1: number; y1: number };
 }
 
@@ -78,7 +78,7 @@ export function span(cells: LookCell[], staff: number, from: number, to: number)
       page = cell.page;
       for (const n of el.notes) {
         notes.push({ staff, tick: el.tick, voice: 0, line: n.line });
-        heads.push({ x: centre(n), y: heightOf(cell, n), w: n.w, sp: cell.sp });
+        heads.push({ x: centre(n), y: heightOf(cell, n), w: n.w, sp: cell.sp, open: el.base > 0 && el.base < 4 });
       }
     }
   }

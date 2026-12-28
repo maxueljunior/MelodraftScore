@@ -220,6 +220,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   drawMode: 'クリックまたは手書き',
   drawClick: 'クリック',
   drawDraw: '手書き',
+  drawNotes: '音符を手書き',
   drawTitle: 'ペンや指で描くと音符になります',
   drawHint: '手書きでも入力できます。楽譜の上の「手書き」を選んでください。',
   drawFailed: '手書きを開けませんでした。接続を確認して、もう一度「手書き」を選んでください。',

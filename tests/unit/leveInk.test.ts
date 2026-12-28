@@ -142,8 +142,14 @@ describe('the pen: the open measure', () => {
   });
   it('starts at the first measure with room', () => {
     const full = cell(0, [chord(0, 1920, 100, [6])]);
-    expect(firstOpen([full, empty(1), empty(2)], nobody, 0, 100)).toEqual({ staff: 0, measure: 1 });
-    expect(firstOpen([full], nobody, 0, 100)).toBeNull();
+    const seen = { x0: 0, y0: 0, x1: 900, y1: 600 };
+    expect(firstOpen([full, empty(1), empty(2)], nobody, seen)).toEqual({ staff: 0, measure: 1 });
+    expect(firstOpen([full], nobody, seen)).toBeNull();
+    // Of two staves the upper one, although its room is further on; of what is not seen, only when there is no other
+    const lower = [0, 1, 2].map((m) => ({ ...empty(m), staff: 1, y: 205 }));
+    expect(firstOpen([...lower, full, empty(1)], nobody, seen)).toEqual({ staff: 0, measure: 1 });
+    expect(firstOpen([...lower, full, empty(1)], nobody, { ...seen, x1: 190 })).toEqual({ staff: 1, measure: 0 });
+    expect(firstOpen([full, empty(7)], nobody, seen)).toEqual({ staff: 0, measure: 7 });
   });
 });
 

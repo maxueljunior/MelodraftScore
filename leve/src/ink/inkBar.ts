@@ -83,14 +83,18 @@ export function slotsOf(cells: LookCell[], papers: Paper[]): Slot[] {
   return slots;
 }
 
-/** The first measure with room to write from `x` on, the staff nearest to `y`; for the pen mode's start */
-export function firstOpen(cells: LookCell[], mine: Mine, x: number, y: number): { staff: number; measure: number } | null {
+/** The measure to start in: of what the screen shows (`seen`, in the page's units), the first with room as one reads, the
+ *  upper staff first; with none there, the nearest after it */
+export function firstOpen(cells: LookCell[], mine: Mine, seen: { x0: number; y0: number; x1: number; y1: number }): { staff: number; measure: number } | null {
   let best: { staff: number; measure: number } | null = null;
   let cost = Infinity;
   for (const c of cells) {
     const free = freeFrom(c, mine);
-    if (!free || c.x1 < x) continue;
-    const d = Math.abs(c.y + 2 * c.sp - y) * 3 + Math.max(0, free.x - x);
+    if (!free || c.x1 < seen.x0) continue;
+    const inside = free.x < seen.x1 && c.y > seen.y0 - c.sp && c.y + 4 * c.sp < seen.y1;
+    const right = Math.max(0, free.x - seen.x0);
+    // (inside, a line of music costs more than all the width)
+    const d = inside ? (c.y - seen.y0) * 1e3 + right : 1e9 + Math.abs(c.y - seen.y0) * 3 + right;
     if (d < cost) [cost, best] = [d, { staff: c.staff, measure: c.measure }];
   }
   return best;

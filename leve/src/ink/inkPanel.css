@@ -20,7 +20,6 @@
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 0;
   pointer-events: none;
 }
 .ink-svg {
@@ -109,6 +108,10 @@ html[data-invert] .ink-svg {
 .ink-head,
 .ink-picked ellipse {
   fill: var(--ink-pen);
+}
+.ink-over .ink-hollow {
+  fill: #fff;
+  stroke: var(--ink-pen);
 }
 .ink-from {
   fill: #fff;
@@ -285,7 +288,8 @@ html[data-invert] .ink-svg {
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 1;
+  /* (over the panel with the clef of the continuous view, which is over the ink) */
+  z-index: 3;
   width: max-content;
   max-width: min(440px, calc(100vw - 24px));
   background: var(--card);
@@ -364,20 +368,36 @@ html[data-invert] .ink-svg {
     padding: 0 8px 8px;
   }
   .ink-bar {
-    gap: 4px;
+    gap: 2px;
+    padding: 4px;
     justify-content: space-between;
   }
+  /* (a long name takes two lines, and the button that converts keeps its place) */
   .ink-how .b {
     padding: 0 7px;
+    line-height: 1.1;
+    white-space: normal;
   }
   .ink-how .b,
   .ink-convert {
     font-size: calc(13.5px * var(--ui-scale, 1));
   }
   .ink-convert {
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     min-width: 0;
     padding: 0 8px;
+  }
+  /* (a tag on the corner: the button keeps its width as the strokes come) */
+  .ink-count {
+    position: absolute;
+    top: -9px;
+    right: -5px;
+    min-width: 22px;
+    padding: 2px 5px;
+    background: var(--jacket);
+    color: var(--on-jacket);
+    font-size: calc(12px * var(--ui-scale, 1));
+    line-height: 1.3;
   }
   .ink-hint {
     display: none;

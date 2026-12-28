@@ -196,8 +196,9 @@ export class InkMode {
   private home(): void {
     if (this.opens.length || !this.known.length) return;
     const box = this.host.desk.getBoundingClientRect();
-    const at = this.layer.toPage(this.known[0].page, box.left + 24, box.top + box.height / 2);
-    const first = firstOpen(this.cells, this.mine, at.x, at.y);
+    const { page } = this.known[0];
+    const [from, to] = [this.layer.toPage(page, box.left + 24, box.top), this.layer.toPage(page, box.right - 60, box.bottom - 76)];
+    const first = firstOpen(this.cells.filter((c) => c.page === page), this.mine, { x0: from.x, y0: from.y, x1: to.x, y1: to.y });
     if (first) this.opens = [first];
     this.lay();
   }
@@ -884,13 +885,14 @@ export class InkMode {
       const { sp } = cell;
       const group = svg('g', { class: 'ink-lit' });
       if (el.rest || !lines) group.append(svg('rect', { x: el.x - 0.25 * sp, y: cell.y + 0.1 * sp, width: el.w + 0.5 * sp, height: 3.8 * sp }));
-      else for (const n of el.notes) if (lines.includes(n.line)) group.append(this.head(n.x + n.w / 2, cell.y + (n.line / 2) * sp, n.w, sp));
+      else for (const n of el.notes) if (lines.includes(n.line)) group.append(this.head(n.x + n.w / 2, cell.y + (n.line / 2) * sp, n.w, sp, el.base > 0 && el.base < 4));
       this.layer.sheet(cell.page).over.append(group);
       setTimeout(() => group.remove(), LIT_MS);
     }
   }
-  private head(x: number, y: number, w: number, sp: number): SVGEllipseElement {
-    return svg('ellipse', { cx: x, cy: y, rx: w * 0.54, ry: sp * 0.42, transform: `rotate(-20 ${x} ${y})` });
+  private head(x: number, y: number, w: number, sp: number, open = false): SVGEllipseElement {
+    const turn = `rotate(-20 ${x} ${y})`;
+    return svg('ellipse', open ? { class: 'ink-hollow', cx: x, cy: y, rx: w * 0.45, ry: sp * 0.31, transform: turn, 'stroke-width': 0.24 * sp } : { cx: x, cy: y, rx: w * 0.54, ry: sp * 0.42, transform: turn });
   }
 
   // --- What is in doubt
@@ -988,9 +990,9 @@ export class InkMode {
     this.layer.el.querySelectorAll('.ink-ghost').forEach((el) => el.remove());
     this.layer.el.dataset.taking = '';
     const { cell, note } = grab.hit;
-    this.layer.sheet(cell.page).over.append(this.ghost(cell, note, grab.line, grab.by !== 0));
+    this.layer.sheet(cell.page).over.append(this.ghost(cell, note, grab.line, grab.by !== 0, grab.hit.el.base > 0 && grab.hit.el.base < 4));
   }
-  private ghost(cell: LookCell, note: { x: number; w: number; line: number }, line: number, moved: boolean): SVGGElement {
+  private ghost(cell: LookCell, note: { x: number; w: number; line: number }, line: number, moved: boolean, open: boolean): SVGGElement {
     const { sp } = cell;
     const x = note.x + note.w / 2;
     const y = (l: number): number => cell.y + (l / 2) * sp;
@@ -1005,7 +1007,7 @@ export class InkMode {
       if (line % 2) group.append(svg('rect', { class: 'ink-target', x: x - 4.5 * sp, y: y(line - 1), width: 9 * sp, height: sp }));
       else group.append(svg('path', { class: 'ink-target-line', d: `M${x - 4.5 * sp} ${y(line)}h${9 * sp}`, 'stroke-width': 0.22 * sp }));
     }
-    const head = this.head(x, y(line), note.w, sp);
+    const head = this.head(x, y(line), note.w, sp, open);
     head.classList.add('ink-head');
     group.append(head);
     return group;
@@ -1034,7 +1036,7 @@ export class InkMode {
       const [{ sp }] = picked.heads;
       const { x0, y0, x1, y1 } = picked.box;
       group.append(svg('rect', { class: 'ink-box', x: x0, y: y0 + (by / 2) * sp, width: x1 - x0, height: y1 - y0, 'stroke-width': 0.12 * sp, 'stroke-dasharray': `${0.6 * sp} ${0.45 * sp}` }));
-      for (const h of picked.heads) group.append(this.head(h.x, h.y + (by / 2) * sp, h.w, h.sp));
+      for (const h of picked.heads) group.append(this.head(h.x, h.y + (by / 2) * sp, h.w, h.sp, h.open));
       this.layer.sheet(picked.page).over.append(group);
     } else delete this.layer.el.dataset.taking;
     this.placePops();
@@ -1207,8 +1209,16 @@ export class InkMode {
       const { offsetWidth: w, offsetHeight: h } = el;
       // Under what it is about, or over it when the pen's bar is there; never out of what the desk shows
       const below = at.top + at.height + 14;
-      const y = below + h + 24 > desk.scrollTop + desk.clientHeight - 76 && at.top - h - 14 > desk.scrollTop ? at.top - h - 14 : below;
-      const x = Math.max(desk.scrollLeft + 12, Math.min(desk.scrollLeft + desk.clientWidth - w - 12, at.left + at.width / 2 - w / 2));
+      const foot = desk.scrollTop + desk.clientHeight - 76;
+      let y = below + h + 24 > foot && at.top - h - 14 > desk.scrollTop ? at.top - h - 14 : below;
+      const [left, right] = [desk.scrollLeft + 12, desk.scrollLeft + desk.clientWidth - w - 12];
+      let x = at.left + at.width / 2 - w / 2;
+      if (y === below && below + h > foot) {
+        // (a phone on its side has room for neither: beside it, on the side with more room)
+        y = Math.max(desk.scrollTop + 8, foot - h);
+        x = at.left + at.width + 14 <= right ? at.left + at.width + 14 : at.left - w - 14;
+      }
+      x = Math.max(left, Math.min(right, x));
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     };
     const { asked, picked } = this;
