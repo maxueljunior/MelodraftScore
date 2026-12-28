@@ -4,8 +4,8 @@
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
 # L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; L42's, the
 # measures which do not fill their time, read again; L43c's, the time signature a score goes on in; L44's, the
-# measures left blank in one staff, and the two hands of a piano whose brace can't be seen; and L44b's, the rests of many
-# measures):
+# measures left blank in one staff, and the two hands of a piano whose brace can't be seen; L44b's, the rests of many
+# measures; and L42c's, the numbers of a book of exercises and the C of a time signature):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -3036,18 +3036,20 @@ def is_number(reading, sign):
     return stop is None or sum(s.rhythm.startswith("note") for s in after[:stop]) > 1
 
 
-def drop_numbers(readings):
+def drop_numbers(readings, known=()):
     """
     A number printed over the first note of an exercise is read as an 8va sign, which then takes the rest of
     the line an octave up, or as the beginning of an ending, which is then left out of a repeat. Both signs have
     a line after them, and a number has none. True if any sign was dropped; the readings are changed.
+    known: the signs which are where a number of an exercise was read (L42c), whatever there is after them.
     """
+    of_numbers = {id(sign) for sign in known}
     endings = [(r, s) for r in readings for s in r.result if s.rhythm == "voltaStart"]
     if are_endings(endings):
-        endings = []
+        endings = [(r, s) for r, s in endings if id(s) in of_numbers and (line_of(r, s) or 0) < BRACKET]
     dropped = len(endings)
     for reading in readings:
-        octaves = [s for s in reading.result if s.rhythm == "octaveShift_8va" and is_number(reading, s)]
+        octaves = [s for s in reading.result if s.rhythm == "octaveShift_8va" and (id(s) in of_numbers or is_number(reading, s))]
         of_here = [s for r, s in endings if r is reading]
         if octaves or of_here:
             reading.result[:] = without(without(reading.result, octaves, "octaveShift"), of_here, "volta")
@@ -4127,6 +4129,608 @@ WRITER_L44B = [
 '''),
 ]
 
+# Item L42c (docs/LEVE-REGISTRO.md, L42c): a book of exercises. (1) The number of each exercise was lost. The page over each
+# staff, and to its left, is looked through for digits by themselves, which homr's own number reader reads; they are the
+# numbers of the exercises if they are as tall as each other, stand where a line or a new exercise begins, and count one by
+# one down the page (a fingering, a measure number, a triplet or a rest's number does not). One which can't be read is told by
+# the others. The number goes into the score as a text over the first note, and an 8va sign or an ending read in its place is
+# none. (2) A time signature printed as a C was written 4/4 in digits (and the one with a stroke 2/2): the C leaves the first
+# and the last space of the staff empty.
+MARK_L42C = '# Melodraft L42c'
+
+EXERCISES = r'''# Melodraft L42c: a book of exercises (docs/LEVE-REGISTRO.md, L42c)
+"""A book of exercises: the number printed at the beginning of each exercise, and the C of a time signature."""
+
+import copy
+import math
+import re
+
+import cv2
+import numpy as np
+
+from homr import number_recognition
+from homr.long_rests import _dark, _staffs
+from homr.model import Staff
+from homr.number_recognition import CROP_ABOVE, CROP_HEIGHT, CROP_PX, CROP_WIDTH
+from homr.simple_logging import eprint
+from homr.staffs_together import _after_signs, _is_bar, _is_played, _lasts, _lean, _place, _Row
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+UNIT = 16  # pixels in a staff space, in the strip of the page a number is looked for in
+ABOVE, BELOW, BEFORE = 9, 6, 13  # staff spaces of it: over the staff's first line, under it, and to the left of the staff
+TALL = 1.0, 3.6  # staff spaces: the digits
+SAME = 0.24  # how much taller or shorter the numbers of the page may be than each other
+NEARLY = 0.12  # and how much more alike they usually are
+SURE = 0.6  # how likely the digits have to be, as for homr
+BAR = 0.8  # how much of the width of a 7 its bar takes, at the least
+ALIKE = "38 68 08 89 17 56 06 35 14 47"
+SOME = 0.004  # and at the least, where the number before or after it says which one it is
+SURER = 0.9  # and when there are only two numbers on the page
+MOST = 0.7  # how many of the numbers have to be alike, and where an exercise begins
+AFTER = 2.2  # staff spaces after its first note where the number of a measure may still be
+SPECKS = 3  # and how many specks as tall as it there may be on the page for each number, at the most (1 in a real one, 7 in grain)
+LEAST = 3.0  # and how far from the bar line that note is, at the least
+EMPTY = 0.5  # staff spaces of ink there may be in the first and the last space of the staff at a C (digits have 0.63 or more)
+STROKE = 0.6  # and at a C with a stroke through it (digits, 0.8 or more)
+
+
+class Token:
+    """A number of up to three digits, by itself, near a staff: from left to right and from top to bottom, in staff spaces."""
+
+    def __init__(self, box: tuple[float, float, float, float], digits: list[tuple[int, ...]], after: str):
+        self.left, self.top, self.right, self.bottom = box
+        self.digits, self.after = digits, after
+        self.value: int | None = None
+        self.sure = 0.0
+        self.slots: NDArray | None = None  # how likely each digit is, in each of the three places
+        self.sign = False  # it has the dashes of an 8va sign, or the bracket of an ending
+        self.system, self.start = 0, -1  # where it is: the measure it begins, or -1
+
+    @property
+    def center(self) -> float:
+        return (self.left + self.right) / 2
+
+    def chance(self, value: int) -> float:
+        """How likely it is that this is the number, by what was read."""
+        if self.slots is None:
+            return 0.0
+        digits = str(value).rjust(len(self.slots))
+        return float(np.prod([slot[0 if d == " " else int(d) + 1] for slot, d in zip(self.slots, digits, strict=True)]))
+
+    def reads(self, value: int) -> bool:
+        """Whether this is what it reads as, each digit of it."""
+        chance = self.chance(value)
+        return chance ** (1 / len(str(value))) >= SURE and chance > 0.5 * max(p for _, p in self.values())
+
+    def values(self) -> list[tuple[int, float]]:
+        """The numbers it may be, and how likely each one is."""
+        if self.slots is None:
+            return []
+        ways = [("", 1.0)]
+        for slot in self.slots:
+            ways = [(text + ("" if k == 0 else str(k - 1)), p * float(slot[k])) for text, p in ways for k in range(len(slot)) if (k or not text) and p * slot[k] > SOME]
+        return [(int(text), p) for text, p in ways if text and text[0] != "0" and self.fits(int(text))]
+
+    def fits(self, value: int) -> bool:
+        """Whether it may be this number, by how many digits there are (two may touch each other)."""
+        least = sum(2 if b[2] > 1.05 * b[3] else 1 for b in self.digits)
+        most = sum(3 if b[2] > 1.4 * b[3] else 2 if b[2] > 0.8 * b[3] else 1 for b in self.digits)
+        return least <= len(str(value)) <= most
+
+    @property
+    def height(self) -> float:
+        return self.bottom - self.top
+
+
+class _Start:
+    """The beginning of a measure on the page: its bar line, or the staff's, and its first note."""
+
+    def __init__(self, left: float, note: float, index: int, symbol: EncodedSymbol, ends: str, rest: bool):
+        self.left, self.note, self.index, self.symbol, self.ends, self.rest = left, note, index, symbol, ends, rest
+
+
+def _inks(gray: NDArray, x: float, staff: Staff, aside: float) -> tuple[list[float], list[float]]:
+    """How wide the ink is in the first or last space of the staff, and in the two in the middle, so many spaces before a place."""
+    outer, inner = [], []
+    for lines in _staffs(staff):
+        unit = lines.unit
+        at = x - aside * unit
+        dark = _dark(gray, unit)[:, max(0, int(at - unit)) : max(0, int(at + unit))]  # (what stands next to it is not its own)
+        wide = []
+        for space in range(4):
+            top = round(lines.top + (space + 0.25) * unit)
+            rows = dark[max(0, top) : max(top + 1, round(lines.top + (space + 0.75) * unit) + 1)]
+            wide.append(float((rows.mean(0) > 0.5).sum()) / unit if rows.size else 9.0)
+        outer.append(max(wide[0], wide[3]))
+        inner.append(max(wide[1], wide[2]))
+    return outer, inner
+
+
+def time_sign(gray: NDArray, x: float, staff: Staff, beats: int | None, beat_type: int | None) -> str:
+    """
+    "common" for a 4/4 printed as a C and "cut" for a 2/2 printed as a C with a stroke: they leave the first and the last
+    space of the staff empty (but for the stroke), where the digits have most of their ink. "" for digits.
+    """
+    if (beats, beat_type) not in ((4, 4), (2, 2)):
+        return ""
+    # (homr's place for the sign may be some spaces after it, over nothing)
+    for aside in (0.0, 1.0, 1.5, 2.0, 2.5):
+        outer, inner = _inks(gray, x, staff, aside)
+        if not inner or np.mean(outer) >= EMPTY or np.mean(inner) >= STROKE:
+            if aside:  # (and the whole of it, not only its right side)
+                outer += _inks(gray, x, staff, aside + 0.5)[0]
+                outer = [max(outer)]
+            break
+    if not outer or np.mean(inner) < STROKE:
+        return ""
+    if beats == 4:  # noqa: PLR2004
+        return "common" if np.mean(outer) < EMPTY else ""
+    return "cut" if np.mean(outer) < STROKE else ""
+
+
+def _strip(gray: NDArray, row: _Row) -> tuple[NDArray, NDArray]:
+    """The page over a staff and to its left, straight along the staff and UNIT pixels a space; and where its columns are on the page."""
+    grid, unit = row.staff.grid, row.unit
+    xs, ys = np.array([p.x for p in grid], float), np.array([p.y[0] for p in grid], float)
+    across = np.arange(xs[0] - BEFORE * unit, xs[-1] + 2 * unit, unit / UNIT, dtype=np.float32)
+    few = max(2, len(xs) // 4)
+    lean = np.polyfit(xs[:few], ys[:few], 1)[0] if len(xs) > 1 else 0.0
+    line = np.interp(across, xs, ys) + np.minimum(0, across - xs[0]) * lean
+    down = (np.arange((ABOVE + BELOW) * UNIT, dtype=np.float32)[:, None] / UNIT - ABOVE) * unit
+    strip = cv2.remap(gray, np.repeat(across[None], len(down), 0), (line[None] + down).astype(np.float32), cv2.INTER_LINEAR,
+                      borderMode=cv2.BORDER_REPLICATE)
+    return strip, across
+
+
+def _tokens(strip: NDArray, start: int, room: int) -> list[Token]:
+    """The numbers there may be over the staff (which begins at the column start) and to its left, from the row room on."""
+    dark = _dark(strip, UNIT)
+    dark[:room] = False
+    edge = round((ABOVE - 0.12) * UNIT)
+    dark[edge:, max(0, start - UNIT // 3) :] = False
+    # (a thin stroke may be broken; right over the staff, less is made whole, or the number would be of its first line)
+    whole, near = (cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((n, 1), np.uint8)) for n in (5, 3))
+    whole[edge - UNIT // 2 :] = near[edge - UNIT // 2 :]
+    count, _, stats, _ = cv2.connectedComponentsWithStats(whole, connectivity=8)
+    blobs = [tuple(int(v) for v in s[:5]) for s in stats[1:count] if s[4] > 0.01 * UNIT * UNIT]
+    tall = sorted(b for b in blobs if TALL[0] * UNIT <= b[3] <= TALL[1] * UNIT and 0.12 * UNIT <= b[2] <= 2.6 * b[3]
+                  and (b[0] + b[2] < start or b[1] + b[3] < edge))  # (what goes on into the staff is of the staff)
+    result, used = [], set()
+    for first in tall:
+        if first in used:
+            continue
+        group, high = [first], first[3]
+        for other in tall:  # the digits after it, as tall as it is and at the same height
+            last = group[-1]
+            if other[0] > last[0] and other[0] - last[0] - last[2] < 0.45 * high and abs(other[1] + other[3] - first[1] - high) < 0.2 * high and abs(other[3] - high) < 0.16 * high:
+                group.append(other)
+        left, right = group[0][0], group[-1][0] + group[-1][2]
+        top, bottom = min(b[1] for b in group), max(b[1] + b[3] for b in group)
+        used.update(group)
+        high = bottom - top
+        after, alone, sign = "", True, False
+        for b in blobs:
+            low, end = b[1] + b[3], b[0] + b[2]
+            if b in group or (low >= edge and end >= start):  # (or of the staff)
+                continue
+            if b[0] <= left and end >= right and b[1] < top and low > top and b[2] > 4 * UNIT:
+                sign = True  # (the bracket of an ending)
+            shared = min(low, bottom) - max(b[1], top)
+            to_right, to_left = b[0] - right, left - end
+            if shared <= 0 or to_right > 1.6 * high or to_left > 0.6 * high:
+                continue
+            if -2 < to_right < 0.9 * high and b[3] < 0.3 * high and b[2] > max(1.2 * b[3], 0.3 * UNIT) and b[1] < top + 0.4 * high:
+                sign = sign or right > start
+            elif -0.3 * high < to_right < 0.5 * high and b[1] > top + 0.6 * high and max(b[2:4]) < 0.42 * high and min(b[2:4]) > 0.07 * high:
+                after = "."
+            elif -2 < to_right < 0.5 * high and b[3] > 1.1 * high and b[2] < 0.5 * high and b[3] < 1.7 * high:
+                after = ")"
+            elif to_left > -2 and end < start + 4 * UNIT and b[3] < 0.93 * high:
+                pass  # (the number of the line's first measure)
+            elif -2 < max(to_right, to_left) < 0.4 * high and shared > 0.4 * min(b[3], high) and b[3] > 0.55 * high:
+                alone = False
+        if len(group) > 3 or not alone:  # noqa: PLR2004
+            continue
+        token = Token((left / UNIT, top / UNIT, right / UNIT, bottom / UNIT), group, after)  # type: ignore[arg-type]
+        token.sign = sign
+        result.append(token)
+    return result
+
+
+def _pictures(strip: NDArray, token: Token) -> list[NDArray]:
+    """The digits as the network knows them: right over a staff with a thick bar in it, a little larger and smaller."""
+    x0, x1 = round(token.left * UNIT), round(token.right * UNIT)
+    y0, y1 = round(token.top * UNIT), round(token.bottom * UNIT)
+    patch = strip[max(0, y0 - 1) : y1 + 1, max(0, x0 - 1) : x1 + 1].astype(np.float32)
+    paper, ink = float(np.percentile(patch, 92)), float(np.percentile(patch, 4))
+    patch = np.clip((patch - ink) / max(1.0, paper - ink), 0, 1) * 255
+    result = []
+    for tall in (2.0, 1.75):
+        size = tall * CROP_PX / len(patch)
+        size = min(size, (CROP_WIDTH - 4) / patch.shape[1])
+        small = cv2.resize(patch, None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_LINEAR)
+        page = np.full((CROP_HEIGHT, CROP_WIDTH), 255, dtype=np.float32)
+        for line in range(5):
+            page[(CROP_ABOVE + line) * CROP_PX] = 60
+        middle = (CROP_ABOVE + 2) * CROP_PX
+        page[middle - 3 : middle + 4, 5:-5] = 0
+        for end in (5, CROP_WIDTH - 6):
+            page[middle - CROP_PX : middle + CROP_PX + 1, end] = 0
+        bottom, left = round((CROP_ABOVE - 0.35) * CROP_PX), (CROP_WIDTH - small.shape[1]) // 2
+        if bottom - len(small) < 0:
+            continue
+        page[bottom - len(small) : bottom, left : left + small.shape[1]] = small
+        result.append(page.astype(np.uint8))
+    return result
+
+
+def _ones(token: Token, strip: NDArray) -> None:
+    """A 1 of a book's letters is often read as a 7, but only the 7 has a bar all along its top."""
+    if token.slots is None or len(token.digits) > len(token.slots):
+        return
+    for slot, (left, top, wide, high, _) in zip(token.slots[len(token.slots) - len(token.digits) :], token.digits, strict=True):
+        part = strip[top : top + high, left : left + wide].astype(np.float32)
+        ink = part < (np.percentile(part, 95) + np.percentile(part, 5)) / 2
+        if ink[: max(1, round(0.2 * high))].any(0).mean() < BAR:
+            slot[2] += slot[8]
+            slot[8] = 0
+
+
+def _read(strip: NDArray, tokens: list[Token], reader: number_recognition.NumberReader) -> None:
+    crops = [_pictures(strip, token) for token in tokens]
+    if not any(crops):
+        return
+    batch = np.stack([crop for those in crops for crop in those]).astype(np.float32)[:, None] / 255
+    slots, at = number_recognition._softmax(reader.session.run(None, {"crops": batch})[2]), 0
+    for token, those in zip(tokens, crops, strict=True):
+        if those:
+            token.slots = slots[at : at + len(those)].mean(axis=0)
+            _ones(token, strip)
+            value, sure = number_recognition.decode_digits(token.slots)
+            if value and token.fits(value):
+                token.value, token.sure = value, sure
+        at += len(those)
+
+
+def _starts(row: _Row) -> list[_Start]:
+    """Where the measures of a line begin."""
+    result, left, ends, index = [], float(row.staff.grid[0].x), "", 0
+    for measure in row.measures:
+        played = [i for i in range(measure.first, measure.last + 1) if _is_played(row.symbols[i].rhythm)]
+        if played:
+            at = _place(row, played[0])
+            least = left + LEAST * row.unit if index else max(_after_signs(row), left + 4 * LEAST * row.unit)
+            result.append(_Start(left, max(least, left if at is None else at), index, row.symbols[played[0]], ends, measure.rest is not None or _lasts(measure) > 0))
+            index += 1
+            ends = ""
+        if measure.closed:
+            at = _place(row, measure.last)
+            left = left if at is None else max(at, left)
+            ends += " " + row.symbols[measure.last].rhythm
+    return result
+
+
+def _like(token: Token, height: float) -> bool:
+    return (1 - SAME) * height <= token.height <= height / (1 - SAME)
+
+
+def _with(token: Token, value: int) -> Token:
+    token = copy.copy(token)
+    token.value = value
+    return token
+
+
+def _follow(numbers: list[Token], height: float) -> list[Token]:
+    """Which of them count the exercises: the best way through them, where each is one more than the one before (it may be read
+    as another number, if this one is likely enough too), and as tall as this."""
+    places = sorted({(t.system, t.start) for t in numbers})
+    order = {place: i for i, place in enumerate(places)}
+    ways: list[tuple[float, Token, int, int]] = []  # how good it is, up to which token, as which number, after which way
+    for token in numbers:
+        new = []
+        for value, sure in token.values():
+            least, here = -0.2 * math.log(sure) + 2 * abs(token.height / height - 1), (0.0, -1)
+            for j, (worth, other, before, _) in enumerate(ways):
+                step = value - before
+                if (other.system, other.start) == (token.system, token.start) or not (step in (1, 2, 3) or value == 1):
+                    continue
+                places_on = order[token.system, token.start] - order[other.system, other.start]
+                worth += (1.0 if step == 1 else 0.5 if step == places_on else 0.2 if step in (2, 3) else -1.5) - least
+                if worth > here[0]:
+                    here = worth, j
+            new.append((here[0] if here[1] >= 0 else -least, token, value, here[1]))
+        ways += new
+    at, chain = max(range(len(ways)), key=lambda i: ways[i][0], default=-1), []
+    while at >= 0:
+        _, token, value, at = ways[at]
+        chain.append(_with(token, value))
+    return chain[::-1]
+
+
+def _begin_exercises(chain: list[Token], starts: dict[tuple[int, int], tuple[int, _Start]], usual: float) -> bool:
+    """
+    Whether the numbers are of exercises: they are as tall as each other, and stand where one ends, at a double bar or a repeat;
+    or, clearer still, each at the beginning of a line, and are not the ones of the measures.
+    """
+    alike = [abs(t.height - usual) < 1.3 * NEARLY * usual for t in chain]
+    if sum(alike) < MOST * len(chain):
+        return False
+    places = [starts[t.system, t.start] for t in chain]
+    begun = [bool(re.search("repeat|double", start.ends)) for number, start in places if number]
+    chances = [t.chance(t.value or 0) for t in chain]
+    if sum(begun) > MOST * len(begun):
+        return len(chain) == 2 or (sum(chances) > 1.8 and sum(chances) > 0.25 * len(chances))  # noqa: PLR2004
+    apart = [(t.value or 0) - number for t, (number, _) in zip(chain, places, strict=True)]
+    if max(apart.count(a) for a in apart) >= len(apart) / 2:  # (a bar line may have been lost or made up)
+        return False
+    clear = sum(good and t.reads(t.value or 0) for t, good in zip(chain, alike, strict=True))
+    return clear > MOST * len(chain) and sum(start.index == 0 for _, start in places) > MOST * len(chain)
+
+
+def _alike(read: int, value: int) -> bool:
+    """Whether a number may have been read as another one: with one digit for another of nearly the same shape."""
+    pairs = [{a, b} for a, b in zip(str(read), str(value), strict=False) if a != b]
+    return len(str(read)) == len(str(value)) and len(pairs) == 1 and pairs[0] in [set(pair) for pair in ALIKE.split()]
+
+
+def _fill(chain: list[Token], every: list[Token]) -> list[Token]:
+    """The numbers in between which could not be read, or were read as another one, by the ones before and after them."""
+    at = {(token.system, token.start): i for i, token in enumerate(every)}
+    first, last = (at[token.system, token.start] for token in (chain[0], chain[-1]))
+    result = list(chain)
+    for before, after in zip(chain, chain[1:]):
+        between, value = every[at[before.system, before.start] + 1 : at[after.system, after.start]], before.value or 0
+        if (after.value or 0) - value == len(between) + 1:
+            result += [_with(token, value + i) for i, token in enumerate(between, 1) if token.fits(value + i)]
+    # (and before the first and after the last one, what is no other number)
+    for ends, step in ((every[:first][::-1], -1), (every[last + 1 :], 1)):
+        value = (chain[0] if step < 0 else chain[-1]).value or 0
+        for i, token in enumerate(ends):
+            value += step
+            if value < 1 or not token.fits(value) or not (_alike(token.value or 0, value) or (i == 0 and token.sure < SURE)):
+                break
+            result.append(_with(token, value))
+    return result
+
+
+def _numbers(tokens: list[Token], starts: dict[tuple[int, int], tuple[int, _Start]]) -> list[Token]:
+    """The numbers of the exercises, among all there are on the page: they are as tall as each other, and count from one to the next."""
+    best: list[Token] = []
+    tokens = [t for t in tokens if not t.sign]
+    for height in {round(t.height, 1) for t in tokens}:
+        same = sorted((t for t in tokens if _like(t, height)), key=lambda t: (t.system, t.start, t.left))
+        chain = _follow([t for t in same if t.start >= 0], height)
+        order = {place: i for i, place in enumerate(sorted({(t.system, t.start) for t in same if t.start >= 0}))}
+        steps = [(b.value or 0) - (a.value or 0) in (1, order[b.system, b.start] - order[a.system, a.start]) for a, b in zip(chain, chain[1:])]
+        if len(chain) < 2 or sum(steps) < 0.6 * len(steps):  # noqa: PLR2004
+            continue
+        if len(chain) == 2 and min(t.chance(t.value or 0) for t in chain) < SURER:  # noqa: PLR2004
+            continue
+        # (the ones in the same places as other numbers of the page, as its measures', are a little taller or shorter)
+        usual = float(np.median([t.height for t in chain]))
+        if not _begin_exercises(chain, starts, usual):
+            continue
+        there = {(t.system, t.start): t for t in same if t.start >= 0 and _like(t, usual)}
+        there.update({(t.system, t.start): t for t in chain})
+        chain = sorted(_fill(chain, [there[k] for k in sorted(there)]), key=lambda t: (t.system, t.start))
+        of = {(t.system, t.start) for t in chain}
+        others = [t for t in same if t.value is not None and t.sure >= SURE and abs(t.height - usual) < NEARLY * usual]
+        if sum(t.start < 0 or (t.system, t.start) not in of for t in others) > 0.4 * len(chain):
+            continue
+        # (nor is a grainy page read: among so many specks, some count too)
+        specks = sum(t.value is None and _like(t, usual) and (t.system, t.start) not in of for t in tokens)
+        if specks > SPECKS * len(chain):
+            continue
+        if len(chain) > len(best):
+            best = chain
+    return best
+
+
+class Number:
+    """An exercise's number, as it is printed, and the measure it is over."""
+
+    def __init__(self, text: str, row: _Row, index: int, x: float, near_octave: bool):
+        self.text, self.row, self.index, self.x, self.near_octave = text, row, index, x, near_octave
+
+
+def _other_digits(row: _Row, tokens: list[Token]) -> list[EncodedSymbol]:
+    """The 8va signs which are another number: a real one always reads as an 8."""
+    result = []
+    for i, symbol in enumerate(row.symbols):
+        at = _place(row, i) if symbol.rhythm == "octaveShift_8va" else None
+        if at is not None:
+            near = [t for t in tokens if abs(t.x - at) < row.unit and t.value]  # type: ignore[attr-defined]
+            if any(t.sure > SURER for t in near) and not any("8" in str(t.value) for t in near):
+                result.append(symbol)
+    return result
+
+
+def find_numbers(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> tuple[list[Number], list[EncodedSymbol]]:
+    """The numbers of the exercises of a page, printed over the first note of each one, over the clef or before the staff; and
+    the 8va signs of the reading which are another number (that of a second ending, say)."""
+    reader = number_recognition._get_reader()
+    if reader is None:
+        return [], []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    tokens: list[Token] = []
+    starts: dict[tuple[int, int], tuple[int, _Start]] = {}
+    rows, count, ends, above = [], 0, "", None
+    for number, system in enumerate(systems):
+        if not system:
+            rows.append(None)
+            continue
+        row = _Row(*system[0], _lean([staff for staff, _ in system]))
+        rows.append(row)
+        here = _starts(row)
+        if here and not here[0].ends:
+            here[0].ends = ends
+        for start in here:
+            starts[number, start.index] = count + start.index, start
+        count += len(here)
+        ends = "".join(" " + s.rhythm for s in row.symbols[-3:] if _is_bar(s.rhythm))
+        strip, across = _strip(gray, row)
+        room = 0
+        if above is not None:  # (nothing of the system above)
+            top = float(np.mean([p.y[0] for p in row.staff.grid]))
+            room = max(0, round((ABOVE - (top - above) / row.unit + 0.6) * UNIT))
+        above = float(np.mean([p.y[-1] for p in system[-1][0].grid]))
+        found = _tokens(strip, int(np.searchsorted(across, float(row.staff.grid[0].x))), room)
+        _read(strip, found, reader)
+        for token in found:
+            token.system = number
+            x = float(across[min(len(across) - 1, round(token.center * UNIT))])
+            for start in here:
+                first = start.left - (BEFORE + 2 if start.index == 0 else 2) * row.unit
+                if first <= x and x - (token.right - token.left) * row.unit / 2 <= start.note + AFTER * row.unit and not (start.rest and abs(x - start.note) < AFTER * row.unit):
+                    token.start = start.index
+            token.x = x  # type: ignore[attr-defined]
+        tokens += found
+    chain = _numbers(tokens, starts)
+    if chain:
+        eprint("The numbers of the exercises:", [t.value for t in chain])
+    after = [t.after for t in chain]
+    # (all of them have the dot, or none; and it is easily lost, but nothing else looks like one)
+    mark = next((sign for sign in ".)" if 3 * after.count(sign) > len(after)), "")
+    signs = {(t.system, t.start) for t in tokens if t.sign}
+    numbers = [Number(f"{t.value}{mark}", rows[t.system], t.start, t.x, (t.system, t.start) in signs) for t in chain]  # type: ignore[attr-defined, arg-type]
+    return numbers, [s for i, row in enumerate(rows) if row for s in _other_digits(row, [t for t in tokens if t.system == i])]
+
+
+def signs_of_numbers(numbers: list[Number]) -> list[EncodedSymbol]:
+    """What the reading has for a number: an 8va sign or an ending which begins right where it is."""
+    result = []
+    for number in numbers:
+        for i, symbol in enumerate(number.row.symbols):
+            rhythm = symbol.rhythm
+            if rhythm == "voltaStart" or (rhythm == "octaveShift_8va" and not number.near_octave):
+                at = _place(number.row, i)
+                if at is not None and abs(at - number.x) < 2.5 * number.row.unit:
+                    result.append(symbol)
+    return result
+
+
+def put_numbers(numbers: list[Number]) -> bool:
+    """Each number goes to the first note of its measure, for the score to have it there."""
+    for number in numbers:
+        row = _Row(number.row.staff, number.row.symbols, number.row.lean)
+        for start in _starts(row):
+            if start.index == number.index:
+                start.symbol.melodraft_number = number.text  # type: ignore[attr-defined]
+    return bool(numbers)
+'''
+
+STAFF_PARSING_L42C = [
+    ('from homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\n',
+     'from homr.exercises import find_numbers, put_numbers, signs_of_numbers  # Melodraft L42c\nfrom homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\n'),
+    ('''    fill_blank_measures(  # Melodraft L44
+        [
+            [(row.staffs[k], results[(i, v)]) for k, v in enumerate(parts[i]) if (i, v) in results]
+            for i, row in enumerate(staffs)
+        ],
+        image,
+    )
+''', '''    systems = [  # Melodraft L42c
+        [(row.staffs[k], results[(i, v)]) for k, v in enumerate(parts[i]) if (i, v) in results]
+        for i, row in enumerate(staffs)
+    ]
+    fill_blank_measures(systems, image)  # Melodraft L44
+    try:
+        exercises, others = find_numbers(systems, image)  # Melodraft L42c
+    except Exception as e:  # noqa: BLE001 (a score without the numbers, not no score)
+        eprint("The numbers of the exercises could not be read:", repr(e))
+        exercises, others = [], []
+'''),
+    ('''    dropped = drop_numbers(list(read_so.values()))
+    if complete_measures(voices, inherited_times) or dropped:
+''', '''    dropped = drop_numbers(list(read_so.values()), [*signs_of_numbers(exercises), *others])
+    completed = complete_measures(voices, inherited_times)
+    if put_numbers(exercises) or completed or dropped:  # Melodraft L42c: the numbers last, on the symbols which are left
+'''),
+]
+
+NUMBERS_L42C = [
+    ('    time_signatures = [\n        (symbol, x)\n', '    from homr.exercises import time_sign  # noqa: PLC0415 (Melodraft L42c)\n\n    time_signatures = [\n        (symbol, x)\n'),
+    ('    for (symbol, _), reading in zip(time_signatures, readings, strict=True):\n',
+     '    for (symbol, at), reading in zip(time_signatures, readings, strict=True):\n'),
+    ('            symbol.rhythm = f"timeSignature{reading.numerator}/{reading.denominator}"\n',
+     '            symbol.rhythm = f"timeSignature{reading.numerator}/{reading.denominator}"\n'
+     '            symbol.melodraft_sign = time_sign(gray, at, staff, reading.numerator, reading.denominator)  # Melodraft L42c\n'),
+]
+
+MODEL_L42C = [
+    ('''class Time:
+    beats: str
+    beat_type: str
+    time: int = 0
+''', '''class Time:
+    beats: str
+    beat_type: str
+    time: int = 0
+    symbol: str = ""  # Melodraft L42c: "common" or "cut", when it is printed as a C
+
+
+@dataclass
+class Words:  # Melodraft L42c: the number of an exercise
+    text: str
+    time: int = 0
+'''),
+]
+
+BUILDER_L42C = [
+    ('            self.handlers[kind_of(group)](group, index)\n', '''            for symbol in group.symbols:  # Melodraft L42c
+                if hasattr(symbol, "melodraft_number"):
+                    self.measure.items.append(m.Words(symbol.melodraft_number, self.time))
+            self.handlers[kind_of(group)](group, index)
+'''),
+    ('        self.measure.items.append(m.Time(str(self.beats), str(denominator), self.time))\n', '''        sign = getattr(group.symbols[0], "melodraft_sign", "")  # Melodraft L42c
+        self.measure.items.append(m.Time(str(self.beats), str(denominator), self.time, sign))
+'''),
+]
+
+WRITER_L42C = [
+    ('        elif isinstance(item, m.Metronome):\n            _metronome(self.xml, item)\n',
+     '        elif isinstance(item, m.Metronome):\n            _metronome(self.xml, item)\n'
+     '        elif isinstance(item, m.Words):  # Melodraft L42c\n            _words(self.xml, item)\n'),
+    ('        elif isinstance(item, m.Attribute | m.Metronome):\n',
+     '        elif isinstance(item, m.Attribute | m.Metronome | m.Words):  # Melodraft L42c\n'),
+    ('        time_xml = _sub(xml, "time")\n', '        time_xml = _sub(xml, "time", **({"symbol": time.symbol} if time.symbol else {}))  # Melodraft L42c\n'),
+    ('def _barline(parent: ET.Element, barline: m.Barline) -> None:\n', '''def _words(parent: ET.Element, words: m.Words) -> None:  # Melodraft L42c
+    direction = _sub(parent, "direction", placement="above")
+    text = {"font-size": "14", "font-weight": "bold"}
+    _sub(_sub(direction, "direction-type"), "words", words.text, **text)
+
+
+def _barline(parent: ET.Element, barline: m.Barline) -> None:
+'''),
+]
+
+MUSIC_XML_L42C = [
+    ('    shorten_measure_rests_in_pickup(parts)\n', '    shorten_measure_rests_in_pickup(parts)\n    agree_on_signs(parts)  # Melodraft L42c\n'),
+    ('def last_time_signatures(root: ET.Element)', '''def agree_on_signs(parts: list[m.Part]) -> None:  # Melodraft L42c
+    """A time signature is printed the same way in all the parts: the way most of them were read."""
+    for measures in zip(*(part.measures for part in parts), strict=False):
+        times = [item for measure in measures for item in measure.items if isinstance(item, m.Time)]
+        signs = [time.symbol for time in times]
+        if len(set(signs)) > 1 and len({(time.beats, time.beat_type) for time in times}) == 1:
+            sign = max(sorted(set(signs), reverse=True), key=signs.count)
+            for time in times:
+                time.symbol = sign
+
+
+def last_time_signatures(root: ET.Element)'''),
+]
+
+# (a page printed with a C where the one before had digits: the signature stays)
+RELIEUR_L42C = [
+    ('                                    if in_force.get("Time") == time_attributes(xtime):\n',
+     '                                    was = in_force.get("Time")  # Melodraft L42c\n'
+     '                                    now = time_attributes(xtime)\n'
+     '                                    if was == now or (was is not None and "Sign" not in now and {**was, "Sign": ""} == {**now, "Sign": ""}):\n'),
+    ('    for a in get_children_of_type(time, "interchangeable"):\n',
+     '    if time.get("symbol"):  # Melodraft L42c\n        attributes["Sign"] = time.get("symbol")\n    for a in get_children_of_type(time, "interchangeable"):\n'),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -4187,6 +4791,14 @@ STEPS = [
     ('number_recognition.py', MARK_L44B, NUMBERS_L44B),
     ('music_xml/builder.py', MARK_L44B, BUILDER_L44B),
     ('music_xml/writer.py', MARK_L44B, WRITER_L44B),
+    ('exercises.py', MARK_L42C, EXERCISES),
+    ('staff_parsing.py', MARK_L42C, STAFF_PARSING_L42C),
+    ('number_recognition.py', 'Melodraft L42c', NUMBERS_L42C),
+    ('music_xml/model.py', 'Melodraft L42c', MODEL_L42C),
+    ('music_xml/builder.py', MARK_L42C, BUILDER_L42C),
+    ('music_xml/writer.py', MARK_L42C, WRITER_L42C),
+    ('music_xml_generator.py', MARK_L42C, MUSIC_XML_L42C),
+    ('relieur.py', MARK_L42C, RELIEUR_L42C),
 ]
 
 

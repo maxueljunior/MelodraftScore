@@ -71,10 +71,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L42c. O que some de um livro de exercícios [Opus]**: os números dos exercícios, e o "C" do compasso, que sai 4/4; e os poucos 8va falsos que sobram (registro, L42).
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
-- [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L49, e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
+- [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L49 (com o L42c), e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, xhigh]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
@@ -85,6 +84,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila; e a parte que só aparece depois da 1ª página some (registro, L32 e L43c; um caso de usuário: L44).
 - [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: não por um compasso vazio, mas por uma barra que o homr perdeu ou inventou; 8 de 554 sistemas dos conjuntos (registro, L44).
 - [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus, high]**: 3 de 87 arquivos: a pauta cortada antes da pausa do fim, a última linha curta e um sinal antigo numa foto (registro, L44b).
+- [ ] **L42d. Os números de exercício que ainda escapam [Opus, high]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas (e 2 sem barra); e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).

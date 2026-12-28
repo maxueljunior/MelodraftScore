@@ -8229,3 +8229,44 @@ right; no beam or other line was taken for one.
 
 `homr.zip`: 280,186 to 289,023 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`), one page each of `new`: `old3_photo` 45 s and
 1940 MB at the peak (the first, with the 97 MB of models), `piano2_pdf` 40 s and 1667 MB, `part4_pdf` 40 s; all three with every measure and note right.
+
+### L42c: the numbers and the C of a book of exercises (2026-12-28)
+
+Our own pages (`exercicios_make.py`, `exercicios_draw.mjs`; 28 scores for each set, by our own engine), as a PDF, a photo and a scan. `dev` (seed 42,
+PDF and photo): tuned on. `first` (seed 977): read once with the rule finished; it showed defects, which were mended, so it was tuned on from then.
+`second` (seed 2718): read once with the mended rule (the number of the first note of `left` pages after a repeat was taken off the maker, as it
+fell on the clef). Before and after are the same recorded readings put together by both. "final" is the rule that was committed, after `second`: the C
+is also looked for up to 2.5 spaces before homr's place for it, and a page with more than 3 unread specks for each number has no numbers. These two
+changes were made with `second` already seen, and have no proof on new pages.
+
+| set | files | rule | numbers right | false | C as C | digits as digits | false 8va | false endings | measures | notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dev | 56 | before | 0 of 422 | 0 | 0 of 47 | 106 of 106 | 0 | 7 | 55 | 99.0 |
+| dev | 56 | final | 420 | 1 | 46 | 106 | 0 | 0 | 55 | 99.0 |
+| first | 84 | before | 0 of 633 | 0 | 0 of 72 | 123 of 123 | 1 | 6 | 82 | 98.9 |
+| first | 84 | **read once** | 610 | 6 | 71 | 123 | 0 | 0 | 82 | 98.9 |
+| first | 84 | final | 617 | 2 | 71 | 123 | 0 | 0 | 82 | 98.9 |
+| second | 84 | before | 0 of 639 | 0 | 0 of 67 | 134 of 134 | 0 | 0 | 82 | 98.6 |
+| second | 84 | **read once** | 608 | 1 | 63 | 134 | 0 | 0 | 82 | 98.6 |
+| second | 84 | final | 608 | 1 | 66 | 134 | 0 | 0 | 82 | 98.6 |
+
+`second`, read once, by form: PDF 203 of 213, none false, C 21 of 22; photo 202, none false, C 20 of 22; scan 203, 1 false, C 22 of 23. By kind (the
+three forms): short 217 of 219, line 108 of 108, long 48 of 48, left 107 of 108, piano 48 of 48, full 80 of 108; the pages without exercise numbers
+(their measures numbered, or with fingerings) have none. 24 of the 28 lost in `full` are one page (`full3`, "133)" to "140)" in large bold italics),
+whose digits homr's reader does not know. Four files (`short1_pdf`, `line2_photo`, `full1_pdf`, `piano1_scan`) were read whole by the finished package too.
+
+The sets that were there already, final rule against the version before (`cmp.py`):
+
+| set | files | same bytes | but for the numbers and the time symbol | other changes |
+|---|---|---|---|---|
+| L42's 423 pages | 423 | 287 | 418 | 5, each only a false 8va less (273 to 268 signs) |
+| L44's scores and the long PDFs | 137 | 137 | 137 | none |
+| L44b's new parts | 87 | 87 | 87 | none |
+
+In the 423 pages, 41 have numbers, all of them books of exercises: the real page, 10 of its 11 altered copies (the over-sharpened one has none: its
+grain gave 7 wrong numbers before the last change), a real book (101 to 110) and 29 drawn ones. The numbers were compared with the pages by eye only
+for the real ones. The C: every time signature read as 4/4 or 2/2 in these pages and in `first` and `second` (733 in 448 crops, looked at by eye): no
+digits are taken for a C; two real C stay as digits, and one cut C written by hand, which homr reads as 4/4, comes out as a C.
+
+`homr.zip`: 289,023 to 298,846 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`): `full1_pdf` 59.5 s and 2071 MB at the peak (the
+first, with the 97 MB of models), `short1_pdf` 44.8 s; both with their numbers and the C.

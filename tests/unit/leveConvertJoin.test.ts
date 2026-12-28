@@ -85,6 +85,16 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     expect(has(partsOf(joinPieces([piece(alone), piece(longer, 1, false)])!)[0].measures[1], 'time')).toBe(true);
   });
 
+  it('goes on in a C where the next piece has it in digits, only told (L42c)', () => {
+    const sign = time('4/4').replace('<time>', '<time symbol="common">');
+    const [c, digits, three] = [sign, time('4/4'), time('3/4')].map((t) => homr([{ pages: [[full]], attributes: key(0) + t + G }]));
+    const times = (...xml: string[]) => partsOf(joinPieces(xml.map((x) => piece(x)))!)[0].measures.map((m) => (/<time\b[^>]*>/.exec(m)?.[0] ?? '-'));
+    expect(times(c, digits, c)).toEqual(['<time symbol="common">', '-', '-']);
+    expect(times(digits, c)).toEqual(['<time>', '<time symbol="common">']);
+    expect(times(c, three)).toEqual(['<time symbol="common">', '<time>']);
+    expect(timesAfter(c)).toBe('4/4');
+  });
+
   it('rests a part that a page does not have, and gives a new one rests from the beginning', () => {
     const all = key(0) + time('4/4');
     const two = homr([{ pages: [[full, full]], attributes: all + G }, { pages: [[full, full]], attributes: all + F }]);

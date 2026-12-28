@@ -171,12 +171,15 @@ function matched(page: PagePart[], score: Joined[]): (number | null)[] {
   return out;
 }
 
+/** The same meter; one that is only told, in digits, also goes on from the C printed on a page before (homr_patch.py, L42c). */
+const goesOnIn = (from: string, to: string): boolean => from === to || from.replace(/(<time\b[^>]*?) symbol="[^"]*"/, '$1') === to;
+
 /** The attributes that change from one to the other. */
 function changes(from: Force, to: Force): string {
   return [
     from.divisions === to.divisions ? '' : `<divisions>${to.divisions}</divisions>`,
     to.key && from.key !== to.key ? to.key : '',
-    to.time && from.time !== to.time ? to.time : '',
+    to.time && !goesOnIn(from.time, to.time) ? to.time : '',
     ...[...to.clefs].map(([number, clef]) => (from.clefs.get(number) === clef ? '' : clef)),
   ].join('');
 }
@@ -292,7 +295,7 @@ export function joinPieces(pieces: Piece[]): string | null {
           }
           joined.measures.push(text);
         });
-        if (part) joined.force = copy(part.end);
+        if (part) joined.force = { ...copy(part.end), time: goesOnIn(joined.force.time, part.end.time) ? joined.force.time : part.end.time };
         for (let i = joined.measures.length; i < bars.length; i += 1) joined.measures.push(silent(joined, bars[i]));
       });
       starts = false;
