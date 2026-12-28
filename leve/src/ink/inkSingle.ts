@@ -2,7 +2,7 @@
 // with hooks at its left, a zigzag, a cross… For what inkRead.ts, that shares out strokes one by one, is not sure of: heads
 // away from their stems or made of two strokes, stems gone over twice, flags of any bend. No DOM and no score here.
 // Adjusted by looking at how a hundred musicians write (tests/ink/homus.ts); no drawing of theirs is in it.
-import { corners, shapeOf, splitAtStems, xAt, type Pt, type Shape } from './inkShapes';
+import { corners, shapeOf, splitAtStems, xAt, yAt, type Pt, type Shape } from './inkShapes';
 
 export type SingleSign = 'sharp' | 'flat' | 'natural' | 'sharp2';
 export type Single = { cost: number } & (
@@ -156,8 +156,8 @@ function notes(shapes: Shape[], box: Box, out: Single[]): void {
 }
 
 /** The tail of a rest with hooks: the longest run that goes down to the left, however much it leans, and what is left */
-function tailOf(s: Shape): { tail: Shape; left: Shape[] } | null {
-  const at = corners(s.pts, 0.16);
+function tailOf(s: Shape, h: number): { tail: Shape; left: Shape[] } | null {
+  const at = corners(s.pts, Math.max(0.16, 0.055 * h));
   let best: [number, number] | null = null;
   let most = 0;
   for (const sign of [1, -1]) {
@@ -187,7 +187,7 @@ function leansBack(s: Shape, h: number): boolean {
 function hooked(shapes: Shape[], box: Box, out: Single[]): void {
   if (box.h < 1.1 || box.h > 6 || box.w > 3.8) return;
   for (const of of shapes) {
-    const found = tailOf(of);
+    const found = tailOf(of, box.h);
     if (!found) continue;
     const { tail } = found;
     if (tail.angle < 33 || tail.straight < 0.85 || tail.h < 0.5 * box.h || (!tail.rises && tail.angle < 78)) continue;
@@ -202,7 +202,19 @@ function hooked(shapes: Shape[], box: Box, out: Single[]): void {
     if (!hooks.length) continue;
     // (a hook and its blob, drawn apart, are one)
     const levels: Shape[][] = [];
-    for (const p of hooks.sort((a, b) => b.w - a.w)) {
+    hooks.sort((a, b) => b.w - a.w);
+    // (as many blobs as hooks, one at the left of each)
+    if (hooks.length === 4 || hooks.length === 6) {
+      const blobs = hooks.slice(hooks.length / 2);
+      const pairs = hooks.slice(0, hooks.length / 2).map((k) => {
+        const [b] = blobs.sort((m, n) => Math.hypot(m.cx - k.x0, m.cy - k.cy) - Math.hypot(n.cx - k.x0, n.cy - k.cy));
+        if (!b || b.cx > k.cx || Math.max(b.w, b.h) > 1 || near(b, k) > 0.6) return null;
+        blobs.shift();
+        return [k, b];
+      });
+      if (pairs.every((q) => q)) levels.push(...(pairs as Shape[][]));
+    }
+    for (const p of levels.length ? [] : hooks) {
       const start = (o: Shape): Pt => (o.pts[0].x < o.pts[o.pts.length - 1].x ? o.pts[0] : o.pts[o.pts.length - 1]);
       const mate = levels.find((l) => l[0].w > 1.3 * p.w && p.w < 0.9 && Math.hypot(Math.max(0, p.x0 - start(l[0]).x, start(l[0]).x - p.x1), Math.max(0, p.y0 - start(l[0]).y, start(l[0]).y - p.y1)) < 0.28);
       if (mate) mate.push(p);
@@ -320,6 +332,38 @@ function natural(shapes: Shape[], box: Box, near_: Around, out: Single[]): void 
   }
 }
 
+/** Two lines up through two across */
+function sharp(shapes: Shape[], box: Box, near_: Around, out: Single[]): void {
+  if (!near_.before || shapes.length > 6 || box.h < 1 || box.h > 5.2 || box.w > 3.2) return;
+  const pieces = shapes.flatMap((s) => {
+    if (s.straight > 0.93) return [s];
+    const at = corners(s.pts, 0.22);
+    return at.length > 8 ? [s] : at.slice(1).map((to, i) => shapeOf(s.stroke, s.pts.slice(at[i], to + 1)));
+  });
+  const ups = pieces.filter((p) => p.angle > 52 && p.straight > 0.8 && p.h > 0.42 * box.h);
+  const acrosses = pieces.filter((p) => p.angle < 56 && p.straight > 0.75 && p.w > 0.35 * box.w && p.w > 0.3);
+  let best: { cost: number; y: number } | null = null;
+  for (const l of ups) for (const r of ups) {
+    if (l === r || r.cx - l.cx < 0.1 || r.cx - l.cx > 1.7) continue;
+    for (const a of acrosses) for (const b of acrosses) {
+      if (a === b || a === l || a === r || b === l || b === r || b.cy - a.cy < 0.15) continue;
+      const meet = [[l, a], [r, a], [l, b], [r, b]].map(([u, c]) => { const y = yAt(c, xAt(u, c.cy)); const x = xAt(u, y); return { u, c, x, y }; });
+      let cost = 0.1 + over(shapes.length, 4, 5) + under(shapes.length, 3, 5);
+      // Each line goes on past the ones it crosses, or nearly gets to them
+      for (const { u, c, x, y } of meet) cost += over(Math.max(c.x0 - x, x - c.x1), 0.05, 0.6) + over(Math.max(u.y0 - y, y - u.y1), 0.05, 0.6);
+      const [top, foot] = [[meet[0].y - l.y0, meet[1].y - r.y0], [l.y1 - meet[2].y, r.y1 - meet[3].y]];
+      const [left, right] = [Math.min(meet[0].x - a.x0, meet[2].x - b.x0), Math.min(a.x1 - meet[1].x, b.x1 - meet[3].x)];
+      // (a natural: its left line stops at the lower one across, its right one starts at the upper)
+      cost += under((foot[0] + top[1]) / box.h, 0.16, 0.12) + under(left + right, 0.12, 0.3);
+      const used = new Set([l, r, a, b].map((q) => q.stroke));
+      for (const s of shapes) if (!used.has(s.stroke)) cost += over(s.L, 0.25, 1.2);
+      cost += over(Math.abs(l.cy - r.cy), 0.4 * box.h, 0.5);
+      if (!best || cost < best.cost) best = { cost, y: (meet[0].y + meet[1].y + meet[2].y + meet[3].y) / 4 };
+    }
+  }
+  if (best) out.push({ kind: 'sign', sign: 'sharp', y: best.y, cost: best.cost });
+}
+
 /** Which way a stroke lies, also one gone over again and again: its angle, and whether it rises to the right */
 function lie(s: Shape): { angle: number; rises: boolean; wide: number } {
   let [xx, yy, xy] = [0, 0, 0];
@@ -416,6 +460,7 @@ export function singles(shapes: Shape[], near_: Around): Single[] {
   zigzag(shapes, box, out);
   natural(shapes, box, near_, out);
   flat(shapes, box, near_, out);
+  sharp(shapes, box, near_, out);
   cross(shapes, box, near_, out);
   lying(shapes, box, out);
   // Right before a note at its height it is an accidental, most likely; away from any, never

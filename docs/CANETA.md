@@ -272,9 +272,37 @@ Os números de cima são de letra **simulada por código**, e enganavam: o conju
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
 - Publicado em `teste` (`06c5ba80`); produção intacta (`e38660a5`).
 
+**Compassos inteiros de músicos de verdade (2026-12-28)**
+
+O HOMUS só tem símbolos soltos. O conjunto MUSCIMA++ (50 músicos, páginas inteiras escritas no papel; github.com/OMR-Research/muscima-pp) deu a medida que faltava: compassos com acordes, barras, ligaduras e acidentes ao lado das notas. `tests/ink/muscima.py` tira os traços das imagens, e `tests/ink/pages.ts` mede; os acidentes, as pausas e as cabeças, que no papel são manchas, vêm dos traços do HOMUS. Os músicos ímpares serviram para corrigir; os pares só foram medidos no fim, e nada se ajustou por eles; a medida foi refeita depois de uma correção na pergunta e deu quase o mesmo (só compassos de uma voz, um em cada três: 644 compassos, 3.424 símbolos), com o leitor publicado antes e com o novo:
+
+| | Certo, antes | Certo, agora | Errado, antes | Errado, agora |
+|---|---|---|---|---|
+| notas sob barra | 37,6% | 67,4% | 18,1% | 10,7% |
+| notas com bandeirola | 61,4% | 76,0% | 20,5% | 9,8% |
+| semínimas | 71,6% | 85,2% | 14,8% | 7,6% |
+| mínimas | 69,0% | 86,0% | 16,0% | 10,0% |
+| acordes de semínima | 36,6% | 63,4% | 43,7% | 23,9% |
+| acordes sob barra | 43,3% | 66,7% | 40,0% | 25,6% |
+| acordes com bandeirola (só 19) | 26,3% | 31,6% | 36,8% | 42,1% |
+| pausas de semínima | 63,3% | 78,9% | 5,5% | 7,3% |
+| pausas de colcheia | 61,1% | 80,0% | 9,4% | 7,8% |
+| pausas de semicolcheia | 31,9% | 40,3% | 19,4% | 13,9% |
+| ligaduras | 43,4% | 63,4% | 3,1% | 2,8% |
+| **tudo** | **49,3%** | **71,1%** | **17,1%** | **10,8%** |
+| **compassos sem nada a corrigir** | **29,3%** | **47,4%** | | |
+
+- **O que mudou:** uma **leitura do compasso inteiro de uma vez** (`leve/src/ink/inkPage.ts`). Cada nota, pausa, acidente, ponto, arco e linha suplementar que os traços podem ser é uma hipótese com um custo, e vence o conjunto mais barato que explica toda a tinta. Ela trabalha junto com a leitura traço a traço (`together` e `choose`, em `inkRead.ts`): se as duas dizem o mesmo, vale; se uma não entendeu, vale a outra; se discordam, decide o que foi medido.
+- **Símbolos soltos** (`withLeft`): o leitor já reconhecia, olhando o símbolo inteiro, muitas fusas, pausas curtas e ♮, mas não chegava a usar a resposta. HOMUS, músicos pares, medidos **pela segunda vez**: 89,1% → 90,2% certos, 7,4% → 6,3% de pergunta, 3,5% de erro nos dois. ♯ 91,5% → 94,0% (erro 4,5% → 2,5%); fusa 83,7% → 87,2%; pausa de semicolcheia 82,0% → 84,0%; ♮ 84,0% → 85,5%; pausa de fusa 79,0% → 80,5%, mas com mais erro (3,0% → 6,0%). **Não melhoraram:** ♭ (91,0% → 89,9%, erro 6,5%) e pausa de semínima (80,0%).
+- **O custo, em simulados que não entraram no ajuste:** gente com pressa, 96,7% → 96,5% do que converte, com menos perguntas (7,8% → 5,1%); mãos caprichadas, 99,9% → 99,6%; símbolo sozinho e torto, 98,8% → 98,6%. O compasso mais lento da medida foi de cerca de 0,5 s para quase 1 s (com quatro medidas ao mesmo tempo na máquina).
+- **O mais fraco:** acordes com bandeirola, pausas de semicolcheia dentro do compasso, acidentes colados a acordes e notas com várias linhas suplementares.
+- **O que esta medida não prova:** foi escrito no papel, copiando música impressa, e a ordem dos traços não é a de quem escreveu. Quem desenha na tela, num compasso por vez, pode ir melhor ou pior.
+- **Licença:** o MUSCIMA++ é CC BY-NC-SA 4.0. Serviu só para medir e corrigir; nenhum desenho está no repositório nem no app.
+- **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+
 **Falta, antes de ir ao `main`**
 
-- Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços (o HOMUS só tem símbolos soltos).
+- Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
 - Ensinar a função aos modelos da busca (`NOT_TAUGHT` em `tests/unit/leveAsk.test.ts`): hoje quem a acha é o dicionário. Em português, uma das frases medidas deixou de mostrar o MIDI.
 
 **Os testes:** `tests/e2e/leveInk.spec.ts` (`INK_URL=<endereço>` testa um site publicado; `INK_VIDEO=<pasta>` grava as imagens do teste de referência), `tests/unit/leveInk.test.ts` e `tests/ink/`.

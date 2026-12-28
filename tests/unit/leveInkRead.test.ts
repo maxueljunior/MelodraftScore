@@ -214,6 +214,31 @@ describe('the pen: people who only want the notes in the score', () => {
     expect(sign([line([2, -0.8], [2, 1.5], [2.8, 1.3], [2.8, 0.3], [2, 0.5], [2.8, 0.3], [2.8, 2.5])])).toBe('natural');
     expect(sign([line([2, 0.5], [3, 1.5], [3, 0.5], [2, 1.5])])).toBe('sharp2');
   });
+  describe('a whole measure as people write it: nothing quite touches (inkPage.ts)', () => {
+    const full = (x: number, y: number): Pt[] => line([x - 0.55, y + 0.25], [x + 0.35, y - 0.3], [x - 0.45, y + 0.35], [x + 0.5, y - 0.2], [x - 0.3, y + 0.35], [x + 0.55, y]);
+    const say = (strokes: Pt[][], done = true): unknown => {
+      const out = readInk(strokes.map((points, id) => ({ id, points })), [], done);
+      return [out.items.map((i) => (i.type === 'note' ? `n${i.base}[${i.heads.map((h) => Math.round(h.y)).join()}]` : i.type === 'rest' ? `r${i.base}` : i.type)).join(' '), out.doubts.length, out.waiting.length];
+    };
+    it('four eighths under a beam their stems stop short of', () => {
+      const heads = [full(2, 3), full(4.5, 2), full(7, 3), full(9.5, 2)];
+      const stems = [[2.3, 2.6], [4.8, 1.6], [7.3, 2.6], [9.8, 1.6]].map(([x, y]) => line([x, y], [x, -0.7]));
+      expect(say([...heads, ...stems, line([2.1, -1.3], [10, -1.5])])).toEqual(['n8[3] n8[2] n8[3] n8[2]', 0, 0]);
+    });
+    it('chords whose stem ends above their heads', () => {
+      expect(say([full(2, 3), full(2, 4), line([2.3, 2.2], [2.3, -0.5]), full(6, 2), full(6, 4), line([6.3, 3.8], [6.3, -1])])).toEqual(['n4[3,4] n4[2,4]', 0, 0]);
+    });
+    it('a note over the staff, with its ledger lines', () => {
+      expect(say([full(3, -2), line([2.4, -1], [3.6, -1]), line([2.4, -2], [3.6, -2]), line([2.8, -1.9], [2.8, 1.8]), full(7, 2), line([7.3, 2], [7.3, -1.4])])).toEqual(['n4[-2] n4[2]', 0, 0]);
+    });
+  });
+  it('a stem with three flags is one note, though a flag may look like a head or the four like a sharp', () => {
+    const flags = (dy: number): Pt[][] => [0, 0.7, 1.4].map((k) => line([3, dy + k], [3.6, dy + k + 0.45], [3.7, dy + k + 0.9]));
+    expect(said(sure([dash(2.6, 4.2), line([3, 3.4], [3, 0]), ...flags(0)]).items)).toBe('n32');
+  });
+  it('a sixteenth rest with a dot and a hook drawn apart, twice', () => {
+    expect(said(sure([blob(2, 1), line([2.3, 1.2], [3.2, 0.9]), blob(1.8, 2), line([2.1, 2.2], [2.9, 1.9]), line([3.3, 0.6], [2.4, 4])]).items)).toBe('r16');
+  });
   it('hurried people made by code: nearly all read, and hardly ever wrong', () => {
     let [right, wrong, asked] = [0, 0, 0];
     for (let seed = 1; seed <= 60; seed += 1) {

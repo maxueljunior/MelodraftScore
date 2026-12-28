@@ -7,7 +7,9 @@
 // The next cheapest says how sure it is: when they are close, the strokes are not turned into anything, and the choices are
 // given to the person instead. Dots, accidentals and ties then go to the notes near them.
 import { glyphDistances, type Glyph } from './inkGlyphs';
-import { hollow, singles, type Around, type Single } from './inkSingle';
+import { bow, gapOf, headLook, humps, isArc, isDot, isStem, sharpest, squared, type HeadLook } from './inkLook';
+import { readPage, type PageItem, type PagePart } from './inkPage';
+import { singles, type Around, type Single } from './inkSingle';
 import { corners, near, reversals, shape, shapeOf, splitAtStems, xAt, yAt, type Pt, type Shape } from './inkShapes';
 
 export type { Pt } from './inkShapes';
@@ -113,80 +115,6 @@ const over = (v: number, max: number, per = 1): number => Math.max(0, v - max) /
 const under = (v: number, min: number, per = 1): number => Math.max(0, min - v) / per;
 const clamp = (v: number): number => Math.max(0, Math.min(1, v));
 
-/** How far the path bows out of the straight line between its ends, over that line */
-function bow(s: Shape): number {
-  const a = s.pts[0];
-  const b = s.pts[s.pts.length - 1];
-  const c = Math.hypot(b.x - a.x, b.y - a.y);
-  if (c < 0.3) return 1;
-  let far = 0;
-  for (const p of s.pts) far = Math.max(far, Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / c);
-  return far / c;
-}
-
-/** How many times it goes out to one side of the line between its ends: an arc does once */
-function humps(s: Shape): number {
-  const a = s.pts[0];
-  const b = s.pts[s.pts.length - 1];
-  const c = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  let [n, was] = [0, 0];
-  for (const p of s.pts) {
-    const d = ((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / c;
-    if (Math.abs(d) < Math.max(0.2, 0.08 * c)) continue;
-    if (Math.sign(d) !== was) n += 1;
-    was = Math.sign(d);
-  }
-  return Math.max(1, n);
-}
-
-/** The sharpest turn of a path, in degrees, half a space to each side of it */
-function sharpest(s: Shape): number {
-  let most = 0;
-  for (let i = 5; i + 5 < s.pts.length; i += 1) {
-    const [a, b, c] = [s.pts[i - 5], s.pts[i], s.pts[i + 5]];
-    const turn = Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
-    most = Math.max(most, turn);
-  }
-  return (most * 180) / Math.PI;
-}
-/** An arc for sure, whatever it goes over: wide, bowed once to one side, and with no corner, which a beam with its stems has */
-const isArc = (s: Shape): boolean => {
-  if (s.w < 2.2 || s.angle > 68 || s.rounds > 0.85 || s.h > 9 || bow(s) < 0.13 || bow(s) > 1.6 || humps(s) > 1) return false;
-  return sharpest(s) < (splitAtStems(s).filter(isStem).length > 1 ? 45 : 75);
-};
-
-interface HeadLook {
-  cost: number;
-  /** 0 filled in, 1 hollow */
-  open: number;
-}
-/** How far apart two boxes are */
-const gapOf = (a: { x0: number; x1: number; y0: number; y1: number }, b: { x0: number; x1: number; y0: number; y1: number }): number => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
-/** Whether a path once round is a box and not an oval: it goes into the corners of the space it takes */
-function squared(s: Shape): boolean {
-  if (s.gap > 0.4 || s.fill < 0.8 || s.w < 0.75) return false;
-  const into = (x: number, y: number): number => Math.min(...s.pts.map((p) => Math.hypot((p.x - x) / s.w, (p.y - y) / Math.max(s.h, 0.3))));
-  // (an oval stays at 0.2 of them)
-  return [into(s.x0, s.y0), into(s.x1, s.y0), into(s.x0, s.y1), into(s.x1, s.y1)].filter((d) => d < 0.13).length >= 3;
-}
-/** How much a shape is like a notehead: a slanted dash, a blob, a ring */
-function headLook(s: Shape): HeadLook | null {
-  if (s.w < 0.28 || s.w > 2.3 || s.h > 1.75 || s.L < 0.5) return null;
-  if (s.straight > 0.86) {
-    if (s.L > 2.3 || s.angle > 74) return null;
-    return { cost: over(s.L, 1.65, 0.5) + over(s.angle, 58, 15) + under(s.angle, 9, 18) + (s.rises ? 0 : 0.25), open: 0 };
-  }
-  const size = over(s.w, 1.75, 0.3) + over(s.h, 1.35, 0.25) + over(s.h / Math.max(s.w, 0.1), 1.25, 0.3) + over(s.w / Math.max(s.h, 0.1), 2.05, 0.3) + under(Math.max(s.w, s.h), 0.6, 0.15);
-  // Drawn around once and closed, with room inside
-  const ring = Math.min(clamp((s.fill - 0.4) / 0.16), clamp((1.75 - s.rounds) / 0.35), clamp((0.36 - s.gap) / 0.12), clamp((1.72 - s.turns) / 0.4));
-  // (four corners: the box of a rest)
-  if (ring > 0.5 && squared(s)) return { cost: size + 0.9, open: ring };
-  // A curved dash is a head too, when it is short
-  const loose = ring < 0.5 && s.rounds < 0.75 && s.gap > 0.5 ? over(bow(s), 0.12, 0.2) + 0.2 : 0;
-  // (nobody closes a ring to the millimetre: room in the middle, whichever way it is looked at)
-  return { cost: size + loose + under(s.gap > 0.4 ? s.fill : 1, 0.25, 0.5), open: hollow([s]) > 0.55 ? Math.max(ring, 0.85 * hollow([s])) : ring };
-}
-
 interface Stem {
   s: Shape | null;
   printed: Printed | null;
@@ -217,8 +145,6 @@ interface NoteParse {
   unread: Shape[];
 }
 
-const isDot = (s: Shape): boolean => Math.max(s.w, s.h) < 0.43 || (s.L < 0.7 && Math.max(s.w, s.h) < 0.52);
-const isStem = (s: Shape): boolean => s.angle >= 63 && s.straight > 0.88 && s.L >= 1.55;
 
 /** Heads, stems, beams and flags out of these shapes. */
 function parseNotes(parts: Shape[], printed: Printed[]): NoteParse {
@@ -302,7 +228,7 @@ function parseNotes(parts: Shape[], printed: Printed[]): NoteParse {
     // The head is at the left of a stem that goes up, at the right of one that goes down
     const side = up ? s.cx - x : x - s.cx;
     const wrong = side > 0.3 ? otherSide(s) : 0;
-    return look.cost + over(gap, LOOSE, 0.4) + 0.2 * gap + (inward < 0 ? over(-inward, 0.6, 0.5) : over(inward, 0.6, 0.8)) + wrong;
+    return look.cost + over(gap, LOOSE, 0.4) + 0.2 * gap + (inward < 0 ? over(-inward, 0.6, 1.6) : over(inward, 0.6, 0.8)) + wrong;
   };
   const flagLook = (stem: Stem, s: Shape, up: boolean): number | null => {
     const tip = up ? stem.top : stem.bottom;
@@ -394,13 +320,13 @@ function parseNotes(parts: Shape[], printed: Printed[]): NoteParse {
         const end = stem.up ? stem.bottom : stem.top;
         const inward = stem.up ? end - s.cy : s.cy - end;
         // (a chord's other heads are along the stem, not near its free end)
-        if (inward > -1.1 && inward < Math.max(1.2, len - 1.6)) {
+        if (inward > -2.2 && inward < Math.max(1.2, len - 1.6)) {
           const x = stem.x(s.cy);
           const gap = Math.max(0, s.x0 - x, x - s.x1);
           const side = stem.up ? s.cx - x : x - s.cx;
           if (gap < 1.2) {
             const wrong = side > 0.3 ? otherSide(s) : 0;
-            const cost = look.cost + over(gap, LOOSE, 0.4) + 0.2 * gap + (inward < 0 ? over(-inward, 0.6, 0.5) : 0) + wrong + Math.max(0, -leaning(stem, s));
+            const cost = look.cost + over(gap, LOOSE, 0.4) + 0.2 * gap + (inward < 0 ? over(-inward, 0.6, 1.6) : 0) + wrong + Math.max(0, -leaning(stem, s));
             choices.push({
               cost: stem.printed ? cost + 0.15 : cost,
               of: stem,
@@ -898,6 +824,14 @@ const RESTS: Partial<Record<Glyph, Base>> = { rest1: 1, rest2: 2, rest4: 4, rest
 export const snap = (y: number): number => Math.round(y * 2) / 2;
 
 /** Strokes that hold together: near enough for one to be a part of what the other is */
+/** A head a good way past the end of a stem, in line with it */
+const hungry = (a: Shape, b: Shape): boolean => {
+  const [stem, head] = a.h > b.h ? [a, b] : [b, a];
+  if (stem.angle < 63 || stem.straight < 0.88 || stem.L < 1.1 || isDot(head) || !headLook(head) || headLook(head)!.cost > 0.9) return false;
+  const past = Math.max(stem.y0 - head.y1, head.y0 - stem.y1);
+  const x = xAt(stem, head.cy);
+  return past < 1.6 && Math.max(0, head.x0 - x, x - head.x1) < 0.7;
+};
 function clusters(shapes: Shape[], reach = 0.95): Shape[][] {
   const of = shapes.map((_s, i) => i);
   const root = (i: number): number => (of[i] === i ? i : (of[i] = root(of[i])));
@@ -905,7 +839,7 @@ function clusters(shapes: Shape[], reach = 0.95): Shape[][] {
     for (let j = i + 1; j < shapes.length; j += 1) {
       const [a, b] = [shapes[i], shapes[j]];
       if (Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1) > Math.max(1, reach) || root(i) === root(j)) continue;
-      if (near(a, b) < reach) of[root(i)] = root(j);
+      if (near(a, b) < reach || (reach === 0.95 && hungry(a, b))) of[root(i)] = root(j);
     }
   }
   const out = new Map<number, Shape[]>();
@@ -931,8 +865,65 @@ export function readInk(strokes: InkStroke[], printed: Printed[] = [], done = fa
   const shapes = strokes.filter((s) => s.points.length).map((s) => shape(s.id, s.points));
   const first = readShapes(shapes, printed, done, []);
   const whole = wholes(shapes, printed, done, first);
-  if (!whole.length) return first;
-  return readShapes(shapes, printed, done, whole);
+  const near_ = whole.length ? readShapes(shapes, printed, done, whole) : first;
+  const all = shapes.length > 3 ? together(shapes, printed, done, near_) : [];
+  if (!all.length) return near_;
+  const taken = new Set(all.flatMap((w) => w.shapes));
+  return readShapes(shapes, printed, done, [...whole.filter((w) => !w.shapes.some((s) => taken.has(s))), ...all]);
+}
+
+const sayItem = (i: ReadNote | ReadRest): string => `${i.type}${i.base}.${i.dots}${i.type === 'note' ? [...i.heads].sort((a, b) => a.y - b.y).map((h) => `${snap(h.y)}${h.sign ?? ''}`).join() : ''}`;
+/** The same strokes read all at once, as the page they are (inkPage.ts), and where that is to be believed instead */
+function together(shapes: Shape[], printed: Printed[], done: boolean, was: Reading): Whole[] {
+  const parts = readPage(shapes);
+  const by = new Map(shapes.map((s) => [s.stroke, s]));
+  const wholeOf = (part: PagePart, margin = 9): Whole => ({ shapes: part.strokes.map((id) => by.get(id)!), as: { kind: 'dot', cost: 0 }, part: { ...part, margin } });
+  const now = readShapes(shapes, printed, done, parts.map((p) => wholeOf(p)));
+  // What one reading or the other joins is told apart from the rest
+  const root = new Map(shapes.map((s) => [s.stroke, s.stroke]));
+  const top = (id: number): number => { while (root.get(id) !== id) id = root.get(id)!; return id; };
+  const join = (ids: number[]): void => ids.forEach((id) => root.set(top(id), top(ids[0])));
+  const isNote = (i: ReadItem): i is ReadNote | ReadRest => i.type === 'note' || i.type === 'rest';
+  for (const r of [was, now]) {
+    r.items.filter(isNote).forEach((i) => join(i.strokes));
+    r.doubts.forEach((d) => join(d.strokes));
+    r.waits.forEach((w) => join(w.strokes));
+  }
+  parts.forEach((p) => join(p.strokes));
+  const out: Whole[] = [];
+  for (const id of new Set(shapes.map((s) => top(s.stroke)))) {
+    const mine = (ids: number[]): boolean => ids.length > 0 && top(ids[0]) === id;
+    const [a, b] = [was, now].map((r) => r.items.filter(isNote).filter((i) => mine(i.strokes)).sort((m, n) => m.x - n.x));
+    if (!b.length || a.some((i) => i.type === 'note' && i.printed !== undefined) || b.some((i) => i.type === 'note' && i.printed !== undefined)) continue;
+    const [aOpen, bOpen] = [was, now].map((r) => r.waiting.filter((o) => mine([o])).length + r.doubts.filter((d) => mine(d.strokes)).reduce((t, d) => t + d.strokes.length, 0));
+    const same = a.map(sayItem).join() === b.map(sayItem).join();
+    const mineParts = parts.filter((p) => mine(p.strokes));
+    const margin = Math.min(...mineParts.filter((p) => ['note', 'rest', 'sign'].includes(p.item.kind)).map((p) => p.margin));
+    const ledger = mineParts.some((p) => p.item.kind === 'ledger');
+    const how = choose({ a, b, aOpen, bOpen, same, margin, ledger, waits: !a.length && was.waits.some((w) => w.why === 'sign' && mine(w.strokes) && shapes.every((s) => top(s.stroke) !== id || w.strokes.includes(s.stroke))), worst: Math.max(...mineParts.map((p) => p.cost)) });
+    // (a question that has its answers already stays)
+    if (how === 'was' || (how === 'ask' && was.doubts.some((d) => mine(d.strokes) && d.choices.length > 1))) continue;
+    out.push(...mineParts.map((p) => wholeOf(p, how === 'now' ? 9 : 0)));
+  }
+  return out;
+}
+interface Two { a: (ReadNote | ReadRest)[]; b: (ReadNote | ReadRest)[]; aOpen: number; bOpen: number; same: boolean; margin: number; ledger: boolean; worst: number; waits: boolean }
+/** The two readings of the same strokes, stroke by stroke (`a`) and all at once (`b`): what each one is good at was measured on
+ *  real pages and on people in a hurry (docs/CANETA.md) */
+function choose({ a, b, aOpen, bOpen, same, margin, ledger, worst, waits }: Two): 'was' | 'now' | 'ask' {
+  if (bOpen || (same && !aOpen)) return 'was';
+  // (a whole accidental that waits for its note)
+  if (waits) return 'was';
+  if (aOpen) return margin > 0.42 && worst < 1.2 ? 'now' : 'ask';
+  // (ledger lines taken for heads)
+  if (ledger && b.length <= a.length) return 'now';
+  if (b.length > a.length || margin < 0.6) return 'was';
+  // (what one of them has for a rest is seldom a note)
+  const rests = (list: Two['a']): number => list.filter((i) => i.type === 'rest').length;
+  if (rests(a) !== rests(b)) return 'was';
+  const flat = (list: Two['a']): string => list.map((i) => sayItem({ ...i, base: 4 })).join();
+  if (b.length === a.length && flat(a) === flat(b)) return 'was';
+  return 'now';
 }
 
 /** Strokes read together as one symbol (inkSingle.ts) */
@@ -943,6 +934,8 @@ interface Whole {
   or?: ReadNote | ReadRest;
   /** Nothing is sure: it is asked, with what it is most like */
   ask?: Single[];
+  /** Read with all the others at once (inkPage.ts) */
+  part?: PagePart;
 }
 const itemOf = (as: Single, of: Shape[]): ReadNote | ReadRest | null => {
   const strokes = of.map((s) => s.stroke);
@@ -962,7 +955,8 @@ function wholes(shapes: Shape[], printed: Printed[], done: boolean, first: Readi
     ...first.doubts.filter((d) => d.strokes.length > 2 && d.choices.length > 1 && d.choices.every((c) => c.type === 'note' && c.heads.some((h) => h.sign))).flatMap((d) => d.strokes),
   ];
   kept.forEach((id) => open.delete(id));
-  out.push(...second(shapes, printed, done, first, open));
+  const all_ = withLeft(shapes, printed, done, first, open);
+  out.push(...all_, ...second(shapes, printed, done, first, open).filter((w) => !all_.some((o) => o.shapes.some((q) => w.shapes.includes(q)))));
   const settled = new Set([...out.flatMap((w) => w.shapes), ...shapes.filter((s) => kept.includes(s.stroke))]);
   if (!open.size) return out;
   // Notes under a beam, and what changes a written note, stay as they are
@@ -978,7 +972,7 @@ function wholes(shapes: Shape[], printed: Printed[], done: boolean, first: Readi
     const box = first.doubts.some((d) => d.strokes.some((id) => ids.has(id)) && d.choices.some((c) => c.type === 'rest' && c.base < 4));
     const [best, next] = singles(group, near_);
     // (heads one over the other at one side of a stem are a chord, and none of them a flag)
-    if (best?.kind === 'note' && best.base > 4 && [...mine, ...first.doubts.filter((d) => d.strokes.some((id) => ids.has(id))).flatMap((d) => d.choices.slice(0, 1))].some((i) => {
+    if (!(best?.kind === 'note' && best.base > 8 && best.cost < 0.15 && (!next || next.cost > 1)) && best?.kind === 'note' && best.base > 4 && [...mine, ...first.doubts.filter((d) => d.strokes.some((id) => ids.has(id))).flatMap((d) => d.choices.slice(0, 1))].some((i) => {
       if (i.type !== 'note' || i.heads.length < 2 || i.heads.some((h, n) => n > 0 && h.y - i.heads[n - 1].y < 0.42)) return false;
       const at = group.filter((s) => i.heads.some((h) => Math.abs(h.y - s.cy) < 0.01)).map((s) => s.cx);
       return Math.max(...at) - Math.min(...at) < 0.45;
@@ -1033,6 +1027,47 @@ function wholes(shapes: Shape[], printed: Printed[], done: boolean, first: Readi
   }
   return out;
 }
+/** What was read, or waits, with the strokes left over beside it: one symbol, when together they are like nothing else (a stem
+ *  with its flags taken for a sharp, and the head away from it; a natural and its last line) */
+function withLeft(shapes: Shape[], printed: Printed[], done: boolean, first: Reading, open: Set<number>): Whole[] {
+  const out: Whole[] = [];
+  const seeds = [
+    ...first.items.flatMap((i) => (i.type === 'note' && i.beam === undefined ? [{ ids: i.strokes, on: i.printed !== undefined, item: i as ReadItem | null }] : [])),
+    ...first.waits.filter((w) => w.sign && w.strokes.length > 2).map((w) => ({ ids: w.strokes, on: false, item: null })),
+  ];
+  // The hooks of a rest and its long line, told apart before: things close together that are one rest, and nothing else
+  const free = first.items.filter((i): i is ReadNote | ReadRest => i.type === 'rest' || (i.type === 'note' && i.beam === undefined && i.printed === undefined));
+  const loose = shapes.filter((s) => open.has(s.stroke) || first.waits.some((w) => w.why === 'sign' && w.strokes.includes(s.stroke)) || free.some((i) => i.strokes.includes(s.stroke)));
+  for (const reach of [0.9, 0.45]) for (const group of clusters(loose, reach)) {
+    const mine = free.filter((i) => i.strokes.some((id) => group.some((s) => s.stroke === id)));
+    if (group.length > 7 || out.some((w) => w.shapes.some((s) => group.includes(s))) || mine.some((i) => i.strokes.some((id) => !group.some((s) => s.stroke === id)) || (i.type === 'note' && i.heads.some((h) => h.sign)))) continue;
+    const near_ = aroundOf(group, printed, first.items.filter((i) => !mine.includes(i as ReadNote)));
+    if (near_.on || near_.before) continue;
+    const [best, next] = singles(group, near_);
+    if (best?.kind !== 'rest' || best.base < 4 || best.cost > (best.base > 8 ? 0.05 : 0.1) || (next && next.cost - best.cost < 0.7)) continue;
+    // (one that is so already, or that may still get its last hook)
+    if ((mine.length === 1 && mine[0].type === 'rest' && (mine[0].base === best.base || best.base < 16) && !group.some((s) => open.has(s.stroke))) || (!done && ((best.base === 16 && boxOf(group).h > 3.6) || best.base === 8))) continue;
+    out.push({ shapes: group, as: best });
+  }
+  for (const { ids, on, item } of seeds) {
+    const group = shapes.filter((s) => ids.includes(s.stroke));
+    if (!group.length) continue;
+    const left = shapes.filter((s) => open.has(s.stroke) && !group.includes(s));
+    for (let more = true; more;) {
+      const next = left.find((s) => !group.includes(s) && group.some((o) => near(o, s) < (on ? 0.35 : 1.3)));
+      more = !!next && group.length < 7;
+      if (more) group.push(next!);
+    }
+    if (group.length === ids.length || out.some((w) => w.shapes.some((s) => group.includes(s)))) continue;
+    group.sort((a, b) => shapes.indexOf(a) - shapes.indexOf(b));
+    const near_ = aroundOf(group, printed, first.items.filter((i) => i !== item));
+    if (near_.on) continue;
+    const [best, next] = singles(group, near_);
+    if (!best || best.cost > 0.2 || (next && next.cost - best.cost < 0.6)) continue;
+    if (on ? best.kind === 'sign' : best.kind === 'note' && best.base > 8) out.push({ shapes: group, as: best });
+  }
+  return out;
+}
 /** Another look at what was read with no doubt: where the whole says something else, and says it clearly, it is right four
  *  times in five (measured with real handwriting, docs/CANETA.md). */
 function second(shapes: Shape[], printed: Printed[], done: boolean, first: Reading, open: Set<number>): Whole[] {
@@ -1040,12 +1075,14 @@ function second(shapes: Shape[], printed: Printed[], done: boolean, first: Readi
   for (const i of first.items) {
     if (i.type === 'tie' || i.type === 'slur' || !i.strokes.length || i.strokes.some((id) => open.has(id)) || i.dots) continue;
     const sign = i.type === 'note' && i.printed !== undefined ? i.heads.map((h) => h.sign).filter(Boolean) : [];
-    if (i.type === 'note' && (i.beam !== undefined || i.heads.length !== 1 || (i.printed !== undefined ? sign.length !== 1 : !!i.heads[0].sign))) continue;
+    if (i.type === 'note' && (i.beam !== undefined || (i.heads.length !== 1 && i.printed !== undefined) || (i.printed !== undefined ? sign.length !== 1 : !!i.heads[0].sign))) continue;
     const mine = shapes.filter((s) => i.strokes.includes(s.stroke));
     if (shapes.some((s) => !mine.includes(s) && mine.some((o) => near(o, s) < 0.6))) continue;
     const near_ = aroundOf(mine, printed, first.items.filter((o) => o !== i));
     if (near_.on || (near_.before && !sign.length && !done)) continue;
     const [best, next] = singles(mine, near_);
+    // (two heads or more: only for more flags than a chord like that has)
+    if (i.type === 'note' && i.heads.length > 1 && !(best?.kind === 'note' && best.base === 32 && best.base > i.base && best.cost < 0.1)) continue;
     if (!best || best.cost > 0.3 || (next && next.cost - best.cost < 0.3)) continue;
     const was = sign.length ? sign[0] : `${i.type}${i.base}`;
     const is = best.kind === 'sign' ? best.sign : best.kind === 'dot' ? 'dot' : `${best.kind}${best.base}`;
@@ -1147,10 +1184,32 @@ function readShapes(shapes: Shape[], printed: Printed[], done: boolean, known: W
     return !!a && !!b && a !== b;
   };
   const held = new Set<Shape>();
-  for (const { shapes: of, as, or, ask } of known) {
+  /** What was read with all the others at once */
+  const lines: number[] = [];
+  const take = ({ item, strokes, margin, or }: PagePart, of: Shape[]): void => {
+    const made = (i: PageItem | null): ReadNote | ReadRest | null => {
+      if (i?.kind === 'note') return { type: 'note', x: i.x, heads: i.heads.map((y) => ({ y })), base: i.base, dots: 0, up: i.up, strokes: [...strokes], ...(i.beam !== undefined ? { beam: i.beam + 1000 } : {}) };
+      return i?.kind === 'rest' ? { type: 'rest', x: i.x, base: i.base, dots: 0, strokes: [...strokes] } : null;
+    };
+    const main = made(item);
+    if (main) {
+      items.push(main);
+      const other = made(or);
+      margins.set(main, { margin, choices: [main, ...(other ? [other] : [])] });
+    } else if (item.kind === 'sign') signs.push({ sign: item.sign, x: item.x, x1: item.x1, y: item.y, strokes, margin, other: or?.kind === 'sign' ? or.sign : null });
+    else if (item.kind === 'dot') dots.push(...of);
+    else if (item.kind === 'arc') arcs.push(...of);
+    else if (item.kind === 'ledger') lines.push(...strokes);
+    else waiting.push(...strokes);
+  };
+  for (const { shapes: of, as, or, ask, part } of known) {
     const b = boxOf(of);
     const strokes = of.map((s) => s.stroke);
     of.forEach((s) => held.add(s));
+    if (part) {
+      take(part, of);
+      continue;
+    }
     const item = itemOf(as, of);
     if (item) items.push(item);
     else if (as.kind === 'sign') signs.push({ sign: as.sign, x: b.cx, x1: b.x1, y: as.y, strokes, margin: 9, other: null });
@@ -1328,6 +1387,13 @@ function readShapes(shapes: Shape[], printed: Printed[], done: boolean, known: W
     items.push(note);
     return note;
   };
+
+  for (const id of lines) {
+    const s = shapes.find((o) => o.stroke === id)!;
+    const note = notesRead().filter((n) => Math.abs(n.x - s.cx) < 1.6).sort((m, n) => Math.abs(m.x - s.cx) - Math.abs(n.x - s.cx))[0];
+    if (note) note.strokes.push(id);
+    else waiting.push(id);
+  }
 
   // The accidentals: at the left of a head, at its height; and farther, when there is one note only it can be of
   for (const sign of signs) {
