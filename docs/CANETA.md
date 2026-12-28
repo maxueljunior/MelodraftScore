@@ -299,6 +299,7 @@ O HOMUS só tem símbolos soltos. O conjunto MUSCIMA++ (50 músicos, páginas in
 - **O que esta medida não prova:** foi escrito no papel, copiando música impressa, e a ordem dos traços não é a de quem escreveu. Quem desenha na tela, num compasso por vez, pode ir melhor ou pior.
 - **Licença:** o MUSCIMA++ é CC BY-NC-SA 4.0. Serviu só para medir e corrigir; nenhum desenho está no repositório nem no app.
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+- Publicado em `teste` (`fd60ff09`); produção intacta (`e38660a5`).
 
 **Falta, antes de ir ao `main`**
 
