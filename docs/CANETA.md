@@ -1,0 +1,176 @@
+# Desenhar com a caneta e virar partitura (demo)
+
+## Por que
+
+Hoje a caneta é tratada como mouse: em `leve/src/main.ts`, `noteClick` (linha 5386) põe uma nota a cada toque, e um risco não faz nada. O pedido é desenhar de verdade no tablet e ver o desenho virar partitura, numa demo para usuários, sem piorar o que está no ar e com a sessão nova trabalhando sozinha.
+
+**Decisões do usuário (2026-12-28):**
+- A pessoa escolhe como converter: **Automático** (mostra que está esperando) ou **Eu converto** (um botão, quando ela quiser).
+- Tela feita com a skill impeccable e o 21st.dev, para ficar incrível.
+- Primeira versão só com o essencial, muito bem feito.
+- Aparelhos: iPad com Apple Pencil, Android com caneta, Windows com caneta, e tablet só com o dedo.
+- Desenhar **e mover o que já foi feito** no mesmo modo, como no vídeo de referência, visto quadro a quadro (seção seguinte).
+- Uma chave para alternar entre clicar e desenhar.
+- Trabalhar sozinho: decidir pelo que está aqui, registrar a decisão, e interromper só por dúvida de verdade.
+- Hostinger fica fora desta demo. O reconhecimento roda no aparelho e nada do que se desenha é enviado.
+
+## O que o vídeo de referência mostra
+
+Outro aplicativo, caneta num notebook Windows, 37 s, dois compassos escritos. Vale o comportamento; a aparência, as cores e o nome dele não entram no Melodraft.
+
+1. **A cabeça da nota é só um tracinho inclinado**, não uma bolinha pintada. Ele faz primeiro os tracinhos do grupo, depois as hastes, depois as barras de ligação.
+2. **Converte com um toque da caneta fora do compasso.** Não há espera. O compasso em que se escreve fica destacado.
+3. **Corrigir a altura é imediato:** a caneta cai na cabeça da nota, ela muda de cor e segue a caneta. Sem segurar antes.
+4. **Laço:** contorna quatro semicolcheias, elas ficam selecionadas, um toque no espaço vazio faz a cópia, e ele ajusta a altura de cada uma. Escreve o ritmo uma vez só.
+5. Ligadura desenhada entre duas notas já impressas, inclusive de um compasso para o outro.
+6. Pausa de semínima feita como um "S". Fusas com três barras.
+7. **Quando não entende, pinta o compasso inteiro** e deixa em tinta só o que não entendeu. Ele desfaz e desenha de novo.
+8. A música corre numa linha só, para o lado, com clave, armadura e compasso fixos à esquerda. A outra mão empurra a página.
+9. O compasso em que se escreve tem **espaço vazio de sobra** à direita, sem pausas no caminho.
+
+## O que a pessoa vai ver
+
+- Uma chave de duas posições na barra de notas, sempre à vista: **Clicar | Desenhar** (Desenhar com selo "Beta"; pedido do usuário).
+  - **Clicar** é o de hoje, sem nenhuma mudança, e é como o app abre na primeira vez.
+  - **Desenhar** liga a tinta. O app lembra a última escolha naquele aparelho.
+  - Troca com um toque, a qualquer momento, sem perder nada: a tinta pendente é convertida, ou fica como dúvida.
+  - No modo Clicar, na primeira vez que uma caneta toca a partitura, um aviso discreto conta que dá para desenhar. Aparece uma vez só.
+- Ao ligar Desenhar, a partitura passa para a **vista contínua horizontal**, que o app já tem com a clave fixa à esquerda, e se aproxima até o espaço entre as linhas ter uns 14 px. Ao sair, a vista e o zoom voltam. Quem preferir a página pode trocar.
+- **Compasso aberto:** o compasso em que se escreve fica destacado e ganha espaço vazio à direita, cobrindo as pausas automáticas. É só um desenho por cima: o arquivo não muda.
+- **A caneta desenha; o dedo rola e dá zoom.** Sem caneta, um dedo desenha e dois rolam. A palma é ignorada enquanto a caneta toca e logo depois.
+- **Barra da caneta**, flutuante, embaixo da partitura, só no modo Desenhar: `Automático | Eu converto` · **Converter** · Desfazer · mais opções (tempo de espera, lado da barra para canhotos, salvar desenhos).
+  - **Automático** (como vem de fábrica): ao levantar a caneta, o contorno do botão Converter vai se completando por cerca de 1 s e a tinta clareia junto; no fim, vira notação. Um traço novo recomeça a contagem. Espera curta, normal ou longa. **O que está pela metade não converte:** tracinhos sem haste ficam esperando.
+  - **Eu converto:** nada muda até tocar em Converter. O botão mostra quantos traços esperam ("Converter 6").
+  - **Nos dois jeitos, um toque da caneta fora do compasso converte na hora**, como no vídeo; o botão Converter faz o mesmo. Escrever em outro compasso também converte o anterior no Automático; no "Eu converto", não.
+  - O botão fica no mesmo lugar nos dois jeitos. A escolha é lembrada, e trocar no meio não perde tinta.
+  - Notas recém-convertidas acendem por um instante, para a pessoa conferir. Com "reduzir movimento" ligado, a espera aparece só como texto.
+  - **Tinta pendente nunca some calada:** ao tocar, salvar, exportar, imprimir ou voltar a Clicar, o app converte o que tem certeza e deixa o resto como dúvida. Ao trocar de partitura ou fechar a aba, avisa. Desfazer tira primeiro o último traço pendente.
+- **Corrigir a altura sem trocar de modo**, também do que já estava impresso: a caneta cai na cabeça da nota e arrasta para cima ou para baixo. Pega na hora, a nota acende, toca o som e mostra a linha de destino. Com o dedo, segurar uns 250 ms antes, para não brigar com a rolagem.
+  - Só pega quando o traço **começa em cima da cabeça**. Ponto, acidente, haste e ligadura começam ao lado e continuam sendo desenho. Zigue-zague sobre a nota apaga.
+- **Laço:** contornar notas impressas com um traço fechado as seleciona, em qualquer aparelho e sem botão; o botão lateral da caneta também liga o laço. Com a seleção feita: tocar num espaço vazio **copia** para lá, arrastar para cima ou para baixo muda a altura de todas, e uma barrinha ao lado tem Duplicar e Apagar.
+  - A cópia só entra onde há pausa que caiba; nunca apaga notas.
+- Cada correção, cópia ou exclusão é um Desfazer.
+- **Na dúvida, não inventa:** o compasso muda de cor, o que foi entendido vira nota e o traço duvidoso fica na tela, em outra cor, com até 3 opções para tocar ("Colcheia", "Semínima"...), ou apagar.
+- Riscar por cima apaga; a borracha da caneta também. Um Desfazer desfaz uma conversão inteira.
+- "Salvar meus desenhos num arquivo": grava os traços no aparelho, para o usuário mandar se quiser. É assim que se mede com letra de verdade, sem servidor.
+
+**Reconhece:** semibreve a fusa, cabeça em tracinho ou em bolinha, acordes, bandeirolas e barras de ligação, pausas, ponto de aumento, ♯ ♭ ♮, ligadura de valor, riscar para apagar.
+**Fora da demo:** arrastar notas para outro tempo (o vídeo não faz isso; o laço que copia resolve), dinâmica, articulações, claves, armaduras, quiálteras, letra, tablatura, percussão, partes separadas. Nesses casos o botão fica desligado e diz por quê.
+
+## Como construir
+
+Tudo novo em `leve/src/ink/`, baixado só ao ligar o botão (como `findBar.ts`):
+
+| Arquivo | Papel |
+|---|---|
+| `inkInput.ts` | Ponteiros: caneta, dedo, palma, borracha, `getCoalescedEvents` se existir |
+| `inkLayer.ts` | Canvas da tinta por cima da página; segue rolagem e zoom |
+| `inkRead.ts` | O reconhecedor, sem DOM, em unidades de espaço da pauta |
+| `inkPlace.ts` | De símbolo a lugar: pauta, linha, tempo, altura |
+| `inkWrite.ts` | Grava na partitura num só Desfazer |
+| `inkMove.ts` | Pegar a cabeça da nota e mudar a altura; laço, cópia e exclusão |
+| `inkBar.ts` | O compasso aberto: destaque e espaço vazio por cima da página |
+| `inkWhen.ts` | Quando converter: a espera do Automático, o botão, a tinta pendente ao sair. Sem DOM, com relógio trocável nos testes |
+| `inkPanel.ts`, `.css`, `inkTexts.ts` | Barra da caneta, opções na dúvida, textos nos sete idiomas |
+
+**Pontos de ligação, os únicos no código atual:** em `main.ts`, uma saída antecipada nos ouvintes de `pointerdown/move/up/cancel` e nos `touchstart/touchmove` do desk quando o modo está ligado (linhas 4451 a 4500, 4881, 4952, 5151, 5480); o botão em `leve/index.html`; e o comando em `COMMANDS`.
+
+**Reaproveitar:**
+- `ScoreView.pointAt`, `pointOnPage`, `clientOf`, `layOver` e `setZoom` (`leve/src/scoreView.ts`) para as coordenadas.
+- `askScore` (`main.ts:3677`) e a interface de plugins (`startCmd`, `newCursor`, `addNote`, `addRest`, `setDuration`, `accidentalType`, `tpc`) para escrever. **Não mexe no motor C++.** `doubtNotes.ts` é o modelo de script que lê posições.
+- `continuousPanel` e a vista `view-mode-continuous`; `selectLasso` (o laço retangular de hoje) e as ações de copiar, colar e repetir a seleção do MuseScore.
+- As ações `tie`, `put-note` e `remove-note`, que já existem.
+
+**Altura e laço:** hoje o app não arrasta notas, então é código novo. As posições das notas à vista ficam em memória (script no estilo de `doubtNotes.ts`), para saber na hora se a caneta caiu numa cabeça. A altura segue a clave, a armadura e os acidentes, como no `put-note`. O laço vira uma seleção normal do motor, e copiar usa o copiar e colar dele, depois de conferir que o destino só tem pausas.
+
+**Reconhecedor:** regras geométricas próprias, em TypeScript. Separa os traços em primitivas (cabeça em tracinho, cheia ou vazia, haste, bandeirola, barra, ponto, sinais), testa os agrupamentos possíveis e dá nota a cada um. A ordem dos traços é livre: tracinhos, hastes e barras podem vir em grupos, como no vídeo. A altura vem do centro da cabeça. Tracinho e linha suplementar se distinguem pela haste e pela distância da pauta. A pauta e o que cabe no compasso desempatam. Diferença pequena entre os dois melhores = dúvida. Não usar o conjunto HOMUS para ensinar nem no repositório: a cópia pública não traz licença.
+
+**Converter muitos traços de uma vez** ("Eu converto"): o lugar de cada símbolo é calculado com a página como estava ao desenhar, antes de gravar qualquer nota, porque gravar muda o espaçamento. Depois grava da esquerda para a direita, tudo num só Desfazer.
+
+**Regras de lugar:**
+- Nota na coluna de um acorde existente entra nele. Num compasso com pausas, entra logo depois do que está à esquerda.
+- O que não cabe no compasso, ou cai entre duas notas sem espaço, **não empurra nem apaga nada**: fica como tinta, com o aviso.
+- Barra de ligação, bandeirola, ponto, acidente ou ligadura desenhados sobre notas já impressas mudam essas notas.
+
+**Cada aparelho:**
+- *iPad:* o Pencil também rola a página. Barrar com `preventDefault` em `touchstart/touchmove` quando for caneta; o foco fora de campos de texto evita o "Escrever à mão" do iPad.
+- *Android:* mesma barreira, e o botão lateral da S Pen não abre menu durante o traço.
+- *Windows:* `touch-action: none` no desk só no modo Desenhar, com a rolagem do dedo feita pelo app.
+- Tratar sempre `pointercancel`: o traço cortado some, nunca vira nota.
+
+## A tela (impeccable e 21st.dev)
+
+**Ordem de trabalho:** ler `.claude/skills/impeccable/reference/craft-floor.md` e, no `DESIGN.md`, a parte "App surface" (o resto é da landing); buscar no 21st.dev com `find`; desenhar; ver o resultado nas telas da etapa 6; passar o código no `check` do 21st.dev e a auditoria da impeccable; corrigir tudo que acharem.
+
+**Referências já escolhidas** (tirar a estrutura e o comportamento, e refazer em TypeScript e CSS puros; são peças de React):
+- Seletor: [Segmented Control](https://21st.dev/@kuratlielia/components/segmented-control), a posição ativa desliza de um lado ao outro.
+- Barra: [Toggle Group Animated Toolbar](https://21st.dev/@uiable/components/toggle-group-animated-toolbar) e [Image Editor Toolbar](https://21st.dev/@cnippet-dev/components/v-toolbar-3), ferramentas à esquerda e a ação principal à direita.
+- Espera e "pronto": [Progress Ring Check](https://21st.dev/@henriquegpb/components/microkit-progress-ring-check), o contorno que se completa e confirma.
+- Traço: [Velocity Ink](https://21st.dev/@isaiahbjork/components/velocity-ink), a espessura muda com a velocidade; com caneta, com a pressão.
+
+**A cara é a do Melodraft:** os tokens de `leve/src/style.css` (`--jacket`, `--card`, `--rule`, `--hit`, `--ease`), cantos retos, Archivo, temas claro e escuro. O seletor parte do `.perc-modes` (`percussion.css`), que já existe.
+
+**Onde mora o "incrível":** no traço que responde sem atraso, na tinta que se transforma na nota no mesmo lugar, na nota que gruda na caneta, no laço que copia, e na sombra que mostra onde vai cair. Nada de brilho, vidro ou enfeite na barra: ela fica sobre a música e não pode disputar com ela. Alvos de toque de 44 px; a barra não cobre a pauta em que se escreve (a página rola um pouco, se preciso).
+
+## Etapas (um commit cada, com testes)
+
+1. **Preparar:** ler `docs/LEVE.md` e este arquivo; `npm ci`; `bash tools/leve/setup.sh` (uns 35 min); rodar `npm test` e `npm run test:leve` **antes de mudar**, e guardar o resultado, o peso (`measure-app.mjs`) e capturas.
+2. **Provar o caminho:** um script escreve e desfaz duas notas, um acorde, uma pausa, um acidente e uma ligadura; lê onde fica cada pauta, também vazia; copia uma seleção; e mostra o compasso aberto na vista contínua, medindo se cabe um compasso cheio de semicolcheias. Se a interface de plugins não bastar, usar as ações existentes. Só em último caso, uma leitura nova no motor, à parte.
+3. **Tinta:** ponteiros, camada, zoom, palma.
+4. **Reconhecedor**, com gerador de traços de vários "estilos de mão" e um conjunto separado, visto só no fim.
+5. **Lugar, escrita, os dois jeitos de converter, altura e laço.**
+6. **Tela:** a seção "A tela" acima, vista em 1600×1000, 820×1180, 1180×820 e 390×844, nos temas claro e escuro.
+7. **Busca** (regra do `CLAUDE.md`): função nova em `askData.ts` e nas outras línguas, com os testes. Ensinar a IA de novo fica para antes do `main` e vai anotado como pendente.
+8. **Publicar a demo, registrar e avisar.**
+
+## Proteção do que já existe
+
+- Nada vai ao `main` (um push lá publica sozinho). Nada de `npm run deploy:leve`, que é a produção.
+- Com o modo desligado, o comportamento é o de hoje: teste novo garante que a caneta e o dedo fazem as mesmas ações de antes.
+- Todos os testes antigos passam sem ser alterados. O que já falhava na etapa 1 é relatado, não escondido.
+- Peso da primeira tela: no máximo +3 KB comprimidos. O resto só ao ligar.
+- Se o módulo falhar, o modo se desliga e avisa; a partitura não muda.
+- Não tocar em Hostinger, DNS, serviço do Converter nem `landing/`.
+
+## Publicar a demo
+
+Endereço: **https://teste.notavia.pages.dev**, o único endereço de teste do projeto (registro, L48). A demo substitui o teste da busca, que continua dentro dela por já estar no `main`.
+
+1. Anotar a última publicação de produção e a de `teste`, para comparar e voltar atrás.
+2. `npm run build:leve`, `check-pages-limits.mjs`, `tools/exposed/check.mjs`; tirar dos `.wasm` e do `MuseAudio.js` os caminhos da máquina.
+3. Enviar pelo conector do Cloudflare: `upload-token` do projeto `notavia`, envio dos arquivos, e criar a publicação com **`branch=teste`**. Sem `branch`, vai para a produção. O código temporário não aparece em log nem em arquivo do Git.
+4. Conferir: a demo abre e desenha no Chromium e no WebKit; `app.melodraft.com` responde igual e a produção é a mesma do passo 1.
+
+Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as partituras guardadas ali não aparecem no app oficial.
+
+## Como provar
+
+- **Altura e tempo:** para cada linha e espaço, em claves e armaduras diferentes, a nota desenhada sai igual à do `put-note` no mesmo lugar (o MuseScore é o gabarito).
+- **Reconhecedor, no conjunto separado:** do que ele converte, pelo menos 95% certo. O resto vira dúvida, nunca nota errada em silêncio. Relatar acerto, dúvida e erro por símbolo. **Abaixo de 95%, não publicar** e relatar.
+- **A prova do vídeo:** um teste refaz a mesma sequência, com traços de caneta. Compasso 1: duas colcheias e quatro semicolcheias; toque fora; corrigir alturas; laço nas quatro, cópia, corrigir; duas semicolcheias e uma colcheia. Compasso 2: colcheia pontuada e duas fusas; ligadura vinda do compasso 1; duas fusas e colcheia pontuada; semínima e pausa. O `.mscx` tem de sair certo, e cada passo, desfazer. **Sem isso, não publicar.** Gravar esse teste em vídeo e entregar junto do link.
+- **Altura e laço:** altura igual à do `put-note` na linha de destino; a cópia nunca apaga nota; Desfazer devolve o arquivo original. Cem desenhos ao lado de notas não movem nenhuma; cem pegadas na cabeça não deixam tinta.
+- **Os dois jeitos de converter:** os mesmos traços dão o mesmo `.mscx` no Automático e no botão, inclusive uma linha inteira convertida de uma vez. No Automático, traço novo recomeça a espera. No "Eu converto", nada muda sem o toque. Trocar de jeito, tocar, salvar, exportar e sair do modo com tinta pendente não perde nenhum traço.
+- **De ponta a ponta** (`tests/e2e/leveInk.spec.ts`, incluído em `leve/playwright.config.ts`): traços de caneta, dedo e mouse viram o `.mscx` esperado; Desfazer volta ao arquivo original; palma, dois dedos, `pointercancel`, risco que apaga, compasso cheio.
+- `npm test`, `npm run test:leve` inteiro, e o mesmo código no branch `ci/caneta`, que testa no GitHub sem publicar.
+- **O que não dá para provar na nuvem:** caneta física, sensação do traço e letra de verdade. Os números serão de traços gerados por código, e o relatório tem de dizer isso. A primeira prova real é o usuário, com um roteiro de 10 desenhos e o arquivo "Salvar meus desenhos".
+
+## Riscos
+
+| Risco | O que fazemos |
+|---|---|
+| Acerto cai com letra de verdade | Na dúvida pergunta; o arquivo de traços serve para corrigir; selo Beta |
+| Quer desenhar e acaba movendo, ou o contrário | Só pega se o traço começa na cabeça da nota; a nota acende; um Desfazer |
+| Falta espaço no compasso: o motor aperta as notas e enche de pausas | O compasso aberto, provado na etapa 2, antes de construir o resto |
+| Automático converte um grupo pela metade | Tracinho sem haste espera; barra desenhada depois junta as notas já impressas; toque fora para quem prefere |
+| Converte cedo demais | A espera é visível e recomeça a cada traço; tempo ajustável; ou "Eu converto" |
+| Em "Eu converto", os erros só aparecem no fim, e o compasso vazio é estreito para muita nota | Notas convertidas acendem para conferir; o que não couber fica como tinta; um Desfazer; o Automático é o de fábrica |
+| Opções demais na tela | Só a escolha e o botão à vista; o resto em "mais opções" |
+| Ritmo no lugar errado | Nunca empurra nem apaga; um Desfazer |
+| iPad ou Windows rola em vez de desenhar | Tratado por aparelho; confirmar com aparelho real antes de espalhar o link |
+| Uma aprovação aparece no meio | Rede liberada antes e modo automático; quem mostra esses avisos é o aplicativo, então não dá para prometer zero. Se a publicação não puder ser feita, a sessão termina com tudo no branch e diz só esse passo |
+
+**Só depois da demo aprovada:** `main`, arrastar notas para outro tempo, expressão e claves, ensinar a busca, e talvez guardar desenhos com permissão.
+
+## Andamento
+
+Nada feito ainda. A cada etapa, anotar aqui em uma ou duas linhas: o que ficou pronto, os números medidos e as decisões tomadas.
