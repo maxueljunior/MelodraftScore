@@ -764,6 +764,12 @@ test.describe('light version, the pen mode', () => {
     expect(await signs(page)).toEqual(['67', '70 Sharp Staccato', '71', '71 Tenuto']);
     // The loop's notes, all at once
     const loop = async (): Promise<void> => {
+      // (once the page stopped moving, as after a palette's sign)
+      await expect(async () => {
+        const at = JSON.stringify(await pen.notes());
+        await page.waitForTimeout(150);
+        expect(JSON.stringify(await pen.notes())).toBe(at);
+      }).toPass();
       const [first, , third] = await pen.notes();
       const [cx, cy, rx] = [(first.x + third.x) / 2, (first.y + third.y) / 2, (third.x - first.x) / 2 + 1.5 * first.sp];
       await pen.stroke(Array.from({ length: 50 }, (_v, i) => ({ x: cx + rx * Math.cos((i / 49) * 6.4), y: cy + 3 * first.sp * Math.sin((i / 49) * 6.4) })));

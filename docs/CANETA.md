@@ -237,6 +237,7 @@ O mesmo exame passou por todos os símbolos (`tests/ink/wild.ts`: cada um torto,
 - **O custo:** em compassos muito cheios de gente com pressa, o acerto do que converte foi de 97,8% a 97,5% (sem converter, de 8,5% a 8,4%); mãos caprichadas, 99,72% e 0,96%.
 - **O mais fraco agora:** pausa de semibreve (88%), semibreve achatada (91%) e pausa de semínima (93%). Quase sempre o app pergunta, não erra.
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+- Publicado em `teste` (`ffa0a1ce`); produção intacta (`e38660a5`).
 
 **Falta, antes de ir ao `main`**
 
