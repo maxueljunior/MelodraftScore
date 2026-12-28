@@ -1,0 +1,457 @@
+// The pen mode (docs/CANETA.md; leve/src/ink/) in the built page: strokes drawn with trusted pen, finger and mouse events
+// become the score expected, and each step undoes. The strokes are made by code (tests/ink/hands.ts), not by a hand.
+import { existsSync, mkdirSync } from 'node:fs';
+import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
+import { preview, type PreviewServer } from 'vite';
+import { hand, write, type Truth, type TNote } from '../ink/hands';
+import { Pen } from '../ink/pen';
+import { test } from './leveCsp';
+
+/** A blank score: `measures` of 4/4 in G major for one flute, or what `first` says */
+const blank = (measures = 16, first = '<key><fifths>1</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef>', bars: Record<number, string> = {}): Buffer =>
+  Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><work><work-title>Estudo</work-title></work><part-list><score-part id="P1"><part-name>Flauta</part-name></score-part></part-list><part id="P1">${Array.from(
+      { length: measures },
+      (_v, i) => `<measure number="${i + 1}">${i ? '' : `<attributes><divisions>8</divisions>${first}</attributes>`}${bars[i + 1] ?? '<note><rest measure="yes"/><duration>32</duration></note>'}</measure>`,
+    ).join('')}</part></score-partwise>`,
+  );
+const quarter = (step: string, octave: number): string => `<note><pitch><step>${step}</step>${step === 'F' ? '<alter>1</alter>' : ''}<octave>${octave}</octave></pitch><duration>8</duration><type>quarter</type></note>`;
+
+type Base = 1 | 2 | 4 | 8 | 16 | 32;
+const n = (x: number, y: number, base: Base, more: Partial<TNote> = {}): TNote => ({ type: 'note', x, heads: [y], base, dots: 0, up: y >= 2, ...more });
+const r = (x: number, base: Base, dots: 0 | 1 = 0): Truth => ({ type: 'rest', x, base, dots });
+/** Notes under one beam, `step` spaces apart */
+let beams = 0;
+const beamed = (x: number, step: number, notes: [number, Base, (0 | 1)?][]): Truth[] => {
+  beams += 1;
+  return notes.map(([y, base, dots = 0], i) => n(x + i * step, y, base, { beam: beams, up: true, dots }));
+};
+
+test.describe('light version, the pen mode', () => {
+  test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
+  let app: PreviewServer;
+  let url = '';
+  let browser: Browser;
+  test.beforeAll(async ({ browser: own }) => {
+    browser = own;
+    app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4178, strictPort: false, open: false } });
+    url = app.resolvedUrls!.local[0];
+  });
+  test.afterAll(async () => {
+    await app?.close();
+  });
+
+  async function start(score: Buffer, options: BrowserContextOptions = {}, draw = true): Promise<{ page: Page; pen: Pen; errors: string[] }> {
+    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1180, height: 820 }, hasTouch: true, ...options });
+    // (files are saved as downloads)
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+      delete (window as unknown as Record<string, unknown>).showDirectoryPicker;
+    });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    page.on('console', (message) => {
+      if (message.type() === 'error' && /^(pen|draw):/.test(message.text())) errors.push(message.text());
+    });
+    await page.goto(url);
+    await page.locator('#file').setInputFiles({ name: 'estudo.musicxml', mimeType: 'application/octet-stream', buffer: score });
+    await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
+    await expect(page.locator('#play')).toBeEnabled();
+    await expect(page.locator('.page').first()).toBeVisible();
+    const pen = new Pen(page);
+    if (draw) {
+      await page.locator('#draw-mode button').nth(1).click();
+      await expect(page.locator('.ink-bar')).toBeVisible();
+      await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);
+      await pen.quiet();
+    }
+    return { page, pen, errors };
+  }
+  const mscxOf = async (page: Page): Promise<string> => {
+    const mscz = await page.evaluate(async () => (await (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump()).mscz);
+    const files = unzipSync(new Uint8Array(Buffer.from(mscz, 'base64')));
+    return strFromU8(files[Object.keys(files).find((f) => f.endsWith('.mscx'))!]);
+  };
+  /** The music of the file, measure by measure: "8.:67" a dotted eighth G, "4:r" a quarter rest, "~" tied to the next */
+  const music = (mscx: string): string[] => {
+    const names: Record<string, string> = { whole: '1', half: '2', quarter: '4', eighth: '8', '16th': '16', '32nd': '32', measure: 'm' };
+    return [...mscx.slice(mscx.indexOf('<Staff id="1">', mscx.indexOf('</Part>'))).matchAll(/<Measure[ >][\s\S]*?<\/Measure>/g)].map(([measure]) =>
+      [...measure.matchAll(/<(Chord|Rest)>[\s\S]*?<\/\1>/g)]
+        .map(([el, kind]) => `${names[/<durationType>(\w+)</.exec(el)![1]]}${/<dots>1</.test(el) ? '.' : ''}:${kind === 'Rest' ? 'r' : [...el.matchAll(/<pitch>(\d+)</g)].map((m) => m[1]).join('+')}${/<Spanner type="Tie">\s*<Tie>/.test(el) ? '~' : ''}`)
+        .join(' '),
+    );
+  };
+  const undo = async (page: Page, pen: Pen): Promise<void> => {
+    await page.locator('.ink-tools .b').first().click();
+    await pen.quiet();
+  };
+  /** A touch of the pen out of the measure, over the staff's empty page */
+  const tapOut = async (pen: Pen): Promise<void> => {
+    const { x, y, sp } = await pen.paper();
+    await pen.tap(x + 2 * sp, y - 8 * sp);
+    await pen.quiet();
+  };
+
+  test('the reference video: two measures written, corrected and copied with the pen, each step undone', async () => {
+    const video = process.env.INK_VIDEO;
+    if (video) mkdirSync(video, { recursive: true });
+    const { page, pen, errors } = await start(blank(), video ? { recordVideo: { dir: video, size: { width: 1180, height: 820 } } } : {});
+    if (video) pen.pace = 9;
+    const pause = (ms: number): Promise<void> => (video ? page.waitForTimeout(ms) : Promise.resolve());
+    const h = hand(3);
+    const steps: string[][] = [music(await mscxOf(page))];
+    const original = await mscxOf(page);
+    const step = async (measures: string[]): Promise<void> => {
+      const now = music(await mscxOf(page));
+      expect(now.slice(0, measures.length)).toEqual(measures);
+      steps.push(now);
+      await pause(700);
+    };
+    /** Takes the note of this time of the score and leaves it `by` lines and spaces lower */
+    const move = async (tick: number, by: number): Promise<void> => {
+      const note = (await pen.notes()).find((o) => o.tick === tick)!;
+      const way = Array.from({ length: 9 }, (_v, i) => ({ x: note.x + i * 0.4, y: note.y + ((by * note.sp) / 2) * (i / 8) }));
+      await pen.stroke(way);
+      await pen.quiet();
+      await pause(250);
+    };
+    const count = (value: string) => expect(page.locator('.ink-count')).toHaveText(value);
+
+    // Measure 1: two eighths and four sixteenths, and a touch out of the measure
+    await page.locator('.ink-how .b').nth(1).click();
+    await pen.write(await pen.paper(), write(h, [...beamed(2, 2.6, [[3, 8], [2.5, 8]]), ...beamed(8, 2.2, [[3, 16], [2.5, 16], [2, 16], [1.5, 16]])]));
+    await count('15');
+    await pause(500);
+    await tapOut(pen);
+    await count('');
+    await step(['8:67 8:69 16:67 16:69 16:71 16:72 2:r']);
+
+    // The heights put right: the second eighth one lower, the last sixteenth two higher
+    await move(240, 1);
+    await step(['8:67 8:67 16:67 16:69 16:71 16:72 2:r']);
+    await move(840, -2);
+    await step(['8:67 8:67 16:67 16:69 16:71 16:76 2:r']);
+
+    // The lasso around the four sixteenths, and a touch in the empty room copies them
+    const four = (await pen.notes()).filter((o) => o.tick >= 480 && o.tick < 960);
+    const [x0, x1] = [Math.min(...four.map((o) => o.x)) - 1.1 * four[0].sp, Math.max(...four.map((o) => o.x)) + 1.2 * four[0].sp];
+    const [y0, y1] = [Math.min(...four.map((o) => o.y)) - 1.4 * four[0].sp, Math.max(...four.map((o) => o.y)) + 1.3 * four[0].sp];
+    await pen.stroke(Array.from({ length: 48 }, (_v, i) => ({ x: (x0 + x1) / 2 + ((x1 - x0) / 2) * Math.cos(-2 + (i / 47) * 6.4) * 1.12, y: (y0 + y1) / 2 + ((y1 - y0) / 2) * Math.sin(-2 + (i / 47) * 6.4) * 1.12 })));
+    expect((await pen.quiet()).picked).toBe(4);
+    await expect(page.locator('.ink-pick')).toBeVisible();
+    await pause(800);
+    const free = await pen.paper();
+    await pen.tap(free.x + 3 * free.sp, free.y + 2 * free.sp);
+    await pen.quiet();
+    await step(['8:67 8:67 16:67 16:69 16:71 16:76 16:67 16:69 16:71 16:76 4:r']);
+    await move(960, -1);
+    await step(['8:67 8:67 16:67 16:69 16:71 16:76 16:69 16:69 16:71 16:76 4:r']);
+
+    // Two sixteenths and an eighth fill the measure
+    await pen.write(await pen.paper(), write(h, beamed(1.5, 2.4, [[2, 16], [2.5, 16], [3, 8]])));
+    await pause(400);
+    await tapOut(pen);
+    const first = '8:67 8:67 16:67 16:69 16:71 16:76 16:69 16:69 16:71 16:76 16:71 16:69 8:67';
+    await step([first]);
+
+    // Measure 2: a dotted eighth and two thirty-seconds
+    await pen.write(await pen.paper(), write(h, beamed(2, 2.8, [[3, 8, 1], [2.5, 32], [2, 32]])));
+    await pause(400);
+    await tapOut(pen);
+    await step([first, '8.:67 32:69 32:71 4:r 2:r']);
+
+    // The tie from the measure before, over the barline
+    const [from, to] = [(await pen.notes()).find((o) => o.tick === 1680)!, (await pen.notes()).find((o) => o.tick === 1920)!];
+    await pen.stroke(Array.from({ length: 16 }, (_v, i) => ({ x: from.x + 0.5 * from.sp + ((to.x - from.x - from.sp) * i) / 15, y: from.y + (1 + 0.9 * Math.sin((Math.PI * i) / 15)) * from.sp })));
+    await pause(400);
+    await tapOut(pen);
+    await step([`${first}~`, '8.:67 32:69 32:71 4:r 2:r']);
+
+    // Two thirty-seconds and a dotted eighth, a quarter and a quarter rest
+    await pen.write(await pen.paper(), write(h, [...beamed(2, 2.4, [[2, 32], [1.5, 32], [1, 8, 1]])]));
+    await pause(400);
+    await tapOut(pen);
+    await step([`${first}~`, '8.:67 32:69 32:71 32:71 32:72 8.:74 2:r']);
+    await pen.write(await pen.paper(), write(h, [n(2.5, 3, 4), r(6.5, 4)]));
+    await pause(400);
+    await tapOut(pen);
+    await step([`${first}~`, '8.:67 32:69 32:71 32:71 32:72 8.:74 4:67 4:r']);
+    await pause(1500);
+    expect((await pen.state())!.ink).toBe(0);
+    expect((await pen.state())!.doubts).toEqual([]);
+
+    // Each step undone, back to the file as it was
+    if (video) {
+      await page.context().close();
+      return;
+    }
+    for (let i = steps.length - 2; i >= 0; i -= 1) {
+      await undo(page, pen);
+      expect(music(await mscxOf(page)), `step ${i}`).toEqual(steps[i]);
+    }
+    expect(await mscxOf(page)).toBe(original);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  /** Four measures of all kinds, in what a hand draws for them; heights far from the staff too */
+  const LINE: Truth[][] = [
+    [n(2.5, 3, 4), ...beamed(6, 2.8, [[2.5, 8], [2, 8]]), n(13, 1, 2, { up: false })],
+    [n(3, 2.5, 4, { dots: 1, acc: ['sharp'] }), n(8, 3, 8), r(12, 4), n(16, 1.5, 4, { up: false })],
+    [...beamed(2, 2.4, [[3, 16], [2.5, 16], [2, 16], [2.5, 16]]), r(13, 4), n(17, 0, 2, { heads: [2, 3], up: true })],
+    [n(4, 2, 1)],
+  ];
+  const LINE_READ = ['4:67 8:69 8:71 2:74', '4.:70 8:67 4:r 4:72', '16:67 16:69 16:71 16:69 4:r 2:67+71', '1:71'];
+
+  test('both ways to convert write the same file, a whole line at once too; the wait starts again with each stroke', async () => {
+    const files: string[] = [];
+    const jobs = [
+      async (): Promise<void> => {
+        // By itself, measure after measure
+        const { page, pen, errors } = await start(blank(8));
+        const h = hand(5);
+        for (const measure of LINE) {
+          await pen.write(await pen.paper(), write(h, measure));
+          await expect.poll(async () => (await pen.state())!.ink, { timeout: 15_000 }).toBe(0);
+          await pen.quiet();
+          await page.waitForTimeout(350);
+        }
+        const mscx = await mscxOf(page);
+        expect(music(mscx).slice(0, 4)).toEqual(LINE_READ);
+        files.push(mscx);
+        // Undone, the file is the one opened
+        for (let i = 0; i < 4; i += 1) await undo(page, pen);
+        expect(music(await mscxOf(page)).join()).toBe(Array(8).fill('m:r').join());
+        expect(errors).toEqual([]);
+        await page.context().close();
+      },
+      async (): Promise<void> => {
+        // The four measures in one strip, and the button once: one step to undo
+        const { page, pen, errors } = await start(blank(8), { viewport: { width: 1600, height: 1000 } });
+        await page.locator('.ink-how .b').nth(1).click();
+        await pen.quiet();
+        const h = hand(5);
+        const before = await mscxOf(page);
+        for (const [i, measure] of LINE.entries()) {
+          await page.locator('#score').evaluate((desk, by) => void (desk.scrollLeft += by), i ? 480 : 0);
+          await page.waitForTimeout(150);
+          const at = await pen.paper();
+          await pen.write({ x: at.x + at.cells[i].x * at.sp, y: at.y, sp: at.sp }, write(h, measure));
+        }
+        await page.waitForTimeout(2500);
+        expect(await mscxOf(page)).toBe(before);
+        expect((await pen.state())!.ink).toBeGreaterThan(30);
+        await page.locator('.ink-convert').click();
+        await pen.quiet();
+        const mscx = await mscxOf(page);
+        expect(music(mscx).slice(0, 4)).toEqual(LINE_READ);
+        files.push(mscx);
+        await undo(page, pen);
+        expect(await mscxOf(page)).toBe(before);
+        expect(errors).toEqual([]);
+        await page.context().close();
+      },
+      async (): Promise<void> => {
+        // A stroke before the wait ends starts it again
+        const { page, pen } = await start(blank(4));
+        const strokes = write(hand(3), [n(3, 3, 4), n(7, 2, 4)]);
+        const at = await pen.paper();
+        for (const stroke of strokes) {
+          await pen.write(at, [stroke]);
+          await page.waitForTimeout(600);
+          expect((await pen.state())!.ink).toBeGreaterThan(0);
+        }
+        expect(music(await mscxOf(page))[0]).toBe('m:r');
+        await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+        await pen.quiet();
+        expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:r');
+        await page.context().close();
+      },
+    ];
+    await Promise.all(jobs.map((job) => job()));
+    // (each element has an identity of its own, made by chance)
+    const plain = (mscx: string): string => mscx.replace(/<eid>[^<]*<\/eid>/g, '');
+    expect(plain(files[0])).toBe(plain(files[1]));
+  });
+
+  test('100 drawings beside notes move none, 100 times a head is taken leaves no ink', async () => {
+    const scale = [['G', 4], ['A', 4], ['B', 4], ['C', 5], ['D', 5], ['E', 5], ['F', 5], ['E', 4]] as [string, number][];
+    const bar = (i: number): string => [0, 1, 2, 3].map((k) => quarter(...scale[(i * 3 + k) % 8])).join('');
+    const { page, pen, errors } = await start(blank(8, undefined, Object.fromEntries(Array.from({ length: 7 }, (_v, i) => [i + 1, bar(i)]))), { viewport: { width: 1600, height: 1000 } });
+    await page.locator('.ink-how .b').nth(1).click();
+    await pen.quiet();
+    await page.locator('#score').evaluate((desk) => void (desk.scrollLeft = 0));
+    await page.waitForTimeout(300);
+    const before = await mscxOf(page);
+    const box = (await page.locator('#score').boundingBox())!;
+    const seen = async () => (await pen.notes()).filter((o) => o.x > box.x + 230 && o.x < box.x + box.width - 60).sort((a, b) => a.x - b.x);
+    const around = await seen();
+    expect(around.length).toBeGreaterThan(5);
+    // A dot, an accidental's line, a stem and a tie begin beside the head
+    const beside = [
+      (o: (typeof around)[number]) => [{ x: o.x + 1.15 * o.sp, y: o.y }, { x: o.x + 1.25 * o.sp, y: o.y + 0.1 * o.sp }],
+      (o: (typeof around)[number]) => Array.from({ length: 8 }, (_v, i) => ({ x: o.x - 1.5 * o.sp, y: o.y + (i / 7 - 0.5) * 2.6 * o.sp })),
+      (o: (typeof around)[number]) => Array.from({ length: 8 }, (_v, i) => ({ x: o.x - 0.95 * o.sp, y: o.y + 0.2 * o.sp + (i / 7) * 3 * o.sp })),
+      (o: (typeof around)[number]) => Array.from({ length: 10 }, (_v, i) => ({ x: o.x + (0.2 + i * 0.35) * o.sp, y: o.y + (1 + 0.5 * Math.sin((i / 9) * Math.PI)) * o.sp })),
+    ];
+    for (let i = 0; i < 100; i += 1) await pen.stroke(beside[i % 4](around[i % around.length]));
+    const drawn = await pen.quiet();
+    expect(drawn.ink).toBe(100);
+    expect(await mscxOf(page)).toBe(before);
+    for (let i = 0; i < 100; i += 1) await page.keyboard.press('Control+Z');
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    expect(await mscxOf(page)).toBe(before);
+
+    // The head taken and left one line or space away, then back: no ink, and the note is where the pen left it
+    for (let i = 0; i < 100; i += 1) {
+      const o = (await seen())[Math.floor(i / 2) % around.length];
+      const by = i % 2 ? -1 : 1;
+      await pen.stroke(Array.from({ length: 6 }, (_v, k) => ({ x: o.x + ((i % 5) - 2) * 0.1 * o.sp, y: o.y + ((k / 5) * by * o.sp) / 2 })));
+      const state = await pen.quiet();
+      expect(state.ink).toBe(0);
+      const now = state.cells.flatMap((c) => c.els).find((e) => e.tick === o.tick)!;
+      expect(now.notes[0].line).toBe(o.line + by);
+    }
+    expect(music(await mscxOf(page))).toEqual(music(before));
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('ink that waits is never lost: at Play, at Save, at Export, at Print, at Click, at another score', async () => {
+    const { page, pen, errors } = await start(blank(8));
+    await page.locator('.ink-how .b').nth(1).click();
+    const h = hand(3);
+    // Play: what is sure becomes notes first
+    await pen.write(await pen.paper(), write(h, [n(3, 3, 4)]));
+    await page.locator('#play').click();
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await page.locator('#play').click();
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:r 2:r');
+    // Save: a head with no stem stays as ink, and is told
+    await pen.write(await pen.paper(), [...write(h, [n(3, 2, 4)]), [{ x: 8, y: 3.2 }, { x: 8.5, y: 3 }, { x: 9, y: 2.75 }]]);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    expect(download.suggestedFilename()).toContain('estudo');
+    expect((await pen.quiet()).ink).toBe(1);
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:r');
+    await expect(page.locator('.ink-say')).toContainText('1 ');
+    // Click: the ink left is kept, and is there again with Draw
+    await page.locator('#draw-mode button').first().click();
+    await expect(page.locator('.ink-layer')).toHaveCount(0);
+    await expect(page.locator('.ink-bar')).toHaveCount(0);
+    await page.locator('#draw-mode button').nth(1).click();
+    await expect(page.locator('.ink-bar')).toBeVisible();
+    await expect.poll(async () => (await pen.state())?.ink).toBe(1);
+    // Another score, and back
+    await page.locator('#file').setInputFiles({ name: 'outra.musicxml', mimeType: 'application/octet-stream', buffer: blank(4) });
+    await expect(page.getByRole('tab', { name: /outra/ })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => (await pen.state())?.ink).toBe(0);
+    await page.getByRole('tab', { name: /estudo/ }).click();
+    await expect.poll(async () => (await pen.state())?.ink, { timeout: 15_000 }).toBe(1);
+    // Export
+    await pen.quiet();
+    const at = await pen.paper();
+    await pen.write({ ...at, x: at.x + 14 * at.sp }, write(h, [n(3, 2, 4)]));
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Exportar' })).toBeVisible();
+    expect((await pen.quiet()).ink).toBeGreaterThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('the palm, two fingers, a stroke cut off, the zigzag, the full measure and the lasso that does not fit', async () => {
+    const { page, pen, errors } = await start(blank(6, undefined, { 2: 'CDEF'.split('').map((s) => quarter(s, 5)).join('') }));
+    const h = hand(3);
+    const at = await pen.paper();
+    // The palm down with the pen draws nothing, and scrolls nothing
+    await pen.write(at, write(h, [n(3, 3, 4)]));
+    const left = await page.locator('#score').evaluate((desk) => desk.scrollLeft);
+    await pen.fingers([Array.from({ length: 10 }, (_v, i) => ({ x: at.x + 300 + i * 12, y: at.y + 160 }))]);
+    expect(await page.locator('#score').evaluate((desk) => desk.scrollLeft)).toBe(left);
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:r 2:r');
+    // A stroke the system cuts off is gone, not a note
+    const now = await pen.paper();
+    await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y)!;
+      const send = (type: string, dx: number, buttons: number): boolean => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 77, pointerType: 'pen', isPrimary: true, clientX: x + dx, clientY: y + dx, buttons, pressure: buttons ? 0.5 : 0 }));
+      send('pointerdown', 0, 1);
+      for (let i = 1; i < 12; i += 1) send('pointermove', i * 4, 1);
+      send('pointercancel', 48, 0);
+    }, { x: now.x + 60, y: now.y + 10 });
+    expect((await pen.quiet()).ink).toBe(0);
+    await expect(page.locator('.ink-live')).toHaveCount(1);
+    // The zigzag over a printed note takes it out; Undo brings it back
+    const [note] = await pen.notes();
+    await pen.stroke(Array.from({ length: 25 }, (_v, i) => ({ x: note.x - 1.3 * note.sp + (i % 6 < 3 ? i % 6 : 6 - (i % 6)) * 0.9 * note.sp, y: note.y - note.sp + i * 0.08 * note.sp })));
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toMatch(/r$/);
+    expect(music(await mscxOf(page))[0]).not.toContain('67');
+    await undo(page, pen);
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:r 2:r');
+    // A measure that is full takes nothing: the ink stays, and says why
+    const full = music(await mscxOf(page))[1];
+    const [third, fourth] = (await pen.notes()).slice(-2);
+    const mid = (third.x + fourth.x) / 2;
+    await pen.stroke([0, 1, 2, 3].map((i) => ({ x: mid - 0.5 * note.sp + i * 0.33 * note.sp, y: note.y - i * 0.12 * note.sp })));
+    await pen.stroke(Array.from({ length: 8 }, (_v, i) => ({ x: mid + 0.5 * note.sp, y: note.y - i * 0.45 * note.sp })));
+    await page.locator('.ink-convert').click();
+    const state = await pen.quiet();
+    expect(state.ink).toBe(2);
+    expect(state.doubts).toHaveLength(1);
+    await expect(page.locator('.ink-ask')).toBeVisible();
+    expect(music(await mscxOf(page))[1]).toBe(full);
+    await page.locator('.ink-ask .ink-drop').click();
+    expect((await pen.quiet()).ink).toBe(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('with Draw off the pen, the finger and the mouse do what they did, and nothing of it is downloaded', async () => {
+    const { page, pen, errors } = await start(blank(6, undefined, { 1: 'GABC'.split('').map((s, i) => quarter(s, i === 3 ? 5 : 4)).join('') }), {}, false);
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(request.url()));
+    const box = (await page.locator('.page').first().boundingBox())!;
+    // A finger scrolls the page, and a touch of the pen chooses what is under it
+    const top = (): Promise<number> => page.locator('#score').evaluate((desk) => desk.scrollTop);
+    await pen.fingers([Array.from({ length: 12 }, (_v, i) => ({ x: box.x + 400, y: box.y + 500 - i * 12 }))]);
+    await expect.poll(top).toBeGreaterThan(60);
+    await page.locator('#score').evaluate((desk) => desk.scrollTo(0, 0));
+    await expect(async () => {
+      await pen.tap(box.x + 156, box.y + 186);
+      await expect(page.locator('#status')).toContainText('Pauta 1 (Flauta)', { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+    await expect(page.locator('.ink-layer')).toHaveCount(0);
+    expect(await page.locator('#score').getAttribute('data-ink')).toBeNull();
+    expect(asked.filter((u) => /ink/i.test(u))).toEqual([]);
+    // One word that a pen can write, once
+    await expect(page.locator('#toast')).toContainText('Desenhar');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('a finger draws where no pen was seen, and two move the page; the mouse draws too', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    const at = await pen.paper();
+    const h = hand(3);
+    for (const stroke of write(h, [n(3, 3, 4), n(7, 2, 4)])) await pen.fingers([stroke.map((p) => ({ x: at.x + p.x * at.sp, y: at.y + p.y * at.sp }))]);
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:r');
+    const left = await page.locator('#score').evaluate((desk) => desk.scrollLeft);
+    await pen.fingers([0, 80].map((dx) => Array.from({ length: 14 }, (_v, i) => ({ x: at.x + 200 + dx - i * 9, y: at.y + 60 + dx }))));
+    await page.waitForTimeout(400);
+    expect(await page.locator('#score').evaluate((desk) => desk.scrollLeft)).toBeGreaterThan(left + 60);
+    expect((await pen.quiet()).ink).toBe(0);
+    const now = await pen.paper();
+    for (const stroke of write(h, [n(3, 2.5, 2)])) await pen.stroke(stroke.map((p) => ({ x: now.x + p.x * now.sp, y: now.y + p.y * now.sp })), { pointer: 'mouse' });
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:69');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+});

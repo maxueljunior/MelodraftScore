@@ -1,0 +1,248 @@
+// The pen's bar (docs/CANETA.md, "Barra da caneta"), the choices for the ink in doubt and the little bar of the notes chosen.
+// The bar's structure is from 21st.dev, made again in plain DOM and the app's own tokens: the sliding choice from
+// kuratlielia/segmented-control, the tools at the left and the action at the right from cnippet-dev/v-toolbar-3 and
+// uiable/toggle-group-animated-toolbar, and the outline that fills from henriquegpb/microkit-progress-ring-check.
+import './inkPanel.css';
+import { menuButton, type MenuNode } from '../menus';
+import { svg } from './inkLayer';
+import type { ReadNote, ReadRest } from './inkRead';
+import { it, type InkText } from './inkTexts';
+import type { How, Wait } from './inkWhen';
+
+export interface PanelSettings {
+  how: How;
+  wait: Wait;
+  side: 'left' | 'center' | 'right';
+}
+export interface PanelHooks {
+  convert(): void;
+  undo(): void;
+  canUndo(): boolean;
+  set(change: Partial<PanelSettings>): void;
+  save(): void;
+  /** How many strokes there are to save */
+  drawings(): number;
+  choose(index: number): void;
+  drop(): void;
+  duplicate(): void;
+  erase(): void;
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
+  const made = document.createElement(name);
+  if (className) made.className = className;
+  if (text) made.textContent = text;
+  return made;
+};
+const icon = (id: string): SVGSVGElement => {
+  const made = svg('svg', { class: 'i', 'aria-hidden': 'true' });
+  made.append(svg('use', { href: `#${id}` }));
+  return made;
+};
+const button = (className: string, run: () => void, text = ''): HTMLButtonElement => {
+  const made = el('button', className);
+  made.type = 'button';
+  if (text) made.append(el('span', '', text));
+  made.addEventListener('click', () => {
+    if (made.getAttribute('aria-disabled') !== 'true') run();
+  });
+  return made;
+};
+const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** A note or a rest drawn small, in the app's own strokes */
+export function symbol({ base, type, dots }: { base: number; type: 'note' | 'rest'; dots: number }): SVGSVGElement {
+  const made = svg('svg', { class: 'ink-symbol', viewBox: '0 0 24 32', 'aria-hidden': 'true' });
+  const line = (d: string, width = 1.6): void => void made.append(svg('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  const dot = (cx: number, cy: number, r: number): void => void made.append(svg('circle', { cx, cy, r, fill: 'currentColor' }));
+  const flags = Math.max(0, Math.log2(base) - 2);
+  if (type === 'note') {
+    const open = base < 4;
+    const [cx, cy] = base === 1 ? [12, 17] : [9, 25];
+    made.append(svg('ellipse', { cx, cy, rx: base === 1 ? 6 : 4.9, ry: 3.6, transform: `rotate(-20 ${cx} ${cy})`, fill: open ? 'none' : 'currentColor', stroke: 'currentColor', 'stroke-width': open ? 2 : 0.8 }));
+    if (base > 1) line('M13.5 23.4V4');
+    for (let i = 0; i < flags; i += 1) line(`M13.5 ${4 + i * 4.6}c.6 3.4 5.6 4 4.6 9`, 1.9);
+    if (dots) dot(18.8, base === 1 ? 19.5 : 26, 1.6);
+  } else {
+    if (base <= 2) {
+      line('M5 16h14', 1.2);
+      made.append(svg('rect', { x: 8, y: base === 1 ? 16 : 11.6, width: 8, height: 4.4, fill: 'currentColor' }));
+    } else if (base === 4) line('M9.6 6l4.6 5.6c-3 2.4-3 4 .6 7.6-3.4-1.4-5.8.8-2.6 5.4', 2.3);
+    else {
+      const top = 15 - flags * 2.6;
+      for (let i = 0; i < flags; i += 1) {
+        dot(8.6 - i * 0.9, top + i * 5, 1.9);
+        line(`M8.6 ${top + 1.4 + i * 5}c2.4 1.4 5 .6 7-1.6`, 1.5);
+      }
+      line(`M15.8 ${top - 0.6}L11 ${top + 7 + flags * 4}`, 1.5);
+    }
+    if (dots) dot(20, 15, 1.6);
+  }
+  return made;
+}
+
+/** The name of a note or a rest, as the app's language says it */
+export function nameOf(item: ReadNote | ReadRest): string {
+  const name = it(`${item.type === 'note' ? 'n' : 'r'}${item.base}` as InkText);
+  return item.dots ? it('dotted', name) : name;
+}
+
+export class InkPanel {
+  readonly el = el('div', 'ink-dock ink-ui');
+  readonly ask = el('div', 'ink-ask ink-ui');
+  readonly pick = el('div', 'ink-pick ink-ui');
+  private readonly hooks: PanelHooks;
+  private readonly how: Record<How, HTMLButtonElement>;
+  private readonly action: HTMLButtonElement;
+  private readonly label = el('span', 'ink-label');
+  private readonly number = el('span', 'ink-count');
+  private readonly undo: HTMLButtonElement;
+  private readonly words = el('p', 'ink-say');
+  private readonly heard = el('p', 'vh');
+  private readonly ring: SVGRectElement;
+  private settings: PanelSettings;
+  private asked = '';
+  private sayTimer = 0;
+
+  constructor(settings: PanelSettings, hooks: PanelHooks) {
+    this.hooks = hooks;
+    this.settings = settings;
+    this.words.hidden = true;
+    this.heard.setAttribute('role', 'status');
+
+    const bar = el('div', 'ink-bar');
+    bar.setAttribute('role', 'toolbar');
+    bar.setAttribute('aria-label', it('bar'));
+    const how = el('div', 'ink-how');
+    how.setAttribute('role', 'group');
+    how.setAttribute('aria-label', it('how'));
+    this.how = { auto: button('b', () => hooks.set({ how: 'auto' }), it('auto')), hand: button('b', () => hooks.set({ how: 'hand' }), it('hand')) };
+    how.append(this.how.auto, this.how.hand);
+
+    this.undo = button('b ic', () => hooks.undo());
+    this.undo.append(icon('i-undo'));
+    this.undo.title = it('undo');
+    this.undo.setAttribute('aria-label', it('undo'));
+    const more = el('button', 'b ic');
+    more.type = 'button';
+    more.append(icon('i-more'));
+    more.title = it('more');
+    more.setAttribute('aria-label', it('more'));
+    more.setAttribute('aria-haspopup', 'menu');
+    more.setAttribute('aria-expanded', 'false');
+    menuButton(more, () => it('more'), () => this.options(), 'above');
+
+    this.action = button('ink-convert', () => hooks.convert());
+    const outline = svg('svg', { class: 'ink-ring', 'aria-hidden': 'true' });
+    this.ring = svg('rect', { x: 2.5, y: 2.5, width: 0, height: 0, pathLength: 1 });
+    outline.append(this.ring);
+    this.label.textContent = it('convert');
+    this.action.append(outline, this.label, this.number);
+
+    const tools = el('div', 'ink-tools');
+    tools.append(this.undo, more);
+    bar.append(how, tools, this.action);
+    this.el.append(this.words, bar, this.heard);
+    this.ask.hidden = true;
+    this.pick.hidden = true;
+    this.ask.setAttribute('role', 'group');
+    this.pick.setAttribute('role', 'toolbar');
+
+    const hint = el('span', 'ink-hint', it('pickHint'));
+    const twice = button('b', () => hooks.duplicate(), it('duplicate'));
+    const copyIcon = svg('svg', { class: 'i', viewBox: '0 0 20 20', 'aria-hidden': 'true' });
+    copyIcon.append(svg('path', { d: 'M7 7h9v9H7zM13 7V4H4v9h3' }));
+    twice.prepend(copyIcon);
+    const gone = button('b', () => hooks.erase(), it('erase'));
+    gone.prepend(icon('i-trash'));
+    this.pick.append(hint, twice, gone);
+    this.show(settings);
+    this.count(0, hooks.canUndo());
+  }
+
+  remove(): void {
+    clearTimeout(this.sayTimer);
+    this.el.remove();
+  }
+
+  private options(): MenuNode[] {
+    const { settings, hooks } = this;
+    const waits: [Wait, InkText][] = [['short', 'waitShort'], ['normal', 'waitNormal'], ['long', 'waitLong']];
+    const sides: [PanelSettings['side'], InkText][] = [['left', 'left'], ['center', 'center'], ['right', 'right']];
+    const none = !hooks.drawings();
+    return [
+      { label: it('wait'), sub: () => waits.map(([wait, text]) => ({ label: it(text), checked: settings.wait === wait, run: () => hooks.set({ wait }) })) },
+      { label: it('side'), sub: () => sides.map(([side, text]) => ({ label: it(text), checked: settings.side === side, run: () => hooks.set({ side }) })) },
+      'sep',
+      { label: it('save'), disabled: none, hint: it('saveHint'), run: () => hooks.save() },
+    ];
+  }
+
+  show(settings: PanelSettings): void {
+    this.settings = settings;
+    for (const [how, made] of Object.entries(this.how)) made.setAttribute('aria-pressed', String(how === settings.how));
+    this.el.dataset.side = settings.side;
+  }
+
+  /** How many strokes wait, on the button */
+  count(strokes: number, undo: boolean): void {
+    this.number.textContent = strokes ? String(strokes) : '';
+    this.action.setAttribute('aria-disabled', String(!strokes));
+    this.action.setAttribute('aria-label', strokes ? `${it('convert')} ${strokes}` : it('convert'));
+    this.undo.setAttribute('aria-disabled', String(!undo));
+  }
+
+  /** The wait shown: the button's outline fills and the ink dries, or with reduced motion the button says so */
+  waiting(ms: number | null, layer: HTMLElement): void {
+    const quiet = calm();
+    this.label.textContent = it(ms !== null && quiet ? 'soon' : 'convert');
+    this.action.toggleAttribute('data-waiting', ms !== null && !quiet);
+    layer.toggleAttribute('data-waiting', ms !== null && !quiet);
+    if (ms === null || quiet) return;
+    const { offsetWidth: w, offsetHeight: h } = this.action;
+    this.ring.setAttribute('width', String(w - 5));
+    this.ring.setAttribute('height', String(h - 5));
+    for (const made of [this.action, layer]) made.style.setProperty('--ink-wait', `${ms}ms`);
+  }
+
+  /** A line over the bar, for as long as it takes to read; '' takes it away */
+  say(text: string): void {
+    clearTimeout(this.sayTimer);
+    this.words.textContent = text;
+    this.words.hidden = !text;
+    if (text) {
+      this.heard.textContent = text;
+      this.sayTimer = window.setTimeout(() => this.say(''), Math.max(3500, text.length * 75));
+    }
+  }
+  /** Only for the screen reader */
+  hear(text: string): void {
+    this.heard.textContent = text;
+  }
+
+  /** The first time: what to do, until the first stroke */
+  teach(pen: boolean): void {
+    const text = it(pen || !matchMedia('(any-pointer: coarse)').matches ? 'teachPen' : 'teachFinger');
+    this.say(text);
+    clearTimeout(this.sayTimer);
+  }
+
+  showAsk(why: string, choices: (ReadNote | ReadRest)[]): void {
+    const key = why + JSON.stringify(choices.map((c) => [c.type, c.base, c.dots]));
+    if (key === this.asked) return;
+    this.asked = key;
+    this.ask.setAttribute('aria-label', why);
+    const row = el('div', 'ink-choices');
+    choices.forEach((item, i) => {
+      const made = button('b ink-choice', () => this.hooks.choose(i), nameOf(item));
+      made.prepend(symbol(item));
+      row.append(made);
+    });
+    const drop = button('b ink-drop', () => this.hooks.drop(), choices.length ? '' : it('drop'));
+    drop.prepend(icon('i-trash'));
+    drop.title = it('drop');
+    drop.setAttribute('aria-label', it('drop'));
+    row.append(drop);
+    this.ask.replaceChildren(el('p', 'ink-why', why), row);
+  }
+}

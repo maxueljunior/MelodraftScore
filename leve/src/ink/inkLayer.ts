@@ -80,11 +80,16 @@ export class InkLayer {
   private readonly desk: HTMLElement;
   /** Told after the pages moved or took another size */
   onPlace: (() => void) | null = null;
+  /** How far the paper goes in each page, past its end too: the desk scrolls that far */
+  room: { page: number; x: number }[] = [];
+  private readonly spacer = document.createElement('div');
 
   constructor(view: ScoreView, desk: HTMLElement) {
     this.view = view;
     this.desk = desk;
     this.el.className = 'ink-layer';
+    this.spacer.className = 'ink-room';
+    this.el.append(this.spacer);
     this.live.className = 'ink-live';
     this.live.setAttribute('aria-hidden', 'true');
     this.ctx = this.live.getContext('2d', { desynchronized: true });
@@ -127,6 +132,9 @@ export class InkLayer {
       sheet.style.display = box ? '' : 'none';
       if (box) sheet.style.transform = `translate(${box.left}px, ${box.top}px) scale(${this.scale})`;
     }
+    let far = 0;
+    for (const { page, x } of this.room) far = Math.max(far, this.view.pageBox(page, [x, 0, 0, 0])?.left ?? 0);
+    this.spacer.style.width = `${Math.round(far)}px`;
     this.onPlace?.();
   }
 

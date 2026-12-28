@@ -1,0 +1,401 @@
+/* The pen mode (docs/CANETA.md), downloaded with it: the ink over the pages, the pen's bar, the choices for what is in doubt
+   and the little bar of the notes chosen. The tokens are style.css's; what is over the pages has the pages' own colours,
+   which are white in every theme. */
+
+/* The page under the pen: the browser takes no gesture of its own but the finger's scroll, where a pen was seen */
+.desk[data-ink] {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+.desk[data-ink='scroll'] {
+  touch-action: pan-x pan-y;
+}
+
+.ink-layer {
+  --ink-pen: #1f3e9e;
+  --ink-doubt: #b83a00;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.ink-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  transform-origin: 0 0;
+}
+html[data-invert] .ink-svg {
+  filter: invert(1) hue-rotate(180deg);
+}
+.ink-live {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ink-room {
+  height: 1px;
+}
+
+/* The room to write */
+.ink-edge {
+  stroke: var(--ink-pen);
+  stroke-opacity: 0.55;
+}
+.ink-open {
+  fill: var(--ink-pen);
+  fill-opacity: 0.07;
+}
+.ink-line {
+  stroke: #000;
+  fill: none;
+}
+.ink-odd {
+  fill: var(--ink-doubt);
+  fill-opacity: 0.1;
+}
+
+/* The ink: it dries while the wait goes, and what is not understood is of another colour, under a measure of that colour */
+.ink-wet {
+  fill: var(--ink-pen);
+}
+.ink-doubt {
+  fill: var(--ink-doubt);
+}
+.ink-strokes path {
+  transform-box: view-box;
+}
+.ink-layer[data-waiting] .ink-wet {
+  animation: ink-dry var(--ink-wait) linear forwards;
+}
+@keyframes ink-dry {
+  from {
+    fill-opacity: 1;
+  }
+  to {
+    fill-opacity: 0.5;
+  }
+}
+
+/* The notes just written, lit for a moment */
+.ink-lit {
+  fill: var(--ink-pen);
+  animation: ink-lit 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ink-lit rect {
+  fill-opacity: 0.16;
+}
+@keyframes ink-lit {
+  from {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* The head taken, on the line it will be on */
+.ink-head,
+.ink-picked ellipse {
+  fill: var(--ink-pen);
+}
+.ink-from {
+  fill: #fff;
+  stroke: var(--ink-pen);
+  stroke-dasharray: 12 8;
+}
+.ink-ledger {
+  stroke: var(--ink-pen);
+}
+.ink-target {
+  fill: var(--ink-pen);
+  fill-opacity: 0.16;
+}
+.ink-target-line {
+  stroke: var(--ink-pen);
+  stroke-opacity: 0.6;
+}
+.ink-box {
+  fill: var(--ink-pen);
+  fill-opacity: 0.07;
+  stroke: var(--ink-pen);
+}
+
+/* The pen's bar: a card slip over the foot of the score */
+.ink-dock {
+  grid-area: desk;
+  align-self: end;
+  justify-self: center;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0 12px 14px;
+  pointer-events: none;
+}
+.ink-dock[data-side='left'] {
+  justify-self: start;
+  align-items: flex-start;
+}
+.ink-dock[data-side='right'] {
+  justify-self: end;
+  align-items: flex-end;
+}
+.ink-dock > * {
+  pointer-events: auto;
+}
+.ink-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow);
+  touch-action: manipulation;
+}
+/* Two positions, and the block that goes from one to the other */
+.ink-how {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  isolation: isolate;
+  border: 1px solid var(--ink);
+}
+.ink-how::before {
+  content: '';
+  position: absolute;
+  inset: 0 50% 0 0;
+  z-index: -1;
+  background: var(--jacket);
+  transition: transform 0.28s var(--ease);
+}
+.ink-how:has(.b:last-child[aria-pressed='true'])::before {
+  transform: translateX(100%);
+}
+.ink-how .b {
+  height: calc(var(--hit) - 2px);
+  padding: 0 12px;
+  font-weight: 700;
+}
+.ink-how .b[aria-pressed='true'] {
+  background: none;
+  color: var(--on-jacket);
+}
+.ink-how .b[aria-pressed='false']:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.ink-tools {
+  display: flex;
+}
+.ink-dock .b[aria-disabled='true'],
+.ink-convert[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.ink-convert {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 132px;
+  height: var(--hit);
+  padding: 0 16px;
+  border: 0;
+  background: var(--ink);
+  color: var(--card);
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ink-convert:not([aria-disabled='true']):hover {
+  background: var(--jacket-deep);
+  color: var(--on-jacket);
+}
+.ink-convert:active:not([aria-disabled='true']) {
+  transform: translateY(1px);
+}
+.ink-count {
+  min-width: 1.2em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ink-count:empty {
+  display: none;
+}
+.ink-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ink-ring rect {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.ink-convert[data-waiting] .ink-ring rect {
+  opacity: 1;
+  animation: ink-ring var(--ink-wait) linear forwards;
+}
+@keyframes ink-ring {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* What the mode has to say: one line over the bar */
+.ink-say {
+  max-width: min(52ch, 100%);
+  margin: 0;
+  padding: 9px 14px;
+  background: var(--ink);
+  color: var(--card);
+  box-shadow: var(--shadow);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.ink-say[hidden] {
+  display: none;
+}
+
+/* Beside the ink in doubt, and beside the notes chosen */
+.ink-ask,
+.ink-pick {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px));
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.ink-ask[hidden],
+.ink-pick[hidden] {
+  display: none;
+}
+.ink-why {
+  margin: 0;
+  padding: 9px 12px 7px;
+  font-weight: 700;
+}
+.ink-choices {
+  display: flex;
+  border-top: 1px solid var(--rule);
+}
+.ink-choice {
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  height: auto;
+  min-width: 84px;
+  padding: 8px 10px;
+  white-space: normal;
+}
+.ink-choice + .b {
+  border-left: 1px solid var(--rule);
+}
+.ink-symbol {
+  width: 24px;
+  height: 32px;
+}
+.ink-drop {
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  margin-left: auto;
+}
+.ink-drop:only-child {
+  width: 100%;
+  margin: 0;
+}
+.ink-pick {
+  display: flex;
+  align-items: center;
+}
+.ink-pick .b {
+  height: max(44px, var(--hit));
+  padding: 0 12px;
+  font-weight: 700;
+  border-left: 1px solid var(--rule);
+}
+.ink-hint {
+  padding: 0 12px;
+  color: var(--ink-soft);
+}
+.ink-ui :focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.ink-ui .ink-convert:focus-visible {
+  outline-color: var(--sticker);
+}
+
+@media (max-width: 600px) {
+  .ink-dock,
+  .ink-dock[data-side] {
+    justify-self: stretch;
+    align-items: stretch;
+    padding: 0 8px 8px;
+  }
+  .ink-bar {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .ink-how .b {
+    padding: 0 7px;
+  }
+  .ink-how .b,
+  .ink-convert {
+    font-size: calc(13.5px * var(--ui-scale, 1));
+  }
+  .ink-convert {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 8px;
+  }
+  .ink-hint {
+    display: none;
+  }
+  .ink-pick .b:first-of-type {
+    border-left: 0;
+  }
+}
+@media (max-height: 500px) {
+  .ink-dock {
+    padding-bottom: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-how::before {
+    transition: none;
+  }
+  .ink-lit {
+    animation-timing-function: steps(1, end);
+  }
+}

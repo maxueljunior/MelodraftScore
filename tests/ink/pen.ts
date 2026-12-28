@@ -87,9 +87,11 @@ export class Pen {
   /** A stroke through points of the screen */
   async stroke(points: Pt[], { button = 'left', pointer = 'pen' }: { button?: 'left' | 'right'; pointer?: 'pen' | 'mouse' } = {}): Promise<void> {
     const cdp = await this.session();
+    let down = false;
     const send = (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', p: Pt, i: number): Promise<unknown> =>
-      cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, buttons: type === 'mouseReleased' ? 0 : button === 'left' ? 1 : 2, clickCount: 1, pointerType: pointer, force: 0.35 + 0.3 * Math.sin((Math.PI * i) / points.length) });
+      cdp.send('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button, buttons: type === 'mouseReleased' || !down ? 0 : button === 'left' ? 1 : 2, clickCount: 1, pointerType: pointer, force: 0.35 + 0.3 * Math.sin((Math.PI * i) / points.length) });
     await send('mouseMoved', points[0], 0).catch(() => {});
+    down = true;
     await send('mousePressed', points[0], 0);
     if (this.pace) {
       for (const [i, p] of points.entries()) {
