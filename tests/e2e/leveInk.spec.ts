@@ -105,7 +105,10 @@ test.describe('light version, the pen mode', () => {
     const original = await mscxOf(page);
     const step = async (measures: string[]): Promise<void> => {
       const now = music(await mscxOf(page));
-      expect(now.slice(0, measures.length), JSON.stringify(await pen.state())).toEqual(measures);
+      const state = (await pen.state())!;
+      // (what still waits, for a failure's message)
+      const left = JSON.stringify({ music: now.slice(0, 5), ink: state.ink, doubts: state.doubts, papers: state.papers.map((p) => [Math.round(p.x0), Math.round(p.x1), p.cells.map((c) => c.cell.measure)]) });
+      expect(now.slice(0, measures.length), left).toEqual(measures);
       steps.push(now);
       await pause(700);
     };

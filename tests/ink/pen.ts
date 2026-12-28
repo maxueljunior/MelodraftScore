@@ -42,12 +42,22 @@ export class Pen {
       return (layer ? JSON.parse(JSON.stringify(layer.inkState())) : null) as never;
     });
   }
-  /** Once nothing is being read nor written */
+  /** Once nothing is being read nor written, and the page is still: it goes along with the writing, smoothly, and a place
+   *  measured on the way is not where the pen lands (a person writes where they see the page) */
   async quiet(): Promise<InkState> {
     for (;;) {
       const state = await this.state();
       if (state && !state.busy) {
         await this.page.waitForTimeout(60);
+        await this.page.evaluate(async () => {
+          const desk = document.querySelector('#score')!;
+          for (let still = 0, was = ''; still < 8; ) {
+            await new Promise((done) => requestAnimationFrame(done));
+            const now = `${desk.scrollLeft} ${desk.scrollTop}`;
+            still = now === was ? still + 1 : 0;
+            was = now;
+          }
+        });
         const again = await this.state();
         if (again && !again.busy) return again;
       }

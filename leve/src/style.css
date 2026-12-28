@@ -712,6 +712,7 @@ input {
 /* Item L10c2: while a text is edited, its bar takes the note input toolbar's place (and the touch keys'): the font, the
    size, then the style and the script, each group set apart by a rule */
 .app[data-texting] .notes,
+.app[data-texting] .draw-mode,
 .app[data-texting] .keys,
 .app[data-texting] .note-tip {
   display: none !important;
@@ -2893,7 +2894,7 @@ body.mnemonics .menubar u {
     padding: 6px 8px;
     min-height: 0;
   }
-  .app[data-draw] .note > :not(.draw-mode) {
+  .app[data-draw]:not([data-texting]) .note > :not(.draw-mode) {
     display: none !important;
   }
   .app[data-draw] .draw-mode {
