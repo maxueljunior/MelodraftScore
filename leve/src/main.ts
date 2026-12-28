@@ -3728,6 +3728,8 @@ drawButtons.forEach((button, i) => button.addEventListener('click', () => setDra
 function setDrawing(on: boolean): void {
   drawing = on;
   kept(DRAW_KEPT, on ? '1' : '0');
+  // (who has used it needs no word that it is there)
+  if (on) kept('leve-draw-hint', '1');
   showDrawing();
 }
 function showDrawing(): void {
@@ -3772,7 +3774,7 @@ async function turnInk(): Promise<void> {
   inkView = { mode: wanted.parts.viewMode ?? 'page', zoom: view.zoom, type: wanted.zoomType ?? 0, scroll: [desk.scrollLeft, desk.scrollTop] };
   if (wanted.parts.view < 0 && pageView()) await noteAction('view-mode-continuous');
   if (current !== wanted || !drawing) return void (inkScore = null);
-  const run = (source: string): Promise<unknown> => askScore(source, false, '__leveInk');
+  const run = (source: string, show = false): Promise<unknown> => askScore(source, show, '__leveInk');
   /** The engine's own Copy and Paste, beside the system's clipboard */
   const clip = (code: string, clipboard?: string): Promise<string | boolean | null> => {
     const work = selectionQueue.then(async () => {
@@ -3790,6 +3792,7 @@ async function turnInk(): Promise<void> {
     desk,
     app,
     run,
+    selected: () => !!selectionShown && !selectionShown.none,
     copy: () => clip('action://notation/copy') as Promise<string | null>,
     paste: async (copied) => !!(await clip(PASTE, copied)),
     sound: (pitch) => {
@@ -6682,6 +6685,20 @@ async function saveStyle(): Promise<void> {
  *  Item L5r2: with `midi` (the MIDI keys' actions, midiInput.ts), what it heard and clicked is left to the caller, which
  *  gets the result; null when it was not done (no score). */
 function noteAction(code: string, args?: string, pasted?: string, midi = false): Promise<MidiActionResult | null> {
+  // docs/CANETA.md: with Draw on, the toolbar's buttons act on the note touched or on the loop's; with none selected they
+  // would start the note input, which is for clicking the notes in, and Draw would end
+  if (drawing && ink && !midi && ON_NOTES.test(code)) {
+    return ink.idle().then(async () => {
+      await selectionQueue;
+      if (!drawing || !ink || (selectionShown && !selectionShown.none)) return noteActionNow(code, args, pasted, midi);
+      ink.needsNote();
+      return null;
+    });
+  }
+  return noteActionNow(code, args, pasted, midi);
+}
+const ON_NOTES = /^(pad-(note|dot|rest).*|note-(breve|longa)|rest|flat2?|nat|sharp2?|tie|lv|add-(slur|marcato|sforzato|tenuto|staccato)|(double|half)-duration|flip|voice-\d|(du|tri|quadru|quintu|sextu|septu|octu|nonu)plet|(tuplet-dialog|custom-tuplet))$/;
+function noteActionNow(code: string, args?: string, pasted?: string, midi = false): Promise<MidiActionResult | null> {
   const score = current;
   actionsUsed = true;
   const run = selectionQueue.then(async (): Promise<MidiActionResult | null> => {

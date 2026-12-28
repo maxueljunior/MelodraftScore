@@ -2888,14 +2888,22 @@ body.mnemonics .menubar u {
   .notes {
     padding: 0 4px;
   }
-  /* docs/CANETA.md: with Draw on, the bar has only the switch, across it, and none of the keys */
+  /* docs/CANETA.md: with Draw on, the bar has only the switch, across it, and none of the keys; the buttons come over it
+     while a note is selected */
   .app[data-draw] .note {
     display: flex !important;
     padding: 6px 8px;
     min-height: 0;
   }
-  .app[data-draw]:not([data-texting]) .note > :not(.draw-mode) {
+  .app[data-draw]:not([data-texting], [data-writing]) .note > :not(.draw-mode) {
     display: none !important;
+  }
+  .app[data-draw][data-writing]:not([data-texting]) .note {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .app[data-draw][data-writing] .notes {
+    flex-basis: 100%;
   }
   .app[data-draw] .draw-mode {
     flex: 1;

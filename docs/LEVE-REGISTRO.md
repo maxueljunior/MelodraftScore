@@ -9783,3 +9783,4 @@ Pedido do usuário em 2026-12-28. O plano, os números, as decisões e o que fal
 - **Os cabeçalhos do teste** foram sem os comentários de `leve/public/_headers`; as regras são as mesmas.
 - **WebKit na nuvem:** `apt-get install webkit2gtk-driver xvfb` traz um WebKit com WebDriver. Serve para achar um erro do motor; não substitui um iPad.
 - **A busca, conferida:** função nova `b-desenhar` nas sete línguas, com o lugar e "Usar agora" (`askData*.ts`, `askPlaces.ts`), testada no computador, no tablet e no celular. Os modelos não foram ensinados de novo: antes do `main`.
+- **Tocar numa nota no Desenhar a seleciona (2026-12-28):** os botões e as Paletas agem nela sem sair do modo. Na busca, conferidas a explicação de `b-desenhar` (uma frase nova nas sete línguas) e o "Usar agora" de um acidente com o Desenhar ligado, nos quatro tamanhos de tela.

@@ -47,6 +47,7 @@ Outro aplicativo, caneta num notebook Windows, 37 s, dois compassos escritos. Va
   - **Tinta pendente nunca some calada:** ao tocar, salvar, exportar, imprimir ou voltar a Clicar, o app converte o que tem certeza e deixa o resto como dúvida. Ao trocar de partitura ou fechar a aba, avisa. Desfazer tira primeiro o último traço pendente.
 - **Corrigir a altura sem trocar de modo**, também do que já estava impresso: a caneta cai na cabeça da nota e arrasta para cima ou para baixo. Pega na hora, a nota acende, toca o som e mostra a linha de destino. Com o dedo, segurar uns 250 ms antes, para não brigar com a rolagem.
   - Só pega quando o traço **começa em cima da cabeça**. Ponto, acidente, haste e ligadura começam ao lado e continuam sendo desenho. Zigue-zague sobre a nota apaga.
+- **Tocar numa nota a seleciona** (com a caneta ou com o dedo), e o laço seleciona o grupo: a barra de notas, as Paletas e Propriedades agem ali, sem sair do Desenhar. Escrever de novo, ou tocar fora, solta a nota. Sem nada selecionado, os botões que mudam notas avisam "Toque numa nota primeiro e depois no botão." No celular, os botões aparecem enquanto há nota selecionada.
 - **Laço:** contornar notas impressas com um traço fechado as seleciona, em qualquer aparelho e sem botão; o botão lateral da caneta também liga o laço. Com a seleção feita: tocar num espaço vazio **copia** para lá, arrastar para cima ou para baixo muda a altura de todas, e uma barrinha ao lado tem Duplicar e Apagar.
   - A cópia só entra onde há pausa que caiba; nunca apaga notas.
 - Cada correção, cópia ou exclusão é um Desfazer.
@@ -55,7 +56,7 @@ Outro aplicativo, caneta num notebook Windows, 37 s, dois compassos escritos. Va
 - "Salvar meus desenhos num arquivo": grava os traços no aparelho, para o usuário mandar se quiser. É assim que se mede com letra de verdade, sem servidor.
 
 **Reconhece:** semibreve a fusa, cabeça em tracinho ou em bolinha, acordes, bandeirolas e barras de ligação, pausas, ponto de aumento, ♯ ♭ ♮, ligadura de valor, riscar para apagar.
-**Fora da demo:** arrastar notas para outro tempo (o vídeo não faz isso; o laço que copia resolve), dinâmica, articulações, claves, armaduras, quiálteras, letra, tablatura, percussão, partes separadas. Nesses casos o botão fica desligado e diz por quê.
+**Fora da demo, como desenho:** arrastar notas para outro tempo (o vídeo não faz isso; o laço que copia resolve), dinâmica, articulações, claves, armaduras, quiálteras (entram tocando na nota e usando os botões ou as Paletas), letra, tablatura, percussão, partes separadas. Nesses casos o botão fica desligado e diz por quê.
 
 ## Como construir
 
@@ -197,6 +198,8 @@ Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as par
 - No celular, Desenhar fica junto do lápis e em Adicionar > Notas.
 - Enquanto um texto é editado, "Clicar | Desenhar" sai: a barra de texto precisa da linha inteira no tablet.
 - As pausas escritas à mão não são lembradas depois de recarregar a página: só contam como pausas comuns.
+
+**Depois da demo (2026-12-28), a pedido do usuário:** tocar numa nota a seleciona (`select` em `inkMode.ts`; `ON_NOTES` em `main.ts`). Antes, o toque só soava, e um botão da barra tirava do Desenhar. Conferidos os 23 botões da barra que mudam notas, um por um, e a paleta de dinâmicas; dois testes novos em `leveInk.spec.ts`. O lápis e "Inserir por duração" continuam a levar ao Clicar. A dica de que a caneta desenha não aparece mais para quem já usou o Desenhar.
 
 **Falta, antes de ir ao `main`**
 

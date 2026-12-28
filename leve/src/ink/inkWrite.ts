@@ -396,4 +396,8 @@ export const SELECT_RANGE = (staff: number, from: number, to: number): string =>
 /** Selects the rest at a place, for the engine's Paste */
 export const SELECT_AT = (staff: number, tick: number): string => `${COMMON}
 const e = at_(${staff}, ${tick}); if (e && e.type === Element.REST) curScore.selection.select(e); out.value = !!e && e.type === Element.REST;`;
+/** Selects a note, for the toolbar and the palettes to act on; no when it is not there */
+export const SELECT_NOTE = ({ staff, tick, voice, line }: NoteAt): string => `${COMMON}
+const e = at_(${staff}, ${tick}, ${voice}); const n = e && e.type === Element.CHORD ? e.notes.find((o) => lineOf_(o) === ${line}) : null;
+if (n) curScore.selection.select(n); else curScore.selection.clear(); out.value = !!n;`;
 export const SELECT_NONE = 'curScore.selection.clear(); out.value = true;';

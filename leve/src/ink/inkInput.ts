@@ -31,6 +31,8 @@ export interface InkInputHost {
   cancel(stroke: Stroke): void;
   /** A finger is held still where it touched: true when it takes something (a note's head) */
   hold(point: InkPoint, drawing: boolean): boolean;
+  /** A finger touched and left, where fingers move the page */
+  tap(point: InkPoint): void;
   /** Whether a pen was used on this device, and the first time it is */
   penKnown(): boolean;
   penSeen(): void;
@@ -44,6 +46,8 @@ const PALM_MS = 600;
 const HOLD_MS = 250;
 /** A finger that moved this far is not held */
 const HOLD_PX = 8;
+/** A touch shorter than this is a tap */
+const TAP_MS = 320;
 /** A second finger this soon takes the first one's stroke back: it was a pinch */
 const PINCH_MS = 450;
 const windows = (): boolean => /Windows/.test(navigator.userAgent);
@@ -60,6 +64,8 @@ export class InkInput {
   /** The finger that scrolls (on Windows, where the desk gives the browser no scroll in this mode) */
   private roll: { id: number; x: number; y: number; t: number; vx: number; vy: number } | null = null;
   private rolling = 0;
+  /** Where the only finger went down, while it may be a tap */
+  private touched: InkPoint | null = null;
   private holdTimer = 0;
   private next = 1;
   private readonly off = new AbortController();
@@ -173,6 +179,7 @@ export class InkInput {
     if (this.fingers.size > 1) {
       // Two fingers: the app's own pinch, by the touch events, goes on
       clearTimeout(this.holdTimer);
+      this.touched = null;
       this.roll = null;
       if (this.stroke?.touch && point.t - this.stroke.points[0].t < PINCH_MS) this.drop();
       this.host.zoom();
@@ -187,6 +194,7 @@ export class InkInput {
     if (!draws) {
       if (!(event.target as Element).closest?.('.pages')) return;
       this.take(event);
+      this.touched = point;
       if (this.host.desk.dataset.ink === 'own') this.roll = { id: event.pointerId, x: point.x, y: point.y, t: point.t, vx: 0, vy: 0 };
     }
     clearTimeout(this.holdTimer);
@@ -237,6 +245,8 @@ export class InkInput {
     clearTimeout(this.holdTimer);
     if (this.palms.delete(event.pointerId)) return this.take(event);
     const finger = this.fingers.delete(event.pointerId);
+    const { touched } = this;
+    this.touched = null;
     if (this.stroke && event.pointerId === this.pointer) {
       this.take(event);
       const stroke = this.stroke;
@@ -247,7 +257,9 @@ export class InkInput {
       return;
     }
     if (this.roll?.id === event.pointerId) this.throw_();
-    if (finger) this.take(event);
+    if (!finger) return;
+    this.take(event);
+    if (touched && event.timeStamp - touched.t < TAP_MS && Math.hypot(event.clientX - touched.x, event.clientY - touched.y) < HOLD_PX) this.host.tap(touched);
   };
 
   private readonly cancel = (event: PointerEvent): void => {
@@ -258,6 +270,7 @@ export class InkInput {
     clearTimeout(this.holdTimer);
     if (this.palms.delete(event.pointerId)) return this.take(event);
     const finger = this.fingers.delete(event.pointerId);
+    this.touched = null;
     if (this.roll?.id === event.pointerId) this.roll = null;
     if (this.stroke && event.pointerId === this.pointer) {
       this.take(event);

@@ -13,14 +13,17 @@ import { freeFrom, place, printedOf, type Placed, type Why } from './inkPlace';
 import { isLasso, isScratch, readInk, type Reading, type ReadNote, type ReadRest } from './inkRead';
 import { it, type InkText } from './inkTexts';
 import { InkWhen, type How, type Wait } from './inkWhen';
-import { LOOK, MOVE, readLook, SELECT_AT, SELECT_NONE, SELECT_RANGE, WRITE, type LookCell, type Op } from './inkWrite';
+import { LOOK, MOVE, readLook, SELECT_AT, SELECT_NONE, SELECT_NOTE, SELECT_RANGE, WRITE, type LookCell, type NoteAt, type Op } from './inkWrite';
 
 export interface InkHost {
   view: ScoreView;
   desk: HTMLElement;
   app: HTMLElement;
-  /** A script of the plugins' interface run in the score shown, in turn with the other actions; null when it can't be */
-  run(source: string): Promise<unknown>;
+  /** A script of the plugins' interface run in the score shown, in turn with the other actions; null when it can't be.
+   *  With `show`, the app shows what the script left selected. */
+  run(source: string, show?: boolean): Promise<unknown>;
+  /** Whether the app shows something selected */
+  selected(): boolean;
   /** The engine's Copy, which the system's clipboard does not see, and its Paste */
   copy(): Promise<string | null>;
   paste(clip: string): Promise<boolean>;
@@ -159,6 +162,7 @@ export class InkMode {
       end: (stroke) => this.end(stroke),
       cancel: () => this.cancel(),
       hold: (point, drawing) => this.hold(point, drawing),
+      tap: (point) => this.fingerTap(point),
       penKnown: () => this.settings.pen,
       penSeen: () => {
         if (this.settings.pen) return;
@@ -178,6 +182,8 @@ export class InkMode {
   async begin(): Promise<string | null> {
     const why = this.host.blocked();
     if (why) return it(why);
+    // (what the note input left selected is not what the pen chose)
+    this.unselect();
     let ready = false;
     await this.enqueue(async () => void (ready = await this.refresh()));
     if (!ready) return this.ended ? null : it('noRoom');
@@ -209,6 +215,14 @@ export class InkMode {
     if (this.ink.length) this.when.now();
     await this.queue;
     return this.ink.length;
+  }
+  /** Once what was asked for up to now is done: a note touched is selected */
+  idle(): Promise<void> {
+    return this.queue;
+  }
+  /** A button that acts on notes was used with none selected */
+  needsNote(): void {
+    this.say('needsNote');
   }
   get pending(): number {
     return this.ink.length;
@@ -604,7 +618,10 @@ export class InkMode {
         this.letGo();
         drew = this.add(live, opened);
       } else if (grab.by) void this.moveNotes([this.at(grab.hit)], grab.by);
-      else this.letGo();
+      else {
+        this.letGo();
+        this.select(this.at(grab.hit));
+      }
     } else if (drag) {
       this.drag = null;
       if (drag.by && this.picked) void this.moveNotes(this.picked.notes, drag.by);
@@ -612,7 +629,7 @@ export class InkMode {
       this.rub(live.page, points, 0.35 * sp);
     } else if (stroke.tool === 'lasso') {
       this.choosePicked(live.page, points);
-    } else if (tap && this.tapped(live.page, points[0], live.cell)) {
+    } else if (tap && this.tapped(live.page, points[0], live.cell, stroke.touch)) {
       // (done there)
     } else if (isScratch(flat) && this.scratch(live.page, points, false)) {
       // (done there)
@@ -630,6 +647,7 @@ export class InkMode {
     const cell = this.assign(live.page, live.points) ?? live.cell;
     if (!cell || cell.no) return false;
     this.clearPicked();
+    this.unselect();
     if (opened) this.open(opened);
     const d: Drawn = { id: (this.nextId += 1), page: live.page, staff: cell.staff, measure: cell.measure, y: cell.y, sp: cell.sp, points: live.points, el: svg('path', { class: 'ink-wet' }) };
     d.el.setAttribute('d', this.shapeOf(d));
@@ -651,7 +669,7 @@ export class InkMode {
   }
 
   /** A touch of the pen with no line: outside the measure it converts; with notes chosen it copies them there */
-  private tapped(page: number, p: Nib, cell: LookCell | null): boolean {
+  private tapped(page: number, p: Nib, cell: LookCell | null, touch: boolean): boolean {
     if (!cell) return false;
     const { sp } = cell;
     const doubt = this.doubts.find((d) => {
@@ -663,6 +681,14 @@ export class InkMode {
       this.draw();
       return true;
     }
+    // (a finger that writes: its touch on a head is the pen's, which take() saw at once)
+    const hit = touch ? headAt(this.cells.filter((c) => c.page === page), p.x, p.y, 0.3) : null;
+    if (hit && !this.covered(hit)) {
+      this.clearPicked();
+      this.host.sound(hit.note.pitch);
+      this.select(this.at(hit));
+      return true;
+    }
     const nearInk = this.ink.some((d) => d.page === page && d.points.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 2 * sp));
     const nearNote = this.cells.some((c) => c.page === page && Math.abs(c.y - cell.y) < 9 * sp && c.els.some((e) => e.notes.some((n) => p.x > n.x - 1.6 * sp && p.x < n.x + n.w + 1.8 * sp && Math.abs(c.y + (n.line / 2) * sp - p.y) < 1.4 * sp)));
     if (this.picked) {
@@ -671,6 +697,7 @@ export class InkMode {
       return true;
     }
     if (nearInk || nearNote) return false;
+    this.unselect();
     const paper = this.papers.find((o) => o.page === page && p.x >= o.x0 && p.x < o.x1 && p.y > o.y - 4 * sp && p.y < o.y + 8 * sp);
     if (paper) return true;
     if (this.ink.length) this.when.now();
@@ -765,7 +792,7 @@ export class InkMode {
       this.sayDoubt();
       return false;
     }
-    const answer = (await this.host.run(WRITE(ops))) as { at?: [number, number, number[]][]; failed?: string } | null;
+    const answer = (await this.edit(WRITE(ops))) as { at?: [number, number, number[]][]; failed?: string } | null;
     if (this.ended) return false;
     const used = new Set(made.flatMap((m) => m.strokes));
     if (!answer?.at) {
@@ -953,13 +980,51 @@ export class InkMode {
 
   // --- Moving, choosing, copying, erasing
 
+  /** The note touched, or the notes in the loop, selected in the score: the toolbar, the palettes and Properties act on
+   *  them, and the pen goes on */
+  private select(what: NoteAt | Picked): void {
+    // (ink that waits its second is written first: writing leaves nothing selected)
+    if (this.settings.how === 'auto' && this.ink.some((d) => !this.doubtOf(d.id))) this.convert('wait');
+    this.marked = true;
+    void this.enqueue(async () => {
+      if (!this.marked) return;
+      await this.host.run('from' in what ? SELECT_RANGE(what.staff, what.from, what.to) : SELECT_NOTE(what), true);
+    });
+  }
+  private unselect(): void {
+    if (!this.marked && !this.host.selected()) return;
+    this.marked = false;
+    void this.enqueue(async () => {
+      if (!this.marked) await this.host.run(SELECT_NONE, true);
+    });
+  }
+  private marked = false;
+  /** A script that writes, which leaves nothing selected, or what it moved: the app shows it so */
+  private edit(source: string, leaves = false): Promise<unknown> {
+    const show = leaves || this.marked || this.host.selected();
+    this.marked = leaves;
+    return this.host.run(source, show);
+  }
+  /** A finger's touch, where fingers move the page */
+  private fingerTap(point: InkPoint): void {
+    const at = this.host.view.pointAt(point.x, point.y);
+    const cell = at && this.cellAt(at.page, at.x, at.y);
+    if (!at || !cell || cell.no) return;
+    const hit = headAt(this.cells.filter((c) => c.page === at.page), at.x, at.y, Math.min(0.9, (14 * this.host.view.pixelUnits) / cell.sp));
+    if (hit && !this.covered(hit)) {
+      this.clearPicked();
+      this.host.sound(hit.note.pitch);
+      this.select(this.at(hit));
+    } else if (!this.picked) this.unselect();
+  }
+
   private at({ cell, el, note }: HeadHit): { staff: number; tick: number; voice: number; line: number } {
     return { staff: cell.staff, tick: el.tick, voice: el.voice, line: note.line };
   }
 
   private async moveNotes(notes: { staff: number; tick: number; voice: number; line: number }[], by: number): Promise<void> {
     await this.enqueue(async () => {
-      const answer = (await this.host.run(MOVE(notes, by))) as { at?: unknown; failed?: string } | null;
+      const answer = (await this.edit(MOVE(notes, by), true)) as { at?: unknown; failed?: string } | null;
       if (this.ended) return;
       if (!answer?.at) {
         if (answer?.failed) console.error('pen:', answer.failed);
@@ -969,6 +1034,7 @@ export class InkMode {
       await this.refresh();
       this.lay();
       if (picked) this.picked = span(this.cells, picked.staff, picked.from, picked.to);
+      if (this.picked) this.select(this.picked);
       if (answer?.at && !picked) this.light(notes.map((n) => ({ staff: n.staff, tick: n.tick, lines: [n.line + by] })));
       this.draw();
     });
@@ -1017,6 +1083,7 @@ export class InkMode {
     const picked = pick(this.cells.filter((c) => c.page === page), points);
     if (!picked) return false;
     this.picked = picked;
+    this.select(picked);
     this.drawPicked();
     this.say(null);
     this.panel.hear(it('picked', picked.notes.length));
@@ -1025,6 +1092,7 @@ export class InkMode {
   private clearPicked(): void {
     if (!this.picked) return;
     this.picked = null;
+    this.unselect();
     this.drawPicked();
   }
   private drawPicked(): void {
@@ -1085,7 +1153,7 @@ export class InkMode {
       const ticks = picked.to - picked.from;
       const clip = (await this.host.run(SELECT_RANGE(picked.staff, picked.from, picked.to))) ? await this.host.copy() : null;
       const done = clip && (await this.host.run(SELECT_AT(staff, tick))) ? await this.host.paste(clip) : false;
-      await this.host.run(SELECT_NONE);
+      await this.edit(SELECT_NONE);
       if (this.ended) return;
       if (!done) return this.say('noRoomCopy');
       // (the rests the person wrote between the notes are theirs in the copy too)
@@ -1116,7 +1184,7 @@ export class InkMode {
   }
   private async erase(ops: Op[]): Promise<void> {
     await this.enqueue(async () => {
-      const answer = (await this.host.run(WRITE(ops))) as { at?: unknown; failed?: string } | null;
+      const answer = (await this.edit(WRITE(ops))) as { at?: unknown; failed?: string } | null;
       if (answer?.failed) console.error('pen:', answer.failed);
       for (const op of ops) if (op.k === 'erase') this.rests.delete(`${op.staff} ${op.tick}`);
       const before = this.cells;

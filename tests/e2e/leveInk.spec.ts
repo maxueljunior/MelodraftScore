@@ -466,6 +466,113 @@ test.describe('light version, the pen mode', () => {
     await page.context().close();
   });
 
+  const FOUR = (): Buffer => blank(6, undefined, { 1: 'GABC'.split('').map((step, i) => quarter(step, i === 3 ? 5 : 4)).join('') });
+  /** What is on the notes of the first measure */
+  const signs = async (page: Page): Promise<string[]> => {
+    const mscx = await mscxOf(page);
+    const bar = /<Measure[ >][\s\S]*?<\/Measure>/.exec(mscx.slice(mscx.indexOf('<Staff id="1">', mscx.indexOf('</Part>'))))![0];
+    return [...bar.matchAll(/<(Chord|Dynamic)>[\s\S]*?<\/\1>/g)].map(([el, kind]) => (kind === 'Dynamic' ? 'dynamic' : [/<pitch>(\d+)/.exec(el)![1], ...(el.match(/(?<=<subtype>(?:artic|accidental))[A-Z][a-z]+/g) ?? []).sort()].join(' ')));
+  };
+
+  test('a note touched and the notes of a loop are what the toolbar and the palettes act on, and Draw goes on', async () => {
+    const { page, pen, errors } = await start(FOUR());
+    const press = async (code: string): Promise<void> => {
+      await page.locator(`#notes [data-note="${code}"]`).click();
+      await page.waitForTimeout(200);
+      await pen.quiet();
+    };
+    const on = page.locator('.app[data-draw][data-writing]');
+    // With nothing selected a button says what to do, and Draw stays
+    await press('sharp');
+    await expect(page.getByText('Toque numa nota primeiro e depois no botão.').first()).toBeVisible();
+    expect(await signs(page)).toEqual(['67', '69', '71', '72']);
+    // The pen's touch
+    const touch = async (i: number): Promise<void> => {
+      const note = (await pen.notes())[i];
+      await pen.tap(note.x, note.y);
+      await pen.quiet();
+    };
+    await touch(1);
+    await expect(on).toHaveCount(1);
+    await press('sharp');
+    await press('add-staccato');
+    expect(await signs(page)).toEqual(['67', '70 Sharp Staccato', '71', '72']);
+    // A note moved is the one selected
+    const last = (await pen.notes())[3];
+    await pen.stroke([{ x: last.x, y: last.y }, { x: last.x, y: last.y + 0.3 * last.sp }, { x: last.x, y: last.y + 0.5 * last.sp }]);
+    await pen.quiet();
+    await press('add-tenuto');
+    expect(await signs(page)).toEqual(['67', '70 Sharp Staccato', '71', '71 Tenuto']);
+    // The loop's notes, all at once
+    const [first, , third] = await pen.notes();
+    const [cx, cy, rx] = [(first.x + third.x) / 2, (first.y + third.y) / 2, (third.x - first.x) / 2 + 1.5 * first.sp];
+    await pen.stroke(Array.from({ length: 50 }, (_v, i) => ({ x: cx + rx * Math.cos((i / 49) * 6.4), y: cy + 3 * first.sp * Math.sin((i / 49) * 6.4) })));
+    await pen.quiet();
+    expect((await pen.state())!.picked).toBe(3);
+    await press('add-sforzato');
+    expect(await signs(page)).toEqual(['67 Accent', '70 Accent Sharp Staccato', '71 Accent', '71 Tenuto']);
+    expect((await pen.state())!.picked).toBe(3);
+    await page.screenshot({ path: test.info().outputPath('loop.png') });
+    // A palette
+    await page.keyboard.press('Escape');
+    await touch(0);
+    await page.locator('#panel').getByText('Dinâmicas', { exact: true }).first().click();
+    await page.locator('#panel').getByRole('option', { name: /mezzo-?\s?forte|^mf$/i }).first().click();
+    await expect.poll(async () => (await signs(page))[0]).toBe('dynamic');
+    await expect(page.locator('.ink-bar')).toBeVisible();
+    // Writing goes on, and lets go of the note
+    await pen.write(await pen.paper(), write(hand(3), [n(3, 3, 4)]));
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    await expect(on).toHaveCount(0);
+    expect(music(await mscxOf(page))[1]).toBe('4:67 4:r 2:r');
+    // A pen's touch out of the notes lets go too
+    await touch(0);
+    await expect(on).toHaveCount(1);
+    await tapOut(pen);
+    await expect(on).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('a finger touches a note to select it, where fingers draw and where they move the page; on a phone the buttons come', async () => {
+    const touch = async (pen: Pen, i: number): Promise<void> => {
+      const note = (await pen.notes())[i];
+      await pen.fingers([[{ x: note.x, y: note.y }]]);
+      await pen.quiet();
+    };
+    const { page, pen, errors } = await start(FOUR());
+    const sharp = page.locator('#notes [data-note="sharp"]');
+    await touch(pen, 0);
+    await sharp.click();
+    await expect.poll(() => signs(page)).toEqual(['68 Sharp', '69', '71', '72']);
+    // (a pen seen: the finger moves the page)
+    await tapOut(pen);
+    await page.waitForTimeout(700);
+    await touch(pen, 1);
+    await sharp.click();
+    await expect.poll(() => signs(page)).toEqual(['68 Sharp', '70 Sharp', '71', '72']);
+    expect((await pen.state())!.ink).toBe(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+
+    const phone = await start(FOUR(), { viewport: { width: 390, height: 844 }, isMobile: true }, false);
+    await phone.page.locator('.tp [data-a="note-input"]').first().click();
+    await phone.page.locator('#draw-mode button').nth(1).click();
+    await expect(phone.page.locator('.ink-bar')).toBeVisible();
+    await phone.pen.quiet();
+    await expect(phone.page.locator('#notes')).toBeHidden();
+    await touch(phone.pen, 3);
+    await expect(phone.page.locator('#notes')).toBeVisible();
+    await expect(phone.page.locator('.keys')).toBeHidden();
+    await expect(phone.page.locator('#draw-mode')).toBeVisible();
+    await phone.page.locator('#notes [data-note="flat"]').click();
+    await expect.poll(() => signs(phone.page)).toEqual(['67', '69', '71', '71 Flat']);
+    await phone.page.screenshot({ path: test.info().outputPath('phone.png') });
+    expect(phone.errors).toEqual([]);
+    await phone.page.context().close();
+  });
+
   test('two staves of a piano take the ink each on its own; a tablature and the percussion say why they do not', async () => {
     const two = blank(4, '<key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
     const piano = await start(two);
