@@ -29,6 +29,58 @@ describe('the pen: what a drawing is', () => {
   it('dots and accidentals', () => {
     expect(said(read([n(3, 3, 4, { dots: 1 }), n(9, 2.5, 4, { acc: ['sharp'] }), n(14, 2.5, 2, { acc: ['flat'] }), n(20, 1.5, 4, { acc: ['natural'] })]).items)).toBe('n4. n4sharp n2flat n4natural');
   });
+  describe('a sharp is two lines crossed by two, however it is drawn, on a written note', () => {
+    const at = (x: number, y: number): Printed => ({ id: 7, x, heads: [y], up: false, stem: { x: x - 0.55, tip: y + 3.5 }, base: 4, dots: 0 });
+    const way = (...p: [number, number][]): Pt[] => p.slice(1).flatMap(([x1, y1], i) => Array.from({ length: 13 }, (_v, k) => ({ x: p[i][0] + ((x1 - p[i][0]) * k) / 12, y: p[i][1] + ((y1 - p[i][1]) * k) / 12 })).slice(i ? 1 : 0));
+    const four = (h: number, w: number, lean: number): Pt[][] => [way([5 - w / 2 + lean, 2 - h / 2], [5 - w / 2 - lean, 2 + h / 2]), way([5 + w / 2 + lean, 2 - h / 2], [5 + w / 2 - lean, 2 + h / 2]), way([5 - w, 2 - h * 0.13], [5 + w, 2 - h * 0.2]), way([5 - w, 2 + h * 0.2], [5 + w, 2 + h * 0.13])];
+    const see = (strokes: Pt[][], done = false): ReturnType<typeof readInk> => readInk(strokes.map((points, id) => ({ id, points })), [at(7.4, 2)], done);
+    for (const [name, h, w, lean] of [['as printed', 2.8, 0.6, 0], ['tall', 4.4, 1, 0.1], ['small', 1.7, 0.5, 0.05], ['leaning', 3, 0.7, 0.4], ['wide', 2, 1.2, 0]] as const) {
+      it(name, () => {
+        for (const order of [[0, 1, 2, 3], [2, 3, 0, 1], [0, 2, 1, 3], [3, 1, 2, 0]]) {
+          const strokes = order.map((i) => four(h, w, lean)[i]);
+          const { items, doubts, waiting } = see(strokes);
+          expect([said(items), (items[0] as ReadNote).printed, doubts, waiting], `${order}`).toEqual(['n4sharp', 7, [], []]);
+          // Half of it waits for the rest: it is never one more note
+          for (const k of [1, 2, 3]) expect([said(see(strokes.slice(0, k)).items), see(strokes.slice(0, k)).doubts], `${order}, ${k}`).toEqual(['', []]);
+        }
+      });
+    }
+    it('one line forgotten: a sharp once the hand is still', () => {
+      expect(said(see(four(2.8, 0.6, 0).slice(0, 3)).items)).toBe('');
+      expect(said(see(four(2.8, 0.6, 0).slice(0, 3), true).items)).toBe('n4sharp');
+    });
+    it('a flat and a natural by a written note are not a half note and a stem', () => {
+      const flat = way([4.7, 0.1], [4.7, 2.6], [5.4, 2.1], [5.3, 1.5], [4.7, 1.7]);
+      expect(said(see([flat], true).items)).toBe('n4flat');
+      const natural = [way([4.6, 0.6], [4.6, 2.6], [5.4, 2.4]), way([4.6, 1.6], [5.4, 1.4], [5.4, 3.4])];
+      expect(said(see(natural).items)).toBe('n4natural');
+      expect(said(see(natural.slice(0, 1)).items)).toBe('');
+    });
+  });
+  it('what comes late goes on the note just written: a stem on a whole note, a flag on a quarter', () => {
+    const on = (base: Printed['base']): Printed => ({ id: 1, x: 3, heads: [3], up: true, stem: base === 1 ? null : { x: 3.55, tip: -0.5 }, base, dots: 0 });
+    const only = (truth: Truth, keep: (top: number, low: number) => boolean, over: Printed, h: number): ReadNote | null => {
+      const all = write(hand(h), [truth]).map((points, id) => ({ id, points }));
+      const strokes = all.filter(({ points }) => keep(Math.min(...points.map((q) => q.y)), Math.max(...points.map((q) => q.y))));
+      // (some hands draw the stem and the rest in one stroke)
+      return strokes.length === 1 && all.length === (truth.type === 'note' && truth.base === 8 ? 3 : 2) ? (readInk(strokes, [over]).items[0] as ReadNote) : null;
+    };
+    const hands = Array.from({ length: 60 }, (_v, h) => h + 1);
+    const stems = hands.map((h) => only(n(3, 3, 2, { up: true }), (top, low) => low - top > 2.2, on(1), h)).filter((o) => o !== null);
+    const flags = hands.map((h) => only(n(3, 3, 8, { up: true }), (_top, low) => low < 1.9, on(4), h)).filter((o) => o !== null);
+    expect(Math.min(stems.length, flags.length)).toBeGreaterThan(30);
+    for (const o of stems) expect(o).toMatchObject({ printed: 1, base: 2 });
+    for (const o of flags) expect(o).toMatchObject({ printed: 1, base: 8 });
+  });
+  it('the first hook of a longer rest waits for the others, and a box rest in its place is not asked about', () => {
+    for (let h = 1; h < 40; h += 1) {
+      const ink = write(hand(h), [rest(3, 32)]).map((points, id) => ({ id, points }));
+      expect(said(readInk(ink).items), `${h}`).toBe('r32');
+      expect(said(readInk(ink.slice(0, 1)).items), `${h}`).not.toMatch(/n/);
+    }
+    const plain = (base: 1 | 2): number => Array.from({ length: 100 }, (_v, h) => said(read([rest(3, base)], hand(h + 1)).items) === `r${base}`).filter(Boolean).length;
+    expect(Math.min(plain(1), plain(2))).toBeGreaterThan(85);
+  });
   it('a chord is one note with its heads', () => {
     const [chord] = read([n(3, 0, 4, { heads: [1, 2, 3], up: true })]).items as ReadNote[];
     expect(chord.heads).toHaveLength(3);

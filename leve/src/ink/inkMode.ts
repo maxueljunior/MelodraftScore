@@ -109,11 +109,14 @@ const boxOf = (points: { x: number; y: number }[]): { x0: number; y0: number; x1
   for (const p of points) [x0, y0, x1, y1] = [Math.min(x0, p.x), Math.min(y0, p.y), Math.max(x1, p.x), Math.max(y1, p.y)];
   return { x0, y0, x1, y1 };
 };
+/** How far apart two boxes are */
+const gapTo = (a: ReturnType<typeof boxOf>, b: ReturnType<typeof boxOf>): number => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
 /** Whether a line goes along the staff, bowed as an arc or long, and not up or down as a note moved does */
 const alongStaff = (points: Nib[], sp: number): boolean => {
   const [a] = points;
   const b = points[points.length - 1];
   const [dx, dy] = [Math.abs(b.x - a.x) / sp, Math.abs(b.y - a.y) / sp];
+  if (dx > 0.8 && dx > 2.2 * dy) return true;
   if (dx < 1.2 || dx < 1.1 * dy) return false;
   const chord = Math.hypot(b.x - a.x, b.y - a.y);
   const far = Math.max(...points.map((p) => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / chord));
@@ -123,6 +126,8 @@ const alongStaff = (points: Nib[], sp: number): boolean => {
 const SPACE_PX = 14;
 /** How long the notes just written stay lit */
 const LIT_MS = 900;
+/** How long a note is just written, for what may still come to it */
+const FRESH_MS = 6000;
 /** The hand still for this long: what lacks something is told */
 const HINT_MS = 3500;
 /** Strokes kept to be saved in a file, if the person asks */
@@ -152,6 +157,8 @@ export class InkMode {
   private picked: Picked | null = null;
 
   private live: { stroke: Stroke; page: number; points: Nib[]; cell: LookCell | null } | null = null;
+  /** The notes just written, by staff and tick */
+  private readonly fresh = new Set<string>();
   private grab: { hit: HeadHit; y: number; line: number; by: number; points: Nib[] } | null = null;
   private drag: { y: number; by: number } | null = null;
   private dead = false;
@@ -534,6 +541,9 @@ export class InkMode {
   private take(x: number, y: number, more: number): boolean {
     const { live, picked } = this;
     if (!live) return false;
+    // By ink that waits, the hand goes on with what it was drawing: an accidental among tight notes starts on their heads
+    const sp0 = live.cell?.sp ?? 20;
+    if (this.ink.some((d) => d.page === live.page && gapTo(boxOf(d.points), { x0: x, y0: y, x1: x, y1: y }) < 1.6 * sp0)) return false;
     if (picked && picked.page === live.page && x > picked.box.x0 && x < picked.box.x1 && y > picked.box.y0 && y < picked.box.y1) {
       this.drag = { y, by: 0 };
       this.layer.el.dataset.taking = '';
@@ -541,6 +551,9 @@ export class InkMode {
     }
     const hit = headAt(this.cells.filter((c) => c.page === live.page), x, y, more);
     if (!hit || this.covered(hit)) return false;
+    // A line from the side of a whole note just written is its stem, that came late: a half note, and no note moved
+    const { cell, el, note } = hit;
+    if (el.base === 1 && this.fresh.has(`${cell.staff} ${el.tick}`) && Math.abs(x - note.x - note.w / 2) > 0.2 * note.w) return false;
     this.clearPicked();
     this.grab = { hit, y, line: hit.note.line, by: 0, points: [] };
     this.host.sound(hit.note.pitch);
@@ -661,7 +674,11 @@ export class InkMode {
         this.letGo();
         this.scratch(live.page, points, true);
       } else if (grab.by) void this.moveNotes([this.at(grab.hit)], grab.by);
-      else {
+      else if (!stroke.touch && size > 0.7 * sp) {
+        // (a line that starts on a head and does not move it: the first of an accidental, say)
+        this.letGo();
+        drew = this.add(live, null);
+      } else {
         this.letGo();
         this.select(this.at(grab.hit));
       }
@@ -712,7 +729,9 @@ export class InkMode {
     if (!this.settings.taught) this.set({ taught: true });
     // By itself, what was written in another measure becomes notes now
     if (this.settings.how === 'auto') {
-      const before = this.ink.filter((o) => o !== d && (o.staff !== d.staff || o.measure !== d.measure) && !this.doubtOf(o.id)).map((o) => o.id);
+      // (an accidental over a barline is one thing)
+      const box = boxOf(d.points);
+      const before = this.ink.filter((o) => o !== d && (o.staff !== d.staff || o.measure !== d.measure) && !this.doubtOf(o.id) && gapTo(boxOf(o.points), box) > 1.6 * d.sp).map((o) => o.id);
       if (before.length) this.convert('wait', new Set(before));
     }
     this.draw();
@@ -787,7 +806,7 @@ export class InkMode {
       this.doubts = this.doubts.filter((g) => ![...g.strokes].some((id) => ids.has(id)));
       // (words already put away do not come back by themselves)
       const quiet = why === 'asked' ? [] : touched.filter((g) => g.quiet).map((g) => [...g.strokes].sort().join());
-      const { ops, made, waits } = this.read(strokes);
+      const { ops, made, waits } = this.read(strokes, why === 'asked');
       if (why === 'asked') this.doubts.push(...waits);
       for (const g of this.doubts) if (quiet.includes([...g.strokes].sort().join())) g.quiet = true;
       await this.write(ops, made);
@@ -802,14 +821,15 @@ export class InkMode {
     if (this.live || this.ended || !this.ink.some((d) => !this.doubtOf(d.id))) return;
     void this.enqueue(async () => {
       if (this.live) return;
-      const { waits } = this.read(this.ink.filter((d) => !this.doubtOf(d.id)), true);
+      // (nothing more is coming: a sharp that lacks a line is one)
+      const { ops, made, waits } = this.read(this.ink.filter((d) => !this.doubtOf(d.id)), true);
       this.doubts.push(...waits);
-      this.sayDoubt();
+      await this.write(ops, made);
     });
   }
 
-  /** Reads strokes, staff by staff, and finds their places; what is in doubt is noted (only what waits is told, with `look`) */
-  private read(strokes: Drawn[], look = false): { ops: Op[]; made: Placed['made']; waits: Doubt[] } {
+  /** Reads strokes, staff by staff, and finds their places; what is in doubt is noted. `done`: the hand is still, or asked for it */
+  private read(strokes: Drawn[], done: boolean): { ops: Op[]; made: Placed['made']; waits: Doubt[] } {
     const ops: Op[] = [];
     const made: Placed['made'] = [];
     const waits: Doubt[] = [];
@@ -826,7 +846,7 @@ export class InkMode {
       const cells = this.line(staff, page, y);
       const { printed, els } = printedOf(cells.filter((c) => c.x1 > box.x0 - 12 * sp && c.x0 < box.x1 + 12 * sp), origin);
       const seen = printed.filter((p) => !this.covered({ cell: els[p.id].cell, el: els[p.id].el, note: els[p.id].el.notes[0] }));
-      const reading = readInk(drawn.map((d) => ({ id: d.id, points: d.points.map((p) => ({ x: (p.x - origin.x) / sp, y: (p.y - y) / sp })) })), seen);
+      const reading = readInk(drawn.map((d) => ({ id: d.id, points: d.points.map((p) => ({ x: (p.x - origin.x) / sp, y: (p.y - y) / sp })) })), seen, done);
       const unread = [...reading.doubts.map((d) => d.x), ...reading.waiting.map((id) => {
         const b = boxOf(drawn.find((d) => d.id === id)!.points);
         return ((b.x0 + b.x1) / 2 - origin.x) / sp;
@@ -838,7 +858,6 @@ export class InkMode {
       const measureOf = (ids: number[]): number => this.ink.find((d) => ids.includes(d.id))?.measure ?? cells[0].measure;
       const waitOf = ({ strokes: ids, why, sign }: Waiting): Doubt => ({ strokes: new Set(ids), odd: new Set(ids), staff, measure: measureOf(ids), why, sign, choices: [], waits: true });
       waits.push(...reading.waits.map(waitOf));
-      if (look) continue;
       const slots = slotsOf(cells, this.papers);
       const placed = place(reading, slots, origin, els, this.mine, unread);
       group += 1;
@@ -1010,6 +1029,9 @@ export class InkMode {
       const el = cell?.els.find((e) => e.tick === tick && e.voice === 0);
       if (!cell || !el) continue;
       const { sp } = cell;
+      const key = `${staff} ${tick}`;
+      this.fresh.add(key);
+      setTimeout(() => this.fresh.delete(key), FRESH_MS);
       const group = svg('g', { class: 'ink-lit' });
       if (el.rest || !lines) group.append(svg('rect', { x: el.x - 0.25 * sp, y: cell.y + 0.1 * sp, width: el.w + 0.5 * sp, height: 3.8 * sp }));
       else for (const n of el.notes) if (lines.includes(n.line)) group.append(this.head(n.x + n.w / 2, cell.y + (n.line / 2) * sp, n.w, sp, el.base > 0 && el.base < 4));

@@ -211,6 +211,33 @@ Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as par
 - **A busca:** a explicação do Desenhar diz também pausas, acidentes e ligaduras, e "desenhar uma ligadura" o encontra, nas sete línguas. "Ligadura" sozinha mostrava primeiro "Inverter direção"; agora mostra a de expressão, com a de prolongamento ao lado.
 - Publicado em `teste` (`3b27762b`); produção intacta (`e38660a5`).
 
+**O sustenido que não pegava, e todos os outros símbolos (2026-12-28):** o testador fazia o ♯ de todo jeito e o app não lia. Eram quatro causas:
+
+- O leitor comparava o ♯ com uma figura de proporção fixa. Agora o reconhece pelo que ele é: duas linhas em pé cruzadas por duas deitadas, de qualquer tamanho, inclinação e ordem. Com a mão parada, três linhas bastam.
+- Com mais de 1 s entre os traços, metade do ♯ virava nota ou pausa. Agora o que parece um acidente começado junto de uma nota escrita **espera** o resto.
+- Um traço que começava em cima da nota vizinha era tomado por "mover a nota" e sumia. Agora, perto de tinta que espera, ou se não move a nota, ele é desenho.
+- Um acidente em cima da barra de compasso era dividido em dois.
+
+O mesmo exame passou por todos os símbolos (`tests/ink/wild.ts`: cada um torto, grande, pequeno, tremido, em qualquer ordem; `node tests/ink/run.mjs wild 150 --from=9000`). Lidos certo sem perguntar, em desenhos que não entraram no ajuste, antes e agora:
+
+| Símbolo | Antes | Agora |
+|---|---|---|
+| ♯ | 86% | 99% |
+| ♭ | 60% | 99% |
+| ♮ | 93% | 100% |
+| dobrado ♯ | 93% | 100% |
+| dobrado ♭ | 35% | 100% |
+| ponto | 67% | 100% |
+| pausas de colcheia, semicolcheia e fusa | 57%, 46%, 47% | 99%, 97%, 97% |
+| pausas de semibreve e mínima | 78%, 92% | 88%, 97% |
+| todos os 27 | 85,2% | 97,5% |
+
+- **Devagar também:** a haste puxada de uma semibreve recém-escrita faz dela uma mínima (antes arrastava a nota); o colchete numa nota escrita passou de 80% a 99%; o primeiro gancho de uma pausa espera os outros.
+- **Perguntas a menos:** uma pausa de semibreve ou mínima bem desenhada ainda era perguntada em 43% das vezes; agora, em 8%.
+- **O custo:** em compassos muito cheios de gente com pressa, o acerto do que converte foi de 97,8% a 97,5% (sem converter, de 8,5% a 8,4%); mãos caprichadas, 99,72% e 0,96%.
+- **O mais fraco agora:** pausa de semibreve (88%), semibreve achatada (91%) e pausa de semínima (93%). Quase sempre o app pergunta, não erra.
+- **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+
 **Falta, antes de ir ao `main`**
 
 - Testar com caneta e letra de verdade, no iPad e no Android, e medir de novo com esses traços.

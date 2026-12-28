@@ -584,6 +584,98 @@ test.describe('light version, the pen mode', () => {
     await page.context().close();
   });
 
+  for (const [who, pause] of [['pen', 0], ['mouse', 0], ['mouse', 1300]] as const) test(`an accidental goes on a written note however it is drawn, among tight notes: ${who}${pause ? ', slowly' : ''}`, async () => {
+    test.setTimeout(240_000);
+    const eighth = (step: string, octave: number): string => quarter(step, octave).replace('<duration>8', '<duration>4').replace('quarter', 'eighth');
+    const { page, pen, errors } = await start(blank(6, undefined, { 1: 'GABCGABC'.split('').map((s, i) => eighth(s, i % 4 === 3 ? 5 : 4)).join('') }));
+    const cross = (h: number, w: number, lean: number): Pt[][] => [
+      line({ x: -w / 2 + lean, y: -h / 2 }, { x: -w / 2 - lean, y: h / 2 }), line({ x: w / 2 + lean, y: -h / 2 }, { x: w / 2 - lean, y: h / 2 }),
+      line({ x: -w, y: -h * 0.14 }, { x: w, y: -h * 0.22 }), line({ x: -w, y: h * 0.22 }, { x: w, y: h * 0.14 }),
+    ];
+    const signs: Record<string, [string, Pt[][]]> = {
+      'sharp': ['accidentalSharp', cross(2.8, 0.6, 0)],
+      'sharp, big': ['accidentalSharp', cross(4.4, 1, 0.15)],
+      'sharp, small': ['accidentalSharp', cross(1.7, 0.5, 0.05)],
+      'sharp, leaning': ['accidentalSharp', cross(3, 0.7, 0.4)],
+      'sharp, the bars first': ['accidentalSharp', [2, 3, 0, 1].map((i) => cross(2.8, 0.7, 0.1)[i])],
+      'sharp, one line up and one across in turn': ['accidentalSharp', [0, 2, 1, 3].map((i) => cross(3, 0.6, 0.1)[i])],
+      'flat': ['accidentalFlat', [[...line({ x: -0.3, y: -1.9 }, { x: -0.3, y: 0.6 }), ...line({ x: -0.3, y: 0.6 }, { x: 0.4, y: 0.1 }, { x: 0.3, y: -0.5 }, { x: -0.3, y: -0.3 })]]],
+      'natural': ['accidentalNatural', [line({ x: -0.35, y: -1.4 }, { x: -0.35, y: 0.6 }, { x: 0.35, y: 0.4 }), line({ x: -0.35, y: -0.4 }, { x: 0.35, y: -0.6 }, { x: 0.35, y: 1.4 })]],
+      'double sharp': ['accidentalDoubleSharp', [line({ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 }), line({ x: 0.5, y: -0.5 }, { x: -0.5, y: 0.5 })]],
+    };
+    const wrong: string[] = [];
+    for (const [name, [subtype, strokes]] of Object.entries(signs)) {
+      const before = await mscxOf(page);
+      const note = (await pen.notes())[5];
+      for (const s of strokes) {
+        await pen.stroke(s.map((p) => ({ x: note.x + (p.x - 1.7) * note.sp, y: note.y + p.y * note.sp })), { pointer: who });
+        if (pause) await page.waitForTimeout(pause);
+      }
+      await expect.poll(async () => (await pen.state())!.ink, { timeout: 6000 }).toBe(0).catch(() => {});
+      const state = await pen.quiet();
+      const after = await mscxOf(page);
+      const got = [...after.matchAll(/<subtype>(accidental\w+)<\/subtype>/g)].map((m) => m[1]).join();
+      const notes = (xml: string): number => xml.split('<Note>').length;
+      if (got !== subtype || notes(after) !== notes(before) || state.ink) wrong.push(`${name}: ${got || 'nothing'}, ink ${state.ink}, notes ${notes(before)} to ${notes(after)}, ${state.doubts.map((d) => d.why).join()}`);
+      // (back to the notes alone)
+      for (let i = 0; i < 12 && ((await pen.state())!.ink || (await mscxOf(page)) !== before); i += 1) await undo(page, pen);
+    }
+    expect(wrong).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  for (const [who, pause] of [['pen', 0], ['mouse', 1300]] as const) test(`every other symbol, drawn in an empty measure and becoming music by itself: ${who}${pause ? ', stopping after each stroke' : ''}`, async () => {
+    test.setTimeout(240_000);
+    const { page, pen, errors } = await start(blank(6));
+    const signs: Record<string, [string, Truth[]]> = {
+      'whole': ['1:', [n(3, 3, 1)]],
+      'half': ['2:', [n(3, 3, 2)]],
+      'quarter': ['4:', [n(3, 3, 4)]],
+      'quarter, dotted': ['4.:', [n(3, 3, 4, { dots: 1 })]],
+      'eighth': ['8:', [n(3, 3, 8)]],
+      '16th': ['16:', [n(3, 3, 16)]],
+      '32nd': ['32:', [n(3, 3, 32)]],
+      'chord': ['4:', [n(3, 3, 4, { heads: [1, 2, 3] })]],
+      'two eighths': ['8: 8:', beamed(3, 3, [[3, 8], [2.5, 8]])],
+      'half rest': ['2:r', [r(3, 2)]],
+      'quarter rest': ['4:r', [r(3, 4)]],
+      'eighth rest': ['8:r', [r(3, 8)]],
+      '16th rest': ['16:r', [r(3, 16)]],
+      '32nd rest': ['32:r', [r(3, 32)]],
+    };
+    const wrong: string[] = [];
+    let seed = 30;
+    for (const [name, [want, truth]] of Object.entries(signs)) {
+      const before = await mscxOf(page);
+      const at = await pen.paper();
+      const heads = truth.flatMap((t) => (t.type === 'note' ? [t] : []));
+      for (const s of write(hand((seed += 1)), truth)) {
+        // (what became a note already is written on, there where it is seen now)
+        const on = pause && heads.length ? await pen.notes() : [];
+        const to = (p: Pt): Pt => {
+          if (!on.length) return { x: at.x + p.x * at.sp, y: at.y + p.y * at.sp };
+          const [a, b] = [on[0], on.length > 1 ? on[on.length - 1] : null];
+          const wide = b && heads.length > 1 ? (b.x - a.x) / (heads[1].x - heads[0].x) : a.sp;
+          const low = Math.max(...on.filter((o) => Math.abs(o.x - a.x) < a.sp).map((o) => o.y));
+          return { x: a.x + (p.x - heads[0].x) * wide, y: low + (p.y - Math.max(...heads[0].heads)) * a.sp };
+        };
+        await pen.stroke(s.map(to), { pointer: who });
+        if (pause) await page.waitForTimeout(pause);
+      }
+      await expect.poll(async () => (await pen.state())!.ink, { timeout: 6000 }).toBe(0).catch(() => {});
+      const state = await pen.quiet();
+      // (the paper drawn on is of the first or the second measure)
+      const got = music(await mscxOf(page)).find((m) => m !== 'm:r') ?? 'nothing';
+      const short = got.replace(/:[\d+]+/g, ':');
+      if (!`${short} `.startsWith(`${want} `) || state.ink || (name === 'chord' && !/^4:\d+\+\d+\+\d+ /.test(got))) wrong.push(`${name}: ${got}, ink ${state.ink}, ${state.doubts.map((d) => d.why).join()}`);
+      for (let i = 0; i < 12 && ((await pen.state())!.ink || (await mscxOf(page)) !== before); i += 1) await undo(page, pen);
+    }
+    expect(wrong).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('by itself, what lacks something is told once the hand is still, and goes on with the next stroke; on a phone too', async () => {
     const { page, pen, errors } = await start(blank(6), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, false);
     await page.locator('.tp [data-a="note-input"]').first().click();
