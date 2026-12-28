@@ -9975,3 +9975,4 @@ Um PDF limpo de 15 páginas (violino solo, violinos 1 e 2, violas e baixo), conv
   - *Pausa de compasso inteiro no 3/4:* em 43 lugares sai como mínima pontuada, fora do centro; soa igual.
   - *Acidentes:* 5 bequadros a menos (26 de 31). Conferir quais mudam o som e quais são só de lembrança.
 - **Não conferido:** a duração de cada nota sob as barras de ligação e cada ligadura, uma a uma.
+- **O que é "pronto" (pedido do usuário):** o PDF convertido de novo, inteiro, e as 15 páginas conferidas contra o original, não uma amostra: 240 compassos, cada pauta na sua parte, altura e duração de cada nota, acidentes, ligaduras, pausas, andamentos, nomes e textos. O L32b confere as pautas e os compassos; o L50, o resto. O relatório diz, página por página, o que ainda difere e o que não foi conferido. A regra não pode servir só a este arquivo: provar também em partituras nossas com pautas escondidas. No L40g, converter o mesmo PDF no site depois de publicar.
