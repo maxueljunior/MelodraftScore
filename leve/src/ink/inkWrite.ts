@@ -176,6 +176,7 @@ export type Op =
   /** Chords one after the other made of this duration and put together, in their own time */
   | { k: 'beam'; staff: number; ticks: number[]; num: number; den: number; end: number }
   | { k: 'tie'; staff: number; tick: number; line: number; to: number }
+  | { k: 'slur'; staff: number; tick: number; to: number }
   /** Notes of a chord (all of them without `lines`) or a rest taken out */
   | { k: 'erase'; staff: number; tick: number; voice: number; lines?: number[] };
 
@@ -198,8 +199,8 @@ out.value = { failed: String(error && error.message || error) };
 /** What is around in a measure, kept in step with what is written: the notes with their accidentals, and one the engine
  *  placed, to count the others from */
 const PITCHES = `
-const SIGN = { sharp: 1, natural: 0, flat: -1 };
-const KIND = { sharp: Accidental.SHARP, natural: Accidental.NATURAL, flat: Accidental.FLAT };
+const SIGN = { sharp: 1, natural: 0, flat: -1, sharp2: 2, flat2: -2 };
+const KIND = { sharp: Accidental.SHARP, natural: Accidental.NATURAL, flat: Accidental.FLAT, sharp2: Accidental.SHARP2, flat2: Accidental.FLAT2 };
 const seen_ = new Map();
 const lay_ = (tick) => { const m = measure_(tick); curScore.doLayout(m.tick, fraction(m.tick.ticks + m.ticks.ticks, 1920)); };
 const around_ = (staff, tick) => {
@@ -335,6 +336,13 @@ for (const op of ops) {
   if (b.pitch !== a.pitch) { b.accidentalType = { '1': Accidental.SHARP, '0': Accidental.NATURAL, '-1': Accidental.FLAT }[altOf_(a.tpc)]; }
   curScore.selection.select(a); cmd('tie');
   if (!note_(at_(op.staff, op.tick), op.line).tieForward) throw new Error('not tied');
+  mark(op.staff, op.tick); mark(op.staff, op.to);
+}
+for (const op of ops) {
+  if (op.k !== 'slur') continue;
+  const a = at_(op.staff, op.tick), b = at_(op.staff, op.to);
+  if (!a || !b || a.type !== Element.CHORD || b.type !== Element.CHORD) throw new Error('no notes for the slur');
+  curScore.selection.select(a.notes[0]); curScore.selection.select(b.notes[0], true); cmd('add-slur');
   mark(op.staff, op.tick); mark(op.staff, op.to);
 }
 for (const op of ops) {

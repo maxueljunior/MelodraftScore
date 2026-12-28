@@ -30,7 +30,7 @@ export function check(truth: Truth[], strokes: Pt[][]): Result {
   const reading = readInk(strokes.map((points, id) => ({ id, points })));
   const counts = new Map<string, Count>();
   const errors: string[] = [];
-  const read = reading.items.filter((i): i is ReadNote | ReadRest => i.type !== 'tie');
+  const read = reading.items.filter((i): i is ReadNote | ReadRest => i.type !== 'tie' && i.type !== 'slur');
   const taken = new Set<ReadNote | ReadRest>();
   for (const t of truth) {
     const name = nameOf(t);

@@ -1,11 +1,14 @@
 // Measures the reader: node tests/ink/run.mjs measure [hands] [from]        the hands it was built with
+//                      node tests/ink/run.mjs measure --people [hands]     people in a hurry (people.ts)
 //                      node tests/ink/run.mjs measure --apart [hands]      the ones kept apart, for the final number only
 import { apart, writeApart } from './handsApart';
 import { hand, measure, write } from './hands';
+import { scene } from './people';
 import { check, type Count } from './score';
 
 const args = process.argv.slice(2);
 const separate = args.includes('--apart');
+const people = args.includes('--people');
 const [many, from] = args.filter((a) => !a.startsWith('--')).map(Number);
 const total = new Map<string, Count>();
 const errors = new Map<string, number>();
@@ -13,8 +16,9 @@ const bad: number[] = [];
 let took = 0;
 for (let i = 0; i < (many || 400); i += 1) {
   const seed = (from || (separate ? 500_000 : 1)) + i;
-  const truth = measure(seed);
-  const strokes = separate ? writeApart(apart(seed), truth) : write(hand(seed), truth);
+  const hurried = people ? scene(seed) : null;
+  const truth = hurried?.truth ?? measure(seed);
+  const strokes = hurried?.strokes ?? (separate ? writeApart(apart(seed), truth) : write(hand(seed), truth));
   const start = performance.now();
   const result = check(truth, strokes);
   took = Math.max(took, performance.now() - start);

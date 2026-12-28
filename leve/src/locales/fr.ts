@@ -145,6 +145,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noScoreOpen: 'Ouvrez d’abord une partition.',
   nothingToUndo: 'Rien à annuler.',
   nothingToRedo: 'Rien à rétablir.',
+  undoPenDraw: 'Dessin au stylet',
+  undoPenMove: 'Déplacer la note',
   undone: 'Annulé : %1',
   redone: 'Rétabli : %1',
   spaces: '%1 espace(s)',

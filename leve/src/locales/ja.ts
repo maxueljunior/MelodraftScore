@@ -144,6 +144,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noScoreOpen: '先にスコアを開いてください。',
   nothingToUndo: '元に戻す操作はありません。',
   nothingToRedo: 'やり直す操作はありません。',
+  undoPenDraw: 'ペンで描画',
+  undoPenMove: '音符の移動',
   undone: '元に戻しました：%1',
   redone: 'やり直しました：%1',
   spaces: '%1 スペース',

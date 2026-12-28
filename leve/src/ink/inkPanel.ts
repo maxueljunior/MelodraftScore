@@ -5,7 +5,7 @@
 import './inkPanel.css';
 import { menuButton, type MenuNode } from '../menus';
 import { svg } from './inkLayer';
-import type { ReadNote, ReadRest } from './inkRead';
+import type { ReadNote, ReadRest, Sign } from './inkRead';
 import { it, type InkText } from './inkTexts';
 import type { How, Wait } from './inkWhen';
 
@@ -18,12 +18,16 @@ export interface PanelHooks {
   convert(): void;
   undo(): void;
   canUndo(): boolean;
+  redo(): void;
+  canRedo(): boolean;
   set(change: Partial<PanelSettings>): void;
   save(): void;
   /** How many strokes there are to save */
   drawings(): number;
   choose(index: number): void;
   drop(): void;
+  /** The choices put away, with the ink left as it is */
+  dismiss(): void;
   duplicate(): void;
   erase(): void;
 }
@@ -81,10 +85,14 @@ export function symbol({ base, type, dots }: { base: number; type: 'note' | 'res
   return made;
 }
 
+/** The accidentals as text */
+export const SIGNS: Record<Sign, string> = { sharp: '♯', flat: '♭', natural: '♮', sharp2: '×', flat2: '♭♭' };
+
 /** The name of a note or a rest, as the app's language says it */
 export function nameOf(item: ReadNote | ReadRest): string {
   const name = it(`${item.type === 'note' ? 'n' : 'r'}${item.base}` as InkText);
-  return item.dots ? it('dotted', name) : name;
+  const sign = item.type === 'note' ? item.heads.find((h) => h.sign)?.sign : undefined;
+  return `${item.dots ? it('dotted', name) : name}${sign ? ` ${SIGNS[sign]}` : ''}`;
 }
 
 export class InkPanel {
@@ -97,6 +105,7 @@ export class InkPanel {
   private readonly label = el('span', 'ink-label');
   private readonly number = el('span', 'ink-count');
   private readonly undo: HTMLButtonElement;
+  private readonly redo: HTMLButtonElement;
   private readonly words = el('p', 'ink-say');
   private readonly heard = el('p', 'vh');
   private readonly ring: SVGRectElement;
@@ -123,6 +132,10 @@ export class InkPanel {
     this.undo.append(icon('i-undo'));
     this.undo.title = it('undo');
     this.undo.setAttribute('aria-label', it('undo'));
+    this.redo = button('b ic ink-redo', () => hooks.redo());
+    this.redo.append(icon('i-redo'));
+    this.redo.title = it('redo');
+    this.redo.setAttribute('aria-label', it('redo'));
     const more = el('button', 'b ic');
     more.type = 'button';
     more.append(icon('i-more'));
@@ -140,7 +153,7 @@ export class InkPanel {
     this.action.append(outline, this.label, this.number);
 
     const tools = el('div', 'ink-tools');
-    tools.append(this.undo, more);
+    tools.append(this.undo, this.redo, more);
     bar.append(how, tools, this.action);
     this.el.append(this.words, bar, this.heard);
     this.ask.hidden = true;
@@ -157,7 +170,7 @@ export class InkPanel {
     gone.prepend(icon('i-trash'));
     this.pick.append(hint, twice, gone);
     this.show(settings);
-    this.count(0, hooks.canUndo());
+    this.count(0, hooks.canUndo(), hooks.canRedo());
   }
 
   remove(): void {
@@ -170,7 +183,10 @@ export class InkPanel {
     const waits: [Wait, InkText][] = [['short', 'waitShort'], ['normal', 'waitNormal'], ['long', 'waitLong']];
     const sides: [PanelSettings['side'], InkText][] = [['left', 'left'], ['center', 'center'], ['right', 'right']];
     const none = !hooks.drawings();
+    // (a phone has no room for its button)
+    const redo: MenuNode[] = this.redo.offsetParent ? [] : [{ label: it('redo'), disabled: !hooks.canRedo(), run: () => hooks.redo() }, 'sep'];
     return [
+      ...redo,
       { label: it('wait'), sub: () => waits.map(([wait, text]) => ({ label: it(text), checked: settings.wait === wait, run: () => hooks.set({ wait }) })) },
       { label: it('side'), sub: () => sides.map(([side, text]) => ({ label: it(text), checked: settings.side === side, run: () => hooks.set({ side }) })) },
       'sep',
@@ -185,11 +201,12 @@ export class InkPanel {
   }
 
   /** How many strokes wait, on the button */
-  count(strokes: number, undo: boolean): void {
+  count(strokes: number, undo: boolean, redo: boolean): void {
     this.number.textContent = strokes ? String(strokes) : '';
     this.action.setAttribute('aria-disabled', String(!strokes));
     this.action.setAttribute('aria-label', strokes ? `${it('convert')} ${strokes}` : it('convert'));
     this.undo.setAttribute('aria-disabled', String(!undo));
+    this.redo.setAttribute('aria-disabled', String(!redo));
   }
 
   /** The wait shown: the button's outline fills and the ink dries, or with reduced motion the button says so */
@@ -227,11 +244,18 @@ export class InkPanel {
     clearTimeout(this.sayTimer);
   }
 
-  showAsk(why: string, choices: (ReadNote | ReadRest)[]): void {
-    const key = why + JSON.stringify(choices.map((c) => [c.type, c.base, c.dots]));
+  /** Beside the ink not understood: what is the matter with it, what it may be (to choose), or what was read of it */
+  showAsk(why: string, choices: (ReadNote | ReadRest)[], read: (ReadNote | ReadRest)[] = []): void {
+    const key = why + JSON.stringify([choices, read].map((list) => list.map((c) => [c.type, c.base, c.dots, c.type === 'note' && c.heads.map((h) => h.sign)])));
     if (key === this.asked) return;
     this.asked = key;
     this.ask.setAttribute('aria-label', why);
+    const head = el('div', 'ink-ask-head');
+    const close = button('b ic', () => this.hooks.dismiss());
+    close.append(icon('i-close'));
+    close.title = it('closeAsk');
+    close.setAttribute('aria-label', it('closeAsk'));
+    head.append(el('p', 'ink-why', why), close);
     const row = el('div', 'ink-choices');
     choices.forEach((item, i) => {
       const made = button('b ink-choice', () => this.hooks.choose(i), nameOf(item));
@@ -243,6 +267,37 @@ export class InkPanel {
     drop.title = it('drop');
     drop.setAttribute('aria-label', it('drop'));
     row.append(drop);
-    this.ask.replaceChildren(el('p', 'ink-why', why), row);
+    this.ask.replaceChildren(head);
+    if (read.length) {
+      const list = el('p', 'ink-read');
+      list.append(el('span', '', it('readAs')), ...read.slice(0, 6).map((item) => {
+        const made = symbol(item);
+        made.removeAttribute('aria-hidden');
+        made.setAttribute('role', 'img');
+        made.setAttribute('aria-label', nameOf(item));
+        return made;
+      }));
+      this.ask.append(list);
+    }
+    this.ask.append(row);
   }
+}
+
+/** How much time that is, in the names of the notes that fill it: "Quarter note + 16th note" */
+export function roomName(ticks: number): string {
+  const names: string[] = [];
+  let left = ticks;
+  for (const base of [1, 2, 4, 8, 16, 32] as const) {
+    if (names.length === 3) break;
+    const one = 1920 / base;
+    while (left >= one * 1.5 && base > 1 && left % one && left - one * 1.5 >= 0 && names.length < 3) {
+      names.push(it('dotted', it(`n${base}`)));
+      left -= one * 1.5;
+    }
+    while (left >= one && names.length < 3) {
+      names.push(it(`n${base}`));
+      left -= one;
+    }
+  }
+  return names.join(' + ');
 }

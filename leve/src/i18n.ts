@@ -295,6 +295,8 @@ const en = {
   noScoreOpen: 'Open a score first.',
   nothingToUndo: 'Nothing to undo.',
   nothingToRedo: 'Nothing to redo.',
+  undoPenDraw: 'Drawing with the pen',
+  undoPenMove: 'Moving a note',
   undone: 'Undone: %1',
   redone: 'Redone: %1',
   // File > Save and File > Export (saving.ts). MuseScore's texts where it has them (project/export, project/save).
@@ -889,6 +891,8 @@ const pt: Record<Key, string> = {
   noScoreOpen: 'Abra uma partitura primeiro.',
   nothingToUndo: 'Nada para desfazer.',
   nothingToRedo: 'Nada para refazer.',
+  undoPenDraw: 'Desenho com a caneta',
+  undoPenMove: 'Mover nota',
   undone: 'Desfeito: %1',
   redone: 'Refeito: %1',
   exportTitle: 'Exportar',

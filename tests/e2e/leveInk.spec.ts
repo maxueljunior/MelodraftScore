@@ -5,6 +5,7 @@ import { expect, type Browser, type BrowserContextOptions, type Page } from '@pl
 import { strFromU8, unzipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 import { hand, write, type Truth, type TNote } from '../ink/hands';
+import type { Pt } from '../../leve/src/ink/inkShapes';
 import { Pen } from '../ink/pen';
 import { test } from './leveCsp';
 
@@ -436,7 +437,7 @@ test.describe('light version, the pen mode', () => {
     await pen.quiet();
     const ask = page.locator('.ink-ask');
     await expect(ask).toContainText('Qual destas é?');
-    await expect(ask.locator('.ink-choice')).toHaveText(['Mínima', 'Semínima']);
+    await expect(ask.locator('.ink-choice')).toHaveText(['Mínima ♭', 'Semínima ♭']);
     expect(music(await mscxOf(page))[0]).toBe('m:r');
     await ask.getByRole('button', { name: 'Semínima' }).click();
     await pen.quiet();
@@ -462,6 +463,172 @@ test.describe('light version, the pen mode', () => {
     await bar.getByRole('button', { name: 'Apagar' }).click();
     await pen.quiet();
     expect(music(await mscxOf(page))[0]).not.toMatch(/\d:\d/);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  // What the first testers did (videos of 2026-12-28): nobody draws by the rules
+  const ring = (x: number, y: number): Pt[] => Array.from({ length: 24 }, (_v, i) => ({ x: x + 0.62 * Math.cos(i * 0.27), y: y + 0.45 * Math.sin(i * 0.27) }));
+  const line = (...ends: Pt[]): Pt[] => ends.slice(1).flatMap((b, i) => Array.from({ length: 12 }, (_v, j) => ({ x: ends[i].x + ((b.x - ends[i].x) * j) / 11, y: ends[i].y + ((b.y - ends[i].y) * j) / 11 + 0.03 * Math.sin(j) })));
+  const arc = (a: Pt, b: Pt, high: number): Pt[] => Array.from({ length: 26 }, (_v, i) => ({ x: a.x + ((b.x - a.x) * i) / 25, y: a.y + ((b.y - a.y) * i) / 25 - high * Math.sin((Math.PI * i) / 25) }));
+  const byHand = async (page: Page): Promise<void> => page.locator('.ink-how .b').nth(1).click();
+  const convert = async (page: Page, pen: Pen): Promise<void> => {
+    await page.locator('.ink-convert').click();
+    await pen.quiet();
+  };
+  const slurs = (mscx: string): { slurs: number; ties: number } => ({ slurs: (mscx.match(/<Slur>/g) ?? []).length, ties: (mscx.match(/<Tie>/g) ?? []).length });
+
+  test('drawn by someone who does not mind the rules: stems at the wrong side, heads not painted, lines that do not touch, an x', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    await byHand(page);
+    const at = await pen.paper();
+    // Two unpainted quavers under a beam, stems at the left; a half note, its stem at the left; an x and a flagged ring
+    await pen.write(at, [
+      ring(2, 3), ring(5, 2.5), line({ x: 1.2, y: 2.8 }, { x: 1.2, y: -0.6 }), line({ x: 4.2, y: 2.4 }, { x: 4.3, y: -0.5 }), line({ x: 0.9, y: -0.8 }, { x: 4.6, y: -0.7 }),
+      ring(9, 3), line({ x: 8.3, y: 3 }, { x: 8.3, y: -0.4 }),
+      line({ x: 11.2, y: 2 }, { x: 12.3, y: 3.1 }), line({ x: 12.3, y: 2 }, { x: 11.2, y: 3 }), ring(14, 2.5), line({ x: 14.8, y: 2.3 }, { x: 14.8, y: -1 }), line({ x: 14.8, y: -1 }, { x: 15.7, y: 0.3 }),
+    ]);
+    await convert(page, pen);
+    expect((await pen.state())!.doubts).toEqual([]);
+    const mscx = await mscxOf(page);
+    expect(music(mscx)[0]).toMatch(/^8:67 8:69 2:67 8:71 8:r$/);
+    expect(mscx).toContain('accidentalDoubleSharp');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('slurs and ties on the notes already written, from the head itself, high or over many notes: the notes stay where they are', async () => {
+    const { page, pen, errors } = await start(blank(6, undefined, { 1: ['G', 'A', 'A', 'C'].map((step, i) => quarter(step, i === 3 ? 5 : 4)).join('') }));
+    const before = music(await mscxOf(page))[0];
+    for (const pointer of ['pen', 'mouse'] as const) {
+      const notes = await pen.notes();
+      const { sp } = notes[0];
+      const draw = async (i: number, j: number, high: number): Promise<void> => {
+        const [a, b] = [notes[i], notes[j]];
+        await pen.stroke(arc(a, b, high * sp), { pointer });
+        await page.waitForTimeout(60);
+      };
+      await byHand(page);
+      await draw(0, 3, 4.2);
+      await draw(1, 2, 1.1);
+      expect((await pen.state())!.ink).toBe(2);
+      await convert(page, pen);
+      const mscx = await mscxOf(page);
+      expect((await pen.state())!.doubts).toEqual([]);
+      expect(slurs(mscx)).toEqual({ slurs: 1, ties: 1 });
+      expect(music(mscx)[0].replace('~', '')).toBe(before);
+      await page.screenshot({ path: test.info().outputPath(`slur-${pointer}.png`) });
+      await undo(page, pen);
+      expect(slurs(await mscxOf(page))).toEqual({ slurs: 0, ties: 0 });
+      await page.getByRole('button', { name: 'Refazer' }).last().click();
+      await pen.quiet();
+      expect(slurs(await mscxOf(page))).toEqual({ slurs: 1, ties: 1 });
+      await undo(page, pen);
+    }
+    // A note is still moved by its head, by a hand that does not go straight
+    const [note] = await pen.notes();
+    await pen.stroke(line({ x: note.x, y: note.y }, { x: note.x + 0.7 * note.sp, y: note.y - 1 * note.sp }));
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toMatch(/^4:71 4:69/);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('what was not understood is said exactly: each stroke framed with what it lacks, and only it is erased', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    await byHand(page);
+    const at = await pen.paper();
+    const ask = page.locator('.ink-ask');
+    // A good quarter note, and a stem alone far from it
+    await pen.write(at, [line({ x: 1.5, y: 3.2 }, { x: 2.5, y: 2.8 }), line({ x: 2.5, y: 2.9 }, { x: 2.5, y: -0.4 }), line({ x: 8, y: 3 }, { x: 8, y: -0.4 })]);
+    await convert(page, pen);
+    expect(music(await mscxOf(page))[0]).toMatch(/^4:67 /);
+    await expect(ask).toContainText('Esta haste está sem cabeça de nota.');
+    await expect(page.locator('.ink-odd')).toHaveCount(1);
+    await page.screenshot({ path: test.info().outputPath('stem.png') });
+    // Put away, the ink stays; touched, the words are back; and the head drawn then makes the note
+    await ask.getByRole('button', { name: 'Fechar' }).click();
+    await expect(ask).toBeHidden();
+    expect((await pen.state())!.ink).toBe(1);
+    const lone = await page.locator('.ink-doubt').boundingBox();
+    await pen.tap(lone!.x + lone!.width / 2, lone!.y + lone!.height / 2);
+    await expect(ask).toBeVisible();
+    await pen.stroke(line({ x: lone!.x + lone!.width / 2 - at.sp, y: lone!.y + lone!.height + 0.1 * at.sp }, { x: lone!.x + lone!.width / 2, y: lone!.y + lone!.height - 0.3 * at.sp }));
+    await convert(page, pen);
+    expect((await pen.state())!.ink).toBe(0);
+    expect(music(await mscxOf(page))[0]).toMatch(/^4:67 4:67 /);
+    // An accidental with no note, and a scrawl: each on its own
+    const more = await pen.paper();
+    await pen.write(more, [
+      line({ x: 1, y: 0.4 }, { x: 0.9, y: 3 }), line({ x: 1.6, y: 0.2 }, { x: 1.5, y: 2.8 }), line({ x: 0.5, y: 1.3 }, { x: 2.1, y: 1 }), line({ x: 0.5, y: 2.2 }, { x: 2.1, y: 1.9 }),
+      line({ x: 8, y: -1 }, { x: 9, y: 4 }, { x: 10.5, y: 0 }, { x: 11, y: 4.5 }, { x: 8.2, y: 5 }),
+    ]);
+    await convert(page, pen);
+    expect((await pen.state())!.doubts.map((d) => d.why).sort()).toEqual(['sign', 'stroke']);
+    const words = [await ask.locator('.ink-why').textContent()];
+    await page.screenshot({ path: test.info().outputPath('two.png') });
+    await ask.locator('.ink-drop').click();
+    await pen.quiet();
+    words.push(await ask.locator('.ink-why').textContent());
+    expect(words.sort()).toEqual(['Não achei a nota deste acidente (♯). Desenhe-o à esquerda da nota, na mesma altura.', 'Não reconheci o traço destacado. Apague-o e desenhe de novo só essa parte.']);
+    await ask.locator('.ink-drop').click();
+    expect((await pen.quiet()).ink).toBe(0);
+    // No room: what was read, and what would fit
+    await pen.write(await pen.paper(), [...write(hand(3), [n(1.5, 3, 4), n(5, 3, 8), n(10, 2.5, 2)])]);
+    await convert(page, pen);
+    await expect(ask.locator('.ink-why')).toHaveText('Isto não cabe. Neste compasso só resta espaço para: Colcheia.');
+    await expect(ask.locator('.ink-read')).toContainText('O que eu li');
+    await expect(ask.getByRole('img', { name: 'Mínima' })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('room.png') });
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('by itself, what lacks something is told once the hand is still, and goes on with the next stroke; on a phone too', async () => {
+    const { page, pen, errors } = await start(blank(6), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, false);
+    await page.locator('.tp [data-a="note-input"]').first().click();
+    await page.locator('#draw-mode button').nth(1).click();
+    await expect(page.locator('.ink-bar')).toBeVisible();
+    await pen.quiet();
+    const ask = page.locator('.ink-ask');
+    const at = await pen.paper();
+    await pen.write(at, [line({ x: 2, y: 3.2 }, { x: 3, y: 2.8 })]);
+    await page.waitForTimeout(1500);
+    // (the stem may be on its way: nothing is said yet)
+    await expect(ask).toBeHidden();
+    await expect(ask).toContainText('Esta cabeça de nota está sem haste.', { timeout: 6000 });
+    await page.screenshot({ path: test.info().outputPath('phone.png') });
+    const head = (await page.locator('.ink-doubt').boundingBox())!;
+    const x = head.x + head.width;
+    await pen.stroke(line({ x, y: head.y + 0.2 * at.sp }, { x, y: head.y - 3.2 * at.sp }));
+    await expect.poll(async () => (await pen.quiet()).ink, { timeout: 8000 }).toBe(0);
+    await expect(ask).toBeHidden();
+    expect(music(await mscxOf(page))[0]).toMatch(/^4:67 /);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('a note drawn on a rest takes its place, also of a rest the person wrote', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    await byHand(page);
+    await pen.write(await pen.paper(), write(hand(3), [n(1.5, 3, 4), r(6, 4), n(10, 3, 4), r(15, 4)]));
+    await convert(page, pen);
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:r 4:67 4:r');
+    const state = (await pen.state())!;
+    const rest = state.cells[0].els.find((e) => e.rest && e.tick === 480)!;
+    const [first] = await pen.notes();
+    const cell = state.cells[0];
+    const own = cell.els.find((e) => e.tick === 0)!.notes[0];
+    const sp = first.sp;
+    const x = first.x + ((rest.x + rest.w / 2 - own.x - own.w / 2) / cell.sp) * sp;
+    const y = first.y - 3 * sp;
+    // Two quavers under a beam, right on the quarter rest
+    await pen.write({ x, y, sp }, [
+      line({ x: -0.9, y: 3.2 }, { x: 0, y: 2.8 }), line({ x: 0, y: 2.9 }, { x: 0, y: -0.5 }), line({ x: 1, y: 2.7 }, { x: 1.9, y: 2.3 }), line({ x: 1.9, y: 2.4 }, { x: 1.9, y: -0.5 }), line({ x: -0.1, y: -0.5 }, { x: 2, y: -0.6 }),
+    ]);
+    await convert(page, pen);
+    expect((await pen.state())!.doubts).toEqual([]);
+    expect(music(await mscxOf(page))[0]).toMatch(/^4:67 8:67 8:69 4:67 4:r$/);
     expect(errors).toEqual([]);
     await page.context().close();
   });

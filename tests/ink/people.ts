@@ -1,0 +1,146 @@
+// People in a hurry (docs/CANETA.md): the strokes of someone who only wants the notes in the score, and does not mind the
+// rules of handwriting: stems at either side of the head and to either way, heads not painted, lines that stop before what
+// they are for or go past it, accidentals far from their note, a mouse that draws corners. Made after what the first
+// testers did (videos of 2026-12-28). By code too, so NOT real handwriting: the testers' own drawings are in testers.ts.
+import { accidental, bend, between, draw, hand, loop, measure, off, one, restPaths, rng, type Hand, type TNote, type Truth } from './hands';
+import type { Pt } from '../../leve/src/ink/inkShapes';
+
+export interface Person {
+  h: Hand;
+  /** The side of the head its stems are at: as the rule says, the other one, or as it comes */
+  side: 'rule' | 'other' | 'any';
+  way: 'rule' | 'up' | 'any';
+  /** Whether it paints the heads of notes that have a flag or a beam: their flag says enough */
+  paints: boolean;
+  /** Rings drawn with a mouse have corners */
+  corners: number;
+  /** One stroke for the first stem, the beam and the last stem */
+  bridge: boolean;
+  /** How far the stem stops from the head, the beam from the stems */
+  gap: number;
+  beam: number;
+  /** How far the accidentals are, and off their height */
+  far: number;
+  high: number;
+}
+
+export function person(seed: number): Person {
+  const r = rng(seed * 31 + 7);
+  const h = { ...hand(seed), slant: between(r, -0.12, 0.2), tremble: between(r, 0.02, 0.075), miss: between(r, 0.06, 0.17), headSize: between(r, 0.8, 1.35), stem: between(r, 2.3, 4.2), joined: 'none' as const };
+  return {
+    h,
+    side: one(r, ['rule', 'other', 'other', 'any']),
+    way: one(r, ['rule', 'rule', 'up', 'any']),
+    paints: r() < 0.5,
+    corners: one(r, [0, 0, 5, 6, 8]),
+    bridge: r() < 0.25,
+    gap: between(r, 0, 0.32),
+    beam: between(r, 0.1, 0.4),
+    far: between(r, 1.2, 2.9),
+    high: between(r, 0, 0.7),
+  };
+}
+
+/** The music with the room a person in a hurry gives it */
+export function room(truth: Truth[]): Truth[] {
+  let more = 0;
+  return truth.map((t) => {
+    if (t.type === 'note' && t.acc) more += 0.9;
+    return { ...t, x: t.x * 1.2 + more };
+  });
+}
+
+export function scrawl(p: Person, truth: Truth[]): Pt[][] {
+  const { h } = p;
+  const { r } = h;
+  const out: Pt[][] = [];
+  const put = (path: Pt[], tremble = 1): void => void out.push(draw(h, path, tremble));
+  const done = new Set<Truth>();
+  const head = (x: number, y: number, open: boolean): Pt[] => {
+    const s = h.headSize;
+    const c = { x: x + between(r, -1, 1) * h.miss, y: y + between(r, -1, 1) * Math.min(0.17, h.miss) };
+    if (open) {
+      const [from, sweep] = [between(r, 0, 6), 6.28 * between(r, 0.9, 1.18)];
+      const path = loop(c.x, c.y, 0.6 * s, 0.43 * s, between(r, -0.4, 0.1), from, sweep);
+      return p.corners ? path.filter((_q, i) => i % Math.ceil(path.length / p.corners) === 0 || i === path.length - 1) : path;
+    }
+    const [dx, dy] = [0.5 * s, 0.3 * s * between(r, 0.6, 1.5)];
+    if (h.head === 'slash') return [{ x: c.x - dx, y: c.y + dy }, { x: c.x + dx, y: c.y - dy }];
+    return loop(c.x, c.y, 0.5 * s, 0.36 * s, -0.35, between(r, 0, 6), 6.28 * between(r, 1.9, 2.8)).map((q, i, all) => ({ x: c.x + (q.x - c.x) * (1 - (0.75 * i) / all.length), y: c.y + (q.y - c.y) * (1 - (0.75 * i) / all.length) }));
+  };
+  truth.forEach((item, index) => {
+    if (done.has(item)) return;
+    if (item.type === 'rest') {
+      restPaths(h, item.base, item.x).forEach((q) => put(q));
+      if (item.dots) put([{ x: item.x + 1.2, y: 1.5 }, { x: item.x + 1.26, y: 1.54 }], 0.2);
+      done.add(item);
+      return;
+    }
+    const group = item.beam === undefined ? [item] : (truth.filter((o) => o.type === 'note' && o.beam === item.beam) as TNote[]);
+    group.forEach((g) => done.add(g));
+    const all = group.flatMap((g) => g.heads);
+    const rule = all.reduce((a, b) => a + b, 0) / all.length >= 2;
+    const up = p.way === 'rule' ? rule : p.way === 'up' ? true : r() < 0.5;
+    const down = up ? 1 : -1;
+    const right = (up ? 1 : -1) * (p.side === 'rule' ? 1 : p.side === 'other' ? -1 : r() < 0.5 ? 1 : -1);
+    const long = h.stem + 0.5 * Math.max(0, Math.log2(Math.max(...group.map((g) => g.base))) - 3);
+    const beamed = group.length > 1;
+    const reach = up ? Math.min(...all) - long : Math.max(...all) + long;
+    const slope = beamed ? between(r, -0.16, 0.16) : 0;
+    const plan = group.map((g) => {
+      const far = up ? Math.max(...g.heads) : Math.min(...g.heads);
+      const near = up ? Math.min(...g.heads) : Math.max(...g.heads);
+      const x = g.x + right * (0.55 * h.headSize + between(r, -0.1, 1) * p.gap);
+      return { g, x, from: far + between(r, -0.35, 0.35), tip: beamed ? reach + slope * (x - group[0].x) : near - down * long };
+    });
+    for (const q of plan) q.g.heads.forEach((y) => put(head(q.g.x, y, q.g.base <= 2 || (q.g.base > 4 && !p.paints))));
+    const stem = (q: (typeof plan)[0]): Pt[] => (r() < 0.6 ? [off(h, q.x, q.from), off(h, q.x, q.tip)] : [off(h, q.x, q.tip), off(h, q.x, q.from)]);
+    const first = plan[0];
+    const last = plan[plan.length - 1];
+    const bridge = beamed && p.bridge;
+    for (const q of plan) if (q.g.base > 1 && !(bridge && (q === first || q === last))) put(stem(q));
+    if (!beamed) {
+      for (let i = 0; i < Math.log2(item.base) - 2; i += 1) {
+        const a = off(h, first.x, first.tip + down * i * 0.8);
+        put(h.flag === 'straight' ? [a, off(h, first.x + 1, a.y + down * between(r, 0.5, 1.2))] : bend(a, { x: first.x + 0.2, y: a.y + down * 0.8 }, off(h, first.x + 0.9, a.y + down * 1.5)));
+      }
+    } else {
+      const levels = group.map((g) => Math.log2(g.base) - 2);
+      const at = (x: number, level: number): number => reach + slope * (x - group[0].x) + down * level * 0.8;
+      if (bridge) put([off(h, first.x, first.from), off(h, first.x, at(first.x, 0), 0.5), off(h, last.x, at(last.x, 0), 0.5), off(h, last.x, last.from)]);
+      for (let level = bridge ? 1 : 0; level < Math.max(...levels); level += 1) {
+        for (let i = 0; i < plan.length; i += 1) {
+          if (levels[i] <= level) continue;
+          let j = i;
+          while (j + 1 < plan.length && levels[j + 1] > level) j += 1;
+          let [a, b] = [plan[i].x, plan[j].x];
+          const over = i === j ? 0.1 : between(r, -0.6, 1) * p.beam;
+          if (i === j) [a, b] = i > 0 ? [plan[i].x - 1, plan[i].x] : [plan[i].x, plan[i].x + 1];
+          put([off(h, a - over, at(a, level)), off(h, b + over, at(b, level))]);
+          i = j;
+        }
+      }
+    }
+    for (const g of group) {
+      g.heads.forEach((y, k) => {
+        const acc = g.acc?.[k];
+        if (acc) accidental(h, acc, g.x - p.far + (right < 0 ? -0.35 : 0), y + between(r, -1, 1) * p.high).forEach((s) => put(s));
+        if (g.dots) {
+          const d = { x: g.x + Math.max(1.2, right > 0 ? 0.55 * h.headSize + 0.75 : 0), y: y + between(r, -0.5, 0.3) };
+          put([d, { x: d.x + 0.08, y: d.y + 0.06 }], 0.2);
+        }
+      });
+      const next = g.tie ? (truth.slice(index).find((o) => o.type === 'note' && o.x > g.x) as TNote | undefined) : undefined;
+      if (next) {
+        const [a, b] = [off(h, g.x + between(r, 0, 0.5), g.heads[0] + down * 0.7, 1.5), off(h, next.x - between(r, 0, 0.5), next.heads[0] + down * 0.7, 1.5)];
+        put(bend(a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + down * between(r, 1, 2.6) }, b));
+      }
+    }
+  });
+  return out;
+}
+
+export const scene = (seed: number): { truth: Truth[]; strokes: Pt[][] } => {
+  const truth = room(measure(seed));
+  return { truth, strokes: scrawl(person(seed), truth) };
+};

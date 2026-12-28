@@ -19,7 +19,7 @@ const cell = (measure: number, els: LookEl[], more: Partial<LookCell> = {}): Loo
 const empty = (measure: number): LookCell => cell(measure, [pause(measure * 1920, 1920, measure * 200 + 100)]);
 const note = (x: number, base: Base, more: Partial<ReadNote> = {}): ReadNote => ({ type: 'note', x, heads: [{ y: 3 }], base, dots: 0, up: true, strokes: [Math.round(x * 10)], ...more });
 const rest = (x: number, base: Base): ReadRest => ({ type: 'rest', x, base, dots: 0, strokes: [Math.round(x * 10)] });
-const reading = (...items: Reading['items']): Reading => ({ items, doubts: [], waiting: [] });
+const reading = (...items: Reading['items']): Reading => ({ items, doubts: [], waiting: [], waits: [] });
 const origin = { x: 0, y: 100, sp: 10 };
 const put = (cells: LookCell[], read: Reading, { open = false, unread = [] as number[], mine = nobody as (s: number, t: number, n: number) => boolean } = {}) => {
   const papers = open ? [layPaper(cells, 0, cells.find((c) => freeFrom(c, mine))!.measure, 8, mine)!] : [];

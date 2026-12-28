@@ -57,12 +57,15 @@ html[data-invert] .ink-svg {
   stroke: #000;
   fill: none;
 }
+/* A frame round the very strokes that were not understood */
 .ink-odd {
   fill: var(--ink-doubt);
   fill-opacity: 0.1;
+  stroke: var(--ink-doubt);
+  stroke-opacity: 0.55;
 }
 
-/* The ink: it dries while the wait goes, and what is not understood is of another colour, under a measure of that colour */
+/* The ink: it dries while the wait goes, and what is not understood is of another colour, in a frame */
 .ink-wet {
   fill: var(--ink-pen);
 }
@@ -307,10 +310,35 @@ html[data-invert] .ink-svg {
 .ink-pick[hidden] {
   display: none;
 }
+.ink-ask-head {
+  display: flex;
+  align-items: flex-start;
+}
+.ink-ask-head .b {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
 .ink-why {
+  flex: 1 1 auto;
+  max-width: 44ch;
   margin: 0;
-  padding: 9px 12px 7px;
+  padding: 11px 4px 9px 14px;
   font-weight: 700;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.ink-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0 14px 10px;
+  color: var(--ink-soft);
+}
+.ink-read .ink-symbol {
+  color: var(--ink);
 }
 .ink-choices {
   display: flex;
@@ -375,6 +403,10 @@ html[data-invert] .ink-svg {
     gap: 2px;
     padding: 4px;
     justify-content: space-between;
+  }
+  /* (in the menu of More options there) */
+  .ink-redo {
+    display: none;
   }
   /* (a long name takes two lines, and the button that converts keeps its place) */
   .ink-how .b {

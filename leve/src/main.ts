@@ -1434,6 +1434,9 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
 /** The name of a change of the undo stack (the engine's, in English), as the app's language says it: in Edit > Undo's
  *  title and the History panel's rows (item L10i3: UndoHistoryModel, lastActionNameAtIdx().qTranslated()). */
 function undoName(name: string): string {
+  // The pen's own names (leve/src/ink/inkWrite.ts), which the desktop does not have
+  if (name === 'Draw with the pen') return t('undoPenDraw');
+  if (name === 'Move note') return t('undoPenMove');
   // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
   // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef"); item L10g4:
   // and "Drop element: %1"
@@ -3803,6 +3806,8 @@ async function turnInk(): Promise<void> {
     },
     undo: () => undoRedo(false),
     canUndo: () => !!current?.parts.undo,
+    redo: () => undoRedo(true),
+    canRedo: () => !!current?.parts.redo,
     zoomBy: (by) => setZoom(view.zoom * by * 100, { x: 0, y: desk.clientHeight / 2 }),
     blocked: () => (current && current.parts.view >= 0 ? 'part' : null),
     fail: drawFailed,

@@ -24,6 +24,9 @@ export type Why = 'full' | 'between' | 'where' | 'after';
 export interface Left {
   strokes: number[];
   why: Why;
+  /** What was read there, and how much time is free where it goes: for the person to see why it does not fit */
+  item?: ReadNote | ReadRest;
+  room?: number;
 }
 export interface Placed {
   ops: Op[];
@@ -132,7 +135,7 @@ export function place(
       // Longer: over the rest that follows, and nothing else
       const room = roomAfter(cell, el.tick, el.tick, mine);
       if (el.tuplet || el.tick + ticks > room) {
-        left.push({ strokes: item.strokes, why: 'full' });
+        left.push({ strokes: item.strokes, why: 'full', item, room: room - el.tick });
         continue;
       }
       ops.push({ k: 'len', staff: at.staff, tick: at.tick, voice: 0, ...lengthOf(item.base, dots) });
@@ -161,8 +164,11 @@ export function place(
     // What is seen in the measure, in its time: the chords, and the rests not under the paper
     const seen = cell.els.filter((e) => e.voice === 0 && (!e.rest || slot.open === null || e.x + e.w / 2 < slot.open || mine(cell.staff, e.tick, e.ticks)) && !(e.rest && !e.base && !mine(cell.staff, e.tick, e.ticks)));
     /** What this conversion wrote, and what was there: nothing new goes over it */
-    const busy = cell.els.filter((e) => e.voice === 0 && (!e.rest || e.tuplet || mine(cell.staff, e.tick, e.ticks))).map((e) => [e.tick, e.tick + e.ticks]);
+    const busy = cell.els.filter((e) => e.voice === 0 && (!e.rest || e.tuplet)).map((e) => [e.tick, e.tick + e.ticks]);
+    /** The rests the person wrote: what is drawn right on one takes its place */
+    const own = cell.els.filter((e) => e.voice === 0 && e.rest && !e.tuplet && mine(cell.staff, e.tick, e.ticks)).map((e) => [e.tick, e.tick + e.ticks]);
     let after = -1;
+    let onto: { beam?: number } | null = null;
     // (a symbol that did not fit: the ones after it would fall before it, so they wait with it, up to the next thing printed)
     let stop: { why: Why; until: number } | null = null;
     for (const { item, at } of list) {
@@ -190,17 +196,25 @@ export function place(
       stop = null;
       const whole = item.type === 'rest' && item.base === 1 && !item.dots;
       const ticks = whole && cell.ticks !== WHOLE ? cell.ticks : ticksOf(item.base, item.dots);
-      const free = (from: number): boolean => from + ticks <= end && !busy.some(([a, b]) => a < from + ticks && b > from);
-      const from = Math.max(after, before ? before.tick + before.ticks : cell.tick);
+      const target = seen.find((e) => e.rest && e.base && !e.tuplet && e.ticks < cell.ticks && Math.abs(e.x + e.w / 2 - x) < 0.8 * cell.sp && e.tick + e.ticks > after);
+      const beam = item.type === 'note' ? item.beam : undefined;
+      const lax: boolean = !!target || (!!onto && beam !== undefined && onto.beam === beam);
+      const fits = (from: number, over: boolean): boolean => from + ticks <= end && ![...busy, ...(over ? [] : own)].some(([a, b]) => a < from + ticks && b > from);
+      const from = Math.max(after, before ? (before.rest && before.tick < after ? after : before.tick + before.ticks) : cell.tick);
       // (a rest seen at its left that is in the way of what fits over it)
       const over = before?.rest && !mine(cell.staff, before.tick, before.ticks) && !before.tuplet ? Math.max(after, before.tick) : from;
-      const tick = free(from) ? from : free(over) ? over : null;
+      const on = target ? Math.max(after, target.tick) : from;
+      const tick: number | null = lax && fits(on, true) ? on : fits(from, false) ? from : fits(over, false) ? over : null;
       if (tick === null) {
         const why = next && !next.rest ? 'between' : 'full';
-        left.push({ strokes: item.strokes, why });
+        const start = lax ? on : Math.min(from, over);
+        const until = Math.min(end, ...[...busy, ...(lax ? [] : own)].filter(([, b]) => b > start).map(([a]) => a));
+        left.push({ strokes: item.strokes, why, item, room: Math.max(0, until - start) });
         stop = { why, until: next ? next.x + next.w / 2 : Infinity };
+        onto = null;
         continue;
       }
+      onto = lax && tick === on ? { beam } : null;
       after = tick + ticks;
       busy.push([tick, after]);
       const length = whole && cell.ticks !== WHOLE ? { num: cell.ticks, den: WHOLE } : lengthOf(item.base, item.dots);
@@ -235,6 +249,22 @@ export function place(
     return known && known.el.notes.some((n) => n.line === line) ? (moved.get(ref.printed!) ?? { staff: known.cell.staff, tick: known.el.tick }) : null;
   };
   for (const item of reading.items) {
+    if (item.type === 'slur') {
+      const at = (ref: typeof item.from): { staff: number; tick: number; lines: number[] } | undefined => {
+        if (ref.item !== undefined) return where.get(ref.item);
+        const { cell, el } = els[ref.printed!];
+        return { ...(moved.get(ref.printed!) ?? { staff: cell.staff, tick: el.tick }), lines: el.notes.map((n) => n.line) };
+      };
+      const [from, to] = [at(item.from), at(item.to)];
+      if (!from || !to || to.tick <= from.tick) left.push({ strokes: item.strokes, why: 'where' });
+      else {
+        ops.push({ k: 'slur', staff: from.staff, tick: from.tick, to: to.tick });
+        const known = made.find((m) => m.tick === from.tick && m.staff === from.staff);
+        if (known) known.strokes.push(...item.strokes);
+        else made.push({ strokes: item.strokes, staff: from.staff, tick: from.tick, heads: from.lines, rest: false, ticks: 0 });
+      }
+      continue;
+    }
     if (item.type !== 'tie') continue;
     const line = Math.round(item.y * 2);
     const from = spot(item.from, line);
@@ -257,7 +287,7 @@ function roomAfter(cell: LookCell, tick: number, self: number, mine: (staff: num
   return next ? next.tick : cell.tick + cell.ticks;
 }
 
-const PLACE = { beam: 0, len: 1, add: 2, sign: 2, note: 2, rest: 2, tie: 3, erase: 4 };
+const PLACE = { beam: 0, len: 1, add: 2, sign: 2, note: 2, rest: 2, tie: 3, slur: 3, erase: 4 };
 /** Changes of what is printed first, then what is new from the left, then the ties */
 const order = (ops: Op[]): Op[] => ops.map((op, i) => ({ op, i })).sort((a, b) => PLACE[a.op.k] - PLACE[b.op.k] || tickOf(a.op) - tickOf(b.op) || a.i - b.i).map(({ op }) => op);
 const tickOf = (op: Op): number => (op.k === 'beam' ? op.ticks[0] : op.tick);

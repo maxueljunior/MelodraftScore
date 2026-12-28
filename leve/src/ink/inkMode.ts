@@ -8,9 +8,9 @@ import { drawPaper, firstOpen, layPaper, slotsOf, type Paper } from './inkBar';
 import { InkInput, type InkPoint, type Stroke } from './inkInput';
 import { InkLayer, NIB, outline, svg, type Nib } from './inkLayer';
 import { headAt, pick, pitchAt, rubbed, span, under, type HeadHit, type Picked } from './inkMove';
-import { InkPanel } from './inkPanel';
+import { InkPanel, roomName, SIGNS } from './inkPanel';
 import { freeFrom, place, printedOf, type Placed, type Why } from './inkPlace';
-import { isLasso, isScratch, readInk, type Reading, type ReadNote, type ReadRest } from './inkRead';
+import { isLasso, isScratch, readInk, type Miss, type Reading, type ReadNote, type ReadRest, type Sign, type Waiting } from './inkRead';
 import { it, type InkText } from './inkTexts';
 import { InkWhen, type How, type Wait } from './inkWhen';
 import { LOOK, MOVE, readLook, SELECT_AT, SELECT_NONE, SELECT_NOTE, SELECT_RANGE, WRITE, type LookCell, type NoteAt, type Op } from './inkWrite';
@@ -32,6 +32,8 @@ export interface InkHost {
   /** The score's own Undo, and whether it has something to undo */
   undo(): void;
   canUndo(): boolean;
+  redo(): void;
+  canRedo(): boolean;
   /** The zoom of the score, where a staff space should be `px` wide and is `now` */
   zoomBy(by: number): void;
   /** Why the notation shown can't be drawn on: one of its parts */
@@ -55,10 +57,28 @@ interface Drawn {
 /** Ink that was read and not written: why, and what it may be */
 interface Doubt {
   strokes: Set<number>;
+  /** The ones that are the matter: these are framed, and these are what "Erase" takes out */
+  odd: Set<number>;
   staff: number;
   measure: number;
-  why: Why | 'unsure' | 'failed';
-  choices: { item: ReadNote | ReadRest; origin: Origin; on: number | null }[];
+  why: Why | Miss | 'unsure' | 'failed';
+  choices: Choice[];
+  /** The notes under the same beam, which go in with the choice */
+  mates?: Choice[];
+  /** Read, with no room in the measure for it: what, and how much time is free (ticks) */
+  read?: (ReadNote | ReadRest)[];
+  room?: number;
+  sign?: Sign;
+  /** Something not finished: read again with any new ink */
+  waits?: boolean;
+  /** Its words were put away: shown again when it is touched */
+  quiet?: boolean;
+}
+interface Choice {
+  item: ReadNote | ReadRest;
+  origin: Origin;
+  /** The time of the printed chord it changes */
+  on: number | null;
 }
 interface Origin {
   x: number;
@@ -89,10 +109,22 @@ const boxOf = (points: { x: number; y: number }[]): { x0: number; y0: number; x1
   for (const p of points) [x0, y0, x1, y1] = [Math.min(x0, p.x), Math.min(y0, p.y), Math.max(x1, p.x), Math.max(y1, p.y)];
   return { x0, y0, x1, y1 };
 };
+/** Whether a line goes along the staff, bowed as an arc or long, and not up or down as a note moved does */
+const alongStaff = (points: Nib[], sp: number): boolean => {
+  const [a] = points;
+  const b = points[points.length - 1];
+  const [dx, dy] = [Math.abs(b.x - a.x) / sp, Math.abs(b.y - a.y) / sp];
+  if (dx < 1.2 || dx < 1.1 * dy) return false;
+  const chord = Math.hypot(b.x - a.x, b.y - a.y);
+  const far = Math.max(...points.map((p) => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / chord));
+  return far / chord > 0.12 || dx > 2.2;
+};
 /** What a staff space takes on the screen when the mode starts: room to write by hand */
 const SPACE_PX = 14;
 /** How long the notes just written stay lit */
 const LIT_MS = 900;
+/** The hand still for this long: what lacks something is told */
+const HINT_MS = 3500;
 /** Strokes kept to be saved in a file, if the person asks */
 const LOG = 6000;
 
@@ -138,11 +170,14 @@ export class InkMode {
         if (!this.undo()) host.undo();
       },
       canUndo: () => this.ink.length > 0 || host.canUndo(),
+      redo: () => host.redo(),
+      canRedo: () => host.canRedo(),
       set: (change) => this.set(change),
       save: () => this.saveDrawings(),
       drawings: () => this.log.length,
       choose: (index) => void this.choose(index),
       drop: () => this.dropAsked(),
+      dismiss: () => this.dismiss(),
       duplicate: () => void this.duplicate(),
       erase: () => void this.erasePicked(),
     });
@@ -233,6 +268,7 @@ export class InkMode {
   stop(): InkLeft | null {
     this.ended = true;
     this.when.end();
+    clearTimeout(this.hintTimer);
     this.input.stop();
     this.off.abort();
     this.unwatch();
@@ -484,6 +520,10 @@ export class InkMode {
     }
     this.when.penDown();
     this.panel.say('');
+    clearTimeout(this.hintTimer);
+    // (the words by the ink are not in the way of the hand)
+    this.shown = !!this.asked && !this.panel.ask.hidden;
+    this.panel.ask.hidden = true;
     this.layer.begin();
     if (stroke.tool === 'pen' && !stroke.touch) this.take(at.x, at.y, 0);
     if (stroke.tool === 'pen' && !this.grab && !this.drag) this.openAt(cell, at.x, at.y);
@@ -533,6 +573,10 @@ export class InkMode {
       live.points.push({ x: ox + p.x * unit, y: oy + p.y * unit, pressure: p.pressure, t: p.t });
     }
     const last = live.points[live.points.length - 1];
+    if (this.grab && !stroke.touch && alongStaff(live.points, this.grab.hit.cell.sp)) {
+      // A line that leaves the head along the staff is a slur, a tie or a beam: it is ink, and the note stays where it is
+      this.letGo();
+    }
     if (this.grab) {
       const { sp } = this.grab.hit.cell;
       const line = this.grab.hit.note.line + Math.round((last.y - this.grab.y) / (sp / 2));
@@ -616,10 +660,6 @@ export class InkMode {
       if (isScratch(flat)) {
         this.letGo();
         this.scratch(live.page, points, true);
-      } else if (!stroke.touch && box.x1 - box.x0 > 2.4 * sp && box.x1 - box.x0 > 1.6 * (box.y1 - box.y0)) {
-        // A line along the staff that started on the head: a tie, or a beam
-        this.letGo();
-        drew = this.add(live, opened);
       } else if (grab.by) void this.moveNotes([this.at(grab.hit)], grab.by);
       else {
         this.letGo();
@@ -646,6 +686,15 @@ export class InkMode {
     }
     this.layer.clear();
     this.when.penUp(drew);
+    if (drew && this.shown) this.dismiss();
+    else this.placePops();
+  }
+  private shown = false;
+  /** The words by the ink put away; the ink stays, and a touch on it brings them back */
+  private dismiss(): void {
+    if (this.asked) this.asked.quiet = true;
+    this.asked = null;
+    this.placePops();
   }
 
   /** A stroke that waits */
@@ -682,8 +731,9 @@ export class InkMode {
       const b = boxOf(this.ink.filter((i) => d.strokes.has(i.id)).flatMap((i) => i.points));
       return p.x > b.x0 - sp && p.x < b.x1 + sp && p.y > b.y0 - sp && p.y < b.y1 + sp;
     });
-    if (doubt && doubt !== this.asked) {
+    if (doubt && (doubt !== this.asked || doubt.quiet)) {
       this.asked = doubt;
+      doubt.quiet = false;
       this.draw();
       return true;
     }
@@ -724,7 +774,7 @@ export class InkMode {
       const wet = this.ink.filter((d) => !this.doubtOf(d.id));
       // What was in doubt is read again only with new ink next to it, or when the person asks
       const touched = this.doubts.filter((g) => {
-        if (why === 'asked') return true;
+        if (why === 'asked' || (g.waits && wet.length)) return true;
         const b = boxOf(this.ink.filter((d) => g.strokes.has(d.id)).flatMap((d) => d.points));
         return wet.some((d) => {
           const o = boxOf(d.points);
@@ -735,17 +785,34 @@ export class InkMode {
       const strokes = this.ink.filter((d) => ids.has(d.id));
       if (!strokes.length) return;
       this.doubts = this.doubts.filter((g) => ![...g.strokes].some((id) => ids.has(id)));
-      const { ops, made, waiting } = this.read(strokes);
+      // (words already put away do not come back by themselves)
+      const quiet = why === 'asked' ? [] : touched.filter((g) => g.quiet).map((g) => [...g.strokes].sort().join());
+      const { ops, made, waits } = this.read(strokes);
+      if (why === 'asked') this.doubts.push(...waits);
+      for (const g of this.doubts) if (quiet.includes([...g.strokes].sort().join())) g.quiet = true;
       await this.write(ops, made);
-      if (why === 'asked' && waiting && !this.doubts.length) this.say('noStem');
+      clearTimeout(this.hintTimer);
+      if (why !== 'asked' && waits.length) this.hintTimer = window.setTimeout(() => this.hint(), HINT_MS);
     });
   }
 
-  /** Reads strokes, staff by staff, and finds their places; what is in doubt is noted */
-  private read(strokes: Drawn[]): { ops: Op[]; made: Placed['made']; waiting: number } {
+  /** Ink that waits for more, with the hand still for a while: what it lacks is said */
+  private hintTimer = 0;
+  private hint(): void {
+    if (this.live || this.ended || !this.ink.some((d) => !this.doubtOf(d.id))) return;
+    void this.enqueue(async () => {
+      if (this.live) return;
+      const { waits } = this.read(this.ink.filter((d) => !this.doubtOf(d.id)), true);
+      this.doubts.push(...waits);
+      this.sayDoubt();
+    });
+  }
+
+  /** Reads strokes, staff by staff, and finds their places; what is in doubt is noted (only what waits is told, with `look`) */
+  private read(strokes: Drawn[], look = false): { ops: Op[]; made: Placed['made']; waits: Doubt[] } {
     const ops: Op[] = [];
     const made: Placed['made'] = [];
-    let waiting = 0;
+    const waits: Doubt[] = [];
     const lines = new Map<string, Drawn[]>();
     for (const d of strokes) {
       const key = `${d.staff} ${d.page} ${Math.round(d.y)}`;
@@ -760,7 +827,6 @@ export class InkMode {
       const { printed, els } = printedOf(cells.filter((c) => c.x1 > box.x0 - 12 * sp && c.x0 < box.x1 + 12 * sp), origin);
       const seen = printed.filter((p) => !this.covered({ cell: els[p.id].cell, el: els[p.id].el, note: els[p.id].el.notes[0] }));
       const reading = readInk(drawn.map((d) => ({ id: d.id, points: d.points.map((p) => ({ x: (p.x - origin.x) / sp, y: (p.y - y) / sp })) })), seen);
-      waiting += reading.waiting.length;
       const unread = [...reading.doubts.map((d) => d.x), ...reading.waiting.map((id) => {
         const b = boxOf(drawn.find((d) => d.id === id)!.points);
         return ((b.x0 + b.x1) / 2 - origin.x) / sp;
@@ -769,23 +835,35 @@ export class InkMode {
         const b = boxOf(this.ink.filter((d) => g.strokes.has(d.id)).flatMap((d) => d.points));
         unread.push(((b.x0 + b.x1) / 2 - origin.x) / sp);
       }
+      const measureOf = (ids: number[]): number => this.ink.find((d) => ids.includes(d.id))?.measure ?? cells[0].measure;
+      const waitOf = ({ strokes: ids, why, sign }: Waiting): Doubt => ({ strokes: new Set(ids), odd: new Set(ids), staff, measure: measureOf(ids), why, sign, choices: [], waits: true });
+      waits.push(...reading.waits.map(waitOf));
+      if (look) continue;
       const slots = slotsOf(cells, this.papers);
       const placed = place(reading, slots, origin, els, this.mine, unread);
       group += 1;
       ops.push(...placed.ops.map((op) => (op.k === 'note' && op.beam !== undefined ? { ...op, beam: op.beam + group * 1000 } : op)));
       made.push(...placed.made);
-      const measureOf = (ids: number[]): number => this.ink.find((d) => ids.includes(d.id))?.measure ?? cells[0].measure;
+      const choiceOf = (item: ReadNote | ReadRest): Choice => ({ item, origin, on: item.type === 'note' && item.printed !== undefined ? els[item.printed].el.tick : null });
       for (const d of reading.doubts) {
-        this.doubts.push({ strokes: new Set(d.strokes), staff, measure: measureOf(d.strokes), why: 'unsure', choices: d.choices.map((item) => ({ item, origin, on: item.type === 'note' && item.printed !== undefined ? els[item.printed].el.tick : null })) });
+        this.doubts.push({ strokes: new Set(d.strokes), odd: new Set(d.odd), staff, measure: measureOf(d.strokes), why: d.why ?? 'unsure', choices: d.choices.map(choiceOf), mates: d.mates.map(choiceOf) });
       }
-      // (what only waits for ink at its left is still plain ink)
-      for (const l of placed.left) if (l.why !== 'after' && l.strokes.length) this.doubts.push({ strokes: new Set(l.strokes), staff, measure: measureOf(l.strokes), why: l.why, choices: [] });
+      // (what only waits for ink at its left is still plain ink; notes under one beam are one thing to say)
+      for (const l of placed.left) {
+        if (l.why === 'after' || !l.strokes.length) continue;
+        const known = this.doubts.find((g) => g.why === l.why && l.strokes.some((id) => g.strokes.has(id)));
+        if (known) {
+          l.strokes.forEach((id) => (known.strokes.add(id), known.odd.add(id)));
+          if (l.item) known.read?.push(l.item);
+          known.room = Math.max(known.room ?? 0, l.room ?? 0);
+        } else this.doubts.push({ strokes: new Set(l.strokes), odd: new Set(l.strokes), staff, measure: measureOf(l.strokes), why: l.why, choices: [], read: l.item ? [l.item] : [], room: l.room });
+      }
       this.keepReading(reading);
     }
-    return { ops, made, waiting };
+    return { ops, made, waits };
   }
   private keepReading(reading: Reading): void {
-    this.log.push({ at: Date.now(), read: reading.items.map((i) => (i.type === 'tie' ? ['tie', i.y] : i.type === 'rest' ? ['rest', i.base, i.dots] : ['note', i.base, i.dots, i.heads.map((h) => h.y)])), doubts: reading.doubts.length, waiting: reading.waiting.length });
+    this.log.push({ at: Date.now(), read: reading.items.map((i) => (i.type === 'tie' || i.type === 'slur' ? [i.type, i.y] : i.type === 'rest' ? ['rest', i.base, i.dots] : ['note', i.base, i.dots, i.heads.map((h) => h.y)])), doubts: reading.doubts.length, waiting: reading.waiting.length });
   }
 
   /** Writes in the score, in one step to undo, and turns the ink into what was written */
@@ -803,7 +881,7 @@ export class InkMode {
       if (answer?.failed) console.error('pen:', answer.failed, ops);
       const [first] = made;
       const measure = this.ink.find((d) => used.has(d.id))?.measure ?? 0;
-      if (used.size) this.doubts.push({ strokes: used, staff: first.staff, measure, why: 'failed', choices: [] });
+      if (used.size) this.doubts.push({ strokes: used, odd: used, staff: first.staff, measure, why: 'failed', choices: [] });
       this.draw();
       this.sayDoubt();
       return false;
@@ -832,13 +910,29 @@ export class InkMode {
   }
 
   private sayDoubt(): void {
-    this.asked = this.asked && this.doubts.includes(this.asked) ? this.asked : (this.doubts.find((d) => d.why === 'unsure') ?? this.doubts[0] ?? null);
+    const open = this.doubts.filter((d) => !d.quiet);
+    this.asked = this.asked && open.includes(this.asked) ? this.asked : (open.find((d) => d.choices.length) ?? open[0] ?? null);
     this.drawMarks();
     this.placePops();
     if (this.asked) this.panel.hear(this.whyOf(this.asked));
   }
+  /** Exactly what is the matter with it */
   private whyOf(d: Doubt): string {
-    return it(d.why === 'unsure' ? (d.choices.length ? 'whichOne' : 'unknown') : `why_${d.why}`);
+    switch (d.why) {
+      case 'unsure':
+        return it('whichOne');
+      case 'full':
+      case 'between': {
+        const room = roomName(d.room ?? 0);
+        return room ? it(`room_${d.why}`, room) : it(`none_${d.why}`);
+      }
+      case 'where':
+      case 'after':
+      case 'failed':
+        return it(`why_${d.why}`);
+      default:
+        return d.choices.length ? it('stray') : it(`miss_${d.why}`, d.sign ? SIGNS[d.sign] : '');
+    }
   }
 
   /** The ink that waits goes with the music it is by, when what was written moved it; and the page, with the ink, so that
@@ -880,7 +974,9 @@ export class InkMode {
       }
       for (const g of this.doubts) {
         if (g.staff !== staff || g.measure !== measure) continue;
-        g.choices = g.choices.map((c) => ({ ...c, origin: { ...c.origin, x: c.origin.x + dx, y: c.origin.y + dy } }));
+        const moved = (c: Choice): Choice => ({ ...c, origin: { ...c.origin, x: c.origin.x + dx, y: c.origin.y + dy } });
+        g.choices = g.choices.map(moved);
+        g.mates = g.mates?.map(moved);
       }
     }
     if (live?.cell) live.cell = this.cells.find((c) => c.staff === live.cell!.staff && c.measure === live.cell!.measure) ?? live.cell;
@@ -942,11 +1038,15 @@ export class InkMode {
       const cells = this.line(staff, page, y);
       const { origin } = choice;
       const { els } = printedOf(cells, origin);
-      const on = choice.on === null ? -1 : els.findIndex((e) => e.el.tick === choice.on);
-      const item = { ...choice.item, strokes: [...doubt.strokes], ...(choice.on === null ? {} : { printed: on }) } as ReadNote | ReadRest;
-      if (choice.on !== null && on < 0) return;
-      const placed = place({ items: [item], doubts: [], waiting: [] }, slotsOf(cells, this.papers), origin, els, this.mine);
-      for (const l of placed.left) this.doubts.push({ strokes: doubt.strokes, staff, measure: doubt.measure, why: l.why, choices: [] });
+      const items: (ReadNote | ReadRest)[] = [];
+      for (const c of [choice, ...(doubt.mates ?? [])]) {
+        const on = c.on === null ? -1 : els.findIndex((e) => e.el.tick === c.on);
+        if (c.on !== null && on < 0) return;
+        items.push({ ...c.item, strokes: c === choice ? [...doubt.strokes] : c.item.strokes, ...(c.on === null ? {} : { printed: on }) } as ReadNote | ReadRest);
+      }
+      const placed = place({ items, doubts: [], waiting: [], waits: [] }, slotsOf(cells, this.papers), origin, els, this.mine);
+      const [l] = placed.left;
+      if (l) this.doubts.push({ strokes: doubt.strokes, odd: doubt.strokes, staff, measure: doubt.measure, why: l.why, choices: [], read: items, room: l.room });
       await this.write(placed.ops, placed.made);
     });
     // (what waited for it can go now)
@@ -955,15 +1055,21 @@ export class InkMode {
   private dropAsked(): void {
     const doubt = this.asked;
     if (!doubt) return;
-    this.forget(new Set(doubt.strokes));
+    // (only what is the matter goes: the rest is read again without it)
+    this.doubts = this.doubts.filter((d) => d !== doubt);
+    this.asked = null;
+    this.forget(new Set(doubt.odd));
     if (this.ink.some((d) => !this.doubtOf(d.id))) this.convert('wait');
   }
   /** Strokes taken out */
   private forget(ids: Set<number>): void {
     for (const d of this.ink) if (ids.has(d.id)) d.el.remove();
     this.ink = this.ink.filter((d) => !ids.has(d.id));
-    for (const g of this.doubts) for (const id of ids) g.strokes.delete(id);
-    this.doubts = this.doubts.filter((g) => g.strokes.size);
+    for (const g of this.doubts) for (const id of ids) {
+      g.strokes.delete(id);
+      g.odd.delete(id);
+    }
+    this.doubts = this.doubts.filter((g) => g.odd.size);
     this.asked = null;
     this.when.changed(this.ink.filter((d) => !this.doubtOf(d.id)).length);
     this.lay();
@@ -1252,24 +1358,24 @@ export class InkMode {
     }
     this.drawMarks();
     this.drawPicked();
-    this.panel.count(this.ink.length, this.ink.length > 0 || this.host.canUndo());
+    this.panel.count(this.ink.length, this.ink.length > 0 || this.host.canUndo(), this.host.canRedo());
   }
 
   /** The measures with something in doubt, and its ink in another colour */
   private drawMarks(): void {
     this.layer.el.querySelectorAll('.ink-marks').forEach((g) => g.replaceChildren());
-    const flagged = new Set(this.doubts.flatMap((d) => [...d.strokes]));
+    const flagged = new Set(this.doubts.flatMap((d) => [...d.odd]));
     for (const d of this.ink) {
       d.el.classList.toggle('ink-wet', !flagged.has(d.id));
       d.el.classList.toggle('ink-doubt', flagged.has(d.id));
     }
-    for (const key of new Set(this.doubts.map((d) => `${d.staff} ${d.measure}`))) {
-      const [staff, measure] = key.split(' ').map(Number);
-      const cell = this.cells.find((c) => c.staff === staff && c.measure === measure);
-      if (!cell) continue;
-      const paper = this.papers.flatMap((p) => p.cells).find((c) => c.cell === cell);
-      const x1 = paper?.x1 ?? cell.x1;
-      this.layer.sheet(cell.page).marks.append(svg('rect', { class: 'ink-odd', x: cell.x0, y: cell.y - 1.6 * cell.sp, width: x1 - cell.x0, height: 7.2 * cell.sp }));
+    for (const g of this.doubts) {
+      const drawn = this.ink.filter((d) => g.odd.has(d.id));
+      if (!drawn.length) continue;
+      const [{ page, sp }] = drawn;
+      const b = boxOf(drawn.flatMap((d) => d.points));
+      const room = 0.45 * sp;
+      this.layer.sheet(page).marks.append(svg('rect', { class: 'ink-odd', x: b.x0 - room, y: b.y0 - room, width: b.x1 - b.x0 + 2 * room, height: b.y1 - b.y0 + 2 * room, rx: 0.3 * sp, 'stroke-width': 0.1 * sp }));
     }
   }
 
@@ -1296,10 +1402,13 @@ export class InkMode {
       el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     };
     const { asked, picked } = this;
-    const drawn = asked ? this.ink.filter((d) => asked.strokes.has(d.id)) : [];
-    if (asked && drawn.length) {
-      this.panel.showAsk(this.whyOf(asked), asked.choices.map((c) => c.item));
-      put(this.panel.ask, drawn[0].page, boxOf(drawn.flatMap((d) => d.points)));
+    const drawn = asked ? this.ink.filter((d) => asked.odd.has(d.id)) : [];
+    if (asked && drawn.length && !this.live) {
+      this.panel.showAsk(this.whyOf(asked), asked.choices.map((c) => c.item), asked.read);
+      // (off the staff, where the hand has to draw what is missing)
+      const [{ page, y, sp }] = drawn;
+      const b = boxOf(drawn.flatMap((d) => d.points));
+      put(this.panel.ask, page, { ...b, y0: Math.min(b.y0, y - 1.5 * sp), y1: Math.max(b.y1, y + 5.5 * sp) });
     } else this.panel.ask.hidden = true;
     if (picked && !this.drag) put(this.panel.pick, picked.page, picked.box);
     else this.panel.pick.hidden = true;

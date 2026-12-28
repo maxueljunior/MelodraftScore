@@ -144,6 +144,8 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   noScoreOpen: '请先打开一个乐谱。',
   nothingToUndo: '没有可撤销的操作。',
   nothingToRedo: '没有可重做的操作。',
+  undoPenDraw: '手写笔书写',
+  undoPenMove: '移动音符',
   undone: '已撤销：%1',
   redone: '已重做：%1',
   spaces: '%1 间距',

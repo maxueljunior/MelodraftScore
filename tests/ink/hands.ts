@@ -39,8 +39,8 @@ export const rng = (seed: number): Rng => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 };
-const between = (r: Rng, a: number, b: number): number => a + (b - a) * r();
-const one = <T>(r: Rng, of: readonly T[]): T => of[Math.floor(r() * of.length)];
+export const between = (r: Rng, a: number, b: number): number => a + (b - a) * r();
+export const one = <T>(r: Rng, of: readonly T[]): T => of[Math.floor(r() * of.length)];
 
 export interface Hand {
   r: Rng;
@@ -125,7 +125,7 @@ export const bend = (a: Pt, c: Pt, b: Pt, n = 14): Pt[] =>
     const u = 1 - t;
     return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
   });
-const loop = (cx: number, cy: number, rx: number, ry: number, rot: number, from: number, sweep: number): Pt[] => {
+export const loop = (cx: number, cy: number, rx: number, ry: number, rot: number, from: number, sweep: number): Pt[] => {
   const n = Math.max(12, Math.ceil(Math.abs(sweep) * 6));
   return Array.from({ length: n + 1 }, (_v, i) => {
     const a = from + (sweep * i) / n;
@@ -133,7 +133,7 @@ const loop = (cx: number, cy: number, rx: number, ry: number, rot: number, from:
     return { x: cx + x * Math.cos(rot) - y * Math.sin(rot), y: cy + x * Math.sin(rot) + y * Math.cos(rot) };
   });
 };
-const off = (h: Hand, x: number, y: number, k = 1): Pt => ({ x: x + between(h.r, -1, 1) * h.miss * k, y: y + between(h.r, -1, 1) * h.miss * k });
+export const off = (h: Hand, x: number, y: number, k = 1): Pt => ({ x: x + between(h.r, -1, 1) * h.miss * k, y: y + between(h.r, -1, 1) * h.miss * k });
 
 function headPath(h: Hand, x: number, y: number, open: boolean): Pt[] {
   const s = h.headSize;
@@ -152,7 +152,7 @@ function headPath(h: Hand, x: number, y: number, open: boolean): Pt[] {
   });
 }
 
-function accidental(h: Hand, kind: Acc, x: number, y: number): Pt[][] {
+export function accidental(h: Hand, kind: Acc, x: number, y: number): Pt[][] {
   const c = off(h, x, y);
   const k = between(h.r, 0.85, 1.15);
   const at = (dx: number, dy: number): Pt => ({ x: c.x + dx * k + between(h.r, -1, 1) * h.miss * 0.5, y: c.y + dy * k + between(h.r, -1, 1) * h.miss * 0.5 });
@@ -168,7 +168,7 @@ function accidental(h: Hand, kind: Acc, x: number, y: number): Pt[][] {
   return [[a, b], [...bend(at(-0.33, -0.35), { x: c.x + 0.9 * k, y: c.y - 1 }, at(0.35, 0)), ...bend(at(0.33, 0.02), { x: c.x + 0.2, y: c.y + 0.35 }, b)]];
 }
 
-function restPaths(h: Hand, base: number, x: number): Pt[][] {
+export function restPaths(h: Hand, base: number, x: number): Pt[][] {
   const o = off(h, x, 0, 1.5);
   const at = (dx: number, y: number): Pt => ({ x: o.x + dx + between(h.r, -1, 1) * h.miss * 0.6, y: y + o.y + between(h.r, -1, 1) * h.miss * 0.6 });
   if (base <= 2) {
