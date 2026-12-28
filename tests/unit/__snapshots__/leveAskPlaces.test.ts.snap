@@ -125,6 +125,7 @@ exports[`the search's places > name no sign that is only in another palette 1`] 
 exports[`the search's places in Chinese > are the names the app shows 1`] = `
 [
   "Note bar = 音符栏",
+  "Draw with the pen = 用笔手写",
   "Sharp = 升号",
   "Flat = 降号",
   "Top bar = 顶部栏",
@@ -216,6 +217,7 @@ exports[`the search's places in French > are the names the app shows 1`] = `
 [
   "Articulations = Articulations",
   "Note bar = Barre des notes",
+  "Draw with the pen = Dessiner avec le stylet",
   "Sharp = Dièse",
   "Flat = Bémol",
   "Top bar = Barre du haut",
@@ -311,6 +313,7 @@ exports[`the search's places in French > are the names the app shows 1`] = `
 exports[`the search's places in German > are the names the app shows 1`] = `
 [
   "Note bar = Notenleiste",
+  "Draw with the pen = Mit dem Stift zeichnen",
   "Sharp = Kreuz",
   "Flat = B-Vorzeichen",
   "Top bar = Obere Leiste",
@@ -409,6 +412,7 @@ exports[`the search's places in German > are the names the app shows 1`] = `
 exports[`the search's places in Japanese > are the names the app shows 1`] = `
 [
   "Note bar = 音符のバー",
+  "Draw with the pen = ペンで手書き",
   "Sharp = シャープ",
   "Flat = フラット",
   "Top bar = 上のバー",
@@ -502,6 +506,7 @@ exports[`the search's places in Japanese > are the names the app shows 1`] = `
 exports[`the search's places in Spanish > are the names the app shows 1`] = `
 [
   "Note bar = Barra de notas",
+  "Draw with the pen = Dibujar con el lápiz",
   "Sharp = Sostenido",
   "Flat = Bemol",
   "Top bar = Barra de arriba",

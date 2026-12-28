@@ -15,6 +15,9 @@ import { OTHERS, titlesIn } from './askTitles';
 
 const missing: string[] = [];
 const catalog = buildCatalog(MENUS, (id) => missing.push(id));
+/** The functions that came after the models' last training: the dictionary alone finds them until the next (tools/leve/busca/LEIA.md).
+ *  Draw's is due before it goes to main (docs/CANETA.md) */
+const NOT_TAUGHT = ['b-desenhar'];
 const words = new AskWords(catalog);
 const ids = new Set(catalog.map((entry) => entry.id));
 
@@ -54,6 +57,27 @@ describe('the dictionary alone', () => {
     const item = words.itemSaid(entry, 'quinta acima')!;
     expect(item.name.pt).toBe('Quinta acima');
     expect(entryOfItem(entry, item)).toMatchObject({ whole: true, path: { pt: ['Adicionar', 'Intervalos', 'Quinta acima'] } });
+  });
+});
+
+describe('Draw with the pen, which the models were not taught', () => {
+  const WANTED: Record<string, string[]> = {
+    pt: ['desenhar as notas', 'escrever à mão', 'quero escrever com a caneta', 'apple pencil', 'caneta do tablet'],
+    en: ['draw the notes', 'handwriting', 'write with the pen', 'stylus'],
+    es: ['dibujar las notas', 'escribir a mano', 'escribir con el lápiz', 'apple pencil'],
+    fr: ['dessiner les notes', 'écrire à la main', 'stylet', 'apple pencil'],
+    de: ['Noten zeichnen', 'von Hand schreiben', 'Handschrift', 'Apple Pencil'],
+    ja: ['音符を手書き', '手書き入力', 'ペンで書く'],
+    zh: ['手写音符', '手写输入', '用笔写'],
+  };
+  it.each(Object.entries(WANTED))('is found with the small model too: %s', async (lang, texts) => {
+    const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];
+    const known = other ? new AskWords(buildCatalog(MENUS, undefined, other, titlesIn(lang as keyof typeof OTHERS)), other.words) : words;
+    const model = await AskModel.from(new Blob([readFileSync(`leve/src/models/ask-small${other ? `-${lang}` : ''}.bin`)]));
+    for (const text of texts) {
+      expect(known.search(text).found[0]?.id, text).toBe('b-desenhar');
+      expect(mix(text, known, known.search(text), model.guess(text)).found[0]?.id, text).toBe('b-desenhar');
+    }
   });
 });
 
@@ -103,7 +127,7 @@ describe('the small model', async () => {
   });
   it('knows every function of the catalog', () => {
     const sums = (model as unknown as { meta: { kinds: string[] } }).meta.kinds;
-    expect([...ids].filter((id) => !sums.includes(id))).toEqual([]);
+    expect([...ids].filter((id) => !sums.includes(id))).toEqual(NOT_TAUGHT);
   });
 });
 
@@ -215,7 +239,7 @@ describe.each(Object.entries(IN_OTHERS) as [keyof typeof IN_OTHERS, (typeof IN_O
   });
   it('its model knows every function of the catalog', () => {
     const { kinds } = (model as unknown as { meta: { kinds: string[] } }).meta;
-    expect([...ids].filter((id) => !kinds.includes(id))).toEqual([]);
+    expect([...ids].filter((id) => !kinds.includes(id))).toEqual(NOT_TAUGHT);
   });
 });
 

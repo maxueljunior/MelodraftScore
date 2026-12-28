@@ -132,6 +132,7 @@ g-trocar-vozes@Tauscht zwei Stimmen gegeneinander.@Stimmen tauschen;Stimme 1 und
 g-slash@Schreibt Striche statt Noten, für improvisierte Begleitung oder um den Rhythmus zu zeigen.@mit Schrägstrichen füllen;Schrägstriche;Rhythmusnotation mit Strichen;Rhythmusstriche;Slash
 g-enarmonia@Schreibt dieselbe Note mit anderem Namen: Gis oder As.@enharmonisch;enharmonische Verwechslung;Enharmonik;Kreuz in b umwandeln;gleiche Note anderer Name;b in Kreuz umwandeln;mit Kreuzen schreiben;mit b schreiben;Dis statt Es;Es statt Dis
 resequence-rehearsal-marks@Bringt die Übungsmarken wieder in die Reihenfolge: A, B, C.@Übungsmarken ordnen;Probenbuchstaben neu ordnen;Übungsmarken neu nummerieren
+b-desenhar@Sie zeichnen die Noten ins System, mit dem Stift, dem Finger oder der Maus, und Melodraft schreibt sie. Das ist noch ein Test: Eine Note kann falsch sein.@Noten zeichnen;mit dem Stift schreiben;von Hand schreiben;Noten von Hand schreiben;Eingabestift;Tablet-Stift;Apple Pencil;S Pen;Handschrift;handschriftliche Noten;freihändig
 b-duracao@Wählt den Notenwert: Ganze, Halbe, Viertel, Achtel und die kleineren.@Notenlänge;Notenwert;ganze Note;Halbe;Viertel;Achtel;Sechzehntel;Zweiunddreißigstel;Vierundsechzigstel;Brevis;Viertelnote;Achtelnote;halbe Note;Dauer der Note
 b-bequadro@Hebt das Kreuz oder das b der Note auf.@Auflösungszeichen;Auflöser;Auflösungszeichen setzen;Stammton;Kreuz aufheben;b aufheben;Kreuz wegnehmen
 b-dobrados@Erhöht oder erniedrigt die Note um einen ganzen Ton.@Doppelkreuz;Doppel-b;zwei Kreuze vor der Note;zwei b vor der Note
@@ -215,6 +216,8 @@ Repeats & jumps=Wiederholungen & Sprünge
 Barlines=Taktstriche
 Articulations=Artikulationen
 Note bar=Notenleiste
+Draw=Zeichnen
+Draw with the pen=Mit dem Stift zeichnen
 Sharp=Kreuz
 Flat=B-Vorzeichen
 Rest=Pause

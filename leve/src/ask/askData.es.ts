@@ -132,6 +132,7 @@ g-trocar-vozes@Intercambia dos voces entre sí.@intercambiar voces;cambiar voz 1
 g-slash@Escribe barras en lugar de notas, para improvisar el acompañamiento o marcar el ritmo.@rellenar con barras;notación rítmica con barras;barras de ritmo;slash
 g-enarmonia@Escribe la misma nota con otro nombre: sol sostenido o la bemol.@enarmonía;enarmónico;notación enarmónica;cambiar sostenido por bemol;misma nota otro nombre;cambiar bemol por sostenido;escribir con sostenidos;escribir con bemoles
 resequence-rehearsal-marks@Rehace el orden de las guías de ensayo: A, B, C.@reordenar las guías de ensayo;ordenar las letras de ensayo;renumerar guías
+b-desenhar@Dibujas las notas en el pentagrama, con el lápiz, el dedo o el ratón, y Melodraft las escribe. Está en prueba y puede equivocarse en alguna nota.@dibujar las notas;dibujar con el lápiz;escribir con el lápiz;escribir a mano;escribir notas a mano;lápiz óptico;lápiz de la tableta;apple pencil;s pen;escritura a mano;caligrafía;garabatear las notas;reconocer lo que dibujo;a mano alzada
 b-duracao@Elige la figura de la nota: redonda, blanca, negra, corchea y las menores.@duración de la nota;redonda;blanca;negra;corchea;semicorchea;fusa;semifusa;cuadrada;figura de la nota;valor de la nota
 b-bequadro@Anula el sostenido o el bemol de la nota.@becuadro;poner becuadro;nota natural;anular el sostenido;anular el bemol;quitar el sostenido
 b-dobrados@Sube o baja la nota un tono entero.@doble sostenido;doble bemol;dos sostenidos;dos bemoles
@@ -215,6 +216,8 @@ Repeats & jumps=Repeticiones y saltos
 Barlines=Barras de compás
 Articulations=Articulaciones
 Note bar=Barra de notas
+Draw=Dibujar
+Draw with the pen=Dibujar con el lápiz
 Sharp=Sostenido
 Flat=Bemol
 Rest=Silencio
