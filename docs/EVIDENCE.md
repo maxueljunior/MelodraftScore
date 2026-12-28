@@ -8171,3 +8171,61 @@ close to 0. The slowest page: 0.2 s for the two hands. `homr.zip`: 274,133 to 28
 
 In the app's own converter (Chrome, `homr-app-measure.mjs`), one file of `dev` of each kind, 2 pages each: `struck1` 105 s and 2193 MB at the peak (the
 first, with the 100 MB of models), `bare2` 97 s and 2060 MB, `blank3` 74 s and 1640 MB; all three with the parts, the measures and the notes right.
+
+### L44b: the rests of many measures (2026-12-27)
+
+The code: `LONG_RESTS`, `STAFF_PARSING_L44B`, `NUMBERS_L44B`, `BUILDER_L44B` and `WRITER_L44B` in `tools/leve/conversao/servico/homr_patch.py`,
+and `_agree_on_rests` in L44's `STAFFS_TOGETHER`; what it does and why: `docs/LEVE-REGISTRO.md`, L44b. Before is homr as of L44, in the service's
+container.
+
+Our own parts (`pausas_make.py`, `pausas_draw.mjs`), drawn by the engine with multimeasure rests on: `part`, one staff, rests of 2 to 179
+measures at the beginning, in the middle and at the end of a line, up to three on a line; `old`, the ones of up to 4 or up to 9 measures as
+the old signs; `marks`, with rehearsal marks and dynamics around them; `duo`, two staves; `piano`; `single`, rests of one measure with the
+number 1 over them (nothing to join); `demo`, the parts of MuseScore's demos with such rests. `pdf` is the engine's PDF, `scan` its page as a
+picture at 200 dpi, `photo` the page as a phone sees it. `dev` (seed 44) is what the rule was tuned on; `new` (seed 144, the other half of the demos) was read once,
+with the rule finished. The whole new homr read all of `new`; before, in `new`, is homr as of L44 for `old`, and for the others the
+recorded readings put together by it; in `dev`, after is the readings of the new homr put together by the finished rule. Measures: files
+where every part has the score's number of measures, `n: before -> after`. Notes: % in the right measure of the right staff.
+
+| kind | form | dev: measures | dev: notes | new: measures | new: notes |
+|---|---|---|---|---|---|
+| demo | pdf | 4: 3 -> 3 | 99.5 -> 99.5 | 4: 3 -> 3 | 97.0 -> 97.0 |
+| demo | photo | 4: 3 -> 3 | 99.5 -> 99.5 | 4: 4 -> 4 | 100.0 -> 100.0 |
+| demo | scan | 4: 3 -> 3 | 92.9 -> 99.5 | 4: 4 -> 4 | 100.0 -> 100.0 |
+| duo | pdf | 4: 3 -> 4 | 97.4 -> 100.0 | 5: 4 -> 4 | 100.0 -> 100.0 |
+| duo | photo | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| marks | pdf | 4: 3 -> 4 | 86.0 -> 97.9 | 5: 5 -> 5 | 99.4 -> 99.4 |
+| marks | photo | 4: 3 -> 4 | 83.8 -> 100.0 | 5: 3 -> 5 | 79.9 -> 100.0 |
+| marks | scan | 4: 3 -> 4 | 88.1 -> 100.0 | 5: 5 -> 5 | 99.4 -> 99.4 |
+| old | pdf | 4: 2 -> 4 | 64.5 -> 100.0 | 5: 2 -> 5 | 82.3 -> 100.0 |
+| old | photo | 4: 2 -> 4 | 65.1 -> 100.0 | 5: 3 -> 4 | 85.2 -> 98.0 |
+| old | scan | 4: 2 -> 4 | 64.2 -> 100.0 | 5: 0 -> 5 | 58.7 -> 100.0 |
+| part | pdf | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| part | photo | 4: 3 -> 4 | 80.6 -> 100.0 | 5: 4 -> 5 | 91.9 -> 100.0 |
+| part | scan | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 4 -> 4 | 83.3 -> 83.3 |
+| piano | pdf | 4: 0 -> 4 | 23.3 -> 94.3 | 5: 0 -> 5 | 32.3 -> 100.0 |
+| piano | photo | 4: 0 -> 4 | 6.4 -> 100.0 | 5: 0 -> 5 | 20.7 -> 100.0 |
+| single | pdf | 4: 3 -> 3 | 82.6 -> 82.6 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| single | photo | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| **all** | | 72: 49 -> 68 | 79.7 -> 98.5 | 87: 61 -> 83 | 84.5 -> 98.7 |
+
+No file is worse; 20 of `dev` and 23 of `new` are better. The ones still wrong: in `dev`, a line homr did not find (`single4_pdf`) and a first
+measure with nothing printed in it (`demo3`, in its three forms: a rest hidden in the demo); in `new`, a good staff removed as a duplicate
+(`part2_scan`, L23w2), a staff homr cut before the rest at its end (`duo3_pdf`), a short last line seen at twice its size, whose number is not read, and the
+score says so (`demo4_pdf`), and an old sign of 8 missed on one photo (`old5_photo`).
+
+The sets that were there already: the recorded staves put together by both. The MusicXML is the same, byte for byte, in all of them:
+
+| set | files | better / same / worse |
+|---|---|---|
+| L42's 423 pages (the 26 sets of L44's table) | 423 | 0 / 423 / 0 |
+| L44's own scores with blank measures, `dev` and `new` | 132 | 0 / 132 / 0 |
+| L43c's long PDFs (61 pages) | 5 | 0 / 5 / 0 |
+
+(They were put together by the version just before the finished one, which marked a rest beside a beam as unread in one of the 423. The finished one
+asks for the rest to be where the bar is, so it only marks fewer; with it, that page was put together again, and is the same.)
+In the 3465 recorded staves of the 423 pages, 6 thick bars have a number, all six real rests of printed parts (3, 3, 3, 5, 4 and 4 measures), read
+right; no beam or other line was taken for one.
+
+`homr.zip`: 280,186 to 289,023 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`), one page each of `new`: `old3_photo` 45 s and
+1940 MB at the peak (the first, with the 97 MB of models), `piano2_pdf` 40 s and 1667 MB, `part4_pdf` 40 s; all three with every measure and note right.

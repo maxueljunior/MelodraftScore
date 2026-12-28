@@ -42,10 +42,12 @@ interface Read {
   first: boolean;
   /** By staff: the notes' positions. */
   notes: Map<number, [number, number][]>;
+  /** Of a rest of many measures, after its first: the same place in the original (item L44b). */
+  joined?: boolean;
 }
 
 const TOKEN =
-  /<part\s|<measure\b|<print\b[^>]*\bnew-(?:system|page)="yes"|<staves>\s*(\d+)|<note\b|<staff>\s*(\d+)|<!--\s*imgpos:\s*(-?\d+),?\s*(-?\d+)\s*-->|<!--\s*imgpage:\s*(\d+) (-?\d+) (-?\d+) (\d+) (\d+)\s*-->|<!--\s*imgturn:\s*([1-3])\s*-->/g;
+  /<part\s|<measure[\s>]|<print\b[^>]*\bnew-(?:system|page)="yes"|<staves>\s*(\d+)|<note\b|<staff>\s*(\d+)|<!--\s*imgpos:\s*(-?\d+),?\s*(-?\d+)\s*-->|<!--\s*imgpage:\s*(\d+) (-?\d+) (-?\d+) (\d+) (\d+)\s*-->|<!--\s*imgturn:\s*([1-3])\s*-->|<multiple-rest>\s*(\d+)/g;
 
 /** The places in a converted score, or null when it says none that can be trusted: a score of several images or of a
  *  PDF whose converter did not say where the pages begin (`single` is false then). */
@@ -59,6 +61,8 @@ export function readPlaces(xml: string, single: boolean): Places | null {
   let origin = { page: 0, x: 0, y: 0 };
   let marked = false;
   let any = false;
+  /** The rests of many measures: the first one and how many. */
+  const long: [number, number][] = [];
   for (const m of xml.matchAll(TOKEN)) {
     const token = m[0];
     if (token.startsWith('<part')) {
@@ -88,6 +92,12 @@ export function readPlaces(xml: string, single: boolean): Places | null {
       measures[at].page = origin.page;
       measures[at].first = true;
     } else if (m[10]) pages.get(origin.page)!.turn = Number(m[10]);
+    else if (m[11]) long.push([at, Number(m[11])]);
+  }
+  for (const [first, count] of long) {
+    // (another part may play there)
+    const rest = measures.slice(first, first + count);
+    if (rest.every(({ notes }, i) => !notes.size && (!i || !rest[i].first))) for (const measure of rest.slice(1)) measure.joined = true;
   }
   if (!any || (!marked && !single)) return null;
   if (!marked) pages.set(0, { width: 0, height: 0 });
@@ -136,7 +146,8 @@ function between(before: number[], after: number[]): [number, number] {
 }
 
 /** A system: its measures from `from`, their columns between the notes, and the staves' bands. */
-function place(read: Read[], from: number, staves: number): System | null {
+function place(all: Read[], from: number, staves: number): System | null {
+  const read = all.filter(({ joined }) => !joined);
   const across = read.map(({ notes }) => [...notes.values()].flat().map(([x]) => x));
   const known = across.flatMap((xs, i) => (xs.length ? [i] : []));
   if (!known.length) return null;
@@ -191,7 +202,11 @@ function place(read: Read[], from: number, staves: number): System | null {
   edges[last + 1] = Math.max(...xs) + margin;
   for (let i = last + 2; i <= read.length; i += 1) edges[i] = edges[i - 1] + mean;
   for (let i = 1; i <= read.length; i += 1) edges[i] = Math.max(edges[i], edges[i - 1]);
-  const columns = read.map((_, i) => ({ measure: from + i, left: edges[i], right: edges[i + 1] }));
+  let at = -1;
+  const columns = all.map(({ joined }, i) => {
+    if (!joined) at += 1;
+    return { measure: from + i, left: edges[at], right: edges[at + 1] };
+  });
   return { page: read[0].page, slope, columns, bands };
 }
 

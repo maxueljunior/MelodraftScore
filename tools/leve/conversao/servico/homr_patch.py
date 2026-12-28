@@ -3,8 +3,9 @@
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
 # L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; L42's, the
-# measures which do not fill their time, read again; L43c's, the time signature a score goes on in; and L44's,
-# the measures left blank in one staff, and the two hands of a piano whose brace can't be seen):
+# measures which do not fill their time, read again; L43c's, the time signature a score goes on in; L44's, the
+# measures left blank in one staff, and the two hands of a piano whose brace can't be seen; and L44b's, the rests of many
+# measures):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -2825,6 +2826,8 @@ def misfits(voices, times):
         for k, measure in enumerate(measures):
             if measure.time is None or fills(measure.symbols, measure.time):
                 continue
+            if any(s.rhythm.startswith("rest") and s.rhythm.endswith("m") for s in measure.symbols):  # (L44b: many measures)
+                continue
             others = [m[k].length() for j, m in enumerate(every) if j != i and len(m) == len(measures)]
             yield i, measure, others
 
@@ -3218,6 +3221,7 @@ import itertools
 import cv2
 import numpy as np
 
+from homr.long_rests import long_rest
 from homr.model import BarLine, MultiStaff, Staff
 from homr.simple_logging import eprint
 from homr.staff_relations import _merge_grand_staff
@@ -3320,8 +3324,9 @@ class _Measure:
     def __init__(self, first: int, last: int, symbols: list[EncodedSymbol]):
         self.first, self.last = first, last
         self.closed = _is_bar(symbols[last].rhythm)
-        played = [s.rhythm for s in symbols[first : last + 1] if _is_played(s.rhythm)]
-        self.count = 0 if not played else int(played[0][5:-1] or 1) if len(played) == 1 and played[0].endswith("m") else 1
+        played = [s for s in symbols[first : last + 1] if _is_played(s.rhythm)]
+        self.count = 1 if played else 0  # (L44b: as it is printed, so a rest of many measures is one)
+        self.rest = played[0] if played and all(s.rhythm.startswith(("rest", "measureRest")) for s in played) else None
 
 
 def _measures(symbols: list[EncodedSymbol]) -> list[_Measure]:
@@ -3396,14 +3401,8 @@ def _ink(staff: Staff, unit: float, left: float, right: float, gray: NDArray) ->
     return min(MOST, most)
 
 
-def _rest(grand: bool) -> list[EncodedSymbol]:
-    if not grand:
-        return [EncodedSymbol("measureRest", position="upper")]
-    return [EncodedSymbol("measureRest", position="upper"), EncodedSymbol("chord"), EncodedSymbol("measureRest", position="lower")]
-
-
-def _with_rests(row: _Row, blank: set[int]) -> list[EncodedSymbol]:
-    """The reading with a rest in each of its blank measures (by their place in the system)."""
+def _with_rests(row: _Row, blank: set[int], long: dict[int, int]) -> list[EncodedSymbol]:
+    """The reading with a rest in each of its blank measures (by their place in the system), as long as the others' (L44b)."""
     result: list[EncodedSymbol] = []
     grand, left, place = row.staff.is_grandstaff, set(blank), 0
     for measure in row.measures:
@@ -3415,22 +3414,22 @@ def _with_rests(row: _Row, blank: set[int]) -> list[EncodedSymbol]:
             signs += 1
         if measure.count == 0:  # (homr writes nothing for a measure where it read only a bar line)
             if place in left and measure.closed:
-                symbols[signs:signs] = _rest(grand)
+                symbols[signs:signs] = long_rest(long.get(place, 1), grand)
                 left.remove(place)
                 place += 1
             result.extend(symbols)
             continue
         result.extend(symbols[:signs])
         while place in left:
-            result.extend([*_rest(grand), EncodedSymbol("barline")])
+            result.extend([*long_rest(long.get(place, 1), grand), EncodedSymbol("barline")])
             left.remove(place)
             place += 1
         result.extend(symbols[signs:])
         place += measure.count
         if left and not measure.closed:
             result.append(EncodedSymbol("barline"))
-    for _ in left:
-        result.extend([*_rest(grand), EncodedSymbol("barline")])
+    for place in sorted(left):
+        result.extend([*long_rest(long.get(place, 1), grand), EncodedSymbol("barline")])
     return result
 
 
@@ -3470,7 +3469,7 @@ def _places(row: _Row, edges: list[float], gray: NDArray) -> set[int] | None:
     was read, and the others are blank in the picture. None if that isn't clear.
     """
     size, played = len(edges) - 1, [m for m in row.measures if m.count]
-    if len(played) >= size or any(m.count > 1 for m in played):
+    if len(played) >= size:
         return None
     ink = [_ink(row.staff, row.unit, edges[k], edges[k + 1], gray) for k in range(size)]
     ways = []
@@ -3538,6 +3537,38 @@ def _place(row: _Row, index: int) -> float | None:
     return float(np.interp(looks[0], [p.x for p in of.grid], [p.x for p in row.staff.grid]))
 
 
+def _lasts(measure: _Measure) -> int:
+    """How many measures the rest of a measure lasts; 0, music."""
+    rhythm = "" if measure.rest is None else measure.rest.rhythm
+    return int(rhythm[5:-1]) if rhythm.startswith("rest_") and rhythm.endswith("m") else int(bool(rhythm))
+
+
+def _agree_on_rests(rows: list[_Row]) -> None:
+    """
+    L44b: a rest of many measures is one in every staff of the system, and often only one of them has its number: the
+    others take it from there. And it is none where another staff has music (a fingering was read as its number). Only
+    if the staffs have as many measures as each other.
+    """
+    if len({row.count for row in rows}) != 1:
+        return
+    changes: list[tuple[_Row, _Measure, int]] = []
+    for there in zip(*([m for m in row.measures if m.count] for row in rows)):
+        counts = [_lasts(m) for m in there]
+        long = {count for count in counts if count > 1}
+        if len(long) != 1 or min(counts) == max(counts):
+            continue
+        for row, measure, count in zip(rows, there, counts):
+            if 0 in counts:
+                if count > 1 and not hasattr(measure.rest, "melodraft_measures"):
+                    changes.append((row, measure, 1))
+            elif count == 1:
+                changes.append((row, measure, max(long)))
+    for row, measure, count in sorted(changes, key=lambda change: change[1].first, reverse=True):
+        played = [i for i in range(measure.first, measure.last + 1) if _is_played(row.symbols[i].rhythm)]
+        eprint("A rest is", count, "measures long, as in the other staffs of the system")
+        row.symbols[played[0] : played[-1] + 1] = long_rest(count, row.staff.is_grandstaff)
+
+
 def fill_blank_measures(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> None:
     """
     A measure left blank, without a rest, is lost in the reading of its staff, and the staff would go on a measure ahead of
@@ -3550,9 +3581,14 @@ def fill_blank_measures(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], 
         lean = _lean([staff for staff, _ in system])
         rows = [_Row(staff, symbols, lean) for staff, symbols in system]
         blank = _blank_by_the_page(rows, gray) or _blank_by_the_reading(rows)
+        long: dict[int, int] = {}
+        for row in rows:  # (L44b)
+            for k, measure in enumerate([m for m in row.measures if m.count] if row.count == max(r.count for r in rows) else []):
+                long[k] = max(long.get(k, 1), _lasts(measure))
         for i, places in blank.items():
             eprint("Staff", i, "of a system has", rows[i].count, "measures, and these are blank:", sorted(places))
-            rows[i].symbols[:] = _with_rests(rows[i], places)
+            rows[i].symbols[:] = _with_rests(rows[i], places, long)
+        _agree_on_rests([_Row(staff, symbols, lean) for staff, symbols in system])
 '''
 
 STAFF_PARSING_L44 = [
@@ -3578,6 +3614,517 @@ MAIN_L44 = [
     )'''),
     ('from homr.system_repair import repair_systems\n',
      'from homr.staffs_together import join_piano_hands  # Melodraft L44\nfrom homr.system_repair import repair_systems\n'),
+]
+
+# Item L44b (docs/LEVE-REGISTRO.md, L44b): the rests of many measures, a thick bar with a number over it. homr's transformer
+# says that there is one, and its number reader looks in the middle of the measure, between the bar lines it sees. The rest
+# was lost, or lasted one measure, where a bar line was not seen, in a piano (nobody read its numbers: it lasted what the
+# transformer guessed) and with the old signs of 2 to 9 measures, where the transformer often reads nothing. Now the thick
+# bar itself is found in the picture: it says where the number is and between which notes the rest goes; and an old sign, if
+# the number says the same as its little bars, is drawn as a thick bar before the transformer sees it. Where the number
+# can't be read, the rest is one measure long and the score says so (<!-- rest: unread -->), for the app to tell.
+MARK_L44B = '# Melodraft L44b'
+
+LONG_RESTS = r'''# Melodraft L44b: the multi-measure rests (docs/LEVE-REGISTRO.md, L44b)
+"""The rests of many measures: the thick bar found in the picture of a staff, the number over it, and its place in the reading."""
+
+import cv2
+import numpy as np
+
+from homr import number_recognition
+from homr.model import Staff
+from homr.number_recognition import StaffLines
+from homr.simple_logging import eprint
+from homr.transformer.vocabulary import EncodedSymbol, nonote
+from homr.type_definitions import NDArray
+
+SURE = 0.6  # how likely the digits have to be, as for homr
+SURER = 0.9  # and for a rest which the reading doesn't have at all
+SHORTEST = 3.0  # staff spaces: a bar with the strokes at its ends
+PLAIN = 5.0  # and one without them
+STROKES = 1.5, 2.9  # how tall the strokes at the ends are: a stem at the end of a beam is taller
+CLEAR = 0.4  # how much ink there may be over and under the bar, between the lines of the staff
+FAR = 4.0  # staff spaces after which a symbol out of its place is as far as it gets
+DOUBTFUL = 0.5  # how sure the notes read in the place of a rest are at most
+LOST = 3.0  # what it costs that the reading has no measure for a bar
+BARE = 2.0  # staff spaces without music on both sides of an old rest
+TALL = 2.0, 1.75  # staff spaces: the digits of the number, as the network knows them
+WIDE = 5.0  # and the most that half of the bar drawn over it has
+
+
+class LongRest:
+    """A thick bar along the middle of a staff, from left to right, and how many measures it lasts (None: not read)."""
+
+    def __init__(self, left: float, right: float, strokes: bool = True):
+        self.left, self.right, self.strokes = left, right, strokes
+        self.count: int | None = None
+        self.sure = 0.0
+
+    @property
+    def center(self) -> float:
+        return (self.left + self.right) / 2
+
+
+def _gray(image: NDArray) -> NDArray:
+    return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+
+
+def _staffs(staff: Staff) -> list[StaffLines]:
+    """The lines of the staff, or of both staffs of a piano, in its image."""
+    lengths = [len(p.y) for p in staff.grid]
+    length = max(set(lengths), key=lengths.count)
+    ys = np.median([p.y for p in staff.grid if len(p.y) == length], axis=0)
+    return [StaffLines(float(g[0]), float(np.median(np.diff(g)))) for g in (ys[i : i + 5] for i in range(0, length, 5))]
+
+
+def _dark(gray: NDArray, unit: float) -> NDArray:
+    """Where there is ink, by the light around it."""
+    near, wide = max(3, int(1.5 * unit)), int(6 * unit) | 1
+    return gray < 0.72 * cv2.blur(cv2.dilate(gray, np.ones((near, near), np.uint8)), (wide, wide))
+
+
+def _runs(on: NDArray) -> list[tuple[int, int]]:
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(np.int8), [0]])))
+    return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2])]
+
+
+def _thick_bars(dark: NDArray, lines: StaffLines) -> list[LongRest]:
+    unit, middle = lines.unit, round(lines.middle)
+    height, width = dark.shape
+    if not 2 * unit < middle < height - 2 * unit:
+        return []
+    # in each column, how thick the ink at the middle line is, and how far from the line its middle is
+    near = max(1, round(0.45 * unit))
+    rows = sorted(range(middle - near, middle + near + 1), key=lambda y: abs(y - middle))
+    first = np.full(width, -1)
+    for y in reversed(rows):
+        first[dark[y]] = y
+    up = np.cumsum(~dark, axis=0)  # (a run is where this stays the same)
+    thick, off = np.zeros(width), np.zeros(width)
+    for x in np.flatnonzero(first >= 0):
+        run = np.flatnonzero(dark[:, x] & (up[:, x] == up[first[x], x]))
+        thick[x], off[x] = run[-1] - run[0] + 1, (run[0] + run[-1]) / 2 - middle
+    if not thick.any():
+        return []
+    line = float(np.percentile(thick[thick > 0], 20))
+    bar = (thick > max(0.42 * unit, 1.45 * line)) & (thick < 1.35 * unit) & (np.abs(off) < 0.65 * unit)
+    bar = cv2.morphologyEx(bar.astype(np.uint8)[None], cv2.MORPH_CLOSE, np.ones((1, max(3, round(0.35 * unit) | 1)), np.uint8))[0]
+    found = []
+    for a, b in _runs(bar):
+        if b - a < SHORTEST * unit:
+            continue
+        inside = dark[:, a + int(0.3 * unit) : b - int(0.3 * unit)]
+        spaces = [inside[round(lines.top + (k + 0.32) * unit) : round(lines.top + (k + 0.68) * unit) + 1] for k in (0, 3)]
+        room = round(0.6 * unit)
+        ends = thick[max(0, a - room) : a + 2].max(), thick[b - 2 : b + room].max()
+        strokes = min(ends) >= STROKES[0] * unit
+        if max(float(s.mean()) for s in spaces) > CLEAR or max(ends) > STROKES[1] * unit or not (strokes or b - a >= PLAIN * unit):
+            continue
+        found.append(LongRest(a, b, strokes))
+    return found
+
+
+def _moved(gray: NDArray, dark: NDArray, lines: StaffLines, rest: LongRest, above: bool, end: float) -> list[NDArray]:
+    """The staff with the number which is far above it, or below it (between the staffs of a piano), put where most are, a little larger and smaller."""
+    unit = lines.unit
+    top, bottom = (lines.top - 9 * unit, lines.top - 0.15 * unit) if above else (lines.bottom + 0.15 * unit, min(end, lines.bottom + 9 * unit))
+    top, bottom = max(0, round(top)), min(len(gray), round(bottom))
+    x, room = rest.center, max(2.5 * unit, 0.2 * (rest.right - rest.left))
+    if rest.left < unit:  # (the beginning of the staff was cut off)
+        room = rest.right
+    left, right = max(0, round(x - room - unit)), min(gray.shape[1], round(x + room + unit))
+    if bottom - top < unit or right - left < unit:
+        return []
+    count, _, stats, _ = cv2.connectedComponentsWithStats(dark[top:bottom, left:right].astype(np.uint8), connectivity=8)
+    digits = [s for s in stats[1:count] if 1.1 * unit < s[3] < 3.2 * unit and 0.25 * unit < s[2] < 5 * unit]  # noqa: PLR2004
+    if not digits:
+        return []
+    # the ones in a row, at the same height as the closest to the middle of the bar
+    middle = min(digits, key=lambda s: abs(left + s[0] + s[2] / 2 - x) + abs(s[1] - (0 if not above else bottom - top)) / 4)
+    row = [s for s in digits if abs(s[1] - middle[1]) < 0.5 * unit and abs(s[3] - middle[3]) < 0.6 * unit]
+    a, b = left + min(s[0] for s in row), left + max(s[0] + s[2] for s in row)
+    c, d = top + min(s[1] for s in row), top + max(s[1] + s[3] for s in row)
+    if abs((a + b) / 2 - x) > room:
+        return []
+    paper, shift = np.percentile(gray[:, left:right], 80), round(6 * unit)
+    page = np.full((shift + len(gray), gray.shape[1] + 2 * shift), paper, dtype=np.uint8)
+    page[shift:, shift:-shift] = gray
+    page[: shift + round(lines.top - 0.15 * unit)] = paper
+    result = []
+    for tall in TALL:
+        size = tall * unit / (d - c)
+        patch = cv2.resize(gray[c:d, a:b], None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_LINEAR)
+        y, x = shift + round(lines.top - 0.35 * unit) - len(patch), shift + round((a + b - patch.shape[1]) / 2)
+        if y >= 0 and x >= 0 and x + patch.shape[1] <= page.shape[1]:
+            one = page.copy()
+            one[y : y + len(patch), x : x + patch.shape[1]] = patch
+            result.append(number_recognition.crop_at(one, shift + (a + b) / 2, StaffLines(lines.top + shift, unit)))
+    return result
+
+
+def _number(reader: number_recognition.NumberReader, gray: NDArray, dark: NDArray, staffs: list[StaffLines], rest: LongRest) -> tuple[int | None, float]:
+    """The number over a rest: right over the staff, or somewhere else near it."""
+    ways = [[number_recognition.crop_at(gray, rest.center, staffs[0])]]
+    end = staffs[1].top - 0.2 * staffs[1].unit if len(staffs) > 1 else len(gray)
+    ways += [_moved(gray, dark, staffs[0], rest, above, end) for above in ((False, True) if len(staffs) > 1 else (True, False))]
+    best: tuple[int | None, float] = (None, 0.0)
+    for crops in ways:
+        for reading in reader.read(crops):
+            if reading.count and reading.probability_count > max(best[1], SURE):
+                best = reading.count, reading.probability_count
+        if best[1] >= SURER:
+            break
+    return best
+
+
+def _straight(dark: NDArray, lines: StaffLines) -> tuple[NDArray, NDArray]:
+    """The ink with the lines of the staff where they should be, and how many pixels lower than that they are in each column."""
+    unit, height = lines.unit, len(dark)
+    most = max(1, round(0.4 * unit))
+    offsets = sorted(range(-most, most + 1), key=abs)
+    rows = [[min(max(round(lines.top + k * unit) + o, 0), height - 1) for k in range(5)] for o in offsets]
+    seen = np.stack([dark[at].astype(np.float32).mean(0) for at in rows])
+    seen = cv2.blur(seen, (round(8 * unit) | 1, 1))  # (each column, with the ones around it)
+    off = np.array(offsets)[np.argmax(seen > seen.max(0) - 0.02, axis=0)]
+    return dark[np.clip(np.arange(height)[:, None] + off, 0, height - 1), np.arange(dark.shape[1])], off
+
+
+def _old_rest(dark: NDArray, lines: StaffLines) -> list[tuple[int, int, int]]:
+    """The rests of the old style, little bars of 4, 2 and 1 measures side by side: from where to where, and their sum."""
+    unit = lines.unit
+    dark, _ = _straight(dark, lines)
+
+    def ink(a: float, b: float) -> NDArray:
+        return dark[round(lines.top + a * unit) : max(round(lines.top + a * unit) + 1, round(lines.top + b * unit) + 1)].mean(0)
+
+    if lines.top < unit or lines.bottom + unit > len(dark):
+        return []
+    second, third = ink(1.15, 1.45) > 0.7, ink(2.3, 2.7) > 0.7  # noqa: PLR2004
+    lower = ink(1.65, 1.85) > 0.7  # noqa: PLR2004
+    others = (ink(0.3, 0.7) > 0.3) | (ink(3.3, 3.7) > 0.3) | (ink(4.3, 4.6) > 0.3)  # noqa: PLR2004
+    signs: list[tuple[int, int, int]] = []
+    for a, b in _runs(second):
+        wide, below, half = (b - a) / unit, float(third[a:b].mean()), float(lower[a:b].mean())
+        value = 0
+        if 0.35 <= wide <= 1.05 and half > 0.7:  # noqa: PLR2004
+            value = 4 if below > 0.6 else 2 if below < 0.35 else 0  # noqa: PLR2004
+        elif 0.85 <= wide <= 1.9 and half < 0.4 and below < 0.3:  # noqa: PLR2004
+            value = 1
+        signs.append((a, b, value))
+    result, i = [], 0
+    while i < len(signs):
+        j = i
+        while j + 1 < len(signs) and signs[j + 1][0] - signs[j][1] < 1.6 * unit:  # noqa: PLR2004
+            j += 1
+        group, i = signs[i : j + 1], j + 1
+        values = [v for _, _, v in group]
+        a, b, room = group[0][0], group[-1][1], round(BARE * unit)
+        around = [*range(max(0, a - room), a), *range(b, min(len(others), b + room))]
+        music = others | second | third
+        if 0 in values or sum(values) < 2 or values != sorted(values, reverse=True) or values.count(2) > 1 or values.count(1) > 1:
+            continue
+        if not others[a:b].any() and not music[around].any():
+            result.append((a, b, sum(values)))
+    return result
+
+
+def with_thick_bars(image: NDArray, staff: Staff) -> NDArray:
+    """
+    The image of a staff for the transformer, which often reads nothing in a rest of the old style: each of them, if the
+    number over it says the same, drawn as a thick bar, which it knows. The same image where there is none.
+    """
+    gray, staffs = _gray(image), _staffs(staff)
+    dark = _dark(gray, staffs[0].unit)
+    signs = [_old_rest(dark, lines) for lines in staffs]
+    if not all(signs):
+        return image
+    reader, result = number_recognition._get_reader(), None
+    for a, b, count in signs[0]:
+        both = [next((s for s in those if abs(s[0] - a) < staffs[0].unit and s[2] == count), None) for those in signs]
+        if None in both or reader is None or _number(reader, gray, dark, staffs, LongRest(a, b))[0] != count:
+            continue
+        result = image.copy() if result is None else result
+        eprint("A rest of the old style, of", count, "measures, at", round((a + b) / 2))
+        for lines, (left, right, _) in zip(staffs, both):
+            _draw_bar(result, gray, dark, lines, left, right)
+    return image if result is None else result
+
+
+def _draw_bar(image: NDArray, gray: NDArray, dark: NDArray, lines: StaffLines, left: int, right: int) -> None:
+    unit, middle = lines.unit, (left + right) / 2
+    dark, off = _straight(dark, lines)
+    lines = StaffLines(lines.top + int(off[round(middle)]), unit)
+    ink = float(np.percentile(gray[round(lines.top + unit) : round(lines.middle), left:right], 20))
+    high, low = max(0, round(lines.top + 0.4 * unit)), round(lines.bottom - 0.4 * unit)
+    # how far the staff is empty on both sides
+    top = lines.top - int(off[round(middle)])
+    spaces = [dark[round(top + (k + 0.45) * unit) : round(top + (k + 0.6) * unit) + 1].any(0) for k in range(4)]
+    busy = np.any(spaces, axis=0)
+    edge, most = round(0.2 * unit), WIDE * unit
+    a, b = left - 1 - edge, right + edge
+    while a > 0 and middle - a < most and not busy[a - 1]:
+        a -= 1
+    while b < len(busy) - 1 and b - middle < most and not busy[b]:
+        b += 1
+    half = max(right - middle + 0.3 * unit, min(middle - a, b - middle) - 0.8 * unit)
+    # the old sign gone: the staff beside it, over it
+    clean = round(min(BARE * unit, left - a)) - 1
+    if clean > 0:
+        for x in range(left - 1, right + 1):
+            image[high:low, x] = image[high:low, left - 1 - clean + (x - left) % clean]
+    for y0, y1, x0, x1 in (
+        (-0.37, 0.37, middle - half, middle + half),
+        (-1.0, 1.0, middle - half, middle - half + 0.2 * unit),
+        (-1.0, 1.0, middle + half - 0.2 * unit, middle + half),
+    ):
+        image[round(lines.middle + y0 * unit) : round(lines.middle + y1 * unit) + 1, max(0, round(x0)) : round(x1) + 1] = ink
+
+
+def _is_bar(rhythm: str) -> bool:
+    return "barline" in rhythm or "repeat" in rhythm
+
+
+def _is_played(rhythm: str) -> bool:
+    return rhythm.startswith(("note", "rest", "measureRest"))
+
+
+def _is_long(rhythm: str) -> bool:
+    return rhythm.startswith("rest_") and rhythm.endswith("m")
+
+
+class _Measure:
+    """What was read between two bar lines: the symbols from first to last (without the bar line), and where that is."""
+
+    def __init__(self, symbols: list[EncodedSymbol], first: int, last: int, begin: float | None, end: float | None):
+        self.first, self.last = first, last
+        played = [s for s in symbols[first:last] if _is_played(s.rhythm)]
+        self.long = any(_is_long(s.rhythm) for s in played)
+        self.notes = any(s.rhythm.startswith("note") for s in played)
+        self.played = bool(played)
+        x = [at for s in played if s.rhythm.startswith("note") for at in [_place(s)] if at is not None]
+        self.left, self.right = (min(x), max(x)) if x else (-np.inf, np.inf)
+        self.end = end
+        self.doubtful = all(getattr(s, "melodraft_sure", (1.0,))[0] < DOUBTFUL for s in played)
+        self.at = float(np.median(x)) if x else None
+        if self.at is None and begin is not None and end is not None:
+            self.at = (begin + end) / 2
+
+
+def _place(symbol: EncodedSymbol) -> float | None:
+    return number_recognition._symbol_x(symbol)
+
+
+def _measures(symbols: list[EncodedSymbol], start: float, unit: float) -> list[_Measure]:
+    result, first, begin = [], 0, start
+    for i in range(len(symbols) + 1):
+        if i < len(symbols) and not _is_bar(symbols[i].rhythm):
+            continue
+        end = _place(symbols[i]) if i < len(symbols) else None
+        # (a double bar line, or the one the staff begins with, may be read as two)
+        if i > first or (end is not None and begin is not None and end - begin > 2 * unit):  # noqa: PLR2004
+            result.append(_Measure(symbols, first, i, begin, end))
+        first, begin = i + 1, end
+    return result
+
+
+def _match(measures: list[_Measure], rests: list[LongRest], unit: float) -> list[int | None]:
+    """Which measure of the reading each rest is; None: the reading has none for it."""
+
+    def away(measure: _Measure, rest: LongRest) -> float:
+        if measure.at is None:
+            return 1.0
+        return min(FAR, max(rest.left - measure.at, measure.at - rest.right, 0.0) / unit) / 2
+
+    def out_of_order(measure: _Measure, before: int) -> float:
+        """A measure with notes before a rest which is on its left, or after one on its right."""
+        if measure.at is None or not measure.notes:
+            return 0.0
+        cost = 0.0
+        if before > 0:
+            cost += min(FAR, max(0.0, rests[before - 1].right - measure.at) / unit)
+        if before < len(rests):
+            cost += min(FAR, max(0.0, measure.at - rests[before].left) / unit)
+        return cost
+
+    def in_the_bar(measure: _Measure, rest: LongRest) -> bool:
+        """Notes where the thick bar is, and not sure ones: it was read as them. (Where a note is, homr knows only roughly.)"""
+        return measure.doubtful and rest.sure >= SURER and rest.left + unit < measure.left and measure.right < rest.right - unit
+
+    best = np.full((len(measures) + 1, len(rests) + 1), np.inf)
+    best[0, 0] = 0.0
+    came: dict[tuple[int, int], tuple[int, int]] = {}
+    for i in range(len(measures) + 1):
+        for j in range(len(rests) + 1):
+            ways = []
+            if i > 0:
+                m = measures[i - 1]
+                ways.append((best[i - 1, j] + (1.5 if m.long else 0.0) + out_of_order(m, j), (i - 1, j)))
+                if j > 0 and (not m.notes or in_the_bar(m, rests[j - 1])):
+                    kind = 0.0 if m.long else 0.5 if m.played and not m.notes else 1.0
+                    ways.append((best[i - 1, j - 1] + kind + away(m, rests[j - 1]), (i - 1, j - 1)))
+            if j > 0:
+                ways.append((best[i, j - 1] + LOST, (i, j - 1)))
+            if ways:
+                cost, came[i, j] = min(ways)
+                best[i, j] = min(best[i, j], cost)
+    result: list[int | None] = [None] * len(rests)
+    i, j = len(measures), len(rests)
+    while (i, j) != (0, 0):
+        before = came[i, j]
+        if before == (i - 1, j - 1):
+            result[j - 1] = i - 1
+        i, j = before
+    return result
+
+
+def find_long_rests(image: NDArray, staff: Staff) -> list[LongRest]:
+    """The thick bars of a staff (of both staffs, for a piano) with the number over each one."""
+    gray, staffs = _gray(image), _staffs(staff)
+    dark = _dark(gray, staffs[0].unit)
+    bars = _thick_bars(dark, staffs[0])
+    for lines in staffs[1:]:
+        others = _thick_bars(dark, lines) if bars else []
+        bars = [r for r in bars if any(abs(o.center - r.center) < 2 * lines.unit for o in others)]  # noqa: PLR2004
+    reader = number_recognition._get_reader() if bars else None
+    if reader is None:
+        return []
+    for rest in bars:
+        rest.count, rest.sure = _number(reader, gray, dark, staffs, rest)
+    # (a bar without a number may be something else)
+    return [r for r in bars if r.count or r.strokes]
+
+
+def long_rest(count: int, grand: bool) -> list[EncodedSymbol]:
+    """A rest of that many measures, as the reading has it."""
+    if count > 1:
+        return [EncodedSymbol(f"rest_{count}m", nonote, nonote, nonote, nonote, "upper")]
+    rests = [EncodedSymbol("measureRest", position=position) for position in (("upper", "lower") if grand else ("upper",))]
+    return rests if len(rests) == 1 else [rests[0], EncodedSymbol("chord"), rests[1]]
+
+
+def _split(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """A rest of many measures read in one measure with music: the bar line between them was lost."""
+    result: list[EncodedSymbol] = []
+    for i, symbol in enumerate(symbols):
+        if _is_long(symbol.rhythm) and result:
+            if result[-1].rhythm.startswith("note"):
+                result.append(EncodedSymbol("barline"))
+        result.append(symbol)
+        if _is_long(symbol.rhythm) and i + 1 < len(symbols) and symbols[i + 1].rhythm.startswith("note"):
+            result.append(EncodedSymbol("barline"))
+    return result
+
+
+def _signs(inside: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """The clef, key and so on which a measure begins with."""
+    end = next((i for i, s in enumerate(inside) if not s.rhythm.startswith(("clef", "key", "time", "volta", "chord"))), len(inside))
+    while end and inside[end - 1].rhythm == "chord":
+        end -= 1
+    return inside[:end]
+
+
+def count_long_rests(image: NDArray, symbols: list[EncodedSymbol], staff: Staff) -> list[EncodedSymbol]:
+    """
+    The reading of a staff with each multi-measure rest as many measures long as the number over it says. The thick bar
+    says where it is, so a rest which was not read, or a bar line which was not seen beside it, doesn't lose it.
+    """
+    grand = staff.is_grandstaff
+    rests = find_long_rests(image, staff)
+    if rests:
+        symbols = _put(symbols, rests, _staffs(staff)[0], float(staff.grid[0].x), grand)
+    if grand:  # (homr doesn't read the numbers of a piano, and what its transformer says for them is a guess)
+        for i in reversed(range(len(symbols))):
+            if _is_long(symbols[i].rhythm) and not hasattr(symbols[i], "melodraft_measures"):
+                eprint("Multirest without number")
+                symbols[i : i + 1] = _unread(long_rest(1, grand), symbols[i])
+    return symbols
+
+
+def _unread(rest: list[EncodedSymbol], old: EncodedSymbol) -> list[EncodedSymbol]:
+    """How long it is could not be read: one measure, and the score says so (builder.py)."""
+    rest[0].melodraft_unread = True
+    rest[0].coordinates = old.coordinates
+    return rest
+
+
+def _put(symbols: list[EncodedSymbol], rests: list[LongRest], lines: StaffLines, start: float, grand: bool) -> list[EncodedSymbol]:
+    symbols, unit = _split(symbols), lines.unit
+    measures = _measures(symbols, start, unit)
+    changes: list[tuple[int, int, list[EncodedSymbol]]] = []
+    before = -1  # the measure of the last one
+    places = _match(measures, rests, unit)
+    for rest, place in zip(rests, places):
+        new = long_rest(rest.count or 1, grand)
+        for symbol in new:
+            if symbol.rhythm != "chord":
+                symbol.coordinates = np.array([rest.center, lines.middle])
+                symbol.melodraft_measures = rest.count or 1
+        if place is None:
+            if not rest.strokes or rest.sure < SURER:
+                continue
+            # after the last measure which is on its left
+            before = max([i for i, m in enumerate(measures) if m.at is not None and m.at < rest.center] + [before])
+            at = measures[before].last if before >= 0 else 0
+            if before >= 0 and at < len(symbols):
+                at += 1
+            while at < len(symbols) and symbols[at].rhythm.startswith(("clef", "key", "time", "chord")):
+                at += 1
+            eprint("A rest of", rest.count, "measures which was not read, at", round(rest.center))
+            changes.append((at, at, [*new, EncodedSymbol("barline")]))
+            continue
+        measure = measures[place]
+        before = place
+        inside = symbols[measure.first : measure.last]
+        if rest.count is None:
+            if measure.long and not grand:  # (homr's own way of finding the number may have read it)
+                continue
+            seen = [x for s in inside if _is_played(s.rhythm) for x in [_place(s)] if x is not None]
+            there = any(rest.left - unit < x < rest.right + unit for x in seen)
+            if not measure.long and not (rest.strokes and there):  # (a beam, not a rest)
+                continue
+            _unread(new, new[0])
+        eprint("Rest of", rest.count, "measures by its bar, at", round(rest.center))
+        changes.append((measure.first, measure.last, [*_signs(inside), *new]))
+        # a bar line read in the thick bar, with nothing before it
+        last = measures[place - 1] if place else None
+        if last and not last.played and place - 1 not in places and last.end is not None and rest.left < last.end < rest.right:
+            changes.append((last.last, measure.first, []))
+        # the old signs of a rest may be read as a thick bar line
+        end = symbols[measure.last] if measure.last < len(symbols) else None
+        x = None if end is None else _place(end)
+        if end is not None and end.rhythm == "bolddoublebarline" and x is not None and x < rest.right - unit:
+            end.rhythm = "barline"
+    for first, last, new in sorted(changes, key=lambda c: c[:2], reverse=True):
+        symbols[first:last] = new
+    return symbols
+'''
+
+STAFF_PARSING_L44B = [
+    ('from homr.measure_reader import Reading, complete_measures  # Melodraft L42\n',
+     'from homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\nfrom homr.measure_reader import Reading, complete_measures  # Melodraft L42\n'),
+    ('    eprint("Running TrOmr inference on staff image", index)\n',
+     '    staff_image = with_thick_bars(staff_image, transformed_staff)  # Melodraft L44b\n    eprint("Running TrOmr inference on staff image", index)\n'),
+    ('    result = _add_missed_bar_lines(result, transformed_staff)  # Melodraft L23d3\n',
+     '    result = count_long_rests(staff_image, result, transformed_staff)  # Melodraft L44b\n    result = _add_missed_bar_lines(result, transformed_staff)  # Melodraft L23d3\n'),
+]
+
+NUMBERS_L44B = [
+    ('                eprint("Multirest without number in measure", measure_no)\n                number = 1\n',
+     '                eprint("Multirest without number in measure", measure_no)\n                number = 1\n                rest.melodraft_unread = True  # Melodraft L44b\n'),
+]
+
+BUILDER_L44B = [
+    ('            self.measure.items.append(self.measure_rest(get_staff(rest)))\n', '''            self.measure.items.append(self.measure_rest(get_staff(rest)))
+            if getattr(rest, "melodraft_unread", False):  # Melodraft L44b
+                self.measure.items[-1].melodraft_unread = True
+'''),
+]
+
+WRITER_L44B = [
+    ('    if getattr(note, "melodraft_sure", None) is not None:  # Melodraft L23o\n', '''    if getattr(note, "melodraft_unread", False):  # Melodraft L44b: how many measures it lasts could not be read
+        xml.append(ET.Comment(" rest: unread "))
+    if getattr(note, "melodraft_sure", None) is not None:  # Melodraft L23o
+'''),
 ]
 
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
@@ -3635,6 +4182,11 @@ STEPS = [
     ('staffs_together.py', MARK_L44, STAFFS_TOGETHER),
     ('staff_parsing.py', MARK_L44, STAFF_PARSING_L44),
     ('main.py', MARK_L44, MAIN_L44),
+    ('long_rests.py', MARK_L44B, LONG_RESTS),
+    ('staff_parsing.py', MARK_L44B, STAFF_PARSING_L44B),
+    ('number_recognition.py', MARK_L44B, NUMBERS_L44B),
+    ('music_xml/builder.py', MARK_L44B, BUILDER_L44B),
+    ('music_xml/writer.py', MARK_L44B, WRITER_L44B),
 ]
 
 

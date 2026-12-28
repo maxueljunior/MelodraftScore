@@ -2,11 +2,13 @@
 // time signature (oddMeasures.ts), by their numbers in a band under the score, between the tempo to choose (tempoBar.ts)
 // and the notes to check (doubtBar.ts). A number goes to its measure, in the score and in the original beside it; said
 // right, it leaves the list; and where notes twice as long fill the measure, one press makes them so, in one step to
-// undo. A measure put right leaves the list, and is back with an undo. Nothing of it is saved. Downloaded with a score
+// undo. A measure put right leaves the list, and is back with an undo. With them (item L44b), the rests of many measures
+// whose number the converter could not read: one measure in the score, until measures are added beside it. Nothing of it
+// is saved. Downloaded with a score
 // converted from a photo or a PDF; what is left to check lives with the score's tab, in memory.
 import './measureBar.css';
 import { listed, mt } from './measureTexts';
-import { doubleArgs, measureTimes, oddMeasures, readTimes, stillOdd, timeText, type OddMeasure } from './oddMeasures';
+import { doubleArgs, measureTimes, oddMeasures, readTimes, restToCheck, stillOdd, timeText, type OddMeasure, type UnreadRest } from './oddMeasures';
 import { follow, type Followed } from './originalPlaces';
 import type { TimelineData } from './protocol';
 import type { ScoreView } from './scoreView';
@@ -15,6 +17,8 @@ import type { ScoreView } from './scoreView';
 export interface MeasureReview extends Followed {
   /** Found in the score the first time it is shown, with how many measures it had. */
   odd?: number[];
+  /** Among them, the rests of many measures whose number could not be read. */
+  rests: UnreadRest[];
   measures: number;
   /** How many the band has in its list, or had when it was closed. */
   left: number;
@@ -24,7 +28,7 @@ export interface MeasureReview extends Followed {
   at: number | null;
   open: boolean;
 }
-export const makeMeasureReview = (): MeasureReview => ({ measures: 0, left: 0, right: new Set(), at: null, open: true, known: new Map(), near: 0 });
+export const makeMeasureReview = (rests: UnreadRest[] = []): MeasureReview => ({ rests, measures: 0, left: 0, right: new Set(), at: null, open: true, known: new Map(), near: 0 });
 
 export interface MeasureHost {
   view: ScoreView;
@@ -142,7 +146,8 @@ export class MeasureBar {
     if (!review.odd) {
       const times = readTimes(await this.host.run(measureTimes()));
       if (!times) return;
-      review.odd = oddMeasures(times).map(({ measure }) => measure);
+      const odd = [...oddMeasures(times), ...review.rests].map(({ measure }) => measure);
+      review.odd = [...new Set(odd)].sort((a, b) => a - b);
       review.measures = total;
     }
     const links = follow(review, data.cells, total, review.measures);
@@ -152,7 +157,10 @@ export class MeasureBar {
     if (!times || review !== this.review) return;
     this.numbers = data.measures;
     this.found = there.flatMap(({ key, m }, i) => {
-      const now = times[i] && !review.right.has(key) ? stillOdd(times[i], m) : null;
+      if (!times[i] || review.right.has(key)) return [];
+      // (the measures a rest lacks were added after it, or before)
+      const rest = links[m + 1] === null || links[m - 1] === null ? undefined : review.rests.find(({ measure }) => measure === key);
+      const now = stillOdd(times[i], m) ?? (rest ? restToCheck(times[i], m, rest.staff) : null);
       return now ? [{ key, now }] : [];
     });
     review.left = this.found.length;
@@ -178,8 +186,12 @@ export class MeasureBar {
     if (found.length) {
       const numbers = doubles.map(number);
       let text = mt('many', found.length);
-      let hint = mt('hint');
-      if (at) {
+      const rests = found.filter(({ now }) => now.rest).length;
+      let hint = !rests ? mt('hint') : mt(rests === found.length ? 'hintRests' : 'hintBoth');
+      if (at?.rest) {
+        text = mt('rest', number(at));
+        hint = mt('hintRest');
+      } else if (at) {
         const [has, asked] = [timeText(at.has, at.beat), timeText(at.asked, at.beat)!];
         text = has ? mt('at', number(at), has, asked) : mt(at.has < at.asked ? 'less' : 'more', number(at), asked);
         hint = mt('hintOne');

@@ -1265,6 +1265,49 @@ test.describe('light version, Convert file with the service', () => {
     await whole.done();
   });
 
+  test('the rests of many measures: joined as in the original with all their measures there, and one whose number could not be read is told (item L44b)', async () => {
+    serve();
+    for (const phone of [false, true]) {
+      const on = await open(phone);
+      const { page } = on;
+      await choose(on, png('longrests'));
+      await convert(on);
+      const bar = page.getByRole('region', { name: 'Compassos para conferir' });
+      await expect(bar).toBeVisible({ timeout: 40_000 });
+      // Nine measures, the ones of the rest of 4 too, which is drawn as one
+      const { mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump());
+      const files = unzipSync(Buffer.from(mscz, 'base64'));
+      const text = (end: string) => strFromU8(files[Object.keys(files).find((name) => name.endsWith(end) && !name.includes('/'))!]);
+      expect(text('.mscx').match(/<Measure>/g)).toHaveLength(9);
+      expect(text('.mscx')).toContain('<multiMeasureRest>4</multiMeasureRest>');
+      expect(text('.mss')).toContain('<createMultiMeasureRests>1</createMultiMeasureRests>');
+
+      const chips = bar.getByRole('group').getByRole('button');
+      await expect(chips).toHaveText(['7', '8']);
+      await expect(bar).toContainText('Confira estes 2 compassos');
+      await expect(bar).toContainText('ou uma pausa mais longa ficou aqui com um compasso só.');
+      // (and the doubtful note, which comes after the rest, has its ring)
+      await expect(page.locator('.pages .doubt-ring')).toHaveCount(1);
+      const seven = bar.getByRole('button', { name: 'Compasso 7', exact: true });
+      await seven.click();
+      await expect(bar).toContainText('Compasso 7: não deu para ler quantos compassos dura esta pausa.');
+      await expect(bar).toContainText('Veja o número em cima dela no original e acrescente os que faltam.');
+      await expect(page.locator('#status')).toContainText('Compasso inicial: 7');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      // A measure put beside it: it is not asked about any more, until that is undone
+      await command(page, 'insert-measure');
+      await expect(chips).toHaveText(['9']);
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+z');
+      await expect(chips).toHaveText(['7', '8']);
+      await seven.click();
+      await bar.getByRole('button', { name: 'Está certo' }).click();
+      await expect(chips).toHaveText(['8']);
+      await expect(bar).toContainText('Compasso 8: as notas somam 3/4, e não 4/4.');
+      await on.done();
+    }
+  });
   test('what lies over the pages follows them when the window changes size, and a phone on its side keeps the score and Play in view', async () => {
     serve();
     const on = await open(true);

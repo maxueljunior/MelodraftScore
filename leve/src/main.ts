@@ -3278,7 +3278,7 @@ const convertHost: import('./convertFile').ConvertHost = {
     // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
     const tempo = from && (await loadTempo(file).catch(() => undefined));
     // Item L42b: and its measures that don't add up, for the same ones
-    const odd = from && (await loadMeasures().catch(() => undefined));
+    const odd = from && (await loadMeasures(file).catch(() => undefined));
     await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd);
     return scores.some((s) => s.id === id);
   },
@@ -3740,8 +3740,8 @@ async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | un
 // Item L42b: the measures of a score converted from a photo or a PDF whose notes don't add up to their time signature
 // (measureBar.ts), in the same place: after the tempo to choose, before the notes to check. Downloaded with such a score.
 let measureBar: import('./measureBar').MeasureBar | null = null;
-async function loadMeasures(): Promise<import('./measureBar').MeasureReview> {
-  const module = await import('./measureBar');
+async function loadMeasures(file: File): Promise<import('./measureBar').MeasureReview> {
+  const [module, { unreadRests }] = await Promise.all([import('./measureBar'), import('./oddMeasures')]);
   if (!measureBar) {
     measureBar = new module.MeasureBar({
       view,
@@ -3763,7 +3763,7 @@ async function loadMeasures(): Promise<import('./measureBar').MeasureReview> {
     dockWatch.observe(measureBar.el);
     doubtsButton.setAttribute('aria-controls', doubtBar ? 'odd-measures doubts' : 'odd-measures');
   }
-  return module.makeMeasureReview();
+  return module.makeMeasureReview(unreadRests(await file.text()));
 }
 /** The tempo to choose, the measures and the notes to check of the score shown, when it has any and they are not closed;
  *  its parts have none. */

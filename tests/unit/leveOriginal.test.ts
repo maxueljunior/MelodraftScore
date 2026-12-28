@@ -64,6 +64,21 @@ describe('the places of the measures', () => {
     expect(places.systems[0].columns.map((c) => [c.left, c.right]).slice(1)).toEqual([[200, 400], [400, expect.any(Number)]]);
   });
 
+  it('are one place for all the measures of a rest of many, unless another part plays there (item L44b)', () => {
+    const rest = (n: number) => [measure(`<attributes><measure-style><multiple-rest>${n}</multiple-rest></measure-style></attributes>${note()}`), ...Array.from({ length: n - 1 }, () => measure(note()))];
+    const places = readPlaces(score(part('P1', measure(note([100, 100])), ...rest(20), measure(note([500, 100])), ...rest(3))), true)!;
+    expect(places.measures).toBe(25);
+    const { columns } = places.systems[0];
+    expect(columns.map((c) => c.measure)).toEqual([...Array(25).keys()]);
+    expect(new Set(columns.slice(1, 21).map((c) => `${c.left} ${c.right}`))).toEqual(new Set(['200 400']));
+    expect(columns[24]).toEqual({ ...columns[22], measure: 24 });
+    expect(placeAt(places, 0, 300, 100)).toEqual({ measure: 1, staff: 0 });
+    expect(shapesOf(places, 21)!.quads[0][0][0]).toBe(400);
+    const other = part('P2', ...Array.from({ length: 25 }, (_, i) => measure(note([100 + 20 * i, 200]))));
+    const both = readPlaces(score(part('P1', measure(note([100, 100])), ...rest(20), measure(note([500, 100])), ...rest(3)), other), true)!;
+    expect(new Set(both.systems[0].columns.map((c) => c.left)).size).toBe(25);
+  });
+
   it('count from the corner of each page’s crop, where the converter says the pages begin', () => {
     const page = (n: number, x: number, y: number) => `<!-- imgpage: ${n} ${x} ${y} 2480 3509 -->`;
     const places = readPlaces(score(part('P1', measure(note([100, 100]), page(0, 10, 20)), measure(note([100, 100]), page(2, 30, 40)))), false)!;

@@ -58,7 +58,7 @@ function readXml(xml: string): Written[] {
   let divisions = 1;
   let at = 0;
   let chord = 0;
-  for (const m of xml.matchAll(/<part\s|<measure\b|<divisions>\s*(\d+)|<staves>\s*(\d+)|<(note|backup|forward)\b[^>]*>([\s\S]*?)<\/\3>|<!--\s*imgpage:\s*(\d+) /g)) {
+  for (const m of xml.matchAll(/<part\s|<measure[\s>]|<divisions>\s*(\d+)|<staves>\s*(\d+)|<(note|backup|forward)\b[^>]*>([\s\S]*?)<\/\3>|<!--\s*imgpage:\s*(\d+) /g)) {
     const [token, division, staffCount, name, body = '', imgpage] = m;
     if (token.startsWith('<part')) {
       base += staves;

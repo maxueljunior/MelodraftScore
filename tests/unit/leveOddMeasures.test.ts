@@ -2,7 +2,7 @@
 // short on purpose, and where twice as long notes would fill them. The band is tested in the browser
 // (tests/e2e/leveConvert.spec.ts), and the engine's side by tools/leve/check-double-measures.mjs.
 import { describe, expect, it } from 'vitest';
-import { doubleArgs, oddMeasures, readTimes, stillOdd, timeText, type MeasureTime } from '../../leve/src/oddMeasures';
+import { doubleArgs, oddMeasures, readTimes, restToCheck, stillOdd, timeText, unreadRests, type MeasureTime } from '../../leve/src/oddMeasures';
 import { MEASURE_TEXTS } from '../../leve/src/measureTexts';
 
 const Q = 480;
@@ -86,6 +86,18 @@ describe('what the engine answers', () => {
       { asked: 1920, has: 960, beat: 4, startsRepeat: true, endsRepeat: false, irregular: true, closes: true, staves: [960, null], fixed: [false, true] },
     ]);
     expect(readTimes(null)).toBeNull();
+  });
+});
+
+describe('the rests of many measures whose number was not read (item L44b)', () => {
+  it('are found where the converter says so, with the staff they are in', () => {
+    const rest = '<note><rest/><!-- rest: unread --></note>';
+    const xml = `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><attributes><staves>2</staves></attributes></measure><measure number="2">${rest}${rest}</measure><measure number="3"/></part><part id="P2"><measure number="1">${rest}</measure><measure number="2">${rest}</measure><measure number="3"/></part></score-partwise>`;
+    expect(unreadRests(xml)).toEqual([{ measure: 0, staff: 2 }, { measure: 1, staff: 0 }]);
+    expect(unreadRests(xml.replace('<measure number="2">', '<measure number="2"><attributes><measure-style/></attributes>'))).toHaveLength(2);
+    expect(unreadRests(xml.replaceAll('unread', 'read'))).toEqual([]);
+    expect(oddMeasures([m([null]), m(4)])).toEqual([]);
+    expect(restToCheck(m([null]), 4, 2)).toMatchObject({ measure: 4, staff: 2, double: [], rest: true });
   });
 });
 

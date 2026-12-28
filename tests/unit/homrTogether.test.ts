@@ -35,6 +35,7 @@ module('homr.simple_logging', eprint=lambda *words: said.append(' '.join(map(str
 module('homr.staff_relations', _merge_grand_staff=merge)
 module('homr.transformer.vocabulary', EncodedSymbol=EncodedSymbol)
 module('homr.type_definitions', NDArray=np.ndarray)
+module('homr.long_rests', long_rest=lambda count, grand: [EncodedSymbol(f'rest_{count}m')] if count > 1 else [EncodedSymbol('measureRest'), *([EncodedSymbol('chord'), EncodedSymbol('measureRest')] if grand else [])])
 together = types.ModuleType('homr.staffs_together')
 exec(homr_patch.STAFFS_TOGETHER, vars(together))
 
@@ -65,19 +66,19 @@ def system(rows, joined=(), tilt=0.0, top=60, image=None, lines=LINES, clef_at_e
 def finish(page): return cv2.GaussianBlur(page + np.random.default_rng(1).normal(0, 5, page.shape), (3, 3), 0).clip(0, 255).astype(np.uint8)
 
 # What homr read of a staff: the measures as in system(), a blank one as homr has it: '|', a bar line and nothing before
-# it, or '', nothing at all; 'xx' is two measures read as one
+# it, or '', nothing at all; 'xx' is two measures read as one; '8', a rest of 8 measures, and 'r', one of one (item L44b)
 def reading(staff, row, places, first=('clef_G2', 'timeSignature/4'), lines=LINES):
     of, result = types.SimpleNamespace(staff=staff), [EncodedSymbol(s, coordinates=(LEFT + 25 + 10 * i, 80)) for i, s in enumerate(first)]
     for what, k in zip(row, places):
         begin, end = (LEFT + 50 if k == 0 else lines[k - 1]), lines[k]
         if what == '': continue
-        for n in range({'x': 4, 'o': 1, '-': 1}.get(what, 0)):
-            result.append(EncodedSymbol({'x': 'note_4', 'o': 'note_1', '-': 'rest_1'}[what], coordinates=(begin + 40 + n * (end - begin - 60) // 4, 80)))
+        for n in range({'x': 4, 'o': 1, '-': 1, '8': 1, 'r': 1}.get(what, 0)):
+            result.append(EncodedSymbol({'x': 'note_4', 'o': 'note_1', '-': 'rest_1', '8': 'rest_8m', 'r': 'measureRest'}[what], coordinates=(begin + 40 + n * (end - begin - 60) // 4, 80)))
         result.append(EncodedSymbol('barline', coordinates=(end - 30, 80)))
     for s in result: s.melodraft_of = of
     return result
 def words(symbols):
-    text = ' '.join('notes' if s.rhythm.startswith(('note', 'rest_')) else '|' if s.rhythm == 'barline' else s.rhythm for s in symbols)
+    text = ' '.join('notes' if s.rhythm.startswith(('note', 'rest_')) and not s.rhythm.endswith('m') else '|' if s.rhythm == 'barline' else s.rhythm for s in symbols)
     while 'notes notes' in text: text = text.replace('notes notes', 'notes')
     return text
 def fill(printed, read, grand=False, places=range(4), **more):
@@ -112,6 +113,9 @@ print(json.dumps({
     'a false bar line': fill([x, x, x], [x, 'xx|xx', x], places=(0, 1, 1, 2, 3)),
     'a bar line too many in another staff': fill([x, 'xx x', x], [x, ('x', 'x', '', 'x'), 'xxoxx'], places=(0, 1, 1, 2, 3)),
     'all blank there': fill(['xx x', 'xx x'], [('x', 'x', '', 'x'), ('x', 'x', '', 'x')]),
+    'a long rest with its number in one staff': fill(['xx-x', 'xx-x'], ['xx8x', 'xxrx']),
+    'a long rest where another staff plays': fill([x, 'xx-x'], [x, 'xx8x']),
+    'a long rest and a blank': fill(['xx-x', 'xx x'], ['xx8x', ('x', 'x', '', 'x')]),
     'one staff': fill(['xx x'], ['xx|x']),
     'piano': join(([x] * 4, (2,)), ([x] * 4, (2,))),
     'piano, leaning': join(([x] * 4, (2,)), tilt=0.03),
@@ -152,6 +156,13 @@ describe.skipIf(missing)('the staffs of a system', () => {
     // (a lone whole note homr did not read: a rest there still keeps the rest of the staff in its place)
     expect(got['a whole note not read']).toEqual([four, blank(2), four]);
     expect(got['each staff blank somewhere']).toEqual([blank(0), blank(3)]);
+  });
+
+  it('rest for as many measures as each other (item L44b)', () => {
+    const long = 'clef_G2 timeSignature/4 notes | notes | rest_8m | notes |';
+    expect(got['a long rest with its number in one staff']).toEqual([long, long]);
+    expect(got['a long rest and a blank']).toEqual([long, long]);
+    expect(got['a long rest where another staff plays']).toEqual([four, blank(2)]);
   });
 
   it('stay as they were read in every other case', () => {
