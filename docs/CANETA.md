@@ -201,6 +201,16 @@ Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as par
 
 **Depois da demo (2026-12-28), a pedido do usuário:** tocar numa nota a seleciona (`select` em `inkMode.ts`; `ON_NOTES` em `main.ts`). Antes, o toque só soava, e um botão da barra tirava do Desenhar. Conferidos os 23 botões da barra que mudam notas, um por um, e a paleta de dinâmicas; dois testes novos em `leveInk.spec.ts`. O lápis e "Inserir por duração" continuam a levar ao Clicar. A dica de que a caneta desenha não aparece mais para quem já usou o Desenhar.
 
+**Depois dos primeiros vídeos de um testador (2026-12-28):** o leitor era rígido demais, a ligadura em notas escritas não funcionava e o app não dizia o que não tinha entendido.
+
+- **Gente com pressa** (`tests/ink/people.ts`, `node tests/ink/run.mjs measure 300 9000 --people`): haste de qualquer lado, cabeça não pintada, traço que para antes, acidente longe, mouse. Pessoas que não entraram no ajuste: o leitor de antes acertava 80,7% do que convertia e deixava 49,9% sem converter; o de agora, **97,8% e 8,5%**. Mãos caprichadas do conjunto separado (300 compassos): 99,80% e 1,67% antes, 99,76% e 1,47% agora. Continua a ser desenho **gerado por código**, não letra de gente. O mais fraco: ligaduras por cima de outros traços (24% sem converter; antes, nenhuma era lida).
+- **Ligaduras** entre quaisquer duas notas, novas ou escritas, também começando em cima da cabeça, sem arrastar a nota. Duas notas seguidas da mesma altura: prolongamento; as outras: expressão.
+- **Dobrado sustenido** (x) e **dobrado bemol**. Uma nota desenhada em cima de uma pausa toma o lugar dela.
+- **O que não foi entendido** é dito com o nome do que falta (cabeça, haste, nota do acidente, lugar no compasso), só o traço em questão fica na moldura, e só ele se apaga. No Automático, depois de 3,5 s com a mão parada.
+- **Refazer** ao lado de Desfazer (no celular, em "Mais opções").
+- **A busca:** a explicação do Desenhar diz também pausas, acidentes e ligaduras, e "desenhar uma ligadura" o encontra, nas sete línguas. "Ligadura" sozinha mostrava primeiro "Inverter direção"; agora mostra a de expressão, com a de prolongamento ao lado.
+- Publicado em `teste` (`3b27762b`); produção intacta (`e38660a5`).
+
 **Falta, antes de ir ao `main`**
 
 - Testar com caneta e letra de verdade, no iPad e no Android, e medir de novo com esses traços.
