@@ -9955,3 +9955,10 @@ Converter arquivo, pelo serviço em `convert.melodraft.com` (6 fotos ao mesmo te
 - **A busca (L48):** nada a mudar; a explicação do Converter continua verdadeira.
 - **Testes:** `tests/unit/homrExercises.test.ts` (páginas desenhadas na hora; precisa do OpenCV, e o GitHub o pula) e `leveConvertJoin.test.ts`.
 - **Onde está tudo:** `docs/EVIDENCE.md`, "L42c"; `.cache/conversao/l42c/` tem o resto.
+
+## O concerto de 2026-12-28 (relato do usuário; L32b e L50)
+
+Um PDF limpo de 15 páginas (violino solo, violinos 1 e 2, violas e baixo), convertido no site, com o app de antes do L44. O arquivo é de uma pessoa: fica fora do Git. Olhado nas páginas, sem rodar o conversor:
+
+- **As pautas em fila (L32b).** O original tem 241 compassos em 15 páginas; o nosso, 528 em 43. A página 1, com as 5 pautas em todos os sistemas, sai certa. Da página 2 em diante, onde o sistema mostra só as pautas que tocam (2, 2, 5, 3 e 3), elas saem uma depois da outra na 1ª parte, até com a clave de fá, e as outras quatro ficam em pausa. Oito páginas misturam sistemas de tamanhos diferentes (2, 3, 4, 5, 10, 11, 12 e 14); a 7 e a 8 têm 4 pautas em todos, sem o baixo. O nome abreviado está impresso ao lado de cada pauta ("Vln.Solo", "Vlns.1", "Vlns.2", "Vlas.", "Basso") e diz qual é a parte. A clave sozinha não basta: três partes usam a de sol.
+- **O que mais sai errado (L50).** Um staccato em quase toda nota, e o original não tem nenhum nas páginas vistas; "Violin Solo" sai "Voice"; o andamento sai Moderato, e o impresso é Allegro (conferir se foi o conversor ou uma escolha na faixa do L33). "Solo" e "Tutti" não saem (L35b). As notas da página 1 conferidas estão certas.

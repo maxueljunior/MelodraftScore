@@ -72,6 +72,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
+- [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: **antes do L40g (usuário, 2026-12-28)**. Se a clave não diz qual pauta falta no sistema, tudo toca em fila (um PDF de usuário: 241 compassos viram 528); e a parte que só aparece depois da 1ª página some (registro, L32, L43c, L44 e "O concerto de 2026-12-28").
+- [ ] **L50. O resto do mesmo PDF [Opus, high]**: **antes do L40g**. Um staccato falso em cada nota, "Violin Solo" que sai "Voice" e o Allegro que sai Moderato (registro, "O concerto de 2026-12-28").
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
 - [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L49 (com o L42c), e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
@@ -81,7 +83,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L48c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L48).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w e L32).
-- [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: se a clave não diz qual pauta falta no sistema, tudo toca em fila; e a parte que só aparece depois da 1ª página some (registro, L32 e L43c; um caso de usuário: L44).
 - [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: não por um compasso vazio, mas por uma barra que o homr perdeu ou inventou; 8 de 554 sistemas dos conjuntos (registro, L44).
 - [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus, high]**: 3 de 87 arquivos: a pauta cortada antes da pausa do fim, a última linha curta e um sinal antigo numa foto (registro, L44b).
 - [ ] **L42d. Os números de exercício que ainda escapam [Opus, high]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
@@ -116,6 +117,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-26 (usuário): quando todos os itens de um relato estiverem no ar, apagar os arquivos que a pessoa mandou, e as cópias (também em `.cache/` e as do "Ruim").
 - Exceções a "não entra se piorar algum", aceitas pelo usuário, e só estas: o L41, o L23k6 e o L23k7 (este em 2026-12-27: ligar no L40g com `PIANO_BARS=1`; registro, L23k7 e "Decisões").
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
+- 2026-12-28 (usuário): o PDF do concerto (L32b e L50) é corrigido antes da 1ª publicação.
 
 ## Onde estamos
 
