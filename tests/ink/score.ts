@@ -22,11 +22,12 @@ export interface Result {
   counts: Map<string, Count>;
   errors: string[];
   ties: Count;
+  slurs: Count;
   reading: Reading;
 }
 
 /** `strokes` were written from `truth`, which gives each item's x: an item read is of the nearest one written. */
-export function check(truth: Truth[], strokes: Pt[][]): Result {
+export function check(truth: Truth[], strokes: Pt[][], arcs: { from: Truth; to: Truth }[] = []): Result {
   const reading = readInk(strokes.map((points, id) => ({ id, points })));
   const counts = new Map<string, Count>();
   const errors: string[] = [];
@@ -62,5 +63,17 @@ export function check(truth: Truth[], strokes: Pt[][]): Result {
   ties.right = Math.min(wanted, got);
   ties.wrong = Math.max(0, got - wanted);
   ties.asked = Math.max(0, wanted - got);
-  return { counts, errors, ties, reading };
+  // Slurs, from the note to the note they were drawn for
+  const slurs: Count = { right: 0, wrong: 0, asked: 0 };
+  const read2 = reading.items.filter((i) => i.type === 'slur');
+  const at = (ref: { item?: number }): number => (reading.items[ref.item!] as ReadNote).x;
+  for (const s of read2) {
+    if (arcs.some((a) => Math.abs(at(s.from) - a.from.x) < 0.95 && Math.abs(at(s.to) - a.to.x) < 0.95)) slurs.right += 1;
+    else {
+      slurs.wrong += 1;
+      errors.push('slur from or to another note');
+    }
+  }
+  slurs.asked = Math.max(0, arcs.length - read2.length);
+  return { counts, errors, ties, slurs, reading };
 }

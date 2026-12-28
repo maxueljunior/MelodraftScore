@@ -1,7 +1,8 @@
 // The pen's reader (leve/src/ink/inkRead.ts): what each drawing is, in the hands tests/ink/hands.ts makes by code.
 import { describe, expect, it } from 'vitest';
-import { isLasso, isScratch, readInk, type ReadNote, type ReadRest } from '../../leve/src/ink/inkRead';
+import { isLasso, isScratch, readInk, type Printed, type Pt, type ReadNote, type ReadRest } from '../../leve/src/ink/inkRead';
 import { hand, measure, write, type Hand, type TNote, type Truth } from '../ink/hands';
+import { scene } from '../ink/people';
 import { check } from '../ink/score';
 
 /** A steady hand: what is tested is the symbol, not the trembling */
@@ -11,7 +12,7 @@ const rest = (x: number, base: TNote['base'], dots: 0 | 1 = 0): Truth => ({ type
 const read = (truth: Truth[], h = steady()): ReturnType<typeof readInk> => readInk(write(h, truth).map((points, id) => ({ id, points })));
 const said = (items: ReturnType<typeof readInk>['items']): string =>
   items
-    .filter((i): i is ReadNote | ReadRest => i.type !== 'tie')
+    .filter((i): i is ReadNote | ReadRest => i.type !== 'tie' && i.type !== 'slur')
     .map((i) => `${i.type === 'rest' ? 'r' : 'n'}${i.base}${'.'.repeat(i.dots)}${i.type === 'note' ? i.heads.map((q) => q.sign ?? '').join('') : ''}`)
     .join(' ');
 
@@ -81,5 +82,68 @@ describe('the pen: what a drawing is', () => {
     }
     expect(right).toBeGreaterThan(200);
     expect(right / (right + wrong)).toBeGreaterThan(0.95);
+  });
+});
+
+// What the first testers drew (videos of 2026-12-28), and the reader of then did not read
+describe('the pen: people who only want the notes in the score', () => {
+  const line = (...p: [number, number][]): Pt[] => p.slice(1).flatMap((b, i) => Array.from({ length: 15 }, (_v, k) => ({ x: p[i][0] + ((b[0] - p[i][0]) * k) / 14, y: p[i][1] + ((b[1] - p[i][1]) * k) / 14 })));
+  const ring = (x: number, y: number): Pt[] => Array.from({ length: 40 }, (_v, i) => ({ x: x + 0.6 * Math.cos(-1.2 + (i / 39) * 6.3), y: y + 0.45 * Math.sin(-1.2 + (i / 39) * 6.3) }));
+  const arc = (x0: number, y0: number, x1: number, y1: number, high: number): Pt[] => Array.from({ length: 30 }, (_v, i) => ({ x: x0 + ((x1 - x0) * i) / 29, y: y0 + ((y1 - y0) * i) / 29 - high * Math.sin((Math.PI * i) / 29) }));
+  const dash = (x: number, y: number): Pt[] => line([x - 0.5, y + 0.3], [x + 0.5, y - 0.3]);
+  const printed = (id: number, x: number, y: number): Printed => ({ id, x, heads: [y], up: false, stem: { x: x - 0.55, tip: y + 3.5 }, base: 8, dots: 0 });
+  const of = (strokes: Pt[][], on: Printed[] = []) => readInk(strokes.map((points, id) => ({ id, points })), on);
+  const sure = (strokes: Pt[][], on: Printed[] = []) => {
+    const out = of(strokes, on);
+    expect([out.doubts, out.waiting]).toEqual([[], []]);
+    return out;
+  };
+  const cases: [string, Pt[][], string][] = [
+    ['a half note, its stem up at the left', [ring(2, 3), line([1.4, 3], [1.4, -0.3])], 'n2'],
+    ['a half note, its stem down at the right', [ring(2, 1), line([2.6, 1], [2.6, 4.3])], 'n2'],
+    ['a quarter note, its stem up at the left', [dash(2, 3), line([1.5, 3.2], [1.5, -0.2])], 'n4'],
+    ['a stem that stops half a space before its head', [ring(2, 3), line([3.1, 2.6], [3.1, -0.6])], 'n2'],
+    ['two quavers not painted, stems at the left', [ring(2, 3), ring(5, 2.5), line([1.4, 3], [1.4, -0.5]), line([4.4, 2.5], [4.4, -0.5]), line([1.3, -0.5], [4.5, -0.5])], 'n8 n8'],
+    ['a quaver not painted, with its flag', [ring(2, 1), line([1.4, 1], [1.4, 4.5]), line([1.4, 4.5], [2.4, 3.3])], 'n8'],
+  ];
+  for (const [name, strokes, want] of cases) it(name, () => expect(said(sure(strokes).items)).toBe(want));
+  it('three half notes on a stem at the left are a chord', () => {
+    const [chord] = sure([ring(2, 3), ring(2, 2), ring(2, 1), line([1.4, 3], [1.4, -1.5])]).items as ReadNote[];
+    expect([chord.base, chord.heads.length]).toEqual([2, 3]);
+  });
+  it('an x is a double sharp, two flats a double flat, and a sharp a space and a half too high is of the only note near', () => {
+    const note = [printed(1, 4.5, 1)];
+    const sign = (strokes: Pt[][]): unknown => (sure(strokes, note).items[0] as ReadNote).heads[0].sign;
+    const flat = (x: number): Pt[] => line([x, -1], [x, 1.5], [x + 0.7, 1.1], [x + 0.7, 0.7], [x, 0.7]);
+    expect(sign([line([2.2, 0.3], [3.2, 1.7]), line([3.2, 0.3], [2.2, 1.7])])).toBe('sharp2');
+    expect(sign([flat(2.6)])).toBe('flat');
+    expect(sign([line([2.5, -1.9], [2.5, 0.8]), line([3.1, -2], [3.1, 0.7]), line([2.1, -0.7], [3.6, -1]), line([2.1, 0.2], [3.6, -0.1])])).toBe('sharp');
+  });
+  it('an arc is a tie between two notes of a height in a row, and a slur between any others', () => {
+    const row = [printed(1, 2, 1), printed(2, 5, 1), printed(3, 8, 2), printed(4, 11, 1)];
+    const got = (stroke: Pt[]): unknown => sure([stroke], row).items.map((i) => (i.type === 'tie' || i.type === 'slur' ? [i.type, i.from.printed, i.to.printed] : i.type));
+    expect(got(arc(2, 0.3, 5, 0.3, 0.7))).toEqual([['tie', 1, 2]]);
+    expect(got(arc(5, 0.3, 8, 1.3, 0.8))).toEqual([['slur', 2, 3]]);
+    expect(got(arc(2, 1, 11, 1, 4.4))).toEqual([['slur', 1, 4]]);
+  });
+  it('says what each thing not finished lacks, one by one', () => {
+    const lacks = (strokes: Pt[][], on: Printed[] = []): unknown => of(strokes, on).waits.map((w) => [w.why, [...w.strokes].sort(), w.sign].filter((v) => v !== undefined));
+    expect(lacks([dash(2, 3)])).toEqual([['head', [0]]]);
+    expect(lacks([line([2, 3], [2, -0.3])])).toEqual([['stem', [0]]]);
+    expect(lacks([line([2.5, -0.4], [2.5, 2.3]), line([3.1, -0.5], [3.1, 2.2]), line([2.1, 0.8], [3.6, 0.5]), line([2.1, 1.7], [3.6, 1.4])])).toEqual([['sign', [0, 1, 2, 3], 'sharp']]);
+    expect(lacks([arc(2, 0.3, 6, 0.3, 1.2)])).toEqual([['arc', [0]]]);
+    // A note read well beside something that is not
+    const both = of([dash(2, 3), line([2.5, 3], [2.5, -0.3]), line([9, 3], [9, -0.3])]);
+    expect([said(both.items), both.waits]).toEqual(['n4', [{ strokes: [2], why: 'stem' }]]);
+  });
+  it('hurried people made by code: nearly all read, and hardly ever wrong', () => {
+    let [right, wrong, asked] = [0, 0, 0];
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const { truth, strokes, slurs } = scene(seed);
+      const { counts, ties, slurs: arcs } = check(truth, strokes, slurs);
+      for (const c of [...counts.values(), ties, arcs]) [right, wrong, asked] = [right + c.right, wrong + c.wrong, asked + c.asked];
+    }
+    expect(right / (right + wrong)).toBeGreaterThan(0.95);
+    expect(asked / (right + wrong + asked)).toBeLessThan(0.13);
   });
 });

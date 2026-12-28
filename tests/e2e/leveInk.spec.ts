@@ -834,8 +834,9 @@ test.describe('light version, the pen mode', () => {
     const top = (): Promise<number> => page.locator('#score').evaluate((desk) => desk.scrollTop);
     await pen.fingers([Array.from({ length: 12 }, (_v, i) => ({ x: box.x + 400, y: box.y + 500 - i * 12 }))]);
     await expect.poll(top).toBeGreaterThan(60);
-    await page.locator('#score').evaluate((desk) => desk.scrollTo(0, 0));
     await expect(async () => {
+      // (the page may still be gliding from the finger)
+      await page.locator('#score').evaluate((desk) => desk.scrollTo(0, 0));
       await pen.tap(box.x + 156, box.y + 186);
       await expect(page.locator('#status')).toContainText('Pauta 1 (Flauta)', { timeout: 1000 });
     }).toPass({ timeout: 10_000 });

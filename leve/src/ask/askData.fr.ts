@@ -89,7 +89,7 @@ b-sustenido@Monte la note d'un demi-ton.@dièse;mettre un dièse;dièse sur la n
 b-bemol@Baisse la note d'un demi-ton.@bémol;mettre un bémol
 b-pausa@Écrit un silence.@silence;pause;soupir;demi-soupir;mettre un silence
 b-ponto@Allonge la note de la moitié de sa valeur.@point d'augmentation;note pointée;noire pointée;point à côté de la note
-b-prolongar@Additionne deux notes identiques en une seule, plus longue.@liaison de durée;relier deux notes identiques;prolonger la note;tenir la note sur la mesure suivante;la note continue à sonner;son continu;continuer dans la mesure suivante
+b-prolongar@Additionne deux notes identiques en une seule, plus longue.@liaison;liaison de durée;relier deux notes identiques;prolonger la note;tenir la note sur la mesure suivante;la note continue à sonner;son continu;continuer dans la mesure suivante
 b-tocar@Joue la partition.@lecture;lire;jouer;écouter la partition;entendre;play;lancer la musique
 b-metronomo@Active le clic des temps pendant la lecture.@métronome;clic des temps;marquer la pulsation;battre la mesure;son des temps
 x-nuvem@Melodraft ne garde pas de partitions sur internet. Elles restent sur votre appareil.@enregistrer dans le cloud;cloud;google drive;enregistrer sur internet;sauvegarde en ligne;synchroniser;depuis un autre ordinateur;sur un autre ordinateur
@@ -132,7 +132,7 @@ g-trocar-vozes@Échange deux voix entre elles.@échanger les voix;échanger voix
 g-slash@Écrit des barres à la place des notes, pour improviser l'accompagnement ou marquer le rythme.@remplir avec des slashs;notation rythmique avec des barres;barres de rythme;slash;barres obliques
 g-enarmonia@Écrit la même note avec un autre nom : sol dièse ou la bémol.@enharmonie;enharmonique;changer un dièse en bémol;même note autre nom;changer un bémol en dièse;écrire avec des dièses;écrire avec des bémols
 resequence-rehearsal-marks@Refait l'ordre des repères : A, B, C.@remettre les repères dans l'ordre;ranger les lettres de répétition;renuméroter les repères
-b-desenhar@Vous dessinez les notes sur la portée, avec le stylet, le doigt ou la souris, et Melodraft les écrit. Touchez une note écrite pour lui appliquer les boutons et les palettes. C’est un essai : une note peut être fausse.@dessiner les notes;dessiner avec le stylet;écrire avec le stylet;écrire à la main;écrire les notes à la main;stylet;stylo de la tablette;apple pencil;s pen;écriture manuscrite;écriture à la main;gribouiller les notes;reconnaître ce que je dessine;à main levée
+b-desenhar@Vous dessinez notes, silences, altérations et liaisons sur la portée, avec le stylet, le doigt ou la souris, et Melodraft les écrit. Touchez une note écrite pour lui appliquer les boutons et les palettes. C’est un essai : une note peut être fausse.@dessiner les notes;dessiner une liaison;dessiner un dièse;dessiner un silence;dessiner avec le stylet;écrire avec le stylet;écrire à la main;écrire les notes à la main;stylet;stylo de la tablette;apple pencil;s pen;écriture manuscrite;écriture à la main;gribouiller les notes;reconnaître ce que je dessine;à main levée
 b-duracao@Choisit la figure de la note : ronde, blanche, noire, croche et les plus petites.@durée de la note;ronde;blanche;noire;croche;double croche;triple croche;quadruple croche;carrée;figure de note;valeur de la note
 b-bequadro@Annule le dièse ou le bémol de la note.@bécarre;mettre un bécarre;note naturelle;annuler le dièse;annuler le bémol;enlever le dièse
 b-dobrados@Monte ou baisse la note d'un ton entier.@double dièse;double bémol;deux dièses sur la note;deux bémols sur la note

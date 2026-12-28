@@ -28,7 +28,7 @@ add-dynamic@Dice si la nota suena fuerte o suave: p, mf, f, sfz. También en Pal
 instrument-change-text@Cambia el instrumento a mitad del pentagrama.@cambiar de instrumento a mitad;el músico cambia de instrumento;cambio de instrumento en la misma pauta
 part-text@Escribe el nombre de la parte en lo alto de la página.@nombre de la parte;nombre del instrumento arriba
 tempo@Escribe la velocidad de la música: Allegro, o negra igual a 120.@tempo;velocidad de la música;bpm;más rápido;más lento;acelerar la música;allegro;marca de metrónomo;negra igual a 120;tempo de la canción
-add-slur@Une notas distintas, tocadas en un soplo o en una sola arcada.@ligadura de expresión;ligadura de fraseo;ligar notas;arco encima de las notas;legato;frase;unir dos notas;curva sobre las notas
+add-slur@Une notas distintas, tocadas en un soplo o en una sola arcada.@ligadura;ligadura de expresión;ligadura de fraseo;ligar notas;arco encima de las notas;legato;frase;unir dos notas;curva sobre las notas
 add-hairpin@Pone el signo de tocar cada vez más fuerte.@crescendo;subir el volumen poco a poco;cada vez más fuerte;regulador;regulador que se abre;creciente;de suave a fuerte;de piano a forte
 add-hairpin-reverse@Pone el signo de tocar cada vez más suave.@diminuendo;decrescendo;bajar el volumen poco a poco;cada vez más suave;regulador que se cierra;decreciente;de fuerte a suave;de forte a piano
 add-8va@Dice que el pasaje suena una octava más arriba de lo escrito.@8va;octava alta;tocar una octava más arriba;octava arriba con línea
@@ -89,7 +89,7 @@ b-sustenido@Sube la nota medio tono.@sostenido;poner sostenido;numeral en la not
 b-bemol@Baja la nota medio tono.@bemol;poner bemol
 b-pausa@Escribe un silencio.@silencio;pausa;poner silencio
 b-ponto@Alarga la nota en la mitad de su valor.@puntillo;nota con puntillo;punto al lado de la nota;negra con puntillo
-b-prolongar@Suma dos notas iguales en una sola, más larga.@ligadura de prolongación;ligadura de unión;unir dos notas iguales;prolongar la nota;unir dos notas
+b-prolongar@Suma dos notas iguales en una sola, más larga.@ligadura;ligadura de prolongación;ligadura de unión;unir dos notas iguales;prolongar la nota;unir dos notas
 b-tocar@Toca la partitura.@reproducir;tocar;escuchar la partitura;oír;play;dar play
 b-metronomo@Activa el clic del tiempo mientras suena.@metrónomo;clic del tiempo;marcar el pulso;escuchar el pulso
 x-nuvem@Melodraft no guarda partituras en internet. Se quedan en tu dispositivo.@guardar en la nube;nube;google drive;guardar en internet;copia de seguridad en línea;sincronizar
@@ -132,7 +132,7 @@ g-trocar-vozes@Intercambia dos voces entre sí.@intercambiar voces;cambiar voz 1
 g-slash@Escribe barras en lugar de notas, para improvisar el acompañamiento o marcar el ritmo.@rellenar con barras;notación rítmica con barras;barras de ritmo;slash
 g-enarmonia@Escribe la misma nota con otro nombre: sol sostenido o la bemol.@enarmonía;enarmónico;notación enarmónica;cambiar sostenido por bemol;misma nota otro nombre;cambiar bemol por sostenido;escribir con sostenidos;escribir con bemoles
 resequence-rehearsal-marks@Rehace el orden de las guías de ensayo: A, B, C.@reordenar las guías de ensayo;ordenar las letras de ensayo;renumerar guías
-b-desenhar@Dibujas las notas en el pentagrama, con el lápiz, el dedo o el ratón, y Melodraft las escribe. Toca una nota escrita para usar en ella los botones y las paletas. Está en prueba y puede equivocarse en alguna nota.@dibujar las notas;dibujar con el lápiz;escribir con el lápiz;escribir a mano;escribir notas a mano;lápiz óptico;lápiz de la tableta;apple pencil;s pen;escritura a mano;caligrafía;garabatear las notas;reconocer lo que dibujo;a mano alzada
+b-desenhar@Dibujas notas, silencios, alteraciones y ligaduras en el pentagrama, con el lápiz, el dedo o el ratón, y Melodraft los escribe. Toca una nota escrita para usar en ella los botones y las paletas. Está en prueba y puede equivocarse en alguna nota.@dibujar las notas;dibujar una ligadura;dibujar un sostenido;dibujar un silencio;dibujar con el lápiz;escribir con el lápiz;escribir a mano;escribir notas a mano;lápiz óptico;lápiz de la tableta;apple pencil;s pen;escritura a mano;caligrafía;garabatear las notas;reconocer lo que dibujo;a mano alzada
 b-duracao@Elige la figura de la nota: redonda, blanca, negra, corchea y las menores.@duración de la nota;redonda;blanca;negra;corchea;semicorchea;fusa;semifusa;cuadrada;figura de la nota;valor de la nota
 b-bequadro@Anula el sostenido o el bemol de la nota.@becuadro;poner becuadro;nota natural;anular el sostenido;anular el bemol;quitar el sostenido
 b-dobrados@Sube o baja la nota un tono entero.@doble sostenido;doble bemol;dos sostenidos;dos bemoles

@@ -20,11 +20,11 @@ for (let i = 0; i < (many || 400); i += 1) {
   const truth = hurried?.truth ?? measure(seed);
   const strokes = hurried?.strokes ?? (separate ? writeApart(apart(seed), truth) : write(hand(seed), truth));
   const start = performance.now();
-  const result = check(truth, strokes);
+  const result = check(truth, strokes, hurried?.slurs);
   took = Math.max(took, performance.now() - start);
   if (result.errors.length) bad.push(seed);
   for (const e of result.errors) errors.set(e.replace(/-?\d+(\.\d)?(?=[,\]a-z])/g, (m, _d, at) => (e[at - 1] === 'n' || e[at - 1] === 'r' ? m : 'y')), (errors.get(e) ?? 0) + 1);
-  for (const [name, c] of [...result.counts, ['tie', result.ties] as const]) {
+  for (const [name, c] of [...result.counts, ['tie', result.ties] as const, ['slur', result.slurs] as const]) {
     const t = total.get(name) ?? { right: 0, wrong: 0, asked: 0 };
     total.set(name, { right: t.right + c.right, wrong: t.wrong + c.wrong, asked: t.asked + c.asked });
   }

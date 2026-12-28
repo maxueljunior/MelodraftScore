@@ -44,6 +44,11 @@ describe('the search\'s catalog', () => {
 
 describe('the dictionary alone', () => {
   const first = (text: string) => words.search(text).found[0]?.id;
+  it('a slur asked by its name alone is the slur, with the tie beside it, and Draw only when drawing is asked for', () => {
+    const said = words.search('ligadura');
+    expect([said.found[0].id, said.others?.[0]?.id]).toEqual(['add-slur', 'b-prolongar']);
+    expect(first('desenhar uma ligadura')).toBe('b-desenhar');
+  });
   it('finds a function by its name, by another word and with a typing mistake', () => {
     expect(first('digitação')).toBe('fingering-text');
     expect(first('numero dos dedos')).toBe('fingering-text');

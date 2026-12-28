@@ -14,7 +14,7 @@ export interface TNote {
   base: 1 | 2 | 4 | 8 | 16 | 32;
   dots: 0 | 1;
   /** The accidental of each head */
-  acc?: (Acc | undefined)[];
+  acc?: (Acc | 'sharp2' | undefined)[];
   /** The notes with the same number are under one beam */
   beam?: number;
   /** Tied to the next note */
@@ -295,7 +295,7 @@ export function write(h: Hand, truth: Truth[]): Pt[][] {
     for (const g of group) {
       g.heads.forEach((y, k) => {
         const acc = g.acc?.[k];
-        if (acc) accidental(h, acc, g.x - 1.5, y).forEach((s) => put(s));
+        if (acc && acc !== 'sharp2') accidental(h, acc, g.x - 1.5, y).forEach((s) => put(s));
         if (g.dots) dot(g.x + between(h.r, 1.1, 1.4), y);
       });
       if (g.tie) {
