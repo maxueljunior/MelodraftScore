@@ -173,4 +173,34 @@ Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as par
 
 ## Andamento
 
-Nada feito ainda. A cada etapa, anotar aqui em uma ou duas linhas: o que ficou pronto, os números medidos e as decisões tomadas.
+**As oito etapas estão feitas (2026-12-28), no branch `claude/modest-ptolemy-hmapdg`, e a demo está em https://teste.notavia.pages.dev** (prévia `teste` do Pages, publicação `5333c6bd`). Nada foi ao `main` nem à produção.
+
+1. **Preparar.** Testes de antes: unitários, 1707 passam. Em `leve.spec.ts` já falhavam neste ambiente 3619, 5478, 17458 e 17557 (computador, tablet e celular), e 31 dos 44 do Converter.
+2. **O caminho.** Escrever, ler o lugar de cada nota e copiar funcionam com os comandos que o motor já tinha: **nenhuma mudança em C++**.
+3. **A tinta** (`leve/src/ink/inkInput.ts`, `inkLayer.ts`). A caneta desenha, o dedo move e dá zoom, a palma é ignorada com a caneta na tela.
+4. **O leitor.** Com traços gerados por código, de "mãos" que ele não viu no ajuste, rodado uma vez só: 1.000 compassos, 8.320 sinais; **certo em 99,8% do que converte, pergunta em 1,7%, 16 errados**; o compasso mais lento, 364 ms. O mais fraco: acordes (447 certos, 28 perguntas, 9 errados) e fusas soltas (430, 9, 3). O mesmo autor escreveu as mãos do ajuste e as da prova: **com letra de gente o número deve ser menor**.
+5. **Lugar, escrita, altura e laço.** `node tests/ink/check-ink.mjs height`: 1.519 lugares, a mesma nota desenhada, arrastada ou clicada. 100 traços ao lado de notas não moveram nenhuma, e 100 arrastos não deixaram tinta. Os dois jeitos de converter dão o mesmo arquivo, e desfazer devolve o de antes.
+6. **A tela.** Barra embaixo, e "Clicar | Desenhar" na barra de notas. Conferida em claro e escuro, em cinco tamanhos e nas sete línguas. `check` do 21st.dev e `detect` da impeccable: nada a corrigir.
+7. **A busca.** "Desenhar com a caneta" é uma função dela, com frases nas sete línguas e "Usar agora".
+8. **Publicar.** Os 14 testes da caneta passam no Chromium contra o endereço publicado. No WebKit (WebKitGTK 2.52, no Linux; não é um iPad), um compasso de 6 notas entrou certo, sem erro. Os 1.064 arquivos no ar foram conferidos com os enviados, menos os 11 modelos do homr. O GitHub passou inteiro (execução 52277558114). A produção continua a de antes (`e38660a5`).
+
+**Peso da primeira tela** (HTML, CSS e JavaScript, com gzip): de 164,1 para 165,8 mil bytes (+1,7; o limite era +3). O modo Desenhar tem mais 41,7 mil, baixados só quando alguém o liga.
+
+**Decisões tomadas**
+
+- Desenhar passa para a visualização contínua, e isso marca a partitura como alterada, como já acontecia ao trocar a visualização.
+- Só a voz 1. O lado da haste desenhada não conta: quem decide é a gravura.
+- A partitura não ganha compassos sozinha no fim.
+- Desfazer uma conversão tira as notas e não traz a tinta de volta.
+- A folha de escrita pode ficar por cima do compasso escrito seguinte.
+- Começa na pauta de cima, no primeiro compasso com lugar.
+- No celular, Desenhar fica junto do lápis e em Adicionar > Notas.
+- Enquanto um texto é editado, "Clicar | Desenhar" sai: a barra de texto precisa da linha inteira no tablet.
+- As pausas escritas à mão não são lembradas depois de recarregar a página: só contam como pausas comuns.
+
+**Falta, antes de ir ao `main`**
+
+- Testar com caneta e letra de verdade, no iPad e no Android, e medir de novo com esses traços.
+- Ensinar a função aos modelos da busca (`NOT_TAUGHT` em `tests/unit/leveAsk.test.ts`): hoje quem a acha é o dicionário. Em português, uma das frases medidas deixou de mostrar o MIDI.
+
+**Os testes:** `tests/e2e/leveInk.spec.ts` (`INK_URL=<endereço>` testa um site publicado; `INK_VIDEO=<pasta>` grava as imagens do teste de referência), `tests/unit/leveInk.test.ts` e `tests/ink/`.

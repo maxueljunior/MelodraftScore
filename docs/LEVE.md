@@ -71,7 +71,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L48d. A busca no ar [Opus]**: já está no `main`, sem publicar: **vai ao ar com a próxima publicação** (o próximo push no `main` a leva). Depois dele, conferir no site e contar a novidade no L46 (registro, L48).
+- [ ] **L48d. A busca no ar [Opus]**: já está no `main`: **vai ao ar no próximo push nele**. Depois, conferir no site e contar a novidade no L46 (registro, L48).
+- [ ] **L49. Desenhar com a caneta (com o usuário)**: demo no teste, fora do `main`. Falta caneta de verdade (`docs/CANETA.md`).
 - [ ] **L23k7. A barra do piano tocado por gente [Opus, xhigh]**: fora do lugar em 7 de 10. A prova está separada e ninguém a ouviu: `p6_mn_piano` e `p6_piano` (registro, L23k6).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.

@@ -1,6 +1,6 @@
 // The pen mode (docs/CANETA.md; leve/src/ink/) in the built page: strokes drawn with trusted pen, finger and mouse events
 // become the score expected, and each step undoes. The strokes are made by code (tests/ink/hands.ts), not by a hand.
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
@@ -30,11 +30,13 @@ const beamed = (x: number, step: number, notes: [number, Base, (0 | 1)?][]): Tru
 
 test.describe('light version, the pen mode', () => {
   test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
-  let app: PreviewServer;
+  let app: PreviewServer | undefined;
   let url = '';
   let browser: Browser;
   test.beforeAll(async ({ browser: own }) => {
     browser = own;
+    // (INK_URL=<address>: the app published there)
+    if (process.env.INK_URL) return void (url = process.env.INK_URL);
     app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4178, strictPort: false, open: false } });
     url = app.resolvedUrls!.local[0];
   });
@@ -56,6 +58,8 @@ test.describe('light version, the pen mode', () => {
       if (message.type() === 'error' && /^(pen|draw):/.test(message.text())) errors.push(message.text());
     });
     await page.goto(url);
+    // (over the internet the page is there before its scripts, and a file given then is given to no one)
+    if (process.env.INK_URL) await page.waitForLoadState('networkidle');
     await page.locator('#file').setInputFiles({ name: 'estudo.musicxml', mimeType: 'application/octet-stream', buffer: score });
     await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
     await expect(page.locator('#play')).toBeEnabled();
@@ -97,8 +101,17 @@ test.describe('light version, the pen mode', () => {
   test('the reference video: two measures written, corrected and copied with the pen, each step undone', async () => {
     const video = process.env.INK_VIDEO;
     if (video) mkdirSync(video, { recursive: true });
-    const { page, pen, errors } = await start(blank(), video ? { recordVideo: { dir: video, size: { width: 1180, height: 820 } } } : {});
-    if (video) pen.pace = 9;
+    const { page, pen, errors } = await start(blank());
+    // (INK_VIDEO=<folder>: at a hand's pace, each picture the browser draws in a file named by its time)
+    if (video) {
+      pen.pace = 9;
+      const cdp = await page.context().newCDPSession(page);
+      cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+        writeFileSync(`${video}/${metadata.timestamp!.toFixed(3)}.jpg`, Buffer.from(data, 'base64'));
+        void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+      });
+      await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90 });
+    }
     const pause = (ms: number): Promise<void> => (video ? page.waitForTimeout(ms) : Promise.resolve());
     const h = hand(3);
     const steps: string[][] = [music(await mscxOf(page))];
