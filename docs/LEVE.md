@@ -72,7 +72,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L35b. Os textos da pauta e a digitação do violão [Opus]**: não saem (três relatos; registro, L44).
-- [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: **antes do L40g (usuário, 2026-12-28)**. Se a clave não diz qual pauta falta no sistema, tudo toca em fila (um PDF de usuário: 241 compassos viram 528); e a parte que só aparece depois da 1ª página some (registro, L32, L43c, L44 e "O concerto de 2026-12-28").
+- [ ] **L32b. Pautas escondidas que viram uma parte só [Opus, high]**: **antes do L40g (usuário, 2026-12-28)**. Se a clave não diz qual pauta falta no sistema, tudo toca em fila (um PDF de usuário: 240 compassos viram 528); e a parte que só aparece depois da 1ª página some (registro, L32, L43c, L44 e "O concerto de 2026-12-28").
 - [ ] **L50. O resto do mesmo PDF [Opus, high]**: **antes do L40g**. Um staccato falso em cada nota, "Violin Solo" que sai "Voice" e o Allegro que sai Moderato (registro, "O concerto de 2026-12-28").
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
 - [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L49 (com o L42c), e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
