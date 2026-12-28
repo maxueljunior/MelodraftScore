@@ -174,7 +174,7 @@ Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as par
 
 ## Andamento
 
-**As oito etapas estão feitas (2026-12-28), no branch `claude/modest-ptolemy-hmapdg`, e a demo está em https://teste.notavia.pages.dev** (prévia `teste` do Pages, publicação `5333c6bd`). Nada foi ao `main` nem à produção.
+**As oito etapas estão feitas (2026-12-28), no branch `claude/modest-ptolemy-hmapdg`, e a demo está em https://teste.notavia.pages.dev** (prévia `teste` do Pages, publicação `fd901489`). Nada foi ao `main` nem à produção.
 
 1. **Preparar.** Testes de antes: unitários, 1707 passam. Em `leve.spec.ts` já falhavam neste ambiente 3619, 5478, 17458 e 17557 (computador, tablet e celular), e 31 dos 44 do Converter.
 2. **O caminho.** Escrever, ler o lugar de cada nota e copiar funcionam com os comandos que o motor já tinha: **nenhuma mudança em C++**.
