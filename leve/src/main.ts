@@ -3793,6 +3793,7 @@ async function turnInk(): Promise<void> {
     app,
     run,
     selected: () => !!selectionShown && !selectionShown.none,
+    ranged: () => !!selectionShown?.range,
     copy: () => clip('action://notation/copy') as Promise<string | null>,
     paste: async (copied) => !!(await clip(PASTE, copied)),
     sound: (pitch) => {

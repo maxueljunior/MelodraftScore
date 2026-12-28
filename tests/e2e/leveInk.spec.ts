@@ -504,22 +504,36 @@ test.describe('light version, the pen mode', () => {
     await press('add-tenuto');
     expect(await signs(page)).toEqual(['67', '70 Sharp Staccato', '71', '71 Tenuto']);
     // The loop's notes, all at once
-    const [first, , third] = await pen.notes();
-    const [cx, cy, rx] = [(first.x + third.x) / 2, (first.y + third.y) / 2, (third.x - first.x) / 2 + 1.5 * first.sp];
-    await pen.stroke(Array.from({ length: 50 }, (_v, i) => ({ x: cx + rx * Math.cos((i / 49) * 6.4), y: cy + 3 * first.sp * Math.sin((i / 49) * 6.4) })));
-    await pen.quiet();
+    const loop = async (): Promise<void> => {
+      const [first, , third] = await pen.notes();
+      const [cx, cy, rx] = [(first.x + third.x) / 2, (first.y + third.y) / 2, (third.x - first.x) / 2 + 1.5 * first.sp];
+      await pen.stroke(Array.from({ length: 50 }, (_v, i) => ({ x: cx + rx * Math.cos((i / 49) * 6.4), y: cy + 3 * first.sp * Math.sin((i / 49) * 6.4) })));
+      await pen.quiet();
+    };
+    await loop();
     expect((await pen.state())!.picked).toBe(3);
     await press('add-sforzato');
     expect(await signs(page)).toEqual(['67 Accent', '70 Accent Sharp Staccato', '71 Accent', '71 Tenuto']);
     expect((await pen.state())!.picked).toBe(3);
     await page.screenshot({ path: test.info().outputPath('loop.png') });
+    // One of them touched is selected alone
+    await touch(1);
+    expect((await pen.state())!.picked).toBe(0);
+    await press('add-staccato');
+    expect(await signs(page)).toEqual(['67 Accent', '70 Accent Sharp', '71 Accent', '71 Tenuto']);
     // A palette
-    await page.keyboard.press('Escape');
     await touch(0);
     await page.locator('#panel').getByText('Dinâmicas', { exact: true }).first().click();
     await page.locator('#panel').getByRole('option', { name: /mezzo-?\s?forte|^mf$/i }).first().click();
     await expect.poll(async () => (await signs(page))[0]).toBe('dynamic');
     await expect(page.locator('.ink-bar')).toBeVisible();
+    // (on the loop's notes, the dynamic is what is selected then: the loop's frame goes)
+    await loop();
+    expect((await pen.state())!.picked).toBe(3);
+    await page.locator('#panel').getByRole('option', { name: /mezzo-?\s?forte|^mf$/i }).first().click();
+    await expect.poll(async () => (await pen.state())!.picked).toBe(0);
+    await expect(page.locator('.ink-pick')).toBeHidden();
+    await pen.quiet();
     // Writing goes on, and lets go of the note
     await pen.write(await pen.paper(), write(hand(3), [n(3, 3, 4)]));
     await expect.poll(async () => (await pen.state())!.ink).toBe(0);

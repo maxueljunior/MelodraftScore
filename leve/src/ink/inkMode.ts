@@ -22,8 +22,9 @@ export interface InkHost {
   /** A script of the plugins' interface run in the score shown, in turn with the other actions; null when it can't be.
    *  With `show`, the app shows what the script left selected. */
   run(source: string, show?: boolean): Promise<unknown>;
-  /** Whether the app shows something selected */
+  /** Whether the app shows something selected, and whether it is a range, as the loop's notes are */
   selected(): boolean;
+  ranged(): boolean;
   /** The engine's Copy, which the system's clipboard does not see, and its Paste */
   copy(): Promise<string | null>;
   paste(clip: string): Promise<boolean>;
@@ -324,7 +325,9 @@ export class InkMode {
         const papers = this.papers;
         if (!(await this.refresh())) return;
         this.shift(before, papers, []);
-        if (this.picked) this.picked = span(this.cells, this.picked.staff, this.picked.from, this.picked.to);
+        // (a dynamic put on the loop's notes is what is selected then, and the loop ends)
+        if (this.picked) this.picked = this.host.ranged() ? span(this.cells, this.picked.staff, this.picked.from, this.picked.to) : null;
+        this.drawPicked();
         this.home();
         this.advance();
         this.draw();
@@ -624,7 +627,10 @@ export class InkMode {
       }
     } else if (drag) {
       this.drag = null;
+      const hit = !drag.by && tap ? headAt(this.cells.filter((c) => c.page === live.page), points[0].x, points[0].y, stroke.touch ? 0.3 : 0) : null;
       if (drag.by && this.picked) void this.moveNotes(this.picked.notes, drag.by);
+      // (one of the loop's notes touched: that one alone)
+      else if (hit) this.pickOne(hit);
     } else if (stroke.tool === 'eraser') {
       this.rub(live.page, points, 0.35 * sp);
     } else if (stroke.tool === 'lasso') {
@@ -684,9 +690,7 @@ export class InkMode {
     // (a finger that writes: its touch on a head is the pen's, which take() saw at once)
     const hit = touch ? headAt(this.cells.filter((c) => c.page === page), p.x, p.y, 0.3) : null;
     if (hit && !this.covered(hit)) {
-      this.clearPicked();
-      this.host.sound(hit.note.pitch);
-      this.select(this.at(hit));
+      this.pickOne(hit);
       return true;
     }
     const nearInk = this.ink.some((d) => d.page === page && d.points.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 2 * sp));
@@ -991,6 +995,11 @@ export class InkMode {
       await this.host.run('from' in what ? SELECT_RANGE(what.staff, what.from, what.to) : SELECT_NOTE(what), true);
     });
   }
+  private pickOne(hit: HeadHit): void {
+    this.clearPicked();
+    this.host.sound(hit.note.pitch);
+    this.select(this.at(hit));
+  }
   private unselect(): void {
     if (!this.marked && !this.host.selected()) return;
     this.marked = false;
@@ -1011,11 +1020,8 @@ export class InkMode {
     const cell = at && this.cellAt(at.page, at.x, at.y);
     if (!at || !cell || cell.no) return;
     const hit = headAt(this.cells.filter((c) => c.page === at.page), at.x, at.y, Math.min(0.9, (14 * this.host.view.pixelUnits) / cell.sp));
-    if (hit && !this.covered(hit)) {
-      this.clearPicked();
-      this.host.sound(hit.note.pitch);
-      this.select(this.at(hit));
-    } else if (!this.picked) this.unselect();
+    if (hit && !this.covered(hit)) this.pickOne(hit);
+    else if (!this.picked) this.unselect();
   }
 
   private at({ cell, el, note }: HeadHit): { staff: number; tick: number; voice: number; line: number } {
