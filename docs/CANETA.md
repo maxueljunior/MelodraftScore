@@ -270,6 +270,7 @@ Os números de cima são de letra **simulada por código**, e enganavam: o conju
 - **O que o HOMUS não prova:** são símbolos soltos, sem compasso cheio em volta, sem ligadura, barra nem acorde; os acidentes vieram sem a nota ao lado (a medida põe uma); e não há o tempo entre os traços.
 - **Licença:** o conjunto não declara nenhuma. Os desenhos ficam fora do repositório e do app; só a ferramenta que mede está aqui: `node tests/ink/run.mjs homus <pasta>/HOMUS [--apart]`.
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+- Publicado em `teste` (`06c5ba80`); produção intacta (`e38660a5`).
 
 **Falta, antes de ir ao `main`**
 
