@@ -124,7 +124,28 @@ export function shapeOf(stroke: number, pts: Pt[]): Shape {
   };
 }
 
-export const shape = (stroke: number, points: Pt[]): Shape => shapeOf(stroke, smooth(resample(points)));
+/** Without the ticks at its ends: the pen touches the glass before the hand sets off, and turns back as it leaves. */
+function trim(pts: Pt[]): Pt[] {
+  const cut = (path: Pt[]): Pt[] => {
+    let length = 0;
+    for (let i = 1; i < path.length; i += 1) length += dist(path[i - 1], path[i]);
+    // Where the first bit ends: the sharpest turn near the start
+    let [at, most, run] = [0, 1.2, 0];
+    for (let i = 1; i < path.length - 3 && run < Math.min(0.35, 0.15 * length); i += 1) {
+      run += dist(path[i - 1], path[i]);
+      const [a, b, c] = [path[Math.max(0, i - 3)], path[i], path[Math.min(path.length - 1, i + 4)]];
+      const turn = Math.abs(Math.atan2((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)));
+      if (turn > most) [at, most] = [i, turn];
+    }
+    return at ? path.slice(at) : path;
+  };
+  if (pts.length < 10) return pts;
+  // (a head drawn around has no ticks)
+  const [w, h] = [Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))];
+  if (Math.max(w, h) < 2 && pts.length * 0.12 > 1.6 * (w + h)) return pts;
+  return cut(cut(pts).reverse()).reverse();
+}
+export const shape = (stroke: number, points: Pt[]): Shape => shapeOf(stroke, trim(smooth(resample(points))));
 
 /** The corners of a path (Douglas and Peucker): the indices of the points kept. */
 export function corners(pts: Pt[], within = 0.2): number[] {

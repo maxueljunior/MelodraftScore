@@ -188,6 +188,32 @@ describe('the pen: people who only want the notes in the score', () => {
     const both = of([dash(2, 3), line([2.5, 3], [2.5, -0.3]), line([9, 3], [9, -0.3])]);
     expect([said(both.items), both.waits]).toEqual(['n4', [{ strokes: [2], why: 'stem' }]]);
   });
+  // The ways of drawing seen in the handwriting of real musicians (HOMUS), drawn anew here: none of their drawings is kept
+  const blob = (x: number, y: number): Pt[] => Array.from({ length: 30 }, (_v, i) => ({ x: x + 0.2 * Math.cos((i / 29) * 8), y: y + 0.2 * Math.sin((i / 29) * 8) }));
+  const turn = (x: number, y: number, w: number, h: number, a: number, z: number): Pt[] => Array.from({ length: 30 }, (_v, i) => ({ x: x + w * Math.cos(a + ((z - a) * i) / 29), y: y + h * Math.sin(a + ((z - a) * i) / 29) }));
+  const real: [string, Pt[][], string][] = [
+    ['a quarter rest in a stroke', [line([2, 0], [2.7, 0.9], [2.1, 1.6], [2.9, 2.6], [2.2, 2.5], [2.1, 3], [2.5, 3.5])], 'r4'],
+    ['a quarter rest in two strokes', [line([2, 0.2], [2.8, 1.1], [2.1, 1.9], [3, 2.8]), turn(2.6, 3.1, 0.55, 0.45, -0.9, -4.6)], 'r4'],
+    ['a quarter rest like a lightning', [line([2.6, 0], [2.1, 1.4], [2.9, 1.7], [2.3, 3.4])], 'r4'],
+    ['an eighth rest like a seven', [line([2, 1], [3, 1], [2.4, 3.1])], 'r8'],
+    ['an eighth rest with its dot painted', [blob(2.2, 1), line([2.3, 1.2], [3.2, 0.8], [2.5, 3.1])], 'r8'],
+    ['a sixteenth rest with its dots painted', [blob(2.2, 1), blob(1.9, 2.1), line([2.3, 1.2], [3.3, 0.8], [2.4, 4]), line([2, 2.3], [2.9, 1.9])], 'r16'],
+    ['a thirty-second rest with its dots painted', [blob(2.2, 0), blob(1.9, 1.1), blob(1.6, 2.1), line([2.3, 0.2], [3.4, -0.2], [2.3, 4]), line([2, 1.3], [3, 0.9]), line([1.7, 2.3], [2.7, 1.9])], 'r32'],
+    ['a thirty-second rest, its line first', [line([3.4, 0], [2.4, 4]), line([2.1, 0.1], [2.4, 0.4], [3.3, 0]), line([1.8, 1.2], [2.1, 1.5], [3.1, 1.1]), line([1.6, 2.3], [1.9, 2.6], [2.8, 2.2])], 'r32'],
+    ['a quarter note scribbled in a stroke', [line([2, 3.2], [2.9, 2.9], [2.1, 3.3], [2.95, 3], [2.15, 3.4], [3, 3.1], [3, -0.3])], 'n4'],
+    ['a half note whose head does not close', [turn(2, 3, 0.6, 0.45, 0.5, 5.9), line([2.6, 2.8], [2.6, -0.3])], 'n2'],
+  ];
+  for (const [name, strokes, want] of real) it(name, () => expect(said(sure(strokes).items)).toBe(want));
+  it('a natural and a double sharp drawn in a stroke', () => {
+    const note = [printed(1, 4.4, 1)];
+    const sign = (strokes: Pt[][]): unknown => {
+      const out = readInk(strokes.map((points, id) => ({ id, points })), note, true);
+      expect([out.items.length, out.doubts, out.waiting]).toEqual([1, [], []]);
+      return (out.items[0] as ReadNote).heads[0].sign;
+    };
+    expect(sign([line([2, -0.8], [2, 1.5], [2.8, 1.3], [2.8, 0.3], [2, 0.5], [2.8, 0.3], [2.8, 2.5])])).toBe('natural');
+    expect(sign([line([2, 0.5], [3, 1.5], [3, 0.5], [2, 1.5])])).toBe('sharp2');
+  });
   it('hurried people made by code: nearly all read, and hardly ever wrong', () => {
     let [right, wrong, asked] = [0, 0, 0];
     for (let seed = 1; seed <= 60; seed += 1) {

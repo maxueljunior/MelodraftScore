@@ -429,8 +429,11 @@ test.describe('light version, the pen mode', () => {
 
   test('what is in doubt is asked by the ink, and the notes chosen are doubled and erased from their bar', async () => {
     const { page, pen, errors } = await start(blank(6));
-    // (hands whose flat half note the reader does not tell from a quarter note)
-    const strokes = write(hand(44), [n(4, 2.5, 2, { acc: ['flat'] })]);
+    // (a head gone around almost twice, winding in: as much a half note as a quarter note painted in a hurry)
+    const wound = Array.from({ length: 50 }, (_v, i) => ({ x: 4 + 0.62 * (1 - i / 98) * Math.cos((i / 49) * 11.3), y: 2.5 + 0.45 * (1 - i / 98) * Math.sin((i / 49) * 11.3) }));
+    const stem = Array.from({ length: 30 }, (_v, i) => ({ x: 4.6, y: 2.45 - (3.2 * i) / 29 }));
+    const flat = write(hand(44), [n(4, 2.5, 2, { acc: ['flat'] })]).filter((s) => s.every((q) => q.x < 3.35));
+    const strokes = [wound, stem, ...flat];
     await page.locator('.ink-how .b').nth(1).click();
     await pen.write(await pen.paper(), strokes);
     await page.locator('.ink-convert').click();

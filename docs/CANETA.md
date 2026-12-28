@@ -239,9 +239,41 @@ O mesmo exame passou por todos os símbolos (`tests/ink/wild.ts`: cada um torto,
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
 - Publicado em `teste` (`ffa0a1ce`); produção intacta (`e38660a5`).
 
+**Letra de músicos de verdade (2026-12-28)**
+
+Os números de cima são de letra **simulada por código**, e enganavam: o conjunto HOMUS (100 músicos, 15.200 símbolos desenhados à mão numa tela; github.com/apacha/homus) mostrou que o leitor publicado acertava 56,3% dos desenhos de gente, e não 97,5%. Os músicos de número ímpar serviram para corrigir; os pares ficaram sem ser olhados e foram medidos **uma vez só**, com o leitor já pronto (4.200 desenhos):
+
+| Símbolo | Certo, antes | Certo, agora | Pergunta ou espera | Errado |
+|---|---|---|---|---|
+| ♯ | 83,0% | 91,5% | 4,0% | 4,5% |
+| ♭ | 76,9% | 91,0% | 3,0% | 6,0% |
+| ♮ | 38,5% | 84,0% | 11,5% | 4,5% |
+| dobrado ♯ | 54,0% | 92,0% | 8,0% | 0,0% |
+| ponto | 74,0% | 92,5% | 6,0% | 1,5% |
+| semibreve | 90,0% | 94,5% | 4,5% | 1,0% |
+| mínima | 71,5% | 92,8% | 2,5% | 4,8% |
+| semínima | 66,3% | 92,8% | 4,7% | 2,5% |
+| colcheia | 57,3% | 93,5% | 4,3% | 2,3% |
+| semicolcheia | 50,9% | 90,3% | 7,2% | 2,5% |
+| fusa | 47,9% | 83,7% | 11,3% | 5,0% |
+| pausa de semibreve ou mínima | 52,5% | 91,0% | 6,5% | 2,5% |
+| pausa de semínima | 28,5% | 80,0% | 15,5% | 4,5% |
+| pausa de colcheia | 38,5% | 87,5% | 8,0% | 4,5% |
+| pausa de semicolcheia | 30,5% | 82,0% | 11,0% | 7,0% |
+| pausa de fusa | 28,5% | 79,0% | 18,0% | 3,0% |
+| **todos** | **56,3%** | **89,1%** | **7,4%** | **3,5%** |
+
+- Do que o app converte, 96,2% está certo (antes, 92,6%). Nos músicos do ajuste o acerto é 89,3%: não decorou os desenhos.
+- **O que mudou:** depois da leitura traço a traço, uma **segunda leitura** (`leve/src/ink/inkSingle.ts`) olha o símbolo inteiro, compara o quanto ele se parece com cada um e só escreve quando um deles é bem mais parecido. As pontinhas que a caneta deixa ao pousar e ao sair são cortadas (`trim`, em `inkShapes.ts`). Quando não dá para decidir, a pergunta traz respostas mais vezes.
+- **O custo, nos simulados que não entraram no ajuste:** gente com pressa em compassos cheios, 97,5% → 96,9% do que converte; mãos caprichadas, 99,7% → 99,5%; cada símbolo sozinho e torto, 97,7% → 98,6%.
+- **O mais fraco:** pausas de fusa (79%), semínima (80%) e semicolcheia (82%), fusa (84%) e ♮ (84%).
+- **O que o HOMUS não prova:** são símbolos soltos, sem compasso cheio em volta, sem ligadura, barra nem acorde; os acidentes vieram sem a nota ao lado (a medida põe uma); e não há o tempo entre os traços.
+- **Licença:** o conjunto não declara nenhuma. Os desenhos ficam fora do repositório e do app; só a ferramenta que mede está aqui: `node tests/ink/run.mjs homus <pasta>/HOMUS [--apart]`.
+- **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+
 **Falta, antes de ir ao `main`**
 
-- Testar com caneta e letra de verdade, no iPad e no Android, e medir de novo com esses traços.
+- Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços (o HOMUS só tem símbolos soltos).
 - Ensinar a função aos modelos da busca (`NOT_TAUGHT` em `tests/unit/leveAsk.test.ts`): hoje quem a acha é o dicionário. Em português, uma das frases medidas deixou de mostrar o MIDI.
 
 **Os testes:** `tests/e2e/leveInk.spec.ts` (`INK_URL=<endereço>` testa um site publicado; `INK_VIDEO=<pasta>` grava as imagens do teste de referência), `tests/unit/leveInk.test.ts` e `tests/ink/`.
