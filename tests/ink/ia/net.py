@@ -50,10 +50,11 @@ class Layer(nn.Module):
         a=a.masked_fill(~mask[:,None,None],-1e4).softmax(-1)
         x=x+s.dr(s.o((a@v).transpose(1,2).reshape(B,K,D)))
         return x+s.dr(s.f(s.n2(x)))
+E=48   # how much of each stroke the pairs are told with
 class Net(nn.Module):
     def __init__(s,d=128,h=8,n=4):
         super().__init__(); s.i=nn.Sequential(nn.Linear(NF,2*d),nn.GELU(),nn.Dropout(0.1),nn.Linear(2*d,d)); s.l=nn.ModuleList([Layer(d,h) for _ in range(n)]); s.n=nn.LayerNorm(d)
-        s.role=nn.Linear(d,len(ROLES)); s.h=nn.Linear(d,3); s.a=nn.Linear(d,64); s.p=nn.Sequential(nn.Linear(64*2+NP,128),nn.GELU(),nn.Linear(128,64),nn.GELU(),nn.Linear(64,2))
+        s.role=nn.Linear(d,len(ROLES)); s.h=nn.Linear(d,3); s.a=nn.Linear(d,E); s.p=nn.Sequential(nn.Linear(E*2+NP,64),nn.GELU(),nn.Linear(64,48),nn.GELU(),nn.Linear(48,2))
     def forward(s,f,box,st,mask):
         p=pair(box,st); x=s.i(f)
         for l in s.l: x=l(x,p,mask)

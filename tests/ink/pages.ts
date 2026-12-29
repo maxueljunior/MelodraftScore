@@ -74,6 +74,22 @@ const groupOf = (t: TItem): string => {
   const shape = t.heads!.length > 1 ? 'chord' : 'note';
   return t.beam?.length ? `${shape} beamed` : t.base >= 8 ? `${shape} with flags` : `${shape} 1/${t.base}`;
 };
+/** What was read of each thing written, by the order from left to right: the way that leaves the least to put right */
+function inOrder(truth: TItem[], read: (ReadNote | ReadRest)[]): [number, ReadNote | ReadRest][] {
+  const off = (t: TItem, i: ReadNote | ReadRest): number => {
+    if (t.type !== i.type) return 1.5;
+    const heads = i.type === 'note' ? i.heads.map((h) => snap(h.y)).sort((a, b) => a - b) : [];
+    const want = [...(t.heads ?? [])].sort((a, b) => a - b);
+    return (t.base === i.base ? 0 : 0.4) + (t.dots === i.dots ? 0 : 0.2) + (heads.length === want.length ? Math.min(0.6, heads.reduce((s, y, k) => s + Math.abs(y - want[k]), 0) * 0.2) : 0.5);
+  };
+  const cost = Array.from({ length: truth.length + 1 }, (_v, a) => Array.from({ length: read.length + 1 }, (_w, b) => (a && b ? 0 : a + b)));
+  for (let a = 1; a <= truth.length; a += 1) for (let b = 1; b <= read.length; b += 1) cost[a][b] = Math.min(cost[a - 1][b] + 1, cost[a][b - 1] + 1, cost[a - 1][b - 1] + off(truth[a - 1], read[b - 1]));
+  const out: [number, ReadNote | ReadRest][] = [];
+  for (let [a, b] = [truth.length, read.length]; a && b;) {
+    if (cost[a][b] === cost[a - 1][b - 1] + off(truth[a - 1], read[b - 1])) { out.push([a - 1, read[b - 1]]); a -= 1; b -= 1; } else if (cost[a][b] === cost[a - 1][b] + 1) a -= 1; else b -= 1;
+  }
+  return out;
+}
 type Count = { right: number; asked: number; wrong: number };
 const zero = (): Count => ({ right: 0, asked: 0, wrong: 0 });
 const total = new Map<string, Count>();
@@ -107,7 +123,9 @@ for (const m of all) {
   // Each read is of the nearest one written
   const pairs = m.truth.flatMap((t, k) => items.map((i) => ({ k, i, d: Math.abs(i.x - t.x) }))).filter((p) => p.d < 0.95).sort((a, b) => a.d - b.d);
   const got = new Map<number, ReadNote | ReadRest>();
-  for (const p of pairs) if (!got.has(p.k) && !at.has(p.i)) { got.set(p.k, p.i); at.set(p.i, p.k); }
+  // (who copied a measure put things where they liked: what counts is the order)
+  if ((m as any).order) for (const [k, i] of inOrder(m.truth, [...items].sort((a, b) => a.x - b.x))) { got.set(k, i); at.set(i, k); }
+  else for (const p of pairs) if (!got.has(p.k) && !at.has(p.i)) { got.set(p.k, p.i); at.set(p.i, p.k); }
   const id = `${m.who}/${m.page}/${m.staff}/${m.at}`;
   m.truth.forEach((t, k) => {
     const i = got.get(k);

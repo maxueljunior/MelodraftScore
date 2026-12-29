@@ -81,7 +81,7 @@ def place(c,ids,dx,off,out):
             q=((q-ce)*sc)@rot+ce+j+np.array([dx,0]); 
             out.append((off+i,s['of'],q,c['high'].get(i)))
 def make():
-    kind=R.choices(('mus','people','hands','homus'),(0.48,0.17,0.07,0.28))[0]; c=chunks[R.choice(kinds[kind])]; out=[]; links=list(c['links'])
+    kind=R.choices(('mus','people','hands','homus'),(0.42,0.15,0.07,0.36))[0]; c=chunks[R.choice(kinds[kind])]; out=[]; links=list(c['links'])
     u=R.random()
     if u<0.45 or len(c['parts'])<2: place(c,list(c['sym']),0,0,out)
     else:
@@ -92,6 +92,12 @@ def make():
             ps=q['parts'][a:b]; g=[i for p in ps for i in p[2]]; dx=x-ps[0][0]; off+=1000000
             place(q,g,dx,off,out); s=set(g); links+=[(off+i,off+j) for i,j in q['links'] if i in s and j in s]; x=dx+max(p[1] for p in ps)+R.uniform(0.1,1.6); want-=b-a
             if len(out)>70: break
+    if R.random()<0.22 and len(out)>3:
+        # drawn half way: what comes after some place is not there yet, or a stroke or two are missing
+        if R.random()<0.6:
+            at=R.uniform(0.15,0.95); xs=sorted(float(o[2][:,0].mean()) for o in out); cut=xs[int(at*(len(xs)-1))]; left=[o for o in out if o[2][:,0].mean()<=cut+0.01 or R.random()<0.04]
+        else: left=[o for o in out if R.random()>0.1]
+        out=left or out
     if len(out)>60 or not out: return make()
     # the whole hand: size across, lean, a slow bend of the page, tremble
     sx=math.exp(R.gauss(0,0.1)); lean=R.gauss(0,0.05); amp=R.uniform(0,0.12); w1,w2,p1,p2=R.uniform(0.3,1.6),R.uniform(0.3,1.6),R.uniform(0,6),R.uniform(0,6); tr=R.uniform(0,0.03) if R.random()<0.5 else 0

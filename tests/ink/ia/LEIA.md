@@ -15,3 +15,7 @@ Os desenhos (HOMUS e MUSCIMA++) e os modelos treinados ficam fora do repositóri
 `export.py` faz o arquivo do modelo para `net.mjs`, que o roda em JavaScript puro.
 
 **Os músicos pares já foram vistos por esta IA.** Mudar algo por causa do que eles mostraram e medir neles de novo não é mais prova.
+
+## A página das pessoas (`pagina/`)
+
+`python3 tests/ink/ia/pagina/monta.py saida.html` monta uma página num arquivo só: dez compassos para copiar, com dedo, caneta ou mouse. No fim, a pessoa manda um arquivo com os traços; nada é enviado sozinho. `ia/pagina/pessoas` junta os arquivos, e `pages --set=pessoas` mede (a ordem das notas é o que conta, não o lugar exato). Os arquivos das pessoas ficam fora do repositório. Os contornos em `glifos.json` vêm da fonte Leland (SIL Open Font License 1.1).
