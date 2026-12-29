@@ -855,6 +855,36 @@ test.describe('light version, the pen mode', () => {
     await phone.page.context().close();
   });
 
+  test('says that it is still in testing: the first time with what to do, and once to who had drawn before', async () => {
+    const beta = 'O Desenhar ainda está em testes: confira as notas.';
+    const { page, pen, errors } = await start(blank(4));
+    const say = page.locator('.ink-say');
+    await expect(page.locator('#draw-mode button').nth(1)).toHaveText('DesenharBeta');
+    await expect(say).toContainText('Escreva no compasso marcado');
+    await expect(say).toContainText(beta);
+    await pen.write(await pen.paper(), write(hand(3), [n(3, 2, 4)]));
+    await pen.quiet();
+    await expect(say).toBeHidden();
+    const turn = async (): Promise<void> => {
+      await page.locator('#draw-mode button').nth(0).click();
+      await expect(page.locator('.ink-bar')).toHaveCount(0);
+      await page.locator('#draw-mode button').nth(1).click();
+      await expect(page.locator('.ink-bar')).toBeVisible();
+    };
+    await turn();
+    await page.waitForTimeout(500);
+    await expect(say).toBeHidden();
+    // (who drew before these words came)
+    await page.evaluate(() => {
+      const { told: _told, ...rest } = JSON.parse(localStorage.getItem('leve-ink')!);
+      localStorage.setItem('leve-ink', JSON.stringify(rest));
+    });
+    await turn();
+    await expect(say).toHaveText(beta);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('two staves of a piano take the ink each on its own; a tablature and the percussion say why they do not', async () => {
     const two = blank(4, '<key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
     const piano = await start(two);
@@ -913,6 +943,7 @@ test.describe('light version, the pen mode', () => {
     await expect(page.locator('.ink-bar')).toBeVisible();
     await expect(page.locator('.keys')).toBeHidden();
     await pen.quiet();
+    await expect(page.locator('#toast')).toHaveText('');
     // The pencil goes back to the notes by touch
     await page.locator('.tp [data-a="note-input"]').first().click();
     await expect(page.locator('.ink-bar')).toBeHidden();

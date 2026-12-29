@@ -224,7 +224,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   drawClick: 'Klicken',
   drawDraw: 'Zeichnen',
   drawNotes: 'Noten zeichnen',
-  drawTitle: 'Mit Stift oder Finger zeichnen, und es werden Noten',
+  drawTitle: 'Mit Stift oder Finger zeichnen, und es werden Noten. Noch in der Testphase: Bitte prüfen.',
   drawHint: 'Du kannst auch von Hand schreiben: Wähle über der Partitur „Zeichnen“.',
   drawFailed: 'Das Zeichnen konnte nicht geöffnet werden. Prüfe die Verbindung und wähle erneut „Zeichnen“.',
   drawKept: '%1 Striche wurden nicht umgewandelt. Sie bleiben unter „Zeichnen“ erhalten.',

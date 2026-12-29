@@ -223,7 +223,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   drawClick: 'クリック',
   drawDraw: '手書き',
   drawNotes: '音符を手書き',
-  drawTitle: 'ペンや指で描くと音符になります',
+  drawTitle: 'ペンや指で描くと音符になります。まだテスト中です。確認してください。',
   drawHint: '手書きでも入力できます。楽譜の上の「手書き」を選んでください。',
   drawFailed: '手書きを開けませんでした。接続を確認して、もう一度「手書き」を選んでください。',
   drawKept: '%1本の線が変換されていません。「手書き」に残っています。',

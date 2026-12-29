@@ -284,6 +284,7 @@ html[data-invert] .ink-svg {
   box-shadow: var(--shadow);
   line-height: 1.35;
   text-wrap: pretty;
+  white-space: pre-line;
 }
 .ink-say[hidden] {
   display: none;

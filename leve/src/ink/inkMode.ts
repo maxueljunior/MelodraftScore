@@ -92,10 +92,12 @@ interface Settings {
   /** A pen was used on this device */
   pen: boolean;
   taught: boolean;
+  /** Was told that this is still in testing */
+  told: boolean;
 }
 const KEPT = 'leve-ink';
 const loadSettings = (): Settings => {
-  const known: Settings = { how: 'auto', wait: 'normal', side: 'center', pen: false, taught: false };
+  const known: Settings = { how: 'auto', wait: 'normal', side: 'center', pen: false, taught: false, told: false };
   try {
     return { ...known, ...(JSON.parse(localStorage.getItem(KEPT) ?? '{}') as Partial<Settings>) };
   } catch {
@@ -239,6 +241,10 @@ export class InkMode {
     this.follow();
     if (!this.opens.length) this.say('noRoom');
     else if (!this.settings.taught) this.panel.teach(this.settings.pen);
+    else if (!this.settings.told) {
+      this.say('beta');
+      this.set({ told: true });
+    }
     return null;
   }
   /** The first measure with room, from what is seen */
@@ -726,7 +732,7 @@ export class InkMode {
     this.ink.push(d);
     this.log.push({ at: Date.now(), staff: d.staff, measure: d.measure, points: d.points.map((p) => [(p.x - cell.x0) / d.sp, (p.y - d.y) / d.sp, p.pressure, Math.round(p.t - d.points[0].t)].map((v) => Math.round(v * 1000) / 1000)) });
     if (this.log.length > LOG) this.log.shift();
-    if (!this.settings.taught) this.set({ taught: true });
+    if (!this.settings.taught) this.set({ taught: true, told: true });
     // By itself, what was written in another measure becomes notes now
     if (this.settings.how === 'auto') {
       // (an accidental over a barline is one thing)

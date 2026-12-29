@@ -3773,7 +3773,11 @@ async function turnInk(): Promise<void> {
   const { InkMode } = await import('./ink/inkMode');
   if (current !== wanted || !drawing) return;
   inkScore = wanted;
-  if (inNoteInput()) await noteAction('action://notation/cancel');
+  if (inNoteInput()) {
+    await noteAction('action://notation/cancel');
+    // ("Normal mode" would lie over the switch on a phone, and the pen's bar says what to do)
+    if (toast.textContent === t('normalMode')) toast.textContent = '';
+  }
   inkView = { mode: wanted.parts.viewMode ?? 'page', zoom: view.zoom, type: wanted.zoomType ?? 0, scroll: [desk.scrollLeft, desk.scrollTop] };
   if (wanted.parts.view < 0 && pageView()) await noteAction('view-mode-continuous');
   if (current !== wanted || !drawing) return void (inkScore = null);
@@ -7355,7 +7359,7 @@ function itemFor(code: string, label: string, ownShortcut?: string, checkable = 
     checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
     run: command.run,
     // Item L23i: the function most awaited, marked in the File menu
-    badge: code === 'file-convert-to-score' ? t('newBadge') : code === 'draw-mode' ? 'Beta' : undefined,
+    badge: code === 'file-convert-to-score' ? t('newBadge') : code === 'draw-mode' ? t('cvbBeta') : undefined,
   };
 }
 

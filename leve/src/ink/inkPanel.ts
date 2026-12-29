@@ -237,10 +237,10 @@ export class InkPanel {
     this.heard.textContent = text;
   }
 
-  /** The first time: what to do, until the first stroke */
+  /** The first time: what to do, and that this is still in testing, until the first stroke */
   teach(pen: boolean): void {
     const text = it(pen || !matchMedia('(any-pointer: coarse)').matches ? 'teachPen' : 'teachFinger');
-    this.say(text);
+    this.say(`${text}\n${it('beta')}`);
     clearTimeout(this.sayTimer);
   }
 
