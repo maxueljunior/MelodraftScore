@@ -395,7 +395,7 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 
 **Publicado no endereço de teste em 2026-12-29** (`c9f6a008`, com os quatro arquivos de `/desenhar/`): as correções do segundo vídeo, o compasso desenhado e a borracha.
 
-**No `main` para a próxima publicação (2026-12-29),** a pedido do usuário, antes da resposta do testador e sem publicar (`[skip ci]`). No ar em app.melodraft.com está o Desenhar de antes: sem estas correções, sem "Por compasso" e sem a Borracha. Na junção com a versão leve, o `follow` de `inkMode.ts` ficou com os dois lados: o compasso aberto tem a largura de quem escreve, e numa partitura cheia a primeira pauta vem para cima da barra. O endereço de teste ainda não tem o ajuste do celular que veio da versão leve.
+**No `main` para a próxima publicação (2026-12-29),** a pedido do usuário, antes da resposta do testador e sem publicar (`[skip ci]`). No ar em app.melodraft.com está o Desenhar de antes: sem estas correções, sem "Por compasso" e sem a Borracha. Na junção com a versão leve, o `follow` de `inkMode.ts` ficou com os dois lados: o compasso aberto tem a largura de quem escreve, e numa partitura cheia a primeira pauta vem para cima da barra. O endereço de teste ainda não tem o ajuste do celular que veio da versão leve. Conferido antes no `ci/caneta` (rodada 52628733764): tudo passou, nos três navegadores.
 
 **A Borracha (2026-12-29):** botão na barra da caneta. Ligada, todo traço apaga: a tinta na hora, a nota escrita ao soltar. No celular, os três jeitos de converter viraram um botão com menu, para ela caber.
 
