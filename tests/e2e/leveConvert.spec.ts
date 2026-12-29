@@ -21,6 +21,7 @@ import { NUMBER_TEXTS } from '../../leve/src/numberTexts';
 import { headerComplaint, test } from './leveCsp';
 import { localCert } from './localCert';
 import { manyPages, numbersIn } from '../manyPages.mjs';
+import { Pen } from '../ink/pen';
 
 const HOST = 'convert.melodraft.com';
 const FAKE = resolve('tests/unit/conversaoFake.mjs');
@@ -1358,6 +1359,111 @@ test.describe('light version, Convert file with the service', () => {
     await expect(row.getByRole('checkbox')).toBeChecked();
     await expect.poll(async () => (await numbered(page)).numbers).toEqual(range(1, 10));
     await phone.done();
+  });
+
+  /** The long black lines there are in a strip of the screen, as the pages are drawn */
+  const staffLines = async (page: Page, strip: { left: number; top: number; width: number; height: number }): Promise<number> => {
+    const shot = (await page.screenshot({ clip: { x: strip.left, y: strip.top, width: strip.width, height: strip.height } })).toString('base64');
+    return page.evaluate(async (data) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+      const paint = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      paint.drawImage(image, 0, 0);
+      const { data: dots, width, height } = paint.getImageData(0, 0, image.width, image.height);
+      let lines = 0;
+      for (let y = 0, was = false; y < height; y += 1) {
+        let dark = 0;
+        for (let x = 0; x < width; x += 1) if (dots[(y * width + x) * 4] < 150) dark += 1;
+        const line = dark > width * 0.9;
+        if (line && !was) lines += 1;
+        was = line;
+      }
+      return lines;
+    }, shot);
+  };
+
+  test('Draw on a converted score: the pen’s bar, the numbering’s row and the bands there may be, none over another, and each works with the other on (items L49 and L53)', async () => {
+    test.setTimeout(240_000);
+    serve();
+    for (const [width, height, phone] of [[1600, 1000, false], [820, 1180, true], [390, 844, true], [844, 390, true]] as const) {
+      const on = await open(phone);
+      const { page } = on;
+      await page.setViewportSize({ width, height });
+      await choose(on, png('dotted=0 notempo'));
+      await convert(on);
+      const at = `${width}x${height}`;
+      const row = page.locator('#number-all');
+      await expect(row, at).toBeVisible({ timeout: 60_000 });
+      const before = (await numbered(page)).numbers;
+      await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('draw-on'));
+      const dock = page.locator('.ink-dock');
+      await expect(dock.locator('.ink-bar'), at).toBeVisible();
+      const pen = new Pen(page);
+      await pen.quiet();
+      // Whoever is on the screen of these has a place of its own
+      const apart = async (when: string): Promise<void> => {
+        if (process.env.DRAW_SHOTS) await page.screenshot({ path: join(process.env.DRAW_SHOTS, `${at}-${when}.png`) });
+        const boxes: { name: string; box: { x: number; y: number; width: number; height: number } }[] = [];
+        for (const name of ['.ink-bar', '#number-all', '#draw-mode', '#tempo-ask', '#cv-rate', '#same-mark', '#doubts']) {
+          const box = await page.locator(name).filter({ visible: true }).first().boundingBox({ timeout: 300 }).catch(() => null);
+          if (box) boxes.push({ name, box });
+        }
+        // (the bar's own buttons too, with the original beside a phone's score; and a staff is in view, over the bar)
+        const parts = await dock.evaluate((el) => [...el.querySelectorAll<HTMLElement>('.ink-how .b, .ink-tools .b, .ink-convert')].filter((b) => b.offsetParent).map((b) => {
+          const { left, right } = b.getBoundingClientRect();
+          return { left, right, cut: b.scrollWidth > b.clientWidth + 1 };
+        }));
+        const bar = boxes.find((b) => b.name === '.ink-bar')!.box;
+        for (const [i, part] of parts.entries()) {
+          expect(part.left, `${at} ${when} button ${i}`).toBeGreaterThanOrEqual(i ? parts[i - 1].right - 2 : bar.x);
+          expect(part.right, `${at} ${when} button ${i}`).toBeLessThanOrEqual(bar.x + bar.width);
+          expect(part.cut, `${at} ${when} button ${i}`).toBe(false);
+        }
+        const { x: left, y: top, width: wide } = (await page.locator('#score').boundingBox())!;
+        await expect.poll(() => staffLines(page, { left: left + wide / 2, top, width: 120, height: bar.y - top }), `${at} ${when}: a staff in view`).toBeGreaterThanOrEqual(5);
+        for (const [i, a] of boxes.entries()) {
+          expect(a.box.x, `${at} ${when} ${a.name}`).toBeGreaterThanOrEqual(-1);
+          expect(a.box.x + a.box.width, `${at} ${when} ${a.name}`).toBeLessThanOrEqual(width + 1);
+          for (const b of boxes.slice(i + 1)) {
+            const over = Math.min(a.box.x + a.box.width, b.box.x + b.box.width) - Math.max(a.box.x, b.box.x) > 1 && Math.min(a.box.y + a.box.height, b.box.y + b.box.height) - Math.max(a.box.y, b.box.y) > 1;
+            expect(over, `${at} ${when}: ${a.name} and ${b.name}`).toBe(false);
+          }
+        }
+      };
+      await apart('open');
+      if (height < 500) {
+        // (a phone on its side has no height for the row and a staff over the pen's bar)
+        await expect(row, at).toBeHidden();
+        await page.locator('#draw-mode button').first().click();
+        await expect(row, at).toBeVisible();
+      } else {
+        const box = row.getByRole('checkbox');
+        await row.locator('label').click();
+        await expect(box, at).toBeChecked();
+        await expect.poll(async () => (await numbered(page)).numbers, at).toEqual(range(1, 10));
+        await pen.quiet();
+        await expect(dock.locator('.ink-bar'), at).toBeVisible();
+        await apart('numbered');
+        // (the pen's Undo takes the numbers back too)
+        await dock.locator('.ink-tools .b').first().click();
+        await expect(box, at).not.toBeChecked();
+        await expect.poll(async () => (await numbered(page)).numbers, at).toEqual(before);
+      }
+      await on.done();
+    }
+
+    // "How did it go?" waits while Draw is on, where the pen's bar is
+    const on = await open();
+    await choose(on, png('dotted=0'));
+    await convert(on);
+    const slip = on.page.locator('#cv-rate');
+    await expect(slip).toBeVisible({ timeout: 60_000 });
+    await on.page.locator('#draw-mode button').nth(1).click();
+    await expect(on.page.locator('.ink-bar')).toBeVisible();
+    await expect(slip).toBeHidden();
+    await expect(on.page.locator('#number-all')).toBeVisible();
+    await on.page.locator('#draw-mode button').first().click();
+    await expect(slip).toBeVisible();
+    await on.done();
   });
 
   test('the measures that don’t add up: gone to in the score and in the photo, doubled in one step, said right, and one band at a time (item L42b)', async () => {

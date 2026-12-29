@@ -146,22 +146,21 @@ html[data-invert] .ink-svg {
 .ink-dock {
   grid-area: desk;
   align-self: end;
-  justify-self: center;
   z-index: 4;
+  /* (the bar goes by the score's width, not the screen's: with the original beside the score, a wide screen has little) */
+  container: ink-dock / inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
+  min-width: 0;
   padding: 0 12px 14px;
   pointer-events: none;
 }
 .ink-dock[data-side='left'] {
-  justify-self: start;
   align-items: flex-start;
 }
 .ink-dock[data-side='right'] {
-  justify-self: end;
   align-items: flex-end;
 }
 .ink-dock > * {
@@ -394,11 +393,21 @@ html[data-invert] .ink-svg {
 }
 
 @media (max-width: 600px) {
-  .ink-dock,
-  .ink-dock[data-side] {
-    justify-self: stretch;
-    align-items: stretch;
+  .ink-dock {
     padding: 0 8px 8px;
+  }
+  .ink-hint {
+    display: none;
+  }
+  .ink-pick .b:first-of-type {
+    border-left: 0;
+  }
+}
+@container ink-dock (max-width: 600px) {
+  .ink-bar,
+  .ink-say {
+    align-self: stretch;
+    max-width: none;
   }
   .ink-bar {
     gap: 2px;
@@ -435,12 +444,6 @@ html[data-invert] .ink-svg {
     color: var(--on-jacket);
     font-size: calc(12px * var(--ui-scale, 1));
     line-height: 1.3;
-  }
-  .ink-hint {
-    display: none;
-  }
-  .ink-pick .b:first-of-type {
-    border-left: 0;
   }
 }
 @media (max-height: 500px) {

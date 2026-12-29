@@ -3548,6 +3548,9 @@ const dockWatch = new ResizeObserver(() => {
   for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el, sameMarkBar?.el, numberBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
+  // (docs/CANETA.md: and the pen's bar, over the foot of the score)
+  const penBar = document.querySelector<HTMLElement>('.ink-bar');
+  if (penBar) height += penBar.offsetHeight + 14;
   document.documentElement.style.setProperty('--dock', `${height}px`);
 });
 let pianoOpen = false;
@@ -3832,6 +3835,8 @@ async function turnInk(): Promise<void> {
     blocked: () => (current && current.parts.view >= 0 ? 'part' : null),
     fail: drawFailed,
   });
+  const penBar = document.querySelector('.ink-bar');
+  if (penBar) dockWatch.observe(penBar);
   const left = inkKept.get(wanted);
   if (left) ink.restore(left);
   const why = await ink.begin();

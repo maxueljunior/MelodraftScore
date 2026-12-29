@@ -238,7 +238,7 @@ export class InkMode {
     if (px < SPACE_PX - 1.5 || px > SPACE_PX * 1.6) this.host.zoomBy(SPACE_PX / px);
     this.home();
     this.draw();
-    this.follow();
+    this.follow(true);
     if (!this.opens.length) this.say('noRoom');
     else if (!this.settings.taught) this.panel.teach(this.settings.pen);
     else if (!this.settings.told) {
@@ -449,18 +449,22 @@ export class InkMode {
     this.lay();
   }
 
-  /** Brings the place to write to where the hand is, when it is about to leave the screen */
-  private follow(): void {
+  /** Brings the place to write to where the hand is, when it is about to leave the screen; at `first`, a staff at least */
+  private follow(first = false): void {
     const paper = this.papers[this.papers.length - 1];
     const { desk, view } = this.host;
-    if (!paper || this.live) return;
+    if (this.live) return;
     const box = desk.getBoundingClientRect();
-    const at = view.clientOf(paper.page, paper.x0, paper.y);
+    // (all the measures in view are full, as in a score just converted: up or down to the first staff)
+    const near = paper || !first ? null : this.cells.find((c) => (view.clientOf(c.page, c.x1, c.y)?.x ?? 0) > box.left + 60);
+    const place = paper ?? near;
+    if (!place) return;
+    const at = view.clientOf(place.page, place.x0, place.y);
     if (!at) return;
     const x = at.x - box.left;
-    const high = 4 * paper.sp * this.layer.scale;
+    const high = 4 * place.sp * this.layer.scale;
     const y = at.y - box.top;
-    const left = x < Math.min(150, desk.clientWidth * 0.12) || x > desk.clientWidth * 0.68 ? x - Math.max(170, desk.clientWidth * 0.36) : 0;
+    const left = near ? 0 : x < Math.min(150, desk.clientWidth * 0.12) || x > desk.clientWidth * 0.68 ? x - Math.max(170, desk.clientWidth * 0.36) : 0;
     const roomBelow = desk.clientHeight - 96;
     const top = y < 56 || y + high > roomBelow - 24 ? y - Math.max(64, (roomBelow - high) / 2) : 0;
     if (left || top) desk.scrollBy({ left, top, behavior: calm() ? 'instant' : 'smooth' });
