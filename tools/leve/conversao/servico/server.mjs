@@ -453,7 +453,17 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         if (job.engine !== 'audiveris') job.progress = new Progress({ pageS: s.speed.homrPageS, seconds: job.seconds });
         p.stderr.setEncoding('utf8');
         p.stderr.on('data', d => { err = (err + (job.progress ? job.progress.take(d) : d)).slice(-3000); });
-        const timer = setTimeout(() => { job.timedOut = true; kill(p); }, timeoutS * 1000);
+        // (item L51: a PDF whose pages have eight staffs goes on while it is being read; one that stopped is stopped)
+        const startedAt = Date.now();
+        const late = () => {
+            if (job.engine === 'homr' && job.progress.moving(timeoutS / 4) && Date.now() - startedAt < timeoutS * s.timeoutMoving * 1000) {
+                timer = setTimeout(late, timeoutS * 250);
+                return;
+            }
+            job.timedOut = true;
+            kill(p);
+        };
+        let timer = setTimeout(late, timeoutS * 1000);
         let ended = false;
         const end = async code => {
             if (ended) return;

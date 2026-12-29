@@ -273,6 +273,7 @@ input {
     'tool tool tool' auto
     'note note note' auto
     'rail panel desk' minmax(0, 1fr)
+    'rail panel numb' auto
     'rail panel find' auto
     'rail panel time' auto
     'rail panel drum' auto
@@ -289,7 +290,7 @@ input {
     'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr);
 }
 .app.no-note {
-  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto auto;
+  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto auto auto;
 }
 .app.no-note .note,
 .app.no-tp .tp,
@@ -2873,6 +2874,7 @@ body.mnemonics .menubar u {
       'head' auto
       'tool' auto
       'desk' minmax(0, 1fr)
+      'numb' auto
       'find' auto
       'time' auto
       'drum' auto
@@ -2970,10 +2972,13 @@ body.mnemonics .menubar u {
     border-top: 2px solid var(--ink);
     overflow: visible;
   }
+  /* (by their names: seven of the same width, with a converted score's two, cut "Propriedades") */
   .rb {
     height: 60px;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 44px;
+    padding: 0 2px;
     font-size: calc(11.5px * var(--ui-scale, 1));
   }
   .pages {
@@ -3038,6 +3043,7 @@ body.mnemonics .menubar u {
       'head head head' auto
       'tool tool tool' auto
       'rail panel desk' minmax(0, 1fr)
+      'rail panel numb' auto
       'rail panel find' auto
       'rail panel time' auto
       'rail panel drum' auto

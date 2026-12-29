@@ -34,7 +34,42 @@ export interface OddMeasure {
   /** The staves, from the first to before the last, whose notes twice as long would fill it; none when that is not all it
    *  needs. */
   double: [first: number, last: number][];
+  /** Item L44b: it adds up, but it is a rest of many measures whose number could not be read. */
+  rest?: true;
 }
+/** A rest of many measures which has one measure in the score, since the converter could not read its number. */
+export interface UnreadRest {
+  measure: number;
+  staff: number;
+}
+
+/** Item L44b: the converter says so in its MusicXML, <!-- rest: unread --> in the rest (homr_patch.py). */
+export function unreadRests(xml: string): UnreadRest[] {
+  const found = new Map<number, UnreadRest>();
+  let base = 0;
+  let staves = 0;
+  let measure = -1;
+  for (const [token, count] of xml.matchAll(/<part\s|<measure[\s>]|<staves>\s*(\d+)|<!--\s*rest: unread\s*-->/g)) {
+    if (token.startsWith('<part')) {
+      base += staves;
+      staves = 1;
+      measure = -1;
+    } else if (token.startsWith('<measure')) measure += 1;
+    else if (count) staves = Math.max(staves, Number(count));
+    else if (!found.has(measure)) found.set(measure, { measure, staff: base });
+  }
+  return [...found.values()].sort((a, b) => a.measure - b.measure);
+}
+/** That measure as one to look at. */
+export const restToCheck = ({ asked, beat }: MeasureTime, measure: number, staff: number): OddMeasure => ({
+  measure,
+  asked,
+  beat,
+  has: asked,
+  staff,
+  double: [],
+  rest: true,
+});
 
 /** The plugins' interface's script (pluginRuntime.ts) that reads all the measures, or only these: six numbers a measure
  *  and two for each staff. */

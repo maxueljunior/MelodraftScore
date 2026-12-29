@@ -1,0 +1,73 @@
+/* The same mark on almost every note of a converted score (sameMarkBar.ts, item L50c), downloaded with it: a band under
+   the score, before the others there (tempoBar.css, measureBar.css, doubtBar.css). The tokens are style.css's. */
+.same-mark {
+  grid-area: find;
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.same-mark-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: calc(var(--hit) + 16px);
+  padding: 6px 14px;
+}
+/* (one thing at a time: the search over it; the tempo, the measures, the notes to check and "how did it go?" after it) */
+.same-mark[hidden],
+.app:has(.find:not([hidden])) .same-mark,
+.app:has(.same-mark:not([hidden])) :is(.tempo-ask, .odd-measures, .doubts),
+body:has(.app[data-area='score'] .same-mark:not([hidden])) .cv-rate {
+  display: none;
+}
+.same-mark-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.same-mark-said {
+  font-size: calc(14px * var(--ui-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.same-mark-hint {
+  margin-top: 1px;
+  color: var(--ink-soft);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+/* (Japanese breaks between phrases, not inside a word, where the browser knows how) */
+.same-mark-text:lang(ja) {
+  word-break: auto-phrase;
+}
+.same-mark-does {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.same-mark .btn[aria-busy='true'] {
+  opacity: 0.6;
+}
+/* (narrow, the answers under the question; not on a phone on its side, which has the width and no height) */
+@container (max-width: 640px) {
+  @media (min-height: 501px) {
+    .same-mark-row {
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+    }
+    .same-mark-does {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+    }
+  }
+}
+@media (max-height: 500px) {
+  .same-mark-row {
+    min-height: calc(var(--hit) + 4px);
+    padding-block: 2px;
+  }
+  .same-mark-hint {
+    display: none;
+  }
+}

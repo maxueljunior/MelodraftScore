@@ -1,4 +1,4 @@
-// Acrescenta uma função nova a um modelo já pronto da busca (item L49): node tools/leve/busca/acrescenta.mjs <função> [es|fr|de|ja|zh] [prova]
+// Acrescenta uma função nova a um modelo já pronto da busca (item L53): node tools/leve/busca/acrescenta.mjs <função> [es|fr|de|ja|zh] [prova]
 // Só entra uma linha na última camada, a da função nova. O resto do modelo fica como está, número por número, e por isso uma
 // frase só muda de resposta se passar a parecer mais com a função nova. Não precisa do modelo original, nem de torch:
 // leva uns 2 minutos por língua. Se a função nova tomar frases das outras, acrescenta.py (LEIA.md). As frases vêm de treino.json (ou o da língua); as de provas.json nunca entram.

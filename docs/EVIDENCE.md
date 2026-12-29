@@ -7991,6 +7991,48 @@ r_nova_banda), and classicos in `same size`.
   conversion, with the two programs that listen, was not measured again.
 - Not done: the piano played by people (L23k7) and the voice (L23k8). p6_piano (48) and p6_mn_piano (47) were chosen, and nothing heard them.
 
+### L23k7: the bar lines of a piano played by a person, where the count of the beats breaks (2026-12-27)
+
+`l23k5_compasso.py run now` with `PIANO_BARS=0` (what is on the site, byte for byte) > `1`; the measures as in L23k5; `exact`, `out`: how many
+recordings (`kinds`); `better, worse`: the ones which change by more than 2 on the mean of the first eleven. **Bold** where it falls by more
+than 0.05. The code was fixed at 16:16 (sha256 of `bars.py` `21c6e7ae...`, `bars.npz` `e0ea0701...`, `rhythm.py` `0058b3fe...`) before the proof
+was measured, once: 95 new recordings, chosen in L23k6. The other sets were known, and chose the network and the margin. **Off**: four sets
+fall somewhere, by 0.6 at most.
+
+| set | n | steps | unit | figure | place | both | sound | sound+len | bar | bar+len | lined | metered | precision | recall | same size | right | exact | out | better, worse |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| asap_4 | 16 | 32.4 > 32.5 | 78.7 > 78.7 | 29.5 > 29.5 | 27.6 > 36.8 | 17.6 > 24.6 | 46.2 > 48.5 | 23.3 > 25.1 | 45.8 > 48.0 | 23.6 > 25.4 | 24.6 > 25.3 | 28.4 > 29.1 | 57.9 > 68.7 | 63.8 > 74.6 | 62.5 > 62.5 | 12.5 > 25.0 | 3 > 6 | 7 > 4 | 2, 0 |
+| asap_5 | 13 | 41.3 > 41.6 | 66.5 > 66.4 | 35.6 > 35.8 | 33.0 > 34.4 | 20.1 > 21.4 | 46.2 > **46.1** | 13.7 > 13.8 | 45.2 > **45.0** | 14.5 > 14.5 | 16.0 > 16.1 | 27.1 > **26.6** | 59.6 > 61.5 | 72.5 > 76.5 | 38.5 > 38.5 | 15.4 > 15.4 | 4 > 4 | 8 > 7 | 1, 0 |
+| asap_6 | 14 | 32.4 > 32.5 | 59.6 > 60.1 | 27.3 > 27.7 | 30.3 > 37.2 | 13.7 > 19.6 | 33.6 > 34.1 | 14.7 > 15.3 | 33.1 > 33.6 | 15.2 > 15.9 | 16.2 > 17.9 | 18.3 > 20.0 | 61.1 > 70.2 | 69.9 > 80.3 | 57.1 > 57.1 | 21.4 > 35.7 | 3 > 5 | 6 > 3 | 2, 0 |
+| rubato_piano | 6 | 87.3 > 87.6 | 87.3 > 87.6 | 62.5 > **62.3** | 74.6 > 86.7 | 50.5 > 60.7 | 63.9 > 69.2 | 44.5 > 48.8 | 63.2 > 68.4 | 43.5 > 47.8 | 46.2 > 50.5 | 46.2 > 50.5 | 82.1 > 95.3 | 84.9 > 98.3 | 100.0 > 100.0 | 66.7 > 83.3 | 4 > 5 | 2 > 0 | 1, 0 |
+| novo_asap | 67 | 48.4 > 48.4 | 72.6 > **72.5** | 41.7 > 41.8 | 28.1 > 31.2 | 19.0 > 21.3 | 40.8 > 42.4 | 20.4 > 21.1 | 40.3 > 41.9 | 20.7 > 21.4 | 21.1 > 21.8 | 33.4 > 33.7 | 48.7 > 54.1 | 55.3 > 61.5 | 49.3 > 49.3 | 11.9 > 17.9 | 9 > 13 | 46 > 37 | 7, 1 |
+| novo_piano | 54 | 72.6 > 72.6 | 89.3 > 89.4 | 53.9 > 53.9 | 43.8 > 44.6 | 31.9 > 32.0 | 62.9 > 63.4 | 41.5 > 41.6 | 62.4 > 62.7 | 43.0 > 43.2 | 44.6 > 44.7 | 50.6 > 50.6 | 60.0 > 60.9 | 59.8 > 60.7 | 68.5 > 68.5 | 35.2 > 35.2 | 22 > 22 | 26 > 26 | 1, 0 |
+| piano_a | 16 | 93.0 > 93.0 | 98.9 > 98.9 | 83.9 > 83.9 | 71.5 > 71.5 | 62.9 > 62.9 | 78.9 > 78.9 | 67.2 > 67.2 | 78.6 > 78.6 | 66.5 > 66.5 | 70.9 > 70.9 | 75.6 > 75.6 | 77.2 > 77.2 | 75.8 > 75.8 | 87.5 > 87.5 | 56.2 > 56.2 | 9 > 9 | 4 > 4 | 0, 0 |
+| piano_a_ruim | 16 | 99.2 > 99.2 | 99.2 > 99.2 | 88.6 > 88.6 | 83.5 > 83.5 | 75.1 > 75.1 | 84.9 > 84.9 | 74.9 > 74.9 | 84.8 > 84.8 | 74.5 > 74.5 | 78.6 > 78.6 | 80.7 > 80.7 | 89.0 > 89.0 | 87.1 > 87.1 | 87.5 > 87.5 | 75.0 > 75.0 | 12 > 12 | 2 > 2 | 0, 0 |
+| piano_b | 16 | 85.6 > 85.6 | 97.9 > 97.9 | 81.0 > 81.0 | 71.1 > 71.1 | 64.2 > 64.2 | 75.8 > 75.8 | 66.4 > 66.4 | 75.3 > 75.3 | 66.0 > 66.0 | 72.2 > 72.2 | 79.5 > 79.5 | 76.0 > 76.0 | 75.2 > 75.2 | 81.2 > 81.2 | 62.5 > 62.5 | 10 > 10 | 6 > 6 | 0, 0 |
+| piano_b_ruim | 16 | 98.3 > 98.3 | 98.3 > 98.3 | 89.3 > 89.3 | 85.3 > 85.3 | 78.0 > 78.0 | 87.2 > 87.2 | 77.9 > 77.9 | 86.9 > 86.9 | 77.3 > 77.3 | 80.1 > 80.1 | 89.0 > 89.0 | 89.2 > 89.2 | 87.1 > 87.1 | 87.5 > 87.5 | 81.2 > 81.2 | 13 > 13 | 2 > 2 | 0, 0 |
+| p6_mn_piano (proof) | 47 | 35.4 > 35.4 | 64.7 > **64.5** | 30.6 > 30.7 | 23.7 > 25.8 | 13.1 > 14.1 | 33.8 > **33.5** | 2.2 > 2.2 | 32.9 > **32.5** | 2.3 > 2.3 | 2.6 > 2.6 | 4.4 > 4.4 | 54.6 > 58.5 | 47.6 > 51.0 | 46.8 > 46.8 | 6.4 > 8.5 | 3 > 4 | 31 > 29 | 3, 1 |
+| p6_piano (proof) | 48 | 86.6 > 86.6 | 94.1 > 94.1 | 65.4 > 65.5 | 53.2 > 54.1 | 44.3 > 45.1 | 68.9 > 69.1 | 52.5 > 52.8 | 68.7 > 69.0 | 52.3 > 52.6 | 56.2 > 56.5 | 62.6 > 62.9 | 68.4 > 69.4 | 66.9 > 67.8 | 72.9 > 72.9 | 45.8 > 47.9 | 24 > 25 | 18 > 17 | 1, 0 |
+
+- The proof, 95: 13 change; `precision` and `recall` better in 8 and worse in 3, `place` 8 and 1. By recording, the mean of the eleven:
+  44_pd_doorbell +14.3, MusicNet 2443 +6.5, 2607 +2.9, 2488 +2.3; 2528 -2.0 (`sound` -13.0, `bar` -15.2), 2594 -1.2 (its bar lines 45 > 85).
+- The known, 234: 32 change; better by more than 2 in 14, worse in 1 (Schubert, Moment musical 1, -7.9; the next ones -1.0 and -0.8). The
+  best: Schubert D.733 no. 1 +26, Bach BWV 848 +22, Schubert Impromptu op. 142 no. 1 +20, Beethoven op. 78 +19.
+- `right`: 11 more (9 known, 2 of the proof), none lost; `exact` neither. The 116 known ones by people: exact 23 > 33, half 6 > 7, double
+  18 > 25, out 69 > 51. p6_mn_piano: exact 3 > 4, half 8 > 10, double 5 > 4, out 31 > 29.
+- The margin (`SURE`, nats, over meter.py's own reading), on the known sets: at 4 or less 14 falls or more, summing -42 or worse (whole
+  recordings of piano_a_ruim, m68_03 and m98_02, lose lines which were right); at 6 three (five by the whole path, the table above); at 8 as many, with about a third less gain. A
+  price on each break, or only the breaks which take a beat out, left one or two falls at best. No setting left none.
+- One network, 5 epochs. Three more by the last version of `l23k7_piano.py`, the last two with other weights in the loss (precision, recall and share exact on 500 played ones it was not
+  taught on, at a margin of 5): 68.5, 69.1, 36.0; 69.7, 70.4, 37.8; 69.4, 69.9, 38.0; as it is today, 62.5, 63.1, 27.0. On the known sets
+  they and the means of two to four gave as much or less, most with more falls.
+- Letting the network choose the beat and the count anew took the known recordings by people from 17 to 29% exact, but 44 cells fell. With
+  the best way and count for each, its bar lines would be exact in 60 of the 110 ASAP recordings (19 today): that is what is left (L23k7b).
+- The other instruments (535 recordings) and the voice (99) come out byte for byte as by the commit before, with `PIANO_BARS=1`; the piano (329)
+  with it off.
+- Time, 10 minutes of piano (ten recordings of asap_4 in a row, 4,208 notes), a container of this computer with 4 processors, twice each: the
+  rhythm 3.6, 3.6 s > 3.7, 3.8 s; 53 > 52 MB. Beat This! and Transkun do not change; the server was not measured.
+
 ### L48: the search "What do you want to do?" (2026-12-26)
 
 `node tools/leve/busca/mede.mjs`, the app's own dictionary, model and mix, on phrases that were in no training set. "On screen" is the right
@@ -8056,3 +8098,467 @@ first guess is "nothing of the app", it now wins over a like word of the diction
 refused and 4 come as "the closest in Melodraft" (nothing in the dictionary, the model under 0.4). In the test sets of Portuguese, English, Spanish and French, that
 last case holds 18 of the 28 off-topic phrases still answered with options, and 121 of the 534 where the right function is among them: so they stay on screen.
 Besides, `ask-small.bin` and `ask-small-es.bin` are the same files.
+
+### L44: the staves of a system kept together (2026-12-27)
+
+The code: `STAFFS_TOGETHER`, `STAFF_PARSING_L44` and `MAIN_L44` in `tools/leve/conversao/servico/homr_patch.py`; what it does and why:
+`docs/LEVE-REGISTRO.md`, L44. Before is homr as of L43c, in the service's container.
+
+Our own scores (`vazios_make.py`, `vazios_draw.mjs`): voices with a piano, or voices only (`choir`), with measures left blank; `struck`, a
+thick line drawn over the piano's brace; `bare`, no brace; `rests`, every rest printed. `pdf` is the engine's PDF, `scan` its pages as
+pictures at 200 dpi, `photo` the first page as a phone sees it. 6 files in each row. `dev` (seed 44) is what the rule was tuned on; `new` (seed 144)
+was read once, with the rule finished. The whole new homr read all of `new` and, of `dev`, `bare` and `struck`; the others of `dev`, and before in
+`new` for `blank`, `choir` and `rests`, are the recorded staves put together again (in the 42 files of `new` read both ways, the same numbers).
+Parts: files with the right parts and staves. Measures: files where every part has the score's number. Notes: % in the right measure of the right staff.
+
+| kind | form | dev: parts | measures | notes | new: parts | measures | notes |
+|---|---|---|---|---|---|---|---|
+| blank | pdf | 6 -> 6 | 0 -> 6 | 51.2 -> 99.5 | 6 -> 6 | 0 -> 5 | 66.0 -> 89.5 |
+| blank | scan | 6 -> 6 | 0 -> 6 | 51.1 -> 99.7 | 6 -> 6 | 0 -> 6 | 66.8 -> 100.0 |
+| blank | photo | 6 -> 6 | 1 -> 6 | 93.5 -> 100.0 | 6 -> 6 | 3 -> 6 | 94.8 -> 100.0 |
+| struck | scan | 3 -> 6 | 0 -> 6 | 52.4 -> 99.4 | 1 -> 6 | 0 -> 6 | 53.4 -> 100.0 |
+| struck | photo | 6 -> 6 | 0 -> 6 | 67.3 -> 100.0 | 1 -> 6 | 1 -> 6 | 75.6 -> 100.0 |
+| bare | pdf | 0 -> 6 | 0 -> 6 | 63.1 -> 98.4 | 0 -> 6 | 0 -> 5 | 62.3 -> 97.6 |
+| bare | photo | 0 -> 6 | 1 -> 6 | 84.5 -> 100.0 | 0 -> 6 | 0 -> 6 | 82.4 -> 100.0 |
+| choir | pdf | 6 -> 6 | 0 -> 5 | 67.9 -> 99.5 | 6 -> 6 | 0 -> 5 | 76.4 -> 97.2 |
+| choir | photo | 6 -> 6 | 2 -> 6 | 88.0 -> 99.7 | 6 -> 6 | 4 -> 6 | 99.1 -> 100.0 |
+| rests | pdf | 6 -> 6 | 6 -> 6 | 99.5 -> 99.5 | 6 -> 6 | 6 -> 6 | 98.9 -> 98.9 |
+| rests | photo | 6 -> 6 | 6 -> 6 | 100.0 -> 100.0 | 6 -> 6 | 6 -> 6 | 100.0 -> 100.0 |
+| **all** | 66 | 51 -> 66 | 16 -> 65 | 74.4 -> 99.6 | 44 -> 66 | 20 -> 63 | 79.6 -> 98.5 |
+
+No file is worse; 44 of `dev` and 42 of `new` are better. The four with a wrong count are misreadings, not blanks: a staff
+read only halfway (one in each set), two measures read as one, and a voice's staff that homr did not find. In `dev`, the systems whose staves differ go from 112 to 2 of 255.
+
+The sets that were there already (L42's 423 pages): the recorded staves put together by both, notes by `leitores_eval.py`, reading / in place, and
+pages better / same / worse. The MusicXML of the 423 is the same, byte for byte. The piano rule fires on none of them, run on their recorded
+systems. Of their 554 systems of two staves or more, 8 have staves which differ, and still do: a bar line lost or made up, not a blank (L44c).
+
+| set | pages | before | after | better / same / worse |
+|---|---|---|---|---|
+| case | 1 | 100.0 / 100.0 | 100.0 / 100.0 | 0 / 1 / 0 |
+| hymn | 5 | 99.3 / 99.3 | 99.3 / 99.3 | 0 / 5 / 0 |
+| photo | 7 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 7 / 0 |
+| book | 14 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 14 / 0 |
+| scan | 7 | 99.4 / 99.4 | 99.4 / 99.4 | 0 / 7 / 0 |
+| screen | 22 | 98.5 / 98.5 | 98.5 / 98.5 | 0 / 22 / 0 |
+| clean | 20 | 97.8 / 97.8 | 97.8 / 97.8 | 0 / 20 / 0 |
+| dim | 7 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 7 / 0 |
+| bend | 12 | 99.7 / 99.7 | 99.7 / 99.7 | 0 / 12 / 0 |
+| book112 | 10 | 97.8 / 97.8 | 97.8 / 97.8 | 0 / 10 / 0 |
+| deg | 12 | 96.9 / 96.9 | 96.9 / 96.9 | 0 / 12 / 0 |
+| dev | 26 | 98.3 / 96.8 | 98.3 / 96.8 | 0 / 26 / 0 |
+| hold | 56 | 97.7 / 96.7 | 97.7 / 96.7 | 0 / 56 / 0 |
+| bendhold | 26 | 93.6 / 84.0 | 93.6 / 84.0 | 0 / 26 / 0 |
+| v3 | 3 | 99.8 / 99.8 | 99.8 / 99.8 | 0 / 3 / 0 |
+| v4 | 5 | 100.0 / 100.0 | 100.0 / 100.0 | 0 / 5 / 0 |
+| e3 | 6 | 98.8 / 87.4 | 98.8 / 87.4 | 0 / 6 / 0 |
+| bl | 6 | 98.2 / 91.2 | 98.2 / 91.2 | 0 / 6 / 0 |
+| casev | 11 | 99.5 / 99.5 | 99.5 / 99.5 | 0 / 11 / 0 |
+| syndev | 36 | 99.3 / 99.3 | 99.3 / 99.3 | 0 / 36 / 0 |
+| synhold | 48 | 98.2 / 98.2 | 98.2 / 98.2 | 0 / 48 / 0 |
+| synoct | 9 | 93.9 / 93.9 | 93.9 / 93.9 | 0 / 9 / 0 |
+| synoct2 | 9 | 94.3 / 94.0 | 94.3 / 94.0 | 0 / 9 / 0 |
+| synthree | 19 | 92.8 / 92.3 | 92.8 / 92.3 | 0 / 19 / 0 |
+| ia | 26 | 94.3 / 77.0 | 94.3 / 77.0 | 0 / 26 / 0 |
+| ib | 20 | 90.8 / 79.9 | 90.8 / 79.9 | 0 / 20 / 0 |
+| **all** | 423 | 97.2 / 94.5 | 97.2 / 94.5 | 0 / 423 / 0 |
+
+L43c's long PDFs (`cordas`, `cordas2`, `dawn`, `graca` whole, and the first 10 of `goldberg`'s 119 pages; 61 pages), read by the whole new homr and
+put together by both: the same, byte for byte.
+
+How much of the way between two staves the bar lines have ink (2012 bars of grand staffs on the recorded pages): over 0.9 in 97.9%; between voices,
+close to 0. The slowest page: 0.2 s for the two hands. `homr.zip`: 274,133 to 280,186 bytes.
+
+In the app's own converter (Chrome, `homr-app-measure.mjs`), one file of `dev` of each kind, 2 pages each: `struck1` 105 s and 2193 MB at the peak (the
+first, with the 100 MB of models), `bare2` 97 s and 2060 MB, `blank3` 74 s and 1640 MB; all three with the parts, the measures and the notes right.
+
+### L44b: the rests of many measures (2026-12-27)
+
+The code: `LONG_RESTS`, `STAFF_PARSING_L44B`, `NUMBERS_L44B`, `BUILDER_L44B` and `WRITER_L44B` in `tools/leve/conversao/servico/homr_patch.py`,
+and `_agree_on_rests` in L44's `STAFFS_TOGETHER`; what it does and why: `docs/LEVE-REGISTRO.md`, L44b. Before is homr as of L44, in the service's
+container.
+
+Our own parts (`pausas_make.py`, `pausas_draw.mjs`), drawn by the engine with multimeasure rests on: `part`, one staff, rests of 2 to 179
+measures at the beginning, in the middle and at the end of a line, up to three on a line; `old`, the ones of up to 4 or up to 9 measures as
+the old signs; `marks`, with rehearsal marks and dynamics around them; `duo`, two staves; `piano`; `single`, rests of one measure with the
+number 1 over them (nothing to join); `demo`, the parts of MuseScore's demos with such rests. `pdf` is the engine's PDF, `scan` its page as a
+picture at 200 dpi, `photo` the page as a phone sees it. `dev` (seed 44) is what the rule was tuned on; `new` (seed 144, the other half of the demos) was read once,
+with the rule finished. The whole new homr read all of `new`; before, in `new`, is homr as of L44 for `old`, and for the others the
+recorded readings put together by it; in `dev`, after is the readings of the new homr put together by the finished rule. Measures: files
+where every part has the score's number of measures, `n: before -> after`. Notes: % in the right measure of the right staff.
+
+| kind | form | dev: measures | dev: notes | new: measures | new: notes |
+|---|---|---|---|---|---|
+| demo | pdf | 4: 3 -> 3 | 99.5 -> 99.5 | 4: 3 -> 3 | 97.0 -> 97.0 |
+| demo | photo | 4: 3 -> 3 | 99.5 -> 99.5 | 4: 4 -> 4 | 100.0 -> 100.0 |
+| demo | scan | 4: 3 -> 3 | 92.9 -> 99.5 | 4: 4 -> 4 | 100.0 -> 100.0 |
+| duo | pdf | 4: 3 -> 4 | 97.4 -> 100.0 | 5: 4 -> 4 | 100.0 -> 100.0 |
+| duo | photo | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| marks | pdf | 4: 3 -> 4 | 86.0 -> 97.9 | 5: 5 -> 5 | 99.4 -> 99.4 |
+| marks | photo | 4: 3 -> 4 | 83.8 -> 100.0 | 5: 3 -> 5 | 79.9 -> 100.0 |
+| marks | scan | 4: 3 -> 4 | 88.1 -> 100.0 | 5: 5 -> 5 | 99.4 -> 99.4 |
+| old | pdf | 4: 2 -> 4 | 64.5 -> 100.0 | 5: 2 -> 5 | 82.3 -> 100.0 |
+| old | photo | 4: 2 -> 4 | 65.1 -> 100.0 | 5: 3 -> 4 | 85.2 -> 98.0 |
+| old | scan | 4: 2 -> 4 | 64.2 -> 100.0 | 5: 0 -> 5 | 58.7 -> 100.0 |
+| part | pdf | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| part | photo | 4: 3 -> 4 | 80.6 -> 100.0 | 5: 4 -> 5 | 91.9 -> 100.0 |
+| part | scan | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 4 -> 4 | 83.3 -> 83.3 |
+| piano | pdf | 4: 0 -> 4 | 23.3 -> 94.3 | 5: 0 -> 5 | 32.3 -> 100.0 |
+| piano | photo | 4: 0 -> 4 | 6.4 -> 100.0 | 5: 0 -> 5 | 20.7 -> 100.0 |
+| single | pdf | 4: 3 -> 3 | 82.6 -> 82.6 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| single | photo | 4: 4 -> 4 | 100.0 -> 100.0 | 5: 5 -> 5 | 100.0 -> 100.0 |
+| **all** | | 72: 49 -> 68 | 79.7 -> 98.5 | 87: 61 -> 83 | 84.5 -> 98.7 |
+
+No file is worse; 20 of `dev` and 23 of `new` are better. The ones still wrong: in `dev`, a line homr did not find (`single4_pdf`) and a first
+measure with nothing printed in it (`demo3`, in its three forms: a rest hidden in the demo); in `new`, a good staff removed as a duplicate
+(`part2_scan`, L23w2), a staff homr cut before the rest at its end (`duo3_pdf`), a short last line seen at twice its size, whose number is not read, and the
+score says so (`demo4_pdf`), and an old sign of 8 missed on one photo (`old5_photo`).
+
+The sets that were there already: the recorded staves put together by both. The MusicXML is the same, byte for byte, in all of them:
+
+| set | files | better / same / worse |
+|---|---|---|
+| L42's 423 pages (the 26 sets of L44's table) | 423 | 0 / 423 / 0 |
+| L44's own scores with blank measures, `dev` and `new` | 132 | 0 / 132 / 0 |
+| L43c's long PDFs (61 pages) | 5 | 0 / 5 / 0 |
+
+(They were put together by the version just before the finished one, which marked a rest beside a beam as unread in one of the 423. The finished one
+asks for the rest to be where the bar is, so it only marks fewer; with it, that page was put together again, and is the same.)
+In the 3465 recorded staves of the 423 pages, 6 thick bars have a number, all six real rests of printed parts (3, 3, 3, 5, 4 and 4 measures), read
+right; no beam or other line was taken for one.
+
+`homr.zip`: 280,186 to 289,023 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`), one page each of `new`: `old3_photo` 45 s and
+1940 MB at the peak (the first, with the 97 MB of models), `piano2_pdf` 40 s and 1667 MB, `part4_pdf` 40 s; all three with every measure and note right.
+
+### L42c: the numbers and the C of a book of exercises (2026-12-28)
+
+Our own pages (`exercicios_make.py`, `exercicios_draw.mjs`; 28 scores for each set, by our own engine), as a PDF, a photo and a scan. `dev` (seed 42,
+PDF and photo): tuned on. `first` (seed 977): read once with the rule finished; it showed defects, which were mended, so it was tuned on from then.
+`second` (seed 2718): read once with the mended rule (the number of the first note of `left` pages after a repeat was taken off the maker, as it
+fell on the clef). Before and after are the same recorded readings put together by both. "final" is the rule that was committed, after `second`: the C
+is also looked for up to 2.5 spaces before homr's place for it, and a page with more than 3 unread specks for each number has no numbers. These two
+changes were made with `second` already seen, and have no proof on new pages.
+
+| set | files | rule | numbers right | false | C as C | digits as digits | false 8va | false endings | measures | notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dev | 56 | before | 0 of 422 | 0 | 0 of 47 | 106 of 106 | 0 | 7 | 55 | 99.0 |
+| dev | 56 | final | 420 | 1 | 46 | 106 | 0 | 0 | 55 | 99.0 |
+| first | 84 | before | 0 of 633 | 0 | 0 of 72 | 123 of 123 | 1 | 6 | 82 | 98.9 |
+| first | 84 | **read once** | 610 | 6 | 71 | 123 | 0 | 0 | 82 | 98.9 |
+| first | 84 | final | 617 | 2 | 71 | 123 | 0 | 0 | 82 | 98.9 |
+| second | 84 | before | 0 of 639 | 0 | 0 of 67 | 134 of 134 | 0 | 0 | 82 | 98.6 |
+| second | 84 | **read once** | 608 | 1 | 63 | 134 | 0 | 0 | 82 | 98.6 |
+| second | 84 | final | 608 | 1 | 66 | 134 | 0 | 0 | 82 | 98.6 |
+
+`second`, read once, by form: PDF 203 of 213, none false, C 21 of 22; photo 202, none false, C 20 of 22; scan 203, 1 false, C 22 of 23. By kind (the
+three forms): short 217 of 219, line 108 of 108, long 48 of 48, left 107 of 108, piano 48 of 48, full 80 of 108; the pages without exercise numbers
+(their measures numbered, or with fingerings) have none. 24 of the 28 lost in `full` are one page (`full3`, "133)" to "140)" in large bold italics),
+whose digits homr's reader does not know. Four files (`short1_pdf`, `line2_photo`, `full1_pdf`, `piano1_scan`) were read whole by the finished package too.
+
+The sets that were there already, final rule against the version before (`cmp.py`):
+
+| set | files | same bytes | but for the numbers and the time symbol | other changes |
+|---|---|---|---|---|
+| L42's 423 pages | 423 | 287 | 418 | 5, each only a false 8va less (273 to 268 signs) |
+| L44's scores and the long PDFs | 137 | 137 | 137 | none |
+| L44b's new parts | 87 | 87 | 87 | none |
+
+In the 423 pages, 41 have numbers, all of them books of exercises: the real page, 10 of its 11 altered copies (the over-sharpened one has none: its
+grain gave 7 wrong numbers before the last change), a real book (101 to 110) and 29 drawn ones. The numbers were compared with the pages by eye only
+for the real ones. The C: every time signature read as 4/4 or 2/2 in these pages and in `first` and `second` (733 in 448 crops, looked at by eye): no
+digits are taken for a C; two real C stay as digits, and one cut C written by hand, which homr reads as 4/4, comes out as a C.
+
+`homr.zip`: 289,023 to 298,846 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`): `full1_pdf` 59.5 s and 2071 MB at the peak (the
+first, with the 97 MB of models), `short1_pdf` 44.8 s; both with their numbers and the C.
+
+### L35b: the texts of the staffs and the fingerings (2026-12-28)
+
+Our own pages (`textos_make.py`, `textos_draw.mjs`; kinds part, piano, voice, guitar, fingers, none), as a PDF, a photo and a scan. `dev` (seed 42, 36
+files): tuned on. `proof` (5 of each kind, seed 3512, 90 files): read whole once by homr with the rule finished; before and after are the same recorded readings
+put together by both packages. A text is right when its words, measure and side are; a fingering, when its note and number are. "final" is the rule that was
+committed, after `proof` was seen: the period of "sul pont.", a text printed twice in a row given once, and "TempoI".
+
+| set | files | rule | texts right | at the note | false | fingerings right | given | wrong | notes |
+|---|---|---|---|---|---|---|---|---|---|
+| dev | 36 | tuned | 226 of 234 | 220 | 0 | 1162 of 1356 | 1182 | 20 | 97.8 |
+| proof | 90 | before | 0 of 591 | 0 | 0 | 0 of 3465 | 0 | 0 | 97.8 |
+| proof | 90 | **read once** | 547 | 532 | 25 | 2821 | 3011 | 190 | 97.8 |
+| proof | 90 | final | 560 | 545 | 12 | 2821 | 3011 | 190 | 97.8 |
+
+`proof`, read once, by form: PDF 187 of 197 texts (5 false), 1046 of 1155 fingerings (6 wrong); photo 178 (10), 865 (89); scan 182 (10), 910 (95). 160 of
+the 190 wrong are `guitar2_photo` and `guitar2_scan`, where homr adds a measure (notes 30.6 and 34.7, the same before); without these two, 30 of 2824. The
+notes and the measures are the same as before in 90 of 90.
+
+The sets that were there already, final rule against the version before (`cmpn.py`), all but the texts and the fingerings compared. The replay was done
+with the rule read once; the three changes of "final" only touch those three texts:
+
+| set | files | same notes | same bytes | texts | fingerings |
+|---|---|---|---|---|---|
+| L42's 423 pages | 423 | 423 | 272 | 474, in 150 pages | 6, in 1 page |
+| L44's scores and the long PDFs | 137 | 137 | 134 | 9 | 0 |
+| L44b's new parts | 87 | 87 | 69 | 46 | 0 |
+| L42c's three sets | 224 | 224 | 184 | 70 | 4214, in 40 files |
+
+The texts of the 423 were read as a list of the different ones, not page by page. The 6 fingerings are printed ones. In L42c's sets, which have fingerings
+of their own, 3987 of 4789 are right; the wrong ones looked at (4 files) are where homr's measures or octaves are wrong too.
+
+The network of the digits (12,215 weights, int8): 97.9% of the digits right, 86.4% right and sure, 0.04% sure and wrong; 0.35% of what is no digit taken for one.
+
+`homr.zip`: 298,846 to 331,560 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`, one run each, the first visit with the
+97 MB of models), this version against the one before on the same build: a PDF of two pages 128.8 s and 2372 MB at the peak (116.1 s, 2100 MB); a
+photo 89.1 s and 2200 MB (73.2 s, 1820 MB). The notes are the same, and the texts and the fingerings of the second page come out too.
+
+### L32b: whose each staff is, when some are hidden (2026-12-28)
+
+Our own pages (`escondidas_make.py`, drawn by `textos_draw.mjs` with the empty staves hidden; choir, choir and piano, quartet, trio, duo and piano, song,
+flutes, small orchestra, concerto; `-bare`: nothing printed beside the staves; `-late`: a part that enters after page 1; `-first`: the names only at
+the first system), 14 scores in each set, as PDFs and 6 of them as a photo and a scan too. `esc_dev`: tuned on. `esc_hold`: read whole once, with the
+rule finished. "Right": the note is in its part, its measure, its step and octave.
+
+| set | files | version | measures right | parts right | notes in their part |
+|---|---|---|---|---|---|
+| esc_dev | 26 | before | 7 | 12 | 3421 of 8140 |
+| esc_dev | 26 | final | 26 | 26 | 7908 |
+| esc_hold | 26 | before | 4 | 9 | 1770 of 7746 |
+| esc_hold | 26 | **read once** | 25 | 26 | 7317 |
+| L32's hidden pages (new, hold, third) | 52 | before | 18 | 26 | 3540 of 8512 |
+| L32's hidden pages | 52 | final | 42 | 47 | 7155 |
+
+Of the 429 notes `esc_hold` lacks, 228 are of `song-bare` (homr loses a bar, the same before), 129 are in another part (nothing printed, same clef: also
+the last page of `concerto-first`), and the rest are misread by homr. None of the 52 pages of L32 is worse. Still wrong there: `hold/hidden6`,
+`hold/hidden10`, `third/hidden4`, `third/hidden5_scan`, `third/hidden10`, `new/hidden5_scan`, where the systems or the bars are taken wrong.
+
+The user's concerto (15 pages, by the app's pieces of 10 and 5 pages and its join): 528 measures before, 240 now; 53 of 53 systems begin at their measure
+and have each staff in its part; 5219 note heads in the original, 5223 ours, 5213 the same in part, system and order. By page, original/ours/same: 3 398/398/396;
+4 318/321/317; 5 370/371/370; 6 333/334/332; 7 356/355/354; all the others the same. Lengths were not compared.
+
+The sets that were there already, against L35b's results, from the recorded readings of the network (notes, rests, lengths, clefs, keys, bars; not slurs):
+
+| set | files | same music | what is not the same |
+|---|---|---|---|
+| L42's 423 pages | 423 | 411 | see below |
+| L44's scores and the long PDFs | 137 | 132 | 2 scans keep a staff that was dropped; `cordas`, `cordas2`, `dawn` |
+| L44b's new parts | 87 | 87 | |
+| L42c's three sets | 224 | 224 | |
+| L35b's dev / proof | 36 / 90 | 36 / 90 | |
+
+The replay takes the systems as they were recorded, so the 12 pages and the long PDFs were read whole by both versions. Seven of the 12 are then the same. The
+five others, looked at: `after-sunset p24_angle` (a bass part of 12 lines: 3 parts at once before, one now), `aint-we-got-fun p23` (one part: 92 measures
+with staves played together before, 105 now), `american-festival p67` (the cue staff no longer plays in a row: 42 measures, 36 now), `anything-your-heart p8`
+(57 to 51: its two-staff systems play together), `hold/38_piano1` (29 to 25, with an empty second part). `cordas`: 171 measures (217 before; 171 right),
+notes in their part 85.7 to 99.8%; `cordas2` 95.6 to 99.8%; `dawn`, by staff, 1440 to 1869 of 1911; `graca` the same.
+
+Slurs whose end was not read, measured apart on the saved files: on 434 files of our own, 496 of 549 slurs right before and after; on the 423 pages, 34
+change, 24 slurs of three measures or more become 10, and the number of slurs is the same (3460). In the concerto, one from measure 53 to 75 is gone.
+
+Time and memory, the service's image, 8 threads, nothing kept, twice each, a concerto of 3 pages: 83.2 and 76.6 s before, 78.3 and 76.6 s now; a song of one page 25.3 and 25.7 s,
+25.0 and 24.4 s; peak 2.12 and 2.18 GB, 2.11 and 2.07 GB. In the app's own converter (Chrome, first visit): the concerto 197.9 s and 2621 MB before, 204.9 s and 2634 MB now,
+with 366 of 366 notes in their part. `homr.zip`: 331,560 to 341,991 bytes.
+
+### L50: the rest of the concerto (2026-12-28)
+
+The user's concerto (15 pages, a clean PDF), converted by File > Convert file of the built app in Chrome (pt-BR), against the service of this computer: pieces of
+10 and 5 pages, joined by the app, no tempo given. Compared by a program with the symbols of the original's PDF, which is vector: heads, stems, beams, flags,
+dots, rests, accidentals (by sound: key and the measure's accidentals), slurs and ties (the note each end is nearest to), texts, names. "Before" is L32b's
+conversion.
+
+| | in the original | before | now |
+|---|---|---|---|
+| notes equal in part, place, duration and sound | 5225 | 5223 | 5224 |
+| note heads in their part, system and height (L32b's check) | 5219 | 5218 | 5219 |
+| rests equal in place and duration | 483 | 483 | 483 |
+| whole-measure rests written as such | 73 | 30 | 73 |
+| slurs with both ends right | 223 | 203, and 5 false | 220, and 2 false |
+| ties | 116 | 108, none false | 111, none false |
+| texts, tempos and dynamics at their note | 103 | 90, and 13 false | 97, none false |
+| tempo marks that change the speed | 3 | 1 | 3 (144, 35, 144) |
+| fermatas, trills, staccatos | 13, 6, 0 | 13, 6, 0 | 13, 6, 0 |
+| pages (A4) | 15 | 28 | 11, each of the 53 systems beginning at its measure |
+
+The slurs that differ, all in the solo: 23 (d to f, not there), 30 (the last ends a note early) and 67 (the last, not there); the second false one is a tie of the
+bass in measure 74 written as a slur. The program said 215 (198 before): it took the four arcs of measure 70 and the first of 204, which end just before a note,
+to end at the one before; looked at in the original, they cover four notes, as ours (and as the ones it counts right in 199, 201 and 203). Both columns are
+corrected by those five. The ties: the bass's second
+voice, measures 53, 56, 71 and 74 (two). The note: the second of a unison in measure 74, which homr drops as a duplicate. The texts: "Violoncello" and "Pedale
+(ORGANO)", three times each, outside the vocabulary (L35c). Not compared: stem directions, beam grouping, positions on the page, courtesy accidentals.
+
+Our own scores (`concerto_make.py`: soloist with strings, hidden staffs, two or three movements, subtitle, composer, "sempre p"), 6 in each set, as a PDF, a photo
+and a scan. `con_hold` was read whole once with the rule finished. There / right / false:
+
+| | con_dev before | con_dev (4th version of 12) | con_hold before | con_hold, **read once** |
+|---|---|---|---|---|
+| notes | 14814 / 14388 / 385 | 14391 / 387 | 12381 / 12012 / 342 | 12012 / 342 |
+| rests, false | 219 | 4 | 196 | 1 |
+| whole-measure rests | 516 / 282 / 25 | 478 / 39 | 450 / 253 / 8 | 446 / 10 |
+| slurs | 1863 / 1772 / 51 | 1772 / 39 | 1479 / 1439 / 50 | 1440 / 38 |
+| ties | 336 / 312 / 57 | 324 / 58 | 324 / 306 / 3 | 315 / 6 |
+| tempos | 54 / 15 / 0 | 40 / 2 | 54 / 18 / 0 | 54 / 0 |
+| texts | 279 / 207 / 65 | 259 / 31 | 240 / 173 / 67 | 224 / 16 |
+| dynamics | 780 / 740 / 76 | 761 / 15 | 609 / 571 / 62 | 597 / 15 |
+| subtitle | 18 / 0 / 0 | 14 / 1 | 18 / 0 / 0 | 15 / 3 |
+| composer | 18 / 6 / 0 | 18 / 0 | 18 / 3 / 0 | 18 / 0 |
+| names | 57 / 43 | 58 | 57 / 44 / 1 | 56 / 1 |
+| short names | 57 / 37 | 52 | 57 / 35 / 0 | 51 / 0 |
+
+The three false subtitles lack a space ("Opus31", "No.8 in", "8in"). The three more false ties are one slur over a page break in the quartet, whose start the network reads
+at the wrong note of the same pitch: before, the same three files had it as a false slur. `trumpet` as a PDF loses a measure, before and now.
+
+The sets that were there, put together again from the recorded readings of the network (no titles there):
+
+| set | files | notes | rests | slurs | other |
+|---|---|---|---|---|---|
+| L44 | 137 | the same | false 622 to 181, 441 whole-measure rests more | the same | false dynamics 417 to 401 |
+| L44b | 87 | the same | false 45 to 0 | the same | 3 "Allegro" are tempos now |
+| L42c | 224 | the same | the same | | 677 of 690 exercise numbers, the same; 16 words are tempos now |
+| L35b, tuning set | 36 | the same | the same | | 2 words are tempos now |
+| L35b, proof set | 90 | the same | the same | | 30 words are tempos now |
+| L42's old pages | 423 | the same | 67 whole-measure rests more | 37 changed ends | 26 dynamics that stood twice are gone |
+
+The first replay lost the numbers of one page of L42's exercise book (101 to 109, three digits): the rule against measure numbers now looks only at numbers of one or two
+digits, and the page is as before. It was changed before the proof was read.
+
+The titles and the names only show when a page is read whole, so L32b's three sets were:
+
+| set | files | before | now |
+|---|---|---|---|
+| L32b, tuning set | 26 | 26 measures right, 26 parts, 7908 notes in their part of 8140 | 26, 26, 7909 |
+| L32b, proof set | 26 | 25, 26, 7317 of 7746 | the same |
+| L32's hidden pages | 52 | 42, 47, 7155 of 8512 | the same |
+| the 12 old pages, the long PDFs and others | 31 | | see below |
+
+In both sets of L32b, 215 whole-measure rests more are written as such, and "Violino solo" is no longer "Voice" (7 files). In the 31 others the notes change only
+by the rule for a note without a pitch (below): `cordas2` 1883 to 1884 of 1888; `dawn`, which loses measures, 778 to 780 in their place, 1763 to 1767 of 1956 in order;
+`aint-we-got-fun p23` (measures 54 and 79) and `al-fresco p18_angle` (40), looked at on the page, have the printed note where there was a rest; `anchors-aweigh p27` has the
+printed heights (its clef is misread, as before); `aloma p7_angle` is misread around it, before and now. `cordas` has the same notes, with 5 false slurs over page breaks now
+ties (103 to 108 of 108); `graca` is the same. Seven pages gained a subtitle: five are the printed ones, and two ("Tune Ukulele or Banjulele Banjo", how to tune) were
+wrong; a line was added against it after the proof was read, with those two pages read again. It cannot touch the proof or the concerto, which have no such words.
+
+A note the network reads without its pitch came out as a rest. There are 105 of them in 66 of the 997 recorded files (89 in 55 of L42's old pages, 8 in L42c, 7 in L44, 1 in L35b's
+proof, none in L44b), 6 in our new tuning set and in L32b's, and none in con_hold. The first version, which was in the pages above when the proof was read, gave the likeliest
+pitch always and let the network go on from it. Scored on the 55 old pages with L42's references, it helped more than it harmed, but 7 wrong notes came where the pitch was
+not sure, and in `hold/15_taint-so-p2_fold` the network then added a measure (99.3 to 42.1 in place). Now the network goes on as before, and the note is written only when one
+pitch has 0.7 or more of what it gives to all of them (in the pages with one such note, the seven under it were wrong and 20 of 24 over it right; of the other four, two are
+under an "8va" that homr does not read, as the whole line, and two lacked a printed flat). Its accidental is the network's if any has 0.1, or the one of the measure, or the
+key's. The 55 pages, which set both limits: aligned 89.7 to 89.8 of 100, 29 better, 17 the same, 9 lower by 0.4 at most (two are the "8va" lines, the others pages already
+misread, where the count of notes changes). The 11 files that did not set them: 6 notes more right (8, with `dawn` in order), 4 more false (2). Of the concerto nothing changes, and
+con_hold and L32b's proof have no such note, so their single reading stands. In con_dev, 14393 right and 385 false.
+
+Time and memory, the service's image, 8 threads, nothing kept, the two versions in turns: a quartet of 3 pages 111.3, 111.3, 118.3, 118.3 and 116.4 s before, 111.6,
+111.5, 115.0 and 118.0 s now (a fifth, 177.3 s, ran beside a build and does not count; measured before the last change to the decoder, which adds no reading); a page of one part 36.5 to 39.8 s, 36.3 to 40.0; peak 2.13 to 2.23 GB, 2.13 to 2.31 GB. `homr.zip`: 341,991 to 350,564 bytes. In the app's own converter (Chrome) `lone` and `duo` come out as in the service, in every count; `clarinet`, with
+a note read without its pitch, has that note right in both, and in another place one note the network reads as B natural (marked as not sure) and a false "pp".
+
+### L51: the scanned concerto grosso (2026-12-29)
+
+A user's score for string orchestra: 29 pages scanned at 600 dpi in black and white, with no text inside; five parts, each on one staff or on two (the solo and
+the rest, or "div."), with the short name once between the two. Converted in pieces of 10 pages, joined by `convertJoin.ts`. The layout of the original was counted
+by eye, system by system (80 systems, 473 measures, 457 staffs, with the staffs of each part), and its bar lines and staffs found by a program.
+
+| | original | the site's old conversion | L50's code | now |
+|---|---|---|---|---|
+| parts | 5 | 11 instruments, 17 staves | 16 | 5 (four of two staves) |
+| measures | 473 | 767 | 471 | 473 |
+| systems whose staffs all have the printed number of measures | 80 | | | 80 |
+| note heads in their part, staff and measure | | | 699 of 14365 | 14202 of 14375 |
+| rests | | | | 1166 of 1212 |
+
+A head is taken for the staff nearest to it on the page, so the 173 are mostly notes on ledger lines nearer to the next staff (violins I under the staff, pages 3, 4
+and 13). In the 29 pages looked at beside ours, no staff is in another part.
+
+Pitches: there is no truth. A program looked for each head we wrote at its place in the scan: 12703 of 14375 (88%) at that height, 1028 one step away, 644 farther. It fails on
+chords, on heads that touch and on ledger lines, so it is a floor, not a measure. Eight stretches come out in another clef (pages 4, 8, 12, 16, 17, 19, 27, 29), three pages an octave low
+under an "8va" (13, 18, 25), measures 272 to 275 in 3/2 (the 4/4 is told by a small sign at the end of the line), and one staff of measures 279 to 285 with a key of two flats
+that is not there.
+
+How it is told which staffs are of one part: for a system, the best of all ways to give its staffs, by one or by two, to the names beside it and to the parts of the score,
+all in order. What counts: the distance from the name to the middle of what it names, the likeness of the names, the clefs, the size, a pair not seen before, a name left
+over. Instruments written on two staffs (piano, harp, organ, celesta...), choirs, and two staffs with a number each never divide. The parts stay apart until the pages
+are joined, and are made one, with two staves, at the end; a second staff that is not printed in a system is hidden by `staff-details` with `print-spacing`, which MuseScore's
+importer reads as that staff only.
+
+Our own scores (`divididas_make.py`), as PDFs and as scans (turned by up to 0.7 degrees, 400 dpi, black and white). A note is right when it is in its part, staff and
+measure. The proof was read whole once, with the rule finished:
+
+| set | files | measures right | parts right | notes |
+|---|---|---|---|---|
+| tuning, before / now | 17 | 17 / 17 | 9 / 17 | 5689 / 10031 of 10100 |
+| proof, before / as read / with the last change | 21 | 21 / 21 / 21 | 7 / 19 / 20 | 7512 / 13046 / 13148 of 13335 |
+| second proof, new files, read once after the last change, before / now | 15 | 15 / 15 | 6 / 15 | 5063 / 8536 of 8553 |
+
+The last change came from the proof: in `winds_scan` homr took the two staves of the violas for a piano's, read one clef for both, and wrote the upper staff only. That was so
+before too. One clef now counts as two equal ones (`is_divided`), so the pair is made two staffs and both are read. What is still wrong in the proof is `harp_scan`: homr
+does not find the second staff of the violins I in one system. Quartet, piano quintet, song, organ with choir, violin and celesta, and horns stay as they are, 100% of the notes
+before and now, in both proofs.
+
+The sets that were there, all of them again (before / now):
+
+| set | files | before | now |
+|---|---|---|---|
+| L50's concerto | 15 pages | | equal: notes, rests, slurs, ties, texts, names |
+| con_hold, notes right / false of 12381 | 18 | 12012 / 342 | 12137 / 217 |
+| con_dev, of 14814 | 18 | 14393 / 385 | 14756 / 22 |
+| L32b, tuning; proof | 26; 26 | 7908 of 8140; 7317 of 7746 | 7945; 7334 (measures and parts right: the same) |
+| L32's hidden pages | 52 | 7155 of 8512 | 7211 |
+| L44, the 132 with a truth | 137 | 14028 of 26639 | 14053 |
+| L44b; L42c; L35b's tuning and proof | 87; 224; 36; 90 | | the same but `duo3_pdf`, where one staff lacked 64 measures and has them now |
+| L42's old pages | 423 | | 412 the same; the other 11, in place, 48.1 to 52.6 of 100, aligned 67.8 to 70.4 |
+
+In con_hold and con_dev nothing else falls: whole-measure rests 446 to 450 and 478 to 516, slurs 1440 to 1454 and 1772 to 1804, ties 315 to 318 and 324 to 333. Two files that were
+already broken lose half a point: `third/hidden5_scan` (two systems read as one, L32c; 26.5 to 26.0%) and `ia-after-sunset p24_angle` (in place 28.2 to 27.7, aligned 60.6 to 62.8). In both a
+staff had a measure the others lacked, and now they all go on together. In L44's sets, 3 more false whole-measure rests are measures a staff had lost, now rests.
+
+Versions before the proof made three pages worse, and were changed: a bar line read before the first note is a measure that was not read (`struck5_photo`, `bare6_pdf`), and a measure
+that is only a short rest, where the other staff has no bar line, goes (`bl/7_30`).
+
+The scan was converted whole through the app, in three pieces. Between that reading and the recorded one that was looked at page by page, 4 measures differ (13 notes): 12 and 461 are now as
+printed, 381 and 450 have a wrong length. All four were looked at in the scan.
+
+Time and memory, the service's image, 8 threads, nothing kept: a quartet of 3 pages 118.1 s before and 117.8 now, a page 39.8 and 38.0; peak 2.23 and 2.24 GB. The scan's pieces of 10, 10 and 9 pages
+took 604, 597 and about 460 s, 1661 s through the app. `homr.zip`: 350,564 to 364,062 bytes. In Chrome,
+through the app, two files of the second proof: `strings_scan` is the same as on the service (671 of 671 notes), `winds` has the parts right and 601 of 608 notes (the service: 603). "Db." for the double bass
+was written "D♭." in every version until now (`TITLE_DETECTION_L51`).
+
+The service stopped a conversion at three times its estimate (23 s a page: some 12 minutes for 10 pages). With another heavy program beside it, the first piece was stopped there. Now, while homr has said
+something in the last quarter of that limit, it goes on, to three times the limit (`TIMEOUT_MOVING`); a silent one stops as before. Audio is as it was.
+
+### L50c: a staccato on every chord of the concerto (2026-12-29)
+
+A user's PDF of the concerto, exported by the published app at 13:39:35 (UTC-3) on 2026-12-28, has 5216 staccatos, one for each chord, and "Moderato" where the original has "Allegro".
+
+**Our service's log of that day (read only)** has the conversion: the piece of 10 pages done at 16:31:12 UTC and the one of 5 at 16:33:46, 5 min 49 s before the PDF. So it went by the service (the log has no file names: it is the only 10 and 5 pages before that time).
+The three pieces of the other score (10, 10 and 9 pages) were done from 16:18 to 16:31, the last at the same time as the concerto's first.
+
+**The app and the service's package of that day (`f631b7e9`), run again:**
+
+| run | chords | staccatos | tempo | "dolce" | first part |
+|---|---|---|---|---|---|
+| the user's PDF | 5216 | 5216 | Moderato | 1 | Voice |
+| iPad (WebKit, 1194x834, touch), the service, pieces of 10 and 5 pages, 669 s | 5216 | 0 | Allegro | 1 | Voice |
+| Android tablet (Chromium, touch) and desktop, the service's reading given back | 5216 | 0 | Allegro | 1 | Voice |
+| Android tablet, homr in the browser (forced: not "mobile", a fine pointer, no quota left), 1477 s | 5218 | 0 | Allegro | 1 | Voice |
+| iPad, the other score converted at the same time in a second tab, or opened before in the same app | 5216 | 0 | Allegro | 1 | Voice |
+| today's code (L50, L51): iPad, Android tablet, desktop, the reading given back | 5217 | 0 | Allegro, Grave, Allegro | 0 | Violin Solo |
+
+The iPad's reading and the recorded one of L50 have the same 7368 notes, each equal.
+
+**The PDF, glyph by glyph** (positions rounded to 0.1 pt, 17099 glyphs, 43 pages). Our conversion with everything selected and Shift+S, "Allegro" deleted and the Tempo palette's "Moderato"
+put on the first note: 17095 in place, the other 4 at 0.1 pt; 4050 staccatos above and 1166 below in both. The same with the marks written in the MusicXML the service gives (17095), so the PDF
+alone does not tell the two apart. What does: homr gives a note one articulation, of a closed list; "dolce" is one of them, and none of the list joins it to a staccato. The PDF has both on
+the same note (measure 248). With "Moderato" put over a selected "Allegro", or with everything selected, "Allegro" stays.
+
+**At random:** 75 taps and 40 drags on the iPad's screen with the concerto open: 4 selections of a range, none wider than a measure.
+
+**The share of the chords with the same mark,** in the 1170 readings kept of the earlier sets: 0 files at 70% or more, 7 at 60%, 10 at 50%, 14 at 40%; the most is 184 of 279 (66%). The question is asked from 90%, and from 30 chords.
+
+**Cost:** the band is 3.4 KB with Brotli, downloaded with a converted score; the main script goes from 66,880 to 66,975 bytes. The count with 5216 chords: 89 ms at opening, 54 to 139 ms after an edit, 913 ms when all have the mark. A first version counted them all at
+opening, twice, 1.7 and 2.1 s (with another conversion running): the number of chords now comes from the file, and the count ends once too many have no mark.
+
+### L49: every measure numbered (2026-12-29)
+
+**The count,** read from the pages the engine draws with the option on: the concerto with a pickup and hidden staves has 1 to 239 (240 measures), the concerto grosso 1 to 472 (473), with none missing. The boxes of the numbers were compared with those of the other
+texts and glyphs of their pages (also two pages of exercises, with fingerings and voltas): none overlaps.
+
+**The pickup:** in the 708 stored readings with a truth whose first measure can be compared, 17 begin with a short one, 16 of them rightly; no pickup is missed. Of the 4999 readings kept (many are runs of the same page), 515 have their first measure out of the count.
+
+**The search:** `mede.mjs` gives the same figures before and after in its six sets; 19 new questions in the seven languages find the function first, 17 of them surely.
+
+**Cost:** 2.4 KB with Brotli, downloaded with a conversion; the main script goes from 66,975 to 67,188 bytes. A press takes 0.3 to 0.5 s in the concerto and 0.8 to 1.0 s in the concerto grosso (33 pages), until the engine has the new style.

@@ -66,7 +66,7 @@ python empacota.py <pasta do e5> aluno.pt ../../../leve/src/models/ask-small.bin
 
 4. Medir, a cada mudança: `node tools/leve/busca/mede.mjs erros`
 
-**Uma função só, sem o modelo original** (item L49; `huggingface.co` pode estar fechado na rede da sessão): os passos 1, 2 e 4,
+**Uma função só, sem o modelo original** (item L53; `huggingface.co` pode estar fechado na rede da sessão): os passos 1, 2 e 4,
 e no lugar do 3, em cada língua, um destes. Os dois começam do modelo que está no app:
 
 ```bash

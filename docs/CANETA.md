@@ -331,10 +331,10 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 
 **No `main`, como Beta (2026-12-29)**
 
-- A pedido do usuário, o Desenhar foi ao `main` **sem publicar** (`[skip ci]`): vai ao ar no próximo push nele (registro, L49).
+- **No ar em produção desde 2026-12-29** (registro, L40g).
 - O selo Beta, que já estava no botão, agora sai na língua do app, e a pessoa lê que o Desenhar ainda está em testes: na primeira vez, junto do que fazer, até o primeiro traço; uma vez, a quem já tinha desenhado; e ao passar o mouse no botão. No celular, o aviso "Modo normal" não cobre mais o botão.
 - O endereço de teste não foi publicado de novo: lá falta só isto.
-- **A busca:** os modelos foram ensinados a achar o Desenhar, nas sete línguas (`docs/LEVE-REGISTRO.md`, L49). A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
+- **A busca:** os modelos foram ensinados a achar o Desenhar, nas sete línguas (`docs/LEVE-REGISTRO.md`, L53). A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
 
 **A prova da IA (2026-12-29): vale a pena, e ainda não está no app**
 
@@ -393,7 +393,9 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 - **Cuidado no motor:** depois de mudar a fórmula ou o tamanho, o layout é refeito inteiro (`doLayout(0, -1)`). De um trecho só, o motor trava: os compassos são outros.
 - **De fora:** clave e armadura à mão, ritornelo e barra dupla.
 
-**Publicado no endereço de teste em 2026-12-29** (`c9f6a008`, com os quatro arquivos de `/desenhar/`): as correções do segundo vídeo, o compasso desenhado e a borracha. Ainda não está na `main`.
+**Publicado no endereço de teste em 2026-12-29** (`c9f6a008`, com os quatro arquivos de `/desenhar/`): as correções do segundo vídeo, o compasso desenhado e a borracha.
+
+**No `main` para a próxima publicação (2026-12-29),** a pedido do usuário, antes da resposta do testador e sem publicar (`[skip ci]`). No ar em app.melodraft.com está o Desenhar de antes: sem estas correções, sem "Por compasso" e sem a Borracha. Na junção com a versão leve, o `follow` de `inkMode.ts` ficou com os dois lados: o compasso aberto tem a largura de quem escreve, e numa partitura cheia a primeira pauta vem para cima da barra. O endereço de teste ainda não tem o ajuste do celular que veio da versão leve.
 
 **A Borracha (2026-12-29):** botão na barra da caneta. Ligada, todo traço apaga: a tinta na hora, a nota escrita ao soltar. No celular, os três jeitos de converter viraram um botão com menu, para ela caber.
 

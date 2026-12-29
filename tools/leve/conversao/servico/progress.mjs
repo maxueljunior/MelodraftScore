@@ -44,6 +44,7 @@ export class Progress {
         this.by = null;
         this.beats = null;
         this.choice = null;
+        this.said = null; // when the last line of ours came
         this.rest = '';
     }
 
@@ -70,6 +71,7 @@ export class Progress {
     // One line; whether it was one of ours.
     line(line) {
         if (!line.startsWith(MARK)) return false;
+        this.said = this.now();
         let m;
         try { m = JSON.parse(line.slice(MARK.length)); } catch { return true; }
         if (typeof m !== 'object' || !m) return true;
@@ -114,6 +116,11 @@ export class Progress {
             Object.assign(a, { step: 'read', staff: m.staff, staffBegan: now });
         }
         return true;
+    }
+
+    // Whether it said something in the last `seconds`.
+    moving(seconds) {
+        return this.said !== null && this.now() - this.said < seconds * 1000;
     }
 
     // The seconds left by what was measured in this conversion; null while there is nothing to measure by.

@@ -1,0 +1,61 @@
+/* "Number every measure" of a converted score (numberBar.ts, item L49), downloaded with it: a row under the score, over
+   the band of what there is to check. The tokens are style.css's. */
+.number-all {
+  grid-area: numb;
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  min-width: 0;
+  padding: 0 4px 0 14px;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.number-all[hidden] {
+  display: none;
+}
+.number-all .dlg-check {
+  flex: none;
+  min-width: 0;
+  font-weight: 700;
+}
+.number-all-place {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.number-all .b {
+  flex: none;
+  margin-left: auto;
+}
+/* (a phone has no width for the place, nor height for the row while its keys to write notes are there) */
+@media (max-width: 600px) {
+  .number-all {
+    padding-left: 10px;
+  }
+  .number-all .dlg-check {
+    flex: 1 1 0;
+  }
+  .number-all-place {
+    display: none;
+  }
+}
+@media (max-width: 600px), (max-height: 500px) {
+  .app[data-writing] .number-all {
+    display: none;
+  }
+}
+/* (nor, on its side, for the staff to draw on over the pen's bar: it comes back with Click) */
+@media (max-height: 500px) {
+  .app[data-draw] .number-all {
+    display: none;
+  }
+}
+/* (a phone on its side, with the browser's bars: "How did it go?" goes first, or it would lie over all of the score) */
+@media (max-height: 380px) {
+  body:has(#cv-rate:not([hidden])) .number-all {
+    display: none;
+  }
+}

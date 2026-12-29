@@ -1,4 +1,4 @@
-# Acrescenta uma funcao nova a um modelo ja pronto da busca, sem o modelo original (item L49):
+# Acrescenta uma funcao nova a um modelo ja pronto da busca, sem o modelo original (item L53):
 #   python acrescenta.py <funcao> <pt|es|fr|de|ja|zh> [saida.bin] [epocas: 4 no portugues com o ingles, 12 nas outras]
 # Precisa so de torch e numpy: comeca do proprio leve/src/models/ask-small*.bin. Treina as duas ultimas das 6 camadas e a linha
 # nova; as outras funcoes ficam presas ao que o modelo ja respondia (cada frase delas e comparada com a resposta de antes), para

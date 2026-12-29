@@ -18,7 +18,7 @@ UNIT = 16
 # (all of them when None). line: how dark the line down the left of a system is; hooks: the ends of its bracket; tilt: how far
 # the left side leans; wrong: the staffs whose beginning was found that much to the right; margin: what is left of the page;
 # bars: where the bar lines of each system are
-def cut(systems, joined=None, line=0.8, hooks=True, tilt=0.0, wrong={}, margin=200, noise=0, light=None, missing=(), lone=(), bars=()):
+def cut(systems, joined=None, line=0.8, hooks=True, tilt=0.0, wrong={}, margin=200, noise=0, light=None, missing=(), lone=(), bars=(), alone=False, braced=()):
     tops, last, system, y = [], [], [], 100
     for number, size in enumerate(systems):
         for k in range(size):
@@ -51,7 +51,15 @@ def cut(systems, joined=None, line=0.8, hooks=True, tilt=0.0, wrong={}, margin=2
     page = page * 220 + np.random.default_rng(1).normal(0, noise, page.shape)
     pairs = [(i, i + 1) for i in range(len(staffs) - 1)]
     same = [i not in lone and (not last[i] or joined is None or i in joined) for i, _ in pairs]
-    return names['between_systems'](staffs, pairs, same, page.clip(0, 255).astype(np.uint8))
+    page = page.clip(0, 255).astype(np.uint8)
+    # (with joined ['repair']: the systems are right, and which neighbours are not to be made one)
+    if joined == ['repair']:
+        doubts = lone
+        rows = [types.SimpleNamespace(staffs=[s for s, one in zip(staffs, system) if one == number]) for number in range(len(systems))]
+        apart = names['without_a_line'](rows, page, [(staffs[i].grid[0].y[-1] + staffs[i + 1].grid[0].y[0]) / 2 for i in doubts])
+        return [i for i, (upper, lower) in enumerate(zip(rows, rows[1:])) if (id(upper.staffs[-1]), id(lower.staffs[0])) in apart]
+    if alone: return names['not_joined'](staffs, pairs, same, page, [k for k in range(len(pairs)) if same[k] and pairs[k][0] in braced])
+    return names['between_systems'](staffs, pairs, same, page)
 threes = [3] * 5
 # (as the model saw three photos of a hymnal: three clefs, five times, and some systems joined to the next)
 pages = {
@@ -70,7 +78,14 @@ pages = {
     'hidden, other bars': cut([4, 2, 3, 2], {3, 5}, tilt=-0.05, bars=[(500, 650), (400, 560, 720), (470, 690), (380, 610)]),
     'hidden, the same bars': cut([4, 2, 3, 2], {3, 5}, bars=[(500, 650)] * 4), 'hidden, bars not seen': cut([4, 2, 3, 2], {3, 5}),
     'choir not joined, its bars': cut([6, 6], set(), missing=(3, 9), bars=[(400, 560, 720), (470, 690)]),
+    'two and three of five': cut([5, 5, 2, 3], ['repair']), 'the same, half seen': cut([5, 5, 2, 3], ['repair'], line=0.12),
+    'the same, a line with a break': cut([5, 5, 2, 3], ['repair'], missing=(2,)), 'only single staffs': cut([1, 1, 1], ['repair']),
+    'two and three of five, with doubt': cut([5, 5, 2, 3], ['repair'], lone=(11,)),
+    'with doubt, other bars': cut([5, 5, 2, 3], ['repair'], lone=(11,), bars=[(500, 650), (500, 650), (400, 560, 720), (470, 690)]),
     'a staff alone, other bars': cut([3, 1, 3], {2}, bars=[(500, 650), (400, 560, 720), (470, 690)]),
+    'melody, a false pair': cut([1] * 9, {3}, alone=True), 'duets among staffs alone': cut([1, 1, 1, 2, 1, 2, 1], set(), alone=True),
+    'melody, false pianos': cut([1] * 9, {3, 6}, alone=True, braced=(3, 6)), 'pianos not joined': cut([2] * 4, set(), missing=(0, 2, 4, 6), alone=True, braced=(0, 2, 4, 6)),
+    'one begins further in': cut([1, 1, 1, 2, 1, 1], set(), wrong={3: 90}, alone=True), 'most are duets': cut([1, 2, 2, 1, 2], {0}, alone=True),
 }
 print(json.dumps(pages))
 `;
@@ -105,6 +120,20 @@ describe.skipIf(missing)('two staffs taken for one system', () => {
     expect(pages['hidden, the same bars']).toEqual([]);
     expect(pages['hidden, bars not seen']).toEqual([]);
     expect(pages['choir not joined, its bars']).toEqual([]);
+  });
+
+  it('are not made one system when no line joins them, where all the systems of the page show theirs (L32b)', () => {
+    expect(pages['two and three of five']).toEqual([0, 1, 2]);
+    expect(pages['two and three of five, with doubt']).toEqual([0, 1]);
+    expect(pages['with doubt, other bars']).toEqual([0, 1, 2]);
+    for (const name of ['the same, half seen', 'the same, a line with a break', 'only single staffs']) expect(pages[name], name).toEqual([]);
+  });
+
+  it('are of two when most of the page stands alone and nothing joins them (L32b)', () => {
+    expect(pages['melody, a false pair']).toEqual([3]);
+    expect(pages['one begins further in']).toEqual([3]);
+    expect(pages['melody, false pianos']).toEqual([3, 6]);
+    for (const name of ['duets among staffs alone', 'most are duets', 'pianos not joined']) expect(pages[name], name).toEqual([]);
   });
 
   it('stay of one in every other case', () => {

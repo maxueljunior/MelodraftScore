@@ -16094,6 +16094,7 @@ test.describe('light version', () => {
     await expect(dialog.locator('.spc-range option').first()).toHaveText('Accordion');
     await expect(dialog.locator('.spc-cell .spc-icon').first()).toBeVisible();
     await dialog.locator('.spc-cell').first().click();
+    await expect(input).toBeFocused();
     // Esc in the window closes it, and Shift+F2 opens and closes it again
     await dialog.locator('.spc-cell').first().focus();
     await page.keyboard.press('Escape');

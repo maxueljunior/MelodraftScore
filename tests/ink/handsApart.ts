@@ -172,7 +172,10 @@ export function writeApart(h: Apart, truth: Truth[]): Pt[][] {
           else put(through([{ x, y: y0 }, { x: x + 0.45, y: y0 - d * 0.25 }, { x: x + 0.95 * s, y: y0 - d * 1.05 }]), 2);
         }
       }
-      o.heads.forEach((at, k) => o.acc?.[k] && sign(o.acc[k]!, o.x - 1.45, at));
+      o.heads.forEach((at, k) => {
+        const acc = o.acc?.[k];
+        if (acc && acc !== 'sharp2') sign(acc, o.x - 1.45, at);
+      });
       if (o.dots) for (const at of o.heads) tick(o.x + u(r, 1.05, 1.4), at);
     }
     if (group.length > 1) {

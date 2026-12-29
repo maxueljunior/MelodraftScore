@@ -372,6 +372,10 @@ interface OpenScore {
   review?: import('./doubtBar').Review;
   /** Item L33: it came from a photo or a PDF without a tempo, to be chosen (tempoBar.ts). */
   tempo?: import('./tempoBar').TempoAsk;
+  /** Item L50c: it was converted: asked about a mark that is on almost all its notes (sameMarkBar.ts). */
+  sameMark?: import('./sameMarkBar').SameMarkAsk;
+  /** Item L49: it was converted: "Number every measure" under it (numberBar.ts). */
+  numbers?: import('./numberBar').NumberAsk;
   /** Item L42b: it came from a photo or a PDF, and its measures that don't add up are to be checked (measureBar.ts). */
   odd?: import('./measureBar').MeasureReview;
 }
@@ -591,6 +595,8 @@ async function openFile(
   review?: import('./doubtBar').Review,
   tempo?: import('./tempoBar').TempoAsk,
   odd?: import('./measureBar').MeasureReview,
+  sameMark?: import('./sameMarkBar').SameMarkAsk,
+  numbers?: import('./numberBar').NumberAsk,
 ): Promise<void> {
   let suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -744,6 +750,8 @@ async function openFile(
       review,
       odd,
       tempo,
+      sameMark,
+      numbers,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -3285,7 +3293,10 @@ document.addEventListener('drop', (event) => {
  *  rules to know a dropped file is one. */
 const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac)$/i;
 const convertHost: import('./convertFile').ConvertHost = {
-  open: async (file, from) => {
+  open: async (given, from, numbered) => {
+    // Item L49: its measures counted on, a pickup out of the count (what was heard has it so already, from the MIDI's importer)
+    const { countMeasures } = await import('./numberMeasures');
+    const file = /\.musicxml$/i.test(given.name) ? new File([countMeasures(await given.text())], given.name, { type: given.type }) : given;
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
     // Item L23n: what it was converted from, next to it (without it when the pane does not come)
     // (item L23x: its places from the file as it came, whose breaks are the original's systems; openFile may take them out)
@@ -3295,8 +3306,13 @@ const convertHost: import('./convertFile').ConvertHost = {
     // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
     const tempo = from && (await loadTempo(file).catch(() => undefined));
     // Item L42b: and its measures that don't add up, for the same ones
-    const odd = from && (await loadMeasures().catch(() => undefined));
-    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd);
+    const odd = from && (await loadMeasures(file).catch(() => undefined));
+    // Item L50c: and whether one mark is on almost all its notes
+    const sameMark = await loadSameMark(file).catch(() => undefined);
+    // Item L49: and the option to number all its measures
+    const numbers = await loadNumbers().catch(() => undefined);
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd, sameMark, numbers);
+    if (numbered() && numbers && current?.numbers === numbers) await numberBar?.set(true);
     return scores.some((s) => s.id === id);
   },
   tell,
@@ -3529,9 +3545,12 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el, sameMarkBar?.el, numberBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
+  // (docs/CANETA.md: and the pen's bar, over the foot of the score)
+  const penBar = document.querySelector<HTMLElement>('.ink-bar');
+  if (penBar) height += penBar.offsetHeight + 14;
   document.documentElement.style.setProperty('--dock', `${height}px`);
 });
 let pianoOpen = false;
@@ -3816,6 +3835,8 @@ async function turnInk(): Promise<void> {
     blocked: () => (current && current.parts.view >= 0 ? 'part' : null),
     fail: drawFailed,
   });
+  const penBar = document.querySelector('.ink-bar');
+  if (penBar) dockWatch.observe(penBar);
   const left = inkKept.get(wanted);
   if (left) ink.restore(left);
   const why = await ink.begin();
@@ -3873,8 +3894,8 @@ async function loadReview(file: File): Promise<import('./doubtBar').Review | und
 let tempoBar: import('./tempoBar').TempoBar | null = null;
 async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | undefined> {
   const xml = await file.text();
-  // (a score with one downloads nothing)
-  if (!xml.includes('<score-partwise') || /<metronome[\s>]|<sound\s[^>]*tempo=/.test(xml)) return undefined;
+  // (a score with one downloads nothing; the ones of the movements after the first, L50, don't say how it begins)
+  if (!xml.includes('<score-partwise') || /<metronome[\s>]|<sound\s[^>]*tempo=/.test(xml.slice(0, xml.search(/<\/measure>/)))) return undefined;
   const { TempoBar } = await import('./tempoBar');
   if (!tempoBar) {
     tempoBar = new TempoBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
@@ -3886,8 +3907,8 @@ async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | un
 // Item L42b: the measures of a score converted from a photo or a PDF whose notes don't add up to their time signature
 // (measureBar.ts), in the same place: after the tempo to choose, before the notes to check. Downloaded with such a score.
 let measureBar: import('./measureBar').MeasureBar | null = null;
-async function loadMeasures(): Promise<import('./measureBar').MeasureReview> {
-  const module = await import('./measureBar');
+async function loadMeasures(file: File): Promise<import('./measureBar').MeasureReview> {
+  const [module, { unreadRests }] = await Promise.all([import('./measureBar'), import('./oddMeasures')]);
   if (!measureBar) {
     measureBar = new module.MeasureBar({
       view,
@@ -3909,14 +3930,38 @@ async function loadMeasures(): Promise<import('./measureBar').MeasureReview> {
     dockWatch.observe(measureBar.el);
     doubtsButton.setAttribute('aria-controls', doubtBar ? 'odd-measures doubts' : 'odd-measures');
   }
-  return module.makeMeasureReview();
+  return module.makeMeasureReview(unreadRests(await file.text()));
 }
-/** The tempo to choose, the measures and the notes to check of the score shown, when it has any and they are not closed;
- *  its parts have none. */
+// Item L50c: a mark on almost all the notes of a converted score (sameMarkBar.ts), in the same place, before the others.
+let sameMarkBar: import('./sameMarkBar').SameMarkBar | null = null;
+async function loadSameMark(file: File): Promise<import('./sameMarkBar').SameMarkAsk> {
+  const module = await import('./sameMarkBar');
+  if (!sameMarkBar) {
+    sameMarkBar = new module.SameMarkBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
+    app.append(sameMarkBar.el);
+    dockWatch.observe(sameMarkBar.el);
+  }
+  return module.makeSameMark(await file.text());
+}
+// Item L49: "Number every measure" of a converted score (numberBar.ts), in a row of its own over those bands.
+let numberBar: import('./numberBar').NumberBar | null = null;
+async function loadNumbers(): Promise<import('./numberBar').NumberAsk> {
+  const { NumberBar } = await import('./numberBar');
+  if (!numberBar) {
+    numberBar = new NumberBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
+    app.append(numberBar.el);
+    dockWatch.observe(numberBar.el);
+  }
+  return { closed: false };
+}
+/** The option to number the measures, the mark on almost all the notes, the tempo to choose, the measures and the notes to check of the score shown, when it
+ *  has any and they are not closed; its parts have none. */
 function showReview(): void {
   const whole = current && current.parts.view < 0 ? current : undefined;
   const review = whole?.review;
   const odd = whole?.odd;
+  numberBar?.show(whole?.numbers && !whole.numbers.closed ? whole.numbers : null);
+  sameMarkBar?.show(whole?.sameMark ?? null);
   measureBar?.show(odd?.open ? odd : null);
   tempoBar?.show(current?.tempo && !current.tempo.closed && current.parts.view < 0 ? current.tempo : null);
   const measures = !!odd?.left;
@@ -3931,9 +3976,10 @@ function setReviewOpen(open: boolean): void {
 }
 doubtsButton.title = t('doubts');
 doubtsButton.addEventListener('click', () => {
-  // (asked for while the tempo is being chosen, they take its place)
-  if (tempoBar && !tempoBar.el.hidden) {
-    tempoBar.close();
+  // (asked for while the tempo is being chosen, or a mark on all the notes is asked about, they take its place)
+  if ((tempoBar && !tempoBar.el.hidden) || (sameMarkBar && !sameMarkBar.el.hidden)) {
+    if (tempoBar && !tempoBar.el.hidden) tempoBar.close();
+    sameMarkBar?.isRight();
     setReviewOpen(true);
   } else setReviewOpen(doubtsButton.getAttribute('aria-expanded') !== 'true');
 });

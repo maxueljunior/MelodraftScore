@@ -183,7 +183,7 @@ d-kit@Wählt Linie, Notenkopf und Taste für jedes Teil des Schlagzeugs.@Kit anp
 d-cordas@Ändert die Stimmung der Saiten von Gitarre oder Bass.@Saitenstimmung;Stimmung der Gitarre;Gitarre stimmen;offene Stimmung;Open Tuning;Saiten ändern;Saiten stimmen
 s-pautas-vazias@Blendet die Zeilen der Instrumente aus, die in diesem System nicht spielen. Erscheint, wenn nichts ausgewählt ist.@leere Notenzeilen ausblenden;leere Zeilen verstecken;Zeilen ohne Noten;Instrument ausblenden, das nicht spielt
 s-espera@Fasst mehrere Pausentakte zu einem zusammen, mit der Anzahl darüber.@Mehrtaktpause;Mehrtaktpausen;Pausentakte;lange Pause;Pausen zusammenfassen;mehrere Takte Pause
-s-numeros@Zeigt die Taktnummern und bestimmt, wo sie stehen.@Taktnummern;Taktzahlen;Taktnummer;Taktzahl;Takte durchnummerieren;Taktnummerierung
+s-numeros@Zeigt die Taktnummern, bei jedem Takt oder nur am Zeilenanfang, und bestimmt, wo sie stehen. Bei umgewandelten Noten steht „Alle Takte nummerieren“ darunter.@Taktnummern;Taktzahlen;Taktnummer;Taktzahl;Takte durchnummerieren;Taktnummerierung;alle Takte nummerieren;Nummer bei jedem Takt;jeden Takt nummerieren;Takte zählen
 s-cabecalho@Schreibt oben und unten auf alle Seiten: Seitenzahl, Titel, Rechte.@Kopfzeile;Fußzeile;Seitenzahl;Seitenzahlen;Text auf allen Seiten;Copyright unten
 s-swing@Lässt die Achtel mit Swing klingen.@Swing;geswingte Achtel;Jazz-Swing;Jazz;Shuffle;ternär
 s-fonte@Ändert das Bild der Noten und Buchstaben der Partitur.@Notenschrift;Schriftart;Schrift der Partitur;Schriftart ändern;Musikschrift;Aussehen der Noten

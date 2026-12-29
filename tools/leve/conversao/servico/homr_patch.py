@@ -3,17 +3,25 @@
 # where each page begins, how sure homr was of each note; L23w's, the dots of a screen; and L23x's, the parts' names;
 # L27's, how far it is, said as it goes; L23o5's, the staffs of the other side of the sheet; L32's, where a system ends;
 # L33's, the tempo printed over the first staff; L36's, the light on the page, and a page held at an angle; L42's, the
-# measures which do not fill their time, read again; and L43c's, the time signature a score goes on in):
+# measures which do not fill their time, read again; L43c's, the time signature a score goes on in; L44's, the
+# measures left blank in one staff, and the two hands of a piano whose brace can't be seen; L44b's, the rests of many
+# measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
+# L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
+# L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
 # systems as parts (staff_parsing._assign_parts), but only if each smaller system fits into the largest one in one way.
 # A lead sheet whose bass staff is hidden after the intro (the "All Dudes" demo: systems of 2, 2, 1, 1... single
 # staffs) fits both ways, so homr read every staff as a system of its own, one after the other: the bass of the intro
-# came after the melody, and the piano had 48 measures instead of 37 (16% of the notes by measure). The change: when
-# the fit is not unique, the staffs of a smaller system take the slots whose staffs in the largest systems start with
-# the same clef (each staff is read once; the reading is kept for the parts). If the clefs don't decide either, homr
-# goes on as before.
+# came after the melody, and the piano had 48 measures instead of 37 (16% of the notes by measure). The change: the
+# staffs of a smaller system took the ones of the largest which start with the same clef, if that was unique.
+#
+# Why L32b (docs/LEVE-REGISTRO.md, L32b): with two parts of the same clef it was not unique, and the page was read staff
+# by staff, all one after the other in the first part: a concerto of 240 measures had 528. Now HIDDEN_STAFFS says which
+# part every staff is, by the name printed beside it, its clef and the order of the parts, which are kept from page to
+# page. The staffs of a system always play together, also when nothing tells which parts they are, and the parts which a
+# system or a page does not show rest there.
 #
 # Why L23d3 (docs/LEVE-REGISTRO.md, L23d3): a thin bar line right next to a note, as the one before the pickup of the
 # "Vamp" on page 1 of "Mister Gallagher" (sheet-music-photos), is lost by both models: the transformer reads the two
@@ -32,56 +40,10 @@ import sys
 
 MARK_L23D3 = '# Melodraft L23d3'
 
-HELPERS_AFTER = '''def _leading_signs(symbols: list[EncodedSymbol], prefixes: tuple[str, ...]) -> list[EncodedSymbol]:'''
-
-HELPERS = '''def _leading_clefs(symbols: list[EncodedSymbol]) -> tuple[str, ...]:  # Melodraft L23d
-    return tuple(s.rhythm for s in _leading_signs(symbols, ("clef",)) if s.rhythm != "chord")
-
-
-def _assign_parts_by_clef(  # Melodraft L23d
-    staffs: list[MultiStaff], read: Callable[[Staff], list[EncodedSymbol]]
-) -> list[tuple[int, ...]] | None:
-    """
-    Like _assign_parts, for systems which fit into the largest system in more than one
-    way, e.g. a lead sheet whose bass staff is hidden after the intro: their staffs take
-    the slots whose staffs in the largest systems start with the same clef. None if that
-    isn't unique either.
-    """
-    layouts = {_layout(row) for row in staffs}
-    largest = max(layouts, key=len)
-    if any(len(layout) == len(largest) and layout != largest for layout in layouts):
-        return None
-    slot_clefs: list[set[tuple[str, ...]]] = [set() for _ in largest]
-    for row in staffs:
-        if _layout(row) == largest:
-            for slot, staff in enumerate(row.staffs):
-                slot_clefs[slot].add(_leading_clefs(read(staff)))
-    result = []
-    for row in staffs:
-        layout = _layout(row)
-        if layout == largest:
-            result.append(tuple(range(len(largest))))
-            continue
-        clefs = [_leading_clefs(read(staff)) for staff in row.staffs]
-        matches = [
-            slots
-            for slots in itertools.combinations(range(len(largest)), len(layout))
-            if all(largest[slot] == grand for slot, grand in zip(slots, layout, strict=True))
-            and all(clef in slot_clefs[slot] for slot, clef in zip(slots, clefs, strict=True))
-        ]
-        if len(matches) != 1:
-            return None
-        result.append(matches[0])
-    return result
-
-
-'''
-
 REPLACEMENTS = [
     # Callable for the type of read()
     ('import itertools\nimport math\n', 'import itertools\nimport math\nfrom collections.abc import Callable  # Melodraft L23d\n'),
-    (HELPERS_AFTER, HELPERS + HELPERS_AFTER),
-    # Each staff is read once, also when the clefs are needed to assign the parts
+    # Each staff is read once, also when its clef is needed first, to tell which part it is (L32b)
     ('''    parts = [tuple(range(len(row.staffs))) for row in staffs]
     if len({len(staff.staffs) for staff in staffs}) > 1:
         # The voices are read across systems, a system with fewer staffs hides some
@@ -101,10 +63,6 @@ REPLACEMENTS = [
     if len({len(staff.staffs) for staff in staffs}) > 1:
         # The voices are read across systems, a system with fewer staffs hides some
         assigned = _assign_parts(staffs)
-        if assigned is None and selected_staff < 0:  # Melodraft L23d
-            assigned = _assign_parts_by_clef(staffs, read)
-            if assigned is not None:
-                eprint("Staffs are hidden in some systems, told apart by their clefs:", assigned)
         if assigned is None:
 '''),
     ('''    results: dict[tuple[int, int], list[EncodedSymbol]] = {}
@@ -1842,14 +1800,68 @@ def bars_apart(upper: Staff, lower: Staff, slope: float) -> bool:
     return bool((near.any(0).sum() + near.any(1).sum()) / (len(a) + len(b)) < BARS_APART)
 
 
+def left_edge(staffs: list[Staff]) -> tuple[float, float]:
+    """How the left side of the staffs of a page leans, and where it is."""
+    ends = [(staff.min_x, float(np.mean(staff.grid[0].y))) for staff in staffs]
+    slopes = [(a[0] - b[0]) / (a[1] - b[1]) for i, a in enumerate(ends) for b in ends[:i] if abs(a[1] - b[1]) > 1]
+    slope = float(np.median(slopes)) if slopes else 0.0
+    return slope, float(np.median([x - slope * y for x, y in ends]))
+
+
+def without_a_line(systems: "list[MultiStaff]", gray: NDArray, doubts: list[float]) -> set[tuple[int, int]]:  # (L32b)
+    """The last staff of a system and the first of the next (by id), where the line that begins every system of the page is
+    not seen between them: they are not to be made one system because together they have as many staffs as the others.
+    doubts: how far down the page the model was not sure that two staffs are of two systems: there, their bar lines have to
+    stand in different places too (the left side of a system may be out of the photo), and three pairs to show the line."""
+    inside = [pair for row in systems for pair in zip(row.staffs, row.staffs[1:], strict=False)]
+    edge = left_edge([staff for row in systems for staff in row.staffs])
+    if not inside or any(ink_between(upper, lower, gray, edge) < LINE_SEEN for upper, lower in inside):
+        return set()
+    ends = [(upper.staffs[-1], lower.staffs[0]) for upper, lower in zip(systems, systems[1:], strict=False)]
+    ends = [
+        (a, b) for a, b in ends
+        if not any(a.grid[0].y[-1] < y < b.grid[0].y[0] for y in doubts) or (len(inside) > 2 and bars_apart(a, b, edge[0]))
+    ]
+    return {(id(upper), id(lower)) for upper, lower in ends if ink_between(upper, lower, gray, edge) < LINE_MISSING}
+
+
+def not_joined(  # (L32b)
+    staffs: list[Staff], pairs: list[tuple[int, int]], same: list[bool], gray: NDArray, braced: tuple[int, ...] | list[int] = ()
+) -> list[int]:
+    """The pairs taken for staffs of one system on a page where most staffs stand alone, when the line that begins a system
+    does not join them, or, where no staffs are a piano's, one begins further to the right than the other: they would play
+    together, as two parts. braced: those of the pairs which are the two staffs of a piano."""
+    system = list(range(len(staffs)))
+    for k, (i, j) in enumerate(pairs):
+        if same[k]:
+            system = [system[i] if one == system[j] else one for one in system]
+    hands = {pairs[k][1] for k in braced}
+    one_each = [one for i, one in enumerate(system) if i not in hands]
+    sizes = [one_each.count(one) for one in set(one_each)]
+    if 2 * sizes.count(1) <= len(sizes):
+        return []
+    slope, _ = edge = left_edge(staffs)
+    cut = []
+    for k, (i, j) in enumerate(pairs):
+        if same[k] and k not in braced:
+            upper, lower = sorted((staffs[i], staffs[j]), key=lambda staff: float(staff.grid[0].y[0]))
+            aside = lower.min_x - upper.min_x - slope * float(lower.grid[0].y[0] - upper.grid[0].y[0])
+            if (not braced and abs(aside) > 4 * upper.average_unit_size) or ink_between(upper, lower, gray, edge) < LINE_SEEN:
+                cut.append(k)
+    # (nor are two of them a piano's, among many which are not)
+    joined = {i for k, pair in enumerate(pairs) if same[k] and k not in cut for i in pair}
+    if 2 * (len(staffs) - len(joined)) > len(staffs) - len(braced):
+        cut += [k for k in braced if ink_between(staffs[pairs[k][0]], staffs[pairs[k][1]], gray, edge) < 0.5]  # noqa: PLR2004
+    if cut:
+        eprint("Most staffs stand alone, and nothing joins these:", [pairs[k] for k in cut])
+    return cut
+
+
 def between_systems(staffs: list[Staff], pairs: list[tuple[int, int]], same: list[bool], gray: NDArray) -> list[int]:
     """Which of the pairs taken for staffs of one system are the last staff of one and the first of the next."""
     if sum(same) < 2:  # noqa: PLR2004
         return []
-    ends = [(staff.min_x, float(np.mean(staff.grid[0].y))) for staff in staffs]
-    slopes = [(a[0] - b[0]) / (a[1] - b[1]) for i, a in enumerate(ends) for b in ends[:i] if abs(a[1] - b[1]) > 1]
-    slope = float(np.median(slopes)) if slopes else 0.0
-    edge = (slope, float(np.median([x - slope * y for x, y in ends])))
+    slope, _ = edge = left_edge(staffs)
     seen = {k: ink_between(staffs[i], staffs[j], gray, edge) for k, (i, j) in enumerate(pairs) if same[k]}
     cut = [k for k, ink in seen.items() if ink < LINE_MISSING]
     if not cut or any(LINE_MISSING <= ink < LINE_SEEN for ink in seen.values()):
@@ -1875,6 +1887,9 @@ MAIN_L32 = [
     ('    return staff_relations.group_staffs(staffs, pairs, probabilities)\n', '''    # Melodraft L32
     gray = cv2.cvtColor(predictions.original, cv2.COLOR_BGR2GRAY)
     for k in between_systems(staffs, pairs, [bool(p[staff_relations.SEPARATE] < 0.5) for p in probabilities], gray):  # noqa: PLR2004
+        probabilities[k] = [1, 0, 0]
+    same = [bool(p[staff_relations.SEPARATE] < 0.5) for p in probabilities]  # noqa: PLR2004
+    for k in not_joined(staffs, pairs, same, gray, staff_relations._select_grand_staffs(pairs, probabilities)):
         probabilities[k] = [1, 0, 0]
     return staff_relations.group_staffs(staffs, pairs, probabilities)
 '''),
@@ -2824,6 +2839,8 @@ def misfits(voices, times):
         for k, measure in enumerate(measures):
             if measure.time is None or fills(measure.symbols, measure.time):
                 continue
+            if any(s.rhythm.startswith("rest") and s.rhythm.endswith("m") for s in measure.symbols):  # (L44b: many measures)
+                continue
             others = [m[k].length() for j, m in enumerate(every) if j != i and len(m) == len(measures)]
             yield i, measure, others
 
@@ -3032,18 +3049,20 @@ def is_number(reading, sign):
     return stop is None or sum(s.rhythm.startswith("note") for s in after[:stop]) > 1
 
 
-def drop_numbers(readings):
+def drop_numbers(readings, known=()):
     """
     A number printed over the first note of an exercise is read as an 8va sign, which then takes the rest of
     the line an octave up, or as the beginning of an ending, which is then left out of a repeat. Both signs have
     a line after them, and a number has none. True if any sign was dropped; the readings are changed.
+    known: the signs which are where a number of an exercise was read (L42c), whatever there is after them.
     """
+    of_numbers = {id(sign) for sign in known}
     endings = [(r, s) for r in readings for s in r.result if s.rhythm == "voltaStart"]
     if are_endings(endings):
-        endings = []
+        endings = [(r, s) for r, s in endings if id(s) in of_numbers and (line_of(r, s) or 0) < BRACKET]
     dropped = len(endings)
     for reading in readings:
-        octaves = [s for s in reading.result if s.rhythm == "octaveShift_8va" and is_number(reading, s)]
+        octaves = [s for s in reading.result if s.rhythm == "octaveShift_8va" and (id(s) in of_numbers or is_number(reading, s))]
         of_here = [s for r, s in endings if r is reading]
         if octaves or of_here:
             reading.result[:] = without(without(reading.result, octaves, "octaveShift"), of_here, "volta")
@@ -3201,10 +3220,4975 @@ RELIEUR_L43C = [
 '''),
 ]
 
+# Item L44 (docs/LEVE-REGISTRO.md, L44): the staffs of a system have the same measures, and homr reads each one by itself.
+# (1) A measure left blank in one staff, with no rest printed: the reading has two bar lines in a row there, or only one,
+# and the staff went on a measure ahead of the others to the end of the score. The bar lines of the system, where they are
+# on the page, say how many measures there are; each measure read goes to its place, and one which is left over gets a
+# whole-measure rest, only if there is next to nothing on the paper there. (2) The two hands of a piano under voices, when the brace can't be
+# seen (there is none, or something is drawn over it): the bar lines go through both, and through no other two staffs.
+MARK_L44 = '# Melodraft L44'
+
+STAFFS_TOGETHER = r'''# Melodraft L44: the staffs of a system kept together (docs/LEVE-REGISTRO.md, L44)
+"""The staffs of a system kept together: a measure left blank in one of them, and the two hands of a piano without a brace."""
+
+import itertools
+
+import cv2
+import numpy as np
+
+from homr.long_rests import long_rest
+from homr.model import BarLine, MultiStaff, Staff
+from homr.simple_logging import eprint
+from homr.staff_relations import _merge_grand_staff
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+THROUGH = 0.85  # how much of the way from one staff to the next a bar line which goes through both has ink
+APART = 2.0  # staff spaces within which two bar lines are the same one
+BLANK = 1.5  # staff spaces: the marks there may be in a blank measure, all together (a rest that was not read is as wide)
+MOST = 4.0  # and the most that they count for, as what is out of its place does
+CLEAR = 1.0  # by how much the best way to put the measures in their places has to be better than the next one
+SIGNS = 5.0  # staff spaces at the end of a measure where a clef for the next one may be, and the least a measure has
+
+
+def _bars(staff: Staff) -> list[float]:
+    """Where the bar lines of a staff are, from left to right."""
+    result: list[float] = []
+    for x in sorted(float(s.center[0]) for s in staff.symbols if isinstance(s, BarLine)):
+        if not result or x - result[-1] > APART * staff.average_unit_size:
+            result.append(x)
+    return result
+
+
+def _ink_down(gray: NDArray, top: tuple[float, float], bottom: tuple[float, float], unit: float) -> float:
+    """How much of the way between two points has ink, along the best straight line close to them."""
+    rows = np.arange(int(top[1]) + 2, int(bottom[1]) - 1)
+    if len(rows) < 2:  # noqa: PLR2004
+        return 0.0
+    share = (rows - rows[0]) / (rows[-1] - rows[0])
+    room = max(2, int(0.35 * unit))
+    across = np.arange(-4 * room, 4 * room + 1)
+    x = np.clip((top[0] + share * (bottom[0] - top[0])).round().astype(int)[:, None] + across, 0, gray.shape[1] - 1)
+    strip = gray[np.clip(rows, 0, gray.shape[0] - 1)[:, None], x].astype(float)
+    dark = strip < 0.75 * np.maximum(np.percentile(strip, 80, axis=1, keepdims=True), 1)
+    dark[:, 1:-1] = dark[:, 1:-1] | dark[:, :-2] | dark[:, 2:]
+    every, best = np.arange(len(rows)), 0.0
+    for first in range(-room, room + 1):
+        for last in range(-room, room + 1):
+            best = max(best, float(dark[every, (4 * room + first + share * (last - first)).round().astype(int)].mean()))
+    return best
+
+
+def _joined(upper: Staff, lower: Staff, gray: NDArray) -> bool | None:
+    """Whether the bar lines go on from one staff to the next: all of them, or most do not. None where that isn't clear."""
+    unit, below, seen = float(upper.average_unit_size), _bars(lower), []
+    for x in _bars(upper):
+        other = min(below, key=lambda one: abs(one - x), default=None)
+        ends = upper.get_at(x), None if other is None else lower.get_at(other)
+        if ends[0] is None or ends[1] is None or abs(other - x) > APART * unit:
+            continue
+        seen.append(_ink_down(gray, (x, ends[0].y[-1]), (other, ends[1].y[0]), unit) > THROUGH)
+    if len(seen) < 2:  # noqa: PLR2004
+        return None
+    return True if all(seen) else False if sum(seen) <= len(seen) / 2 else None
+
+
+def _ends_in_a_piano(row: MultiStaff, gray: NDArray) -> bool | None:
+    """Whether the bar lines go through the last two staffs of a system, and not through the ones above them."""
+    if row.staffs[-1].is_grandstaff:
+        return True
+    last = _joined(row.staffs[-2], row.staffs[-1], gray)
+    above = [_joined(a, b, gray) for a, b in zip(row.staffs[:-2], row.staffs[1:-1])]
+    if last is False or True in above:
+        return False
+    return None if last is None or None in above else True
+
+
+def join_piano_hands(staffs: list[MultiStaff], image: NDArray) -> list[MultiStaff]:
+    """
+    The two hands of a piano under one or more voices, when homr's model takes them for two staffs of the system because
+    their brace can't be seen: the bar lines go through both, and through no others, in every system of the page where
+    that is clear. (In a system of two staffs that says nothing: two instruments may have it so.)
+    """
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    single = [len(row.staffs) > 1 and not any(staff.is_grandstaff for staff in row.staffs) for row in staffs]
+    if not any(one and len(row.staffs) > 2 for one, row in zip(single, staffs)):  # noqa: PLR2004
+        return staffs
+    seen = [_ends_in_a_piano(row, gray) if len(row.staffs) > 1 else None for row in staffs]
+    clear = [s for s, row in zip(seen, staffs) if len(row.staffs) > 2]  # noqa: PLR2004
+    if True not in clear or False in seen:
+        return staffs
+    eprint("The bar lines go through the last two staffs of the systems, and no others: the hands of a piano")
+    return [
+        MultiStaff([*row.staffs[:-2], _merge_grand_staff(*row.staffs[-2:])], row.connections, row.certain) if one else row
+        for one, row in zip(single, staffs)
+    ]
+
+
+def _is_bar(rhythm: str) -> bool:
+    return "barline" in rhythm or "repeat" in rhythm
+
+
+def _is_played(rhythm: str) -> bool:
+    return rhythm.startswith(("note", "rest", "measureRest"))
+
+
+class _Measure:
+    """The symbols first to last (its bar line, if it has one) of a staff's reading."""
+
+    def __init__(self, first: int, last: int, symbols: list[EncodedSymbol]):
+        self.first, self.last = first, last
+        self.closed = _is_bar(symbols[last].rhythm)
+        played = [s for s in symbols[first : last + 1] if _is_played(s.rhythm)]
+        self.count = 1 if played else 0  # (L44b: as it is printed, so a rest of many measures is one)
+        self.rest = played[0] if played and all(s.rhythm.startswith(("rest", "measureRest")) for s in played) else None
+
+
+def _measures(symbols: list[EncodedSymbol]) -> list[_Measure]:
+    result, first = [], 0
+    for i, symbol in enumerate(symbols):
+        if _is_bar(symbol.rhythm) or i == len(symbols) - 1:
+            result.append(_Measure(first, i, symbols))
+            first = i + 1
+    return result
+
+
+class _Row:
+    """A staff of a system, its reading and where that is on the page."""
+
+    def __init__(self, staff: Staff, symbols: list[EncodedSymbol], lean: float):
+        self.staff, self.symbols, self.lean = staff, symbols, lean
+        self.unit = float(staff.average_unit_size) if not staff.is_grandstaff else float(
+            np.median([np.median(np.diff(p.y[:5])) for p in staff.grid])
+        )
+        self.measures = _measures(symbols)
+        self.count = sum(m.count for m in self.measures)
+
+    def level(self, x: float) -> float:
+        """x without the lean of the page: the same along a bar line through the whole system."""
+        point = min(self.staff.grid, key=lambda p: abs(p.x - x))
+        return x + self.lean * (point.y[0] + point.y[-1]) / 2
+
+
+def _lean(staffs: list[Staff]) -> float:
+    """How much the staff lines go down for each step to the right."""
+    return float(np.median([(s.grid[-1].y[0] - s.grid[0].y[0]) / max(1.0, s.grid[-1].x - s.grid[0].x) for s in staffs]))
+
+
+def _bar_lines(rows: list[_Row]) -> list[list[float | None]]:
+    """The bar lines of a system, each with where it is on every staff (None: not seen there); no line at its left end."""
+    unit, seen = rows[0].unit, sorted((row.level(x), i, x) for i, row in enumerate(rows) for x in _bars(row.staff))
+    lines: list[tuple[list[float], list[float | None]]] = []
+    for level, i, x in seen:
+        if not lines or level - float(np.mean(lines[-1][0])) > APART * unit:
+            lines.append(([], [None] * len(rows)))
+        lines[-1][0].append(level)
+        if lines[-1][1][i] is None:
+            lines[-1][1][i] = x
+    start = min(row.level(float(row.staff.grid[0].x)) for row in rows)
+    return [at for levels, at in lines if 2 * sum(x is not None for x in at) >= len(rows) and np.mean(levels) - start > 2 * APART * unit]
+
+
+def _ink(staff: Staff, unit: float, left: float, right: float, gray: NDArray) -> float:
+    """What there is between the lines of the staff from left to right, but for a clef or a sign at the end: how long it is."""
+    right -= max(0.8 * unit, min(SIGNS * unit, 0.35 * (right - left)))
+    left += 0.8 * unit
+    first, last = max(0, int(left)), min(gray.shape[1], int(right))
+    if last - first < 2 * unit:
+        return MOST
+    points = [p for p in staff.grid if left - 4 * unit <= p.x <= right + 4 * unit] or staff.grid
+    x, most, wide = np.arange(first, last), 0.0, int(8 * unit) | 1
+    for k in range(0, len(points[0].y), 5):  # (the staffs of a piano, one by one)
+        top = np.interp(x, [p.x for p in points], [p.y[k] for p in points]) - 0.5 * unit
+        bottom = np.interp(x, [p.x for p in points], [p.y[k + 4] for p in points]) + 0.5 * unit
+        start = max(0, int(top.min()))
+        strip = gray[start : int(bottom.max()) + 1, first:last]
+        if not strip.size:
+            return MOST
+        light = cv2.blur(np.percentile(strip, 80, axis=0)[None].astype(np.float32), (wide, 1))
+        dark = (strip < 0.75 * light).astype(np.uint8)
+        # the staff lines are longer than any note is wide
+        lines = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((1, int(2 * unit)), np.uint8))
+        dark[cv2.dilate(lines, np.ones((3, 3), np.uint8)) > 0] = 0
+        rows = np.arange(start, start + len(strip))[:, None]
+        dark[(rows < top) | (rows > bottom)] = 0
+        most = max(most, float((dark.sum(0) > 0.3 * unit).sum()) / unit)
+    return min(MOST, most)
+
+
+def _with_rests(row: _Row, blank: set[int], long: dict[int, int]) -> list[EncodedSymbol]:
+    """The reading with a rest in each of its blank measures (by their place in the system), as long as the others' (L44b)."""
+    result: list[EncodedSymbol] = []
+    grand, left, place = row.staff.is_grandstaff, set(blank), 0
+    for measure in row.measures:
+        symbols = row.symbols[measure.first : measure.last + 1]
+        signs = 0
+        # (the signs at the beginning stay there, but a clef only at that of the line: in others it is the next measure's)
+        begin = ("key", "time", "volta") if result else ("clef", "key", "time", "volta", "chord")
+        while signs < len(symbols) and symbols[signs].rhythm.startswith(begin):
+            signs += 1
+        if measure.count == 0:  # (homr writes nothing for a measure where it read only a bar line)
+            if place in left and measure.closed:
+                symbols[signs:signs] = long_rest(long.get(place, 1), grand)
+                left.remove(place)
+                place += 1
+            result.extend(symbols)
+            continue
+        result.extend(symbols[:signs])
+        while place in left:
+            result.extend([*long_rest(long.get(place, 1), grand), EncodedSymbol("barline")])
+            left.remove(place)
+            place += 1
+        result.extend(symbols[signs:])
+        place += measure.count
+        if left and not measure.closed:
+            result.append(EncodedSymbol("barline"))
+    for place in sorted(left):
+        result.extend([*long_rest(long.get(place, 1), grand), EncodedSymbol("barline")])
+    return result
+
+
+def _after_signs(row: _Row) -> float:
+    """Where the first measure of the line begins, after its clef, key and time."""
+    start = result = float(row.staff.grid[0].x)
+    for i, symbol in enumerate(row.symbols):
+        if _is_played(symbol.rhythm):
+            result = min(result, max(start, (_place(row, i) or result) - row.unit))
+        if not symbol.rhythm.startswith(("clef", "key", "time", "chord")):
+            break
+        at = _place(row, i)
+        if at is not None and symbol.rhythm != "chord" and at - start < 4 * SIGNS * row.unit:
+            many = abs(int(symbol.rhythm.split("_")[1])) if symbol.rhythm.startswith("key") else 1
+            result = max(result, at + (many / 2 + 1) * row.unit)
+    return result
+
+
+def _off(row: _Row, measure: _Measure, left: float, right: float) -> float:
+    """How far what was read in a measure is from being between two bar lines, in staff spaces."""
+    symbols = row.symbols[measure.first : measure.last + 1]
+    played = [_place(row, measure.first + i) for i, s in enumerate(symbols) if _is_played(s.rhythm)]
+    x = [at for at in played if at is not None]
+    if not x:
+        return 0.0
+    middle = float(np.median(x))
+    result = min(MOST, max(left - middle, middle - right, 0.0) / row.unit)
+    end = _place(row, measure.last) if measure.closed else None
+    if end is not None:  # (homr looks a little to the left of a bar line)
+        result += min(MOST, abs(end + 1.5 * row.unit - right) / row.unit) / 2
+    return result
+
+
+def _places(row: _Row, edges: list[float], gray: NDArray) -> set[int] | None:
+    """
+    Which of the system's measures the row leaves blank: each of its measures goes to one of them, in order, by where it
+    was read, and the others are blank in the picture. None if that isn't clear.
+    """
+    size, played = len(edges) - 1, [m for m in row.measures if m.count]
+    if len(played) >= size:
+        return None
+    ink = [_ink(row.staff, row.unit, edges[k], edges[k + 1], gray) for k in range(size)]
+    ways = []
+    read = {k for k, m in enumerate(row.measures) if not m.count} if len(row.measures) == size else set()
+    for blank in itertools.combinations(range(size), size - len(played)):
+        rest = [k for k in range(size) if k not in blank]
+        cost = sum(_off(row, m, edges[k], edges[k + 1]) for m, k in zip(played, rest))
+        # (homr itself may have read a bar line after nothing there)
+        ways.append((cost + 2 * sum(ink[k] for k in blank) + (0 if set(blank) == read else CLEAR), blank))
+    ways.sort()
+    if max(ink[k] for k in ways[0][1]) > BLANK or (len(ways) > 1 and ways[1][0] - ways[0][0] < CLEAR):
+        return None
+    return set(ways[0][1])
+
+
+def _blank_by_the_page(rows: list[_Row], gray: NDArray) -> dict[int, set[int]]:
+    """The blank measures of each row, by the bar lines of the system."""
+    lines = _bar_lines(rows)
+    size = len(lines)
+    counts = {row.count for row in rows}
+    if min(counts) >= size or (max(counts) > size and size not in counts) or size > 12:  # noqa: PLR2004
+        return {}
+    found: dict[int, set[int]] = {}
+    for i, row in enumerate(rows):
+        if row.count < size:
+            near = [line[i] if line[i] is not None else next(x for x in line if x is not None) for line in lines]
+            places = _places(row, [_after_signs(row), *near], gray)
+            if places is not None:
+                found[i] = places
+    if size not in counts and len(found) < len(rows):
+        return {}
+    if len(found) == len(rows) and set.intersection(*found.values()):  # (no music at all there: no measure)
+        return {}
+    return found
+
+
+def _blank_by_the_reading(rows: list[_Row]) -> dict[int, set[int]]:
+    """Those where homr read two bar lines, far apart, and nothing between them, if all the other rows have one more there."""
+    result: dict[int, set[int]] = {}
+    for i, row in enumerate(rows):
+        others = {other.count for other in rows if other is not row}
+        if len(others) != 1 or row.count >= max(others):
+            continue
+        blank, place, before = set(), 0, None
+        for measure in row.measures:
+            at = _place(row, measure.last) if measure.closed else None
+            start = float(row.staff.grid[0].x) if before is None else before
+            if measure.count == 0 and at is not None and at - start > SIGNS * row.unit:
+                blank.add(place)
+                place += 1
+            place += measure.count
+            before = at if at is not None else before
+        if row.count + len(blank) == max(others):
+            result[i] = blank
+    return result
+
+
+def _place(row: _Row, index: int) -> float | None:
+    """Where a symbol is on the page, from left to right."""
+    symbol = row.symbols[index]
+    of = next((s.melodraft_of.staff for s in row.symbols if hasattr(s, "melodraft_of")), None)
+    looks = None if symbol.coordinates is None else np.asarray(symbol.coordinates, dtype=np.float64).reshape(-1)
+    if of is None or looks is None or not len(looks) or np.isnan(looks[0]) or len(of.grid) != len(row.staff.grid):
+        return None
+    return float(np.interp(looks[0], [p.x for p in of.grid], [p.x for p in row.staff.grid]))
+
+
+def _lasts(measure: _Measure) -> int:
+    """How many measures the rest of a measure lasts; 0, music."""
+    rhythm = "" if measure.rest is None else measure.rest.rhythm
+    return int(rhythm[5:-1]) if rhythm.startswith("rest_") and rhythm.endswith("m") else int(bool(rhythm))
+
+
+def _agree_on_rests(rows: list[_Row]) -> None:
+    """
+    L44b: a rest of many measures is one in every staff of the system, and often only one of them has its number: the
+    others take it from there. And it is none where another staff has music (a fingering was read as its number). Only
+    if the staffs have as many measures as each other.
+    """
+    if len({row.count for row in rows}) != 1:
+        return
+    changes: list[tuple[_Row, _Measure, int]] = []
+    for there in zip(*([m for m in row.measures if m.count] for row in rows)):
+        counts = [_lasts(m) for m in there]
+        long = {count for count in counts if count > 1}
+        if len(long) != 1 or min(counts) == max(counts):
+            continue
+        for row, measure, count in zip(rows, there, counts):
+            if 0 in counts:
+                if count > 1 and not hasattr(measure.rest, "melodraft_measures"):
+                    changes.append((row, measure, 1))
+            elif count == 1:
+                changes.append((row, measure, max(long)))
+    for row, measure, count in sorted(changes, key=lambda change: change[1].first, reverse=True):
+        played = [i for i in range(measure.first, measure.last + 1) if _is_played(row.symbols[i].rhythm)]
+        eprint("A rest is", count, "measures long, as in the other staffs of the system")
+        row.symbols[played[0] : played[-1] + 1] = long_rest(count, row.staff.is_grandstaff)
+
+
+def fill_blank_measures(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> None:
+    """
+    A measure left blank, without a rest, is lost in the reading of its staff, and the staff would go on a measure ahead of
+    the others: it gets a rest. The readings are changed in place.
+    """
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    for system in systems:
+        if len(system) < 2:  # noqa: PLR2004
+            continue
+        lean = _lean([staff for staff, _ in system])
+        rows = [_Row(staff, symbols, lean) for staff, symbols in system]
+        blank = _blank_by_the_page(rows, gray) or _blank_by_the_reading(rows)
+        long: dict[int, int] = {}
+        for row in rows:  # (L44b)
+            for k, measure in enumerate([m for m in row.measures if m.count] if row.count == max(r.count for r in rows) else []):
+                long[k] = max(long.get(k, 1), _lasts(measure))
+        for i, places in blank.items():
+            eprint("Staff", i, "of a system has", rows[i].count, "measures, and these are blank:", sorted(places))
+            rows[i].symbols[:] = _with_rests(rows[i], places, long)
+        _agree_on_rests([_Row(staff, symbols, lean) for staff, symbols in system])
+'''
+
+STAFF_PARSING_L44 = [
+    ('from homr.system_repair import _layout\n',
+     'from homr.staffs_together import fill_blank_measures  # Melodraft L44\nfrom homr.system_repair import _layout\n'),
+    ('    def put_together() ->', '''    fill_blank_measures(  # Melodraft L44
+        [
+            [(row.staffs[k], results[(i, v)]) for k, v in enumerate(parts[i]) if (i, v) in results]
+            for i, row in enumerate(staffs)
+        ],
+        image,
+    )
+
+    def put_together() ->'''),
+    ('if symbol.rhythm.startswith(("note", "rest")) and not in_measure:',
+     'if symbol.rhythm.startswith(("note", "rest", "measureRest")) and not in_measure:  # Melodraft L44'),
+]
+
+MAIN_L44 = [
+    ('repair_systems(debug, group_staffs(single.predictions, staffs))  # Melodraft L23x: before the title', '''join_piano_hands(  # Melodraft L44
+        repair_systems(debug, group_staffs(single.predictions, staffs)),  # Melodraft L23x: before the title
+        single.predictions.preprocessed,
+    )'''),
+    ('from homr.system_repair import repair_systems\n',
+     'from homr.staffs_together import join_piano_hands  # Melodraft L44\nfrom homr.system_repair import repair_systems\n'),
+]
+
+# Item L44b (docs/LEVE-REGISTRO.md, L44b): the rests of many measures, a thick bar with a number over it. homr's transformer
+# says that there is one, and its number reader looks in the middle of the measure, between the bar lines it sees. The rest
+# was lost, or lasted one measure, where a bar line was not seen, in a piano (nobody read its numbers: it lasted what the
+# transformer guessed) and with the old signs of 2 to 9 measures, where the transformer often reads nothing. Now the thick
+# bar itself is found in the picture: it says where the number is and between which notes the rest goes; and an old sign, if
+# the number says the same as its little bars, is drawn as a thick bar before the transformer sees it. Where the number
+# can't be read, the rest is one measure long and the score says so (<!-- rest: unread -->), for the app to tell.
+MARK_L44B = '# Melodraft L44b'
+
+LONG_RESTS = r'''# Melodraft L44b: the multi-measure rests (docs/LEVE-REGISTRO.md, L44b)
+"""The rests of many measures: the thick bar found in the picture of a staff, the number over it, and its place in the reading."""
+
+import cv2
+import numpy as np
+
+from homr import number_recognition
+from homr.model import Staff
+from homr.number_recognition import StaffLines
+from homr.simple_logging import eprint
+from homr.transformer.vocabulary import EncodedSymbol, nonote
+from homr.type_definitions import NDArray
+
+SURE = 0.6  # how likely the digits have to be, as for homr
+SURER = 0.9  # and for a rest which the reading doesn't have at all
+SHORTEST = 3.0  # staff spaces: a bar with the strokes at its ends
+PLAIN = 5.0  # and one without them
+STROKES = 1.5, 2.9  # how tall the strokes at the ends are: a stem at the end of a beam is taller
+CLEAR = 0.4  # how much ink there may be over and under the bar, between the lines of the staff
+FAR = 4.0  # staff spaces after which a symbol out of its place is as far as it gets
+DOUBTFUL = 0.5  # how sure the notes read in the place of a rest are at most
+LOST = 3.0  # what it costs that the reading has no measure for a bar
+BARE = 2.0  # staff spaces without music on both sides of an old rest
+TALL = 2.0, 1.75  # staff spaces: the digits of the number, as the network knows them
+WIDE = 5.0  # and the most that half of the bar drawn over it has
+
+
+class LongRest:
+    """A thick bar along the middle of a staff, from left to right, and how many measures it lasts (None: not read)."""
+
+    def __init__(self, left: float, right: float, strokes: bool = True):
+        self.left, self.right, self.strokes = left, right, strokes
+        self.count: int | None = None
+        self.sure = 0.0
+
+    @property
+    def center(self) -> float:
+        return (self.left + self.right) / 2
+
+
+def _gray(image: NDArray) -> NDArray:
+    return cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+
+
+def _staffs(staff: Staff) -> list[StaffLines]:
+    """The lines of the staff, or of both staffs of a piano, in its image."""
+    lengths = [len(p.y) for p in staff.grid]
+    length = max(set(lengths), key=lengths.count)
+    ys = np.median([p.y for p in staff.grid if len(p.y) == length], axis=0)
+    return [StaffLines(float(g[0]), float(np.median(np.diff(g)))) for g in (ys[i : i + 5] for i in range(0, length, 5))]
+
+
+def _dark(gray: NDArray, unit: float) -> NDArray:
+    """Where there is ink, by the light around it."""
+    near, wide = max(3, int(1.5 * unit)), int(6 * unit) | 1
+    return gray < 0.72 * cv2.blur(cv2.dilate(gray, np.ones((near, near), np.uint8)), (wide, wide))
+
+
+def _runs(on: NDArray) -> list[tuple[int, int]]:
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], on.astype(np.int8), [0]])))
+    return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2])]
+
+
+def _thick_bars(dark: NDArray, lines: StaffLines) -> list[LongRest]:
+    unit, middle = lines.unit, round(lines.middle)
+    height, width = dark.shape
+    if not 2 * unit < middle < height - 2 * unit:
+        return []
+    # in each column, how thick the ink at the middle line is, and how far from the line its middle is
+    near = max(1, round(0.45 * unit))
+    rows = sorted(range(middle - near, middle + near + 1), key=lambda y: abs(y - middle))
+    first = np.full(width, -1)
+    for y in reversed(rows):
+        first[dark[y]] = y
+    up = np.cumsum(~dark, axis=0)  # (a run is where this stays the same)
+    thick, off = np.zeros(width), np.zeros(width)
+    for x in np.flatnonzero(first >= 0):
+        run = np.flatnonzero(dark[:, x] & (up[:, x] == up[first[x], x]))
+        thick[x], off[x] = run[-1] - run[0] + 1, (run[0] + run[-1]) / 2 - middle
+    if not thick.any():
+        return []
+    line = float(np.percentile(thick[thick > 0], 20))
+    bar = (thick > max(0.42 * unit, 1.45 * line)) & (thick < 1.35 * unit) & (np.abs(off) < 0.65 * unit)
+    bar = cv2.morphologyEx(bar.astype(np.uint8)[None], cv2.MORPH_CLOSE, np.ones((1, max(3, round(0.35 * unit) | 1)), np.uint8))[0]
+    found = []
+    for a, b in _runs(bar):
+        if b - a < SHORTEST * unit:
+            continue
+        inside = dark[:, a + int(0.3 * unit) : b - int(0.3 * unit)]
+        spaces = [inside[round(lines.top + (k + 0.32) * unit) : round(lines.top + (k + 0.68) * unit) + 1] for k in (0, 3)]
+        room = round(0.6 * unit)
+        ends = thick[max(0, a - room) : a + 2].max(), thick[b - 2 : b + room].max()
+        strokes = min(ends) >= STROKES[0] * unit
+        if max(float(s.mean()) for s in spaces) > CLEAR or max(ends) > STROKES[1] * unit or not (strokes or b - a >= PLAIN * unit):
+            continue
+        found.append(LongRest(a, b, strokes))
+    return found
+
+
+def _moved(gray: NDArray, dark: NDArray, lines: StaffLines, rest: LongRest, above: bool, end: float) -> list[NDArray]:
+    """The staff with the number which is far above it, or below it (between the staffs of a piano), put where most are, a little larger and smaller."""
+    unit = lines.unit
+    top, bottom = (lines.top - 9 * unit, lines.top - 0.15 * unit) if above else (lines.bottom + 0.15 * unit, min(end, lines.bottom + 9 * unit))
+    top, bottom = max(0, round(top)), min(len(gray), round(bottom))
+    x, room = rest.center, max(2.5 * unit, 0.2 * (rest.right - rest.left))
+    if rest.left < unit:  # (the beginning of the staff was cut off)
+        room = rest.right
+    left, right = max(0, round(x - room - unit)), min(gray.shape[1], round(x + room + unit))
+    if bottom - top < unit or right - left < unit:
+        return []
+    count, _, stats, _ = cv2.connectedComponentsWithStats(dark[top:bottom, left:right].astype(np.uint8), connectivity=8)
+    digits = [s for s in stats[1:count] if 1.1 * unit < s[3] < 3.2 * unit and 0.25 * unit < s[2] < 5 * unit]  # noqa: PLR2004
+    if not digits:
+        return []
+    # the ones in a row, at the same height as the closest to the middle of the bar
+    middle = min(digits, key=lambda s: abs(left + s[0] + s[2] / 2 - x) + abs(s[1] - (0 if not above else bottom - top)) / 4)
+    row = [s for s in digits if abs(s[1] - middle[1]) < 0.5 * unit and abs(s[3] - middle[3]) < 0.6 * unit]
+    a, b = left + min(s[0] for s in row), left + max(s[0] + s[2] for s in row)
+    c, d = top + min(s[1] for s in row), top + max(s[1] + s[3] for s in row)
+    if abs((a + b) / 2 - x) > room:
+        return []
+    paper, shift = np.percentile(gray[:, left:right], 80), round(6 * unit)
+    page = np.full((shift + len(gray), gray.shape[1] + 2 * shift), paper, dtype=np.uint8)
+    page[shift:, shift:-shift] = gray
+    page[: shift + round(lines.top - 0.15 * unit)] = paper
+    result = []
+    for tall in TALL:
+        size = tall * unit / (d - c)
+        patch = cv2.resize(gray[c:d, a:b], None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_LINEAR)
+        y, x = shift + round(lines.top - 0.35 * unit) - len(patch), shift + round((a + b - patch.shape[1]) / 2)
+        if y >= 0 and x >= 0 and x + patch.shape[1] <= page.shape[1]:
+            one = page.copy()
+            one[y : y + len(patch), x : x + patch.shape[1]] = patch
+            result.append(number_recognition.crop_at(one, shift + (a + b) / 2, StaffLines(lines.top + shift, unit)))
+    return result
+
+
+def _number(reader: number_recognition.NumberReader, gray: NDArray, dark: NDArray, staffs: list[StaffLines], rest: LongRest) -> tuple[int | None, float]:
+    """The number over a rest: right over the staff, or somewhere else near it."""
+    ways = [[number_recognition.crop_at(gray, rest.center, staffs[0])]]
+    end = staffs[1].top - 0.2 * staffs[1].unit if len(staffs) > 1 else len(gray)
+    ways += [_moved(gray, dark, staffs[0], rest, above, end) for above in ((False, True) if len(staffs) > 1 else (True, False))]
+    best: tuple[int | None, float] = (None, 0.0)
+    for crops in ways:
+        for reading in reader.read(crops):
+            if reading.count and reading.probability_count > max(best[1], SURE):
+                best = reading.count, reading.probability_count
+        if best[1] >= SURER:
+            break
+    return best
+
+
+def _straight(dark: NDArray, lines: StaffLines) -> tuple[NDArray, NDArray]:
+    """The ink with the lines of the staff where they should be, and how many pixels lower than that they are in each column."""
+    unit, height = lines.unit, len(dark)
+    most = max(1, round(0.4 * unit))
+    offsets = sorted(range(-most, most + 1), key=abs)
+    rows = [[min(max(round(lines.top + k * unit) + o, 0), height - 1) for k in range(5)] for o in offsets]
+    seen = np.stack([dark[at].astype(np.float32).mean(0) for at in rows])
+    seen = cv2.blur(seen, (round(8 * unit) | 1, 1))  # (each column, with the ones around it)
+    off = np.array(offsets)[np.argmax(seen > seen.max(0) - 0.02, axis=0)]
+    return dark[np.clip(np.arange(height)[:, None] + off, 0, height - 1), np.arange(dark.shape[1])], off
+
+
+def _old_rest(dark: NDArray, lines: StaffLines) -> list[tuple[int, int, int]]:
+    """The rests of the old style, little bars of 4, 2 and 1 measures side by side: from where to where, and their sum."""
+    unit = lines.unit
+    dark, _ = _straight(dark, lines)
+
+    def ink(a: float, b: float) -> NDArray:
+        return dark[round(lines.top + a * unit) : max(round(lines.top + a * unit) + 1, round(lines.top + b * unit) + 1)].mean(0)
+
+    if lines.top < unit or lines.bottom + unit > len(dark):
+        return []
+    second, third = ink(1.15, 1.45) > 0.7, ink(2.3, 2.7) > 0.7  # noqa: PLR2004
+    lower = ink(1.65, 1.85) > 0.7  # noqa: PLR2004
+    others = (ink(0.3, 0.7) > 0.3) | (ink(3.3, 3.7) > 0.3) | (ink(4.3, 4.6) > 0.3)  # noqa: PLR2004
+    signs: list[tuple[int, int, int]] = []
+    for a, b in _runs(second):
+        wide, below, half = (b - a) / unit, float(third[a:b].mean()), float(lower[a:b].mean())
+        value = 0
+        if 0.35 <= wide <= 1.05 and half > 0.7:  # noqa: PLR2004
+            value = 4 if below > 0.6 else 2 if below < 0.35 else 0  # noqa: PLR2004
+        elif 0.85 <= wide <= 1.9 and half < 0.4 and below < 0.3:  # noqa: PLR2004
+            value = 1
+        signs.append((a, b, value))
+    result, i = [], 0
+    while i < len(signs):
+        j = i
+        while j + 1 < len(signs) and signs[j + 1][0] - signs[j][1] < 1.6 * unit:  # noqa: PLR2004
+            j += 1
+        group, i = signs[i : j + 1], j + 1
+        values = [v for _, _, v in group]
+        a, b, room = group[0][0], group[-1][1], round(BARE * unit)
+        around = [*range(max(0, a - room), a), *range(b, min(len(others), b + room))]
+        music = others | second | third
+        if 0 in values or sum(values) < 2 or values != sorted(values, reverse=True) or values.count(2) > 1 or values.count(1) > 1:
+            continue
+        if not others[a:b].any() and not music[around].any():
+            result.append((a, b, sum(values)))
+    return result
+
+
+def with_thick_bars(image: NDArray, staff: Staff) -> NDArray:
+    """
+    The image of a staff for the transformer, which often reads nothing in a rest of the old style: each of them, if the
+    number over it says the same, drawn as a thick bar, which it knows. The same image where there is none.
+    """
+    gray, staffs = _gray(image), _staffs(staff)
+    dark = _dark(gray, staffs[0].unit)
+    signs = [_old_rest(dark, lines) for lines in staffs]
+    if not all(signs):
+        return image
+    reader, result = number_recognition._get_reader(), None
+    for a, b, count in signs[0]:
+        both = [next((s for s in those if abs(s[0] - a) < staffs[0].unit and s[2] == count), None) for those in signs]
+        if None in both or reader is None or _number(reader, gray, dark, staffs, LongRest(a, b))[0] != count:
+            continue
+        result = image.copy() if result is None else result
+        eprint("A rest of the old style, of", count, "measures, at", round((a + b) / 2))
+        for lines, (left, right, _) in zip(staffs, both):
+            _draw_bar(result, gray, dark, lines, left, right)
+    return image if result is None else result
+
+
+def _draw_bar(image: NDArray, gray: NDArray, dark: NDArray, lines: StaffLines, left: int, right: int) -> None:
+    unit, middle = lines.unit, (left + right) / 2
+    dark, off = _straight(dark, lines)
+    lines = StaffLines(lines.top + int(off[round(middle)]), unit)
+    ink = float(np.percentile(gray[round(lines.top + unit) : round(lines.middle), left:right], 20))
+    high, low = max(0, round(lines.top + 0.4 * unit)), round(lines.bottom - 0.4 * unit)
+    # how far the staff is empty on both sides
+    top = lines.top - int(off[round(middle)])
+    spaces = [dark[round(top + (k + 0.45) * unit) : round(top + (k + 0.6) * unit) + 1].any(0) for k in range(4)]
+    busy = np.any(spaces, axis=0)
+    edge, most = round(0.2 * unit), WIDE * unit
+    a, b = left - 1 - edge, right + edge
+    while a > 0 and middle - a < most and not busy[a - 1]:
+        a -= 1
+    while b < len(busy) - 1 and b - middle < most and not busy[b]:
+        b += 1
+    half = max(right - middle + 0.3 * unit, min(middle - a, b - middle) - 0.8 * unit)
+    # the old sign gone: the staff beside it, over it
+    clean = round(min(BARE * unit, left - a)) - 1
+    if clean > 0:
+        for x in range(left - 1, right + 1):
+            image[high:low, x] = image[high:low, left - 1 - clean + (x - left) % clean]
+    for y0, y1, x0, x1 in (
+        (-0.37, 0.37, middle - half, middle + half),
+        (-1.0, 1.0, middle - half, middle - half + 0.2 * unit),
+        (-1.0, 1.0, middle + half - 0.2 * unit, middle + half),
+    ):
+        image[round(lines.middle + y0 * unit) : round(lines.middle + y1 * unit) + 1, max(0, round(x0)) : round(x1) + 1] = ink
+
+
+def _is_bar(rhythm: str) -> bool:
+    return "barline" in rhythm or "repeat" in rhythm
+
+
+def _is_played(rhythm: str) -> bool:
+    return rhythm.startswith(("note", "rest", "measureRest"))
+
+
+def _is_long(rhythm: str) -> bool:
+    return rhythm.startswith("rest_") and rhythm.endswith("m")
+
+
+class _Measure:
+    """What was read between two bar lines: the symbols from first to last (without the bar line), and where that is."""
+
+    def __init__(self, symbols: list[EncodedSymbol], first: int, last: int, begin: float | None, end: float | None):
+        self.first, self.last = first, last
+        played = [s for s in symbols[first:last] if _is_played(s.rhythm)]
+        self.long = any(_is_long(s.rhythm) for s in played)
+        self.notes = any(s.rhythm.startswith("note") for s in played)
+        self.played = bool(played)
+        x = [at for s in played if s.rhythm.startswith("note") for at in [_place(s)] if at is not None]
+        self.left, self.right = (min(x), max(x)) if x else (-np.inf, np.inf)
+        self.end = end
+        self.doubtful = all(getattr(s, "melodraft_sure", (1.0,))[0] < DOUBTFUL for s in played)
+        self.at = float(np.median(x)) if x else None
+        if self.at is None and begin is not None and end is not None:
+            self.at = (begin + end) / 2
+
+
+def _place(symbol: EncodedSymbol) -> float | None:
+    return number_recognition._symbol_x(symbol)
+
+
+def _measures(symbols: list[EncodedSymbol], start: float, unit: float) -> list[_Measure]:
+    result, first, begin = [], 0, start
+    for i in range(len(symbols) + 1):
+        if i < len(symbols) and not _is_bar(symbols[i].rhythm):
+            continue
+        end = _place(symbols[i]) if i < len(symbols) else None
+        # (a double bar line, or the one the staff begins with, may be read as two)
+        if i > first or (end is not None and begin is not None and end - begin > 2 * unit):  # noqa: PLR2004
+            result.append(_Measure(symbols, first, i, begin, end))
+        first, begin = i + 1, end
+    return result
+
+
+def _match(measures: list[_Measure], rests: list[LongRest], unit: float) -> list[int | None]:
+    """Which measure of the reading each rest is; None: the reading has none for it."""
+
+    def away(measure: _Measure, rest: LongRest) -> float:
+        if measure.at is None:
+            return 1.0
+        return min(FAR, max(rest.left - measure.at, measure.at - rest.right, 0.0) / unit) / 2
+
+    def out_of_order(measure: _Measure, before: int) -> float:
+        """A measure with notes before a rest which is on its left, or after one on its right."""
+        if measure.at is None or not measure.notes:
+            return 0.0
+        cost = 0.0
+        if before > 0:
+            cost += min(FAR, max(0.0, rests[before - 1].right - measure.at) / unit)
+        if before < len(rests):
+            cost += min(FAR, max(0.0, measure.at - rests[before].left) / unit)
+        return cost
+
+    def in_the_bar(measure: _Measure, rest: LongRest) -> bool:
+        """Notes where the thick bar is, and not sure ones: it was read as them. (Where a note is, homr knows only roughly.)"""
+        return measure.doubtful and rest.sure >= SURER and rest.left + unit < measure.left and measure.right < rest.right - unit
+
+    best = np.full((len(measures) + 1, len(rests) + 1), np.inf)
+    best[0, 0] = 0.0
+    came: dict[tuple[int, int], tuple[int, int]] = {}
+    for i in range(len(measures) + 1):
+        for j in range(len(rests) + 1):
+            ways = []
+            if i > 0:
+                m = measures[i - 1]
+                ways.append((best[i - 1, j] + (1.5 if m.long else 0.0) + out_of_order(m, j), (i - 1, j)))
+                if j > 0 and (not m.notes or in_the_bar(m, rests[j - 1])):
+                    kind = 0.0 if m.long else 0.5 if m.played and not m.notes else 1.0
+                    ways.append((best[i - 1, j - 1] + kind + away(m, rests[j - 1]), (i - 1, j - 1)))
+            if j > 0:
+                ways.append((best[i, j - 1] + LOST, (i, j - 1)))
+            if ways:
+                cost, came[i, j] = min(ways)
+                best[i, j] = min(best[i, j], cost)
+    result: list[int | None] = [None] * len(rests)
+    i, j = len(measures), len(rests)
+    while (i, j) != (0, 0):
+        before = came[i, j]
+        if before == (i - 1, j - 1):
+            result[j - 1] = i - 1
+        i, j = before
+    return result
+
+
+def find_long_rests(image: NDArray, staff: Staff) -> list[LongRest]:
+    """The thick bars of a staff (of both staffs, for a piano) with the number over each one."""
+    gray, staffs = _gray(image), _staffs(staff)
+    dark = _dark(gray, staffs[0].unit)
+    bars = _thick_bars(dark, staffs[0])
+    for lines in staffs[1:]:
+        others = _thick_bars(dark, lines) if bars else []
+        bars = [r for r in bars if any(abs(o.center - r.center) < 2 * lines.unit for o in others)]  # noqa: PLR2004
+    reader = number_recognition._get_reader() if bars else None
+    if reader is None:
+        return []
+    for rest in bars:
+        rest.count, rest.sure = _number(reader, gray, dark, staffs, rest)
+    # (a bar without a number may be something else)
+    return [r for r in bars if r.count or r.strokes]
+
+
+def long_rest(count: int, grand: bool) -> list[EncodedSymbol]:
+    """A rest of that many measures, as the reading has it."""
+    if count > 1:
+        return [EncodedSymbol(f"rest_{count}m", nonote, nonote, nonote, nonote, "upper")]
+    rests = [EncodedSymbol("measureRest", position=position) for position in (("upper", "lower") if grand else ("upper",))]
+    return rests if len(rests) == 1 else [rests[0], EncodedSymbol("chord"), rests[1]]
+
+
+def _split(symbols: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """A rest of many measures read in one measure with music: the bar line between them was lost."""
+    result: list[EncodedSymbol] = []
+    for i, symbol in enumerate(symbols):
+        if _is_long(symbol.rhythm) and result:
+            if result[-1].rhythm.startswith("note"):
+                result.append(EncodedSymbol("barline"))
+        result.append(symbol)
+        if _is_long(symbol.rhythm) and i + 1 < len(symbols) and symbols[i + 1].rhythm.startswith("note"):
+            result.append(EncodedSymbol("barline"))
+    return result
+
+
+def _signs(inside: list[EncodedSymbol]) -> list[EncodedSymbol]:
+    """The clef, key and so on which a measure begins with."""
+    end = next((i for i, s in enumerate(inside) if not s.rhythm.startswith(("clef", "key", "time", "volta", "chord"))), len(inside))
+    while end and inside[end - 1].rhythm == "chord":
+        end -= 1
+    return inside[:end]
+
+
+def count_long_rests(image: NDArray, symbols: list[EncodedSymbol], staff: Staff) -> list[EncodedSymbol]:
+    """
+    The reading of a staff with each multi-measure rest as many measures long as the number over it says. The thick bar
+    says where it is, so a rest which was not read, or a bar line which was not seen beside it, doesn't lose it.
+    """
+    grand = staff.is_grandstaff
+    rests = find_long_rests(image, staff)
+    if rests:
+        symbols = _put(symbols, rests, _staffs(staff)[0], float(staff.grid[0].x), grand)
+    if grand:  # (homr doesn't read the numbers of a piano, and what its transformer says for them is a guess)
+        for i in reversed(range(len(symbols))):
+            if _is_long(symbols[i].rhythm) and not hasattr(symbols[i], "melodraft_measures"):
+                eprint("Multirest without number")
+                symbols[i : i + 1] = _unread(long_rest(1, grand), symbols[i])
+    return symbols
+
+
+def _unread(rest: list[EncodedSymbol], old: EncodedSymbol) -> list[EncodedSymbol]:
+    """How long it is could not be read: one measure, and the score says so (builder.py)."""
+    rest[0].melodraft_unread = True
+    rest[0].coordinates = old.coordinates
+    return rest
+
+
+def _put(symbols: list[EncodedSymbol], rests: list[LongRest], lines: StaffLines, start: float, grand: bool) -> list[EncodedSymbol]:
+    symbols, unit = _split(symbols), lines.unit
+    measures = _measures(symbols, start, unit)
+    changes: list[tuple[int, int, list[EncodedSymbol]]] = []
+    before = -1  # the measure of the last one
+    places = _match(measures, rests, unit)
+    for rest, place in zip(rests, places):
+        new = long_rest(rest.count or 1, grand)
+        for symbol in new:
+            if symbol.rhythm != "chord":
+                symbol.coordinates = np.array([rest.center, lines.middle])
+                symbol.melodraft_measures = rest.count or 1
+        if place is None:
+            if not rest.strokes or rest.sure < SURER:
+                continue
+            # after the last measure which is on its left
+            before = max([i for i, m in enumerate(measures) if m.at is not None and m.at < rest.center] + [before])
+            at = measures[before].last if before >= 0 else 0
+            if before >= 0 and at < len(symbols):
+                at += 1
+            while at < len(symbols) and symbols[at].rhythm.startswith(("clef", "key", "time", "chord")):
+                at += 1
+            eprint("A rest of", rest.count, "measures which was not read, at", round(rest.center))
+            changes.append((at, at, [*new, EncodedSymbol("barline")]))
+            continue
+        measure = measures[place]
+        before = place
+        inside = symbols[measure.first : measure.last]
+        if rest.count is None:
+            if measure.long and not grand:  # (homr's own way of finding the number may have read it)
+                continue
+            seen = [x for s in inside if _is_played(s.rhythm) for x in [_place(s)] if x is not None]
+            there = any(rest.left - unit < x < rest.right + unit for x in seen)
+            if not measure.long and not (rest.strokes and there):  # (a beam, not a rest)
+                continue
+            _unread(new, new[0])
+        eprint("Rest of", rest.count, "measures by its bar, at", round(rest.center))
+        changes.append((measure.first, measure.last, [*_signs(inside), *new]))
+        # a bar line read in the thick bar, with nothing before it
+        last = measures[place - 1] if place else None
+        if last and not last.played and place - 1 not in places and last.end is not None and rest.left < last.end < rest.right:
+            changes.append((last.last, measure.first, []))
+        # the old signs of a rest may be read as a thick bar line
+        end = symbols[measure.last] if measure.last < len(symbols) else None
+        x = None if end is None else _place(end)
+        if end is not None and end.rhythm == "bolddoublebarline" and x is not None and x < rest.right - unit:
+            end.rhythm = "barline"
+    for first, last, new in sorted(changes, key=lambda c: c[:2], reverse=True):
+        symbols[first:last] = new
+    return symbols
+'''
+
+STAFF_PARSING_L44B = [
+    ('from homr.measure_reader import Reading, complete_measures  # Melodraft L42\n',
+     'from homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\nfrom homr.measure_reader import Reading, complete_measures  # Melodraft L42\n'),
+    ('    eprint("Running TrOmr inference on staff image", index)\n',
+     '    staff_image = with_thick_bars(staff_image, transformed_staff)  # Melodraft L44b\n    eprint("Running TrOmr inference on staff image", index)\n'),
+    ('    result = _add_missed_bar_lines(result, transformed_staff)  # Melodraft L23d3\n',
+     '    result = count_long_rests(staff_image, result, transformed_staff)  # Melodraft L44b\n    result = _add_missed_bar_lines(result, transformed_staff)  # Melodraft L23d3\n'),
+]
+
+NUMBERS_L44B = [
+    ('                eprint("Multirest without number in measure", measure_no)\n                number = 1\n',
+     '                eprint("Multirest without number in measure", measure_no)\n                number = 1\n                rest.melodraft_unread = True  # Melodraft L44b\n'),
+]
+
+BUILDER_L44B = [
+    ('            self.measure.items.append(self.measure_rest(get_staff(rest)))\n', '''            self.measure.items.append(self.measure_rest(get_staff(rest)))
+            if getattr(rest, "melodraft_unread", False):  # Melodraft L44b
+                self.measure.items[-1].melodraft_unread = True
+'''),
+]
+
+WRITER_L44B = [
+    ('    if getattr(note, "melodraft_sure", None) is not None:  # Melodraft L23o\n', '''    if getattr(note, "melodraft_unread", False):  # Melodraft L44b: how many measures it lasts could not be read
+        xml.append(ET.Comment(" rest: unread "))
+    if getattr(note, "melodraft_sure", None) is not None:  # Melodraft L23o
+'''),
+]
+
+# Item L42c (docs/LEVE-REGISTRO.md, L42c): a book of exercises. (1) The number of each exercise was lost. The page over each
+# staff, and to its left, is looked through for digits by themselves, which homr's own number reader reads; they are the
+# numbers of the exercises if they are as tall as each other, stand where a line or a new exercise begins, and count one by
+# one down the page (a fingering, a measure number, a triplet or a rest's number does not). One which can't be read is told by
+# the others. The number goes into the score as a text over the first note, and an 8va sign or an ending read in its place is
+# none. (2) A time signature printed as a C was written 4/4 in digits (and the one with a stroke 2/2): the C leaves the first
+# and the last space of the staff empty.
+MARK_L42C = '# Melodraft L42c'
+
+EXERCISES = r'''# Melodraft L42c: a book of exercises (docs/LEVE-REGISTRO.md, L42c)
+"""A book of exercises: the number printed at the beginning of each exercise, and the C of a time signature."""
+
+import copy
+import math
+import re
+
+import cv2
+import numpy as np
+
+from homr import number_recognition
+from homr.long_rests import _dark, _staffs
+from homr.model import Staff
+from homr.number_recognition import CROP_ABOVE, CROP_HEIGHT, CROP_PX, CROP_WIDTH
+from homr.simple_logging import eprint
+from homr.staffs_together import _after_signs, _is_bar, _is_played, _lasts, _lean, _place, _Row
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+UNIT = 16  # pixels in a staff space, in the strip of the page a number is looked for in
+ABOVE, BELOW, BEFORE = 9, 6, 13  # staff spaces of it: over the staff's first line, under it, and to the left of the staff
+TALL = 1.0, 3.6  # staff spaces: the digits
+SAME = 0.24  # how much taller or shorter the numbers of the page may be than each other
+NEARLY = 0.12  # and how much more alike they usually are
+SURE = 0.6  # how likely the digits have to be, as for homr
+BAR = 0.8  # how much of the width of a 7 its bar takes, at the least
+ALIKE = "38 68 08 89 17 56 06 35 14 47"
+SOME = 0.004  # and at the least, where the number before or after it says which one it is
+SURER = 0.9  # and when there are only two numbers on the page
+MOST = 0.7  # how many of the numbers have to be alike, and where an exercise begins
+AFTER = 2.2  # staff spaces after its first note where the number of a measure may still be
+SPECKS = 3  # and how many specks as tall as it there may be on the page for each number, at the most (1 in a real one, 7 in grain)
+LEAST = 3.0  # and how far from the bar line that note is, at the least
+EMPTY = 0.5  # staff spaces of ink there may be in the first and the last space of the staff at a C (digits have 0.63 or more)
+STROKE = 0.6  # and at a C with a stroke through it (digits, 0.8 or more)
+
+
+class Token:
+    """A number of up to three digits, by itself, near a staff: from left to right and from top to bottom, in staff spaces."""
+
+    def __init__(self, box: tuple[float, float, float, float], digits: list[tuple[int, ...]], after: str):
+        self.left, self.top, self.right, self.bottom = box
+        self.digits, self.after = digits, after
+        self.value: int | None = None
+        self.sure = 0.0
+        self.slots: NDArray | None = None  # how likely each digit is, in each of the three places
+        self.sign = False  # it has the dashes of an 8va sign, or the bracket of an ending
+        self.system, self.start = 0, -1  # where it is: the measure it begins, or -1
+
+    @property
+    def center(self) -> float:
+        return (self.left + self.right) / 2
+
+    def chance(self, value: int) -> float:
+        """How likely it is that this is the number, by what was read."""
+        if self.slots is None:
+            return 0.0
+        digits = str(value).rjust(len(self.slots))
+        return float(np.prod([slot[0 if d == " " else int(d) + 1] for slot, d in zip(self.slots, digits, strict=True)]))
+
+    def reads(self, value: int) -> bool:
+        """Whether this is what it reads as, each digit of it."""
+        chance = self.chance(value)
+        return chance ** (1 / len(str(value))) >= SURE and chance > 0.5 * max(p for _, p in self.values())
+
+    def values(self) -> list[tuple[int, float]]:
+        """The numbers it may be, and how likely each one is."""
+        if self.slots is None:
+            return []
+        ways = [("", 1.0)]
+        for slot in self.slots:
+            ways = [(text + ("" if k == 0 else str(k - 1)), p * float(slot[k])) for text, p in ways for k in range(len(slot)) if (k or not text) and p * slot[k] > SOME]
+        return [(int(text), p) for text, p in ways if text and text[0] != "0" and self.fits(int(text))]
+
+    def fits(self, value: int) -> bool:
+        """Whether it may be this number, by how many digits there are (two may touch each other)."""
+        least = sum(2 if b[2] > 1.05 * b[3] else 1 for b in self.digits)
+        most = sum(3 if b[2] > 1.4 * b[3] else 2 if b[2] > 0.8 * b[3] else 1 for b in self.digits)
+        return least <= len(str(value)) <= most
+
+    @property
+    def height(self) -> float:
+        return self.bottom - self.top
+
+
+class _Start:
+    """The beginning of a measure on the page: its bar line, or the staff's, and its first note."""
+
+    def __init__(self, left: float, note: float, index: int, symbol: EncodedSymbol, ends: str, rest: bool):
+        self.left, self.note, self.index, self.symbol, self.ends, self.rest = left, note, index, symbol, ends, rest
+
+
+def _inks(gray: NDArray, x: float, staff: Staff, aside: float) -> tuple[list[float], list[float]]:
+    """How wide the ink is in the first or last space of the staff, and in the two in the middle, so many spaces before a place."""
+    outer, inner = [], []
+    for lines in _staffs(staff):
+        unit = lines.unit
+        at = x - aside * unit
+        dark = _dark(gray, unit)[:, max(0, int(at - unit)) : max(0, int(at + unit))]  # (what stands next to it is not its own)
+        wide = []
+        for space in range(4):
+            top = round(lines.top + (space + 0.25) * unit)
+            rows = dark[max(0, top) : max(top + 1, round(lines.top + (space + 0.75) * unit) + 1)]
+            wide.append(float((rows.mean(0) > 0.5).sum()) / unit if rows.size else 9.0)
+        outer.append(max(wide[0], wide[3]))
+        inner.append(max(wide[1], wide[2]))
+    return outer, inner
+
+
+def time_sign(gray: NDArray, x: float, staff: Staff, beats: int | None, beat_type: int | None) -> str:
+    """
+    "common" for a 4/4 printed as a C and "cut" for a 2/2 printed as a C with a stroke: they leave the first and the last
+    space of the staff empty (but for the stroke), where the digits have most of their ink. "" for digits.
+    """
+    if (beats, beat_type) not in ((4, 4), (2, 2)):
+        return ""
+    # (homr's place for the sign may be some spaces after it, over nothing)
+    for aside in (0.0, 1.0, 1.5, 2.0, 2.5):
+        outer, inner = _inks(gray, x, staff, aside)
+        if not inner or np.mean(outer) >= EMPTY or np.mean(inner) >= STROKE:
+            if aside:  # (and the whole of it, not only its right side)
+                outer += _inks(gray, x, staff, aside + 0.5)[0]
+                outer = [max(outer)]
+            break
+    if not outer or np.mean(inner) < STROKE:
+        return ""
+    if beats == 4:  # noqa: PLR2004
+        return "common" if np.mean(outer) < EMPTY else ""
+    return "cut" if np.mean(outer) < STROKE else ""
+
+
+def _strip(gray: NDArray, row: _Row) -> tuple[NDArray, NDArray]:
+    """The page over a staff and to its left, straight along the staff and UNIT pixels a space; and where its columns are on the page."""
+    grid, unit = row.staff.grid, row.unit
+    xs, ys = np.array([p.x for p in grid], float), np.array([p.y[0] for p in grid], float)
+    across = np.arange(xs[0] - BEFORE * unit, xs[-1] + 2 * unit, unit / UNIT, dtype=np.float32)
+    few = max(2, len(xs) // 4)
+    lean = np.polyfit(xs[:few], ys[:few], 1)[0] if len(xs) > 1 else 0.0
+    line = np.interp(across, xs, ys) + np.minimum(0, across - xs[0]) * lean
+    down = (np.arange((ABOVE + BELOW) * UNIT, dtype=np.float32)[:, None] / UNIT - ABOVE) * unit
+    strip = cv2.remap(gray, np.repeat(across[None], len(down), 0), (line[None] + down).astype(np.float32), cv2.INTER_LINEAR,
+                      borderMode=cv2.BORDER_REPLICATE)
+    return strip, across
+
+
+def _tokens(strip: NDArray, start: int, room: int) -> list[Token]:
+    """The numbers there may be over the staff (which begins at the column start) and to its left, from the row room on."""
+    dark = _dark(strip, UNIT)
+    dark[:room] = False
+    edge = round((ABOVE - 0.12) * UNIT)
+    dark[edge:, max(0, start - UNIT // 3) :] = False
+    # (a thin stroke may be broken; right over the staff, less is made whole, or the number would be of its first line)
+    whole, near = (cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((n, 1), np.uint8)) for n in (5, 3))
+    whole[edge - UNIT // 2 :] = near[edge - UNIT // 2 :]
+    count, _, stats, _ = cv2.connectedComponentsWithStats(whole, connectivity=8)
+    blobs = [tuple(int(v) for v in s[:5]) for s in stats[1:count] if s[4] > 0.01 * UNIT * UNIT]
+    tall = sorted(b for b in blobs if TALL[0] * UNIT <= b[3] <= TALL[1] * UNIT and 0.12 * UNIT <= b[2] <= 2.6 * b[3]
+                  and (b[0] + b[2] < start or b[1] + b[3] < edge))  # (what goes on into the staff is of the staff)
+    result, used = [], set()
+    for first in tall:
+        if first in used:
+            continue
+        group, high = [first], first[3]
+        for other in tall:  # the digits after it, as tall as it is and at the same height
+            last = group[-1]
+            if other[0] > last[0] and other[0] - last[0] - last[2] < 0.45 * high and abs(other[1] + other[3] - first[1] - high) < 0.2 * high and abs(other[3] - high) < 0.16 * high:
+                group.append(other)
+        left, right = group[0][0], group[-1][0] + group[-1][2]
+        top, bottom = min(b[1] for b in group), max(b[1] + b[3] for b in group)
+        used.update(group)
+        high = bottom - top
+        after, alone, sign = "", True, False
+        for b in blobs:
+            low, end = b[1] + b[3], b[0] + b[2]
+            if b in group or (low >= edge and end >= start):  # (or of the staff)
+                continue
+            if b[0] <= left and end >= right and b[1] < top and low > top and b[2] > 4 * UNIT:
+                sign = True  # (the bracket of an ending)
+            shared = min(low, bottom) - max(b[1], top)
+            to_right, to_left = b[0] - right, left - end
+            if shared <= 0 or to_right > 1.6 * high or to_left > 0.6 * high:
+                continue
+            if -2 < to_right < 0.9 * high and b[3] < 0.3 * high and b[2] > max(1.2 * b[3], 0.3 * UNIT) and b[1] < top + 0.4 * high:
+                sign = sign or right > start
+            elif -0.3 * high < to_right < 0.5 * high and b[1] > top + 0.6 * high and max(b[2:4]) < 0.42 * high and min(b[2:4]) > 0.07 * high:
+                after = "."
+            elif -2 < to_right < 0.5 * high and b[3] > 1.1 * high and b[2] < 0.5 * high and b[3] < 1.7 * high:
+                after = ")"
+            elif to_left > -2 and end < start + 4 * UNIT and b[3] < 0.93 * high:
+                pass  # (the number of the line's first measure)
+            elif -2 < max(to_right, to_left) < 0.4 * high and shared > 0.4 * min(b[3], high) and b[3] > 0.55 * high:
+                alone = False
+        if len(group) > 3 or not alone:  # noqa: PLR2004
+            continue
+        token = Token((left / UNIT, top / UNIT, right / UNIT, bottom / UNIT), group, after)  # type: ignore[arg-type]
+        token.sign = sign
+        result.append(token)
+    return result
+
+
+def _pictures(strip: NDArray, token: Token) -> list[NDArray]:
+    """The digits as the network knows them: right over a staff with a thick bar in it, a little larger and smaller."""
+    x0, x1 = round(token.left * UNIT), round(token.right * UNIT)
+    y0, y1 = round(token.top * UNIT), round(token.bottom * UNIT)
+    patch = strip[max(0, y0 - 1) : y1 + 1, max(0, x0 - 1) : x1 + 1].astype(np.float32)
+    paper, ink = float(np.percentile(patch, 92)), float(np.percentile(patch, 4))
+    patch = np.clip((patch - ink) / max(1.0, paper - ink), 0, 1) * 255
+    result = []
+    for tall in (2.0, 1.75):
+        size = tall * CROP_PX / len(patch)
+        size = min(size, (CROP_WIDTH - 4) / patch.shape[1])
+        small = cv2.resize(patch, None, fx=size, fy=size, interpolation=cv2.INTER_AREA if size < 1 else cv2.INTER_LINEAR)
+        page = np.full((CROP_HEIGHT, CROP_WIDTH), 255, dtype=np.float32)
+        for line in range(5):
+            page[(CROP_ABOVE + line) * CROP_PX] = 60
+        middle = (CROP_ABOVE + 2) * CROP_PX
+        page[middle - 3 : middle + 4, 5:-5] = 0
+        for end in (5, CROP_WIDTH - 6):
+            page[middle - CROP_PX : middle + CROP_PX + 1, end] = 0
+        bottom, left = round((CROP_ABOVE - 0.35) * CROP_PX), (CROP_WIDTH - small.shape[1]) // 2
+        if bottom - len(small) < 0:
+            continue
+        page[bottom - len(small) : bottom, left : left + small.shape[1]] = small
+        result.append(page.astype(np.uint8))
+    return result
+
+
+def _ones(token: Token, strip: NDArray) -> None:
+    """A 1 of a book's letters is often read as a 7, but only the 7 has a bar all along its top."""
+    if token.slots is None or len(token.digits) > len(token.slots):
+        return
+    for slot, (left, top, wide, high, _) in zip(token.slots[len(token.slots) - len(token.digits) :], token.digits, strict=True):
+        part = strip[top : top + high, left : left + wide].astype(np.float32)
+        ink = part < (np.percentile(part, 95) + np.percentile(part, 5)) / 2
+        if ink[: max(1, round(0.2 * high))].any(0).mean() < BAR:
+            slot[2] += slot[8]
+            slot[8] = 0
+
+
+def _read(strip: NDArray, tokens: list[Token], reader: number_recognition.NumberReader) -> None:
+    crops = [_pictures(strip, token) for token in tokens]
+    if not any(crops):
+        return
+    batch = np.stack([crop for those in crops for crop in those]).astype(np.float32)[:, None] / 255
+    slots, at = number_recognition._softmax(reader.session.run(None, {"crops": batch})[2]), 0
+    for token, those in zip(tokens, crops, strict=True):
+        if those:
+            token.slots = slots[at : at + len(those)].mean(axis=0)
+            _ones(token, strip)
+            value, sure = number_recognition.decode_digits(token.slots)
+            if value and token.fits(value):
+                token.value, token.sure = value, sure
+        at += len(those)
+
+
+def _starts(row: _Row) -> list[_Start]:
+    """Where the measures of a line begin."""
+    result, left, ends, index = [], float(row.staff.grid[0].x), "", 0
+    for measure in row.measures:
+        played = [i for i in range(measure.first, measure.last + 1) if _is_played(row.symbols[i].rhythm)]
+        if played:
+            at = _place(row, played[0])
+            least = left + LEAST * row.unit if index else max(_after_signs(row), left + 4 * LEAST * row.unit)
+            result.append(_Start(left, max(least, left if at is None else at), index, row.symbols[played[0]], ends, measure.rest is not None or _lasts(measure) > 0))
+            index += 1
+            ends = ""
+        if measure.closed:
+            at = _place(row, measure.last)
+            left = left if at is None else max(at, left)
+            ends += " " + row.symbols[measure.last].rhythm
+    return result
+
+
+def _like(token: Token, height: float) -> bool:
+    return (1 - SAME) * height <= token.height <= height / (1 - SAME)
+
+
+def _with(token: Token, value: int) -> Token:
+    token = copy.copy(token)
+    token.value = value
+    return token
+
+
+def _follow(numbers: list[Token], height: float) -> list[Token]:
+    """Which of them count the exercises: the best way through them, where each is one more than the one before (it may be read
+    as another number, if this one is likely enough too), and as tall as this."""
+    places = sorted({(t.system, t.start) for t in numbers})
+    order = {place: i for i, place in enumerate(places)}
+    ways: list[tuple[float, Token, int, int]] = []  # how good it is, up to which token, as which number, after which way
+    for token in numbers:
+        new = []
+        for value, sure in token.values():
+            least, here = -0.2 * math.log(sure) + 2 * abs(token.height / height - 1), (0.0, -1)
+            for j, (worth, other, before, _) in enumerate(ways):
+                step = value - before
+                if (other.system, other.start) == (token.system, token.start) or not (step in (1, 2, 3) or value == 1):
+                    continue
+                places_on = order[token.system, token.start] - order[other.system, other.start]
+                worth += (1.0 if step == 1 else 0.5 if step == places_on else 0.2 if step in (2, 3) else -1.5) - least
+                if worth > here[0]:
+                    here = worth, j
+            new.append((here[0] if here[1] >= 0 else -least, token, value, here[1]))
+        ways += new
+    at, chain = max(range(len(ways)), key=lambda i: ways[i][0], default=-1), []
+    while at >= 0:
+        _, token, value, at = ways[at]
+        chain.append(_with(token, value))
+    return chain[::-1]
+
+
+def _begin_exercises(chain: list[Token], starts: dict[tuple[int, int], tuple[int, _Start]], usual: float) -> bool:
+    """
+    Whether the numbers are of exercises: they are as tall as each other, and stand where one ends, at a double bar or a repeat;
+    or, clearer still, each at the beginning of a line, and are not the ones of the measures.
+    """
+    alike = [abs(t.height - usual) < 1.3 * NEARLY * usual for t in chain]
+    if sum(alike) < MOST * len(chain):
+        return False
+    places = [starts[t.system, t.start] for t in chain]
+    begun = [bool(re.search("repeat|double", start.ends)) for number, start in places if number]
+    chances = [t.chance(t.value or 0) for t in chain]
+    if sum(begun) > MOST * len(begun):
+        return len(chain) == 2 or (sum(chances) > 1.8 and sum(chances) > 0.25 * len(chances))  # noqa: PLR2004
+    apart = [(t.value or 0) - number for t, (number, _) in zip(chain, places, strict=True)]
+    if max(apart.count(a) for a in apart) >= len(apart) / 2:  # (a bar line may have been lost or made up)
+        return False
+    clear = sum(good and t.reads(t.value or 0) for t, good in zip(chain, alike, strict=True))
+    return clear > MOST * len(chain) and sum(start.index == 0 for _, start in places) > MOST * len(chain)
+
+
+def _alike(read: int, value: int) -> bool:
+    """Whether a number may have been read as another one: with one digit for another of nearly the same shape."""
+    pairs = [{a, b} for a, b in zip(str(read), str(value), strict=False) if a != b]
+    return len(str(read)) == len(str(value)) and len(pairs) == 1 and pairs[0] in [set(pair) for pair in ALIKE.split()]
+
+
+def _fill(chain: list[Token], every: list[Token]) -> list[Token]:
+    """The numbers in between which could not be read, or were read as another one, by the ones before and after them."""
+    at = {(token.system, token.start): i for i, token in enumerate(every)}
+    first, last = (at[token.system, token.start] for token in (chain[0], chain[-1]))
+    result = list(chain)
+    for before, after in zip(chain, chain[1:]):
+        between, value = every[at[before.system, before.start] + 1 : at[after.system, after.start]], before.value or 0
+        if (after.value or 0) - value == len(between) + 1:
+            result += [_with(token, value + i) for i, token in enumerate(between, 1) if token.fits(value + i)]
+    # (and before the first and after the last one, what is no other number)
+    for ends, step in ((every[:first][::-1], -1), (every[last + 1 :], 1)):
+        value = (chain[0] if step < 0 else chain[-1]).value or 0
+        for i, token in enumerate(ends):
+            value += step
+            if value < 1 or not token.fits(value) or not (_alike(token.value or 0, value) or (i == 0 and token.sure < SURE)):
+                break
+            result.append(_with(token, value))
+    return result
+
+
+def _numbers(tokens: list[Token], starts: dict[tuple[int, int], tuple[int, _Start]]) -> list[Token]:
+    """The numbers of the exercises, among all there are on the page: they are as tall as each other, and count from one to the next."""
+    best: list[Token] = []
+    tokens = [t for t in tokens if not t.sign]
+    for height in {round(t.height, 1) for t in tokens}:
+        same = sorted((t for t in tokens if _like(t, height)), key=lambda t: (t.system, t.start, t.left))
+        chain = _follow([t for t in same if t.start >= 0], height)
+        order = {place: i for i, place in enumerate(sorted({(t.system, t.start) for t in same if t.start >= 0}))}
+        steps = [(b.value or 0) - (a.value or 0) in (1, order[b.system, b.start] - order[a.system, a.start]) for a, b in zip(chain, chain[1:])]
+        if len(chain) < 2 or sum(steps) < 0.6 * len(steps):  # noqa: PLR2004
+            continue
+        if len(chain) == 2 and min(t.chance(t.value or 0) for t in chain) < SURER:  # noqa: PLR2004
+            continue
+        # (the ones in the same places as other numbers of the page, as its measures', are a little taller or shorter)
+        usual = float(np.median([t.height for t in chain]))
+        if not _begin_exercises(chain, starts, usual):
+            continue
+        there = {(t.system, t.start): t for t in same if t.start >= 0 and _like(t, usual)}
+        there.update({(t.system, t.start): t for t in chain})
+        chain = sorted(_fill(chain, [there[k] for k in sorted(there)]), key=lambda t: (t.system, t.start))
+        of = {(t.system, t.start) for t in chain}
+        others = [t for t in same if t.value is not None and t.sure >= SURE and abs(t.height - usual) < NEARLY * usual]
+        if sum(t.start < 0 or (t.system, t.start) not in of for t in others) > 0.4 * len(chain):
+            continue
+        # (nor is a grainy page read: among so many specks, some count too)
+        specks = sum(t.value is None and _like(t, usual) and (t.system, t.start) not in of for t in tokens)
+        if specks > SPECKS * len(chain):
+            continue
+        if len(chain) > len(best):
+            best = chain
+    return best
+
+
+class Number:
+    """An exercise's number, as it is printed, and the measure it is over."""
+
+    def __init__(self, text: str, row: _Row, index: int, x: float, near_octave: bool):
+        self.text, self.row, self.index, self.x, self.near_octave = text, row, index, x, near_octave
+
+
+def _other_digits(row: _Row, tokens: list[Token]) -> list[EncodedSymbol]:
+    """The 8va signs which are another number: a real one always reads as an 8."""
+    result = []
+    for i, symbol in enumerate(row.symbols):
+        at = _place(row, i) if symbol.rhythm == "octaveShift_8va" else None
+        if at is not None:
+            near = [t for t in tokens if abs(t.x - at) < row.unit and t.value]  # type: ignore[attr-defined]
+            if any(t.sure > SURER for t in near) and not any("8" in str(t.value) for t in near):
+                result.append(symbol)
+    return result
+
+
+def find_numbers(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> tuple[list[Number], list[EncodedSymbol]]:
+    """The numbers of the exercises of a page, printed over the first note of each one, over the clef or before the staff; and
+    the 8va signs of the reading which are another number (that of a second ending, say)."""
+    reader = number_recognition._get_reader()
+    if reader is None:
+        return [], []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    tokens: list[Token] = []
+    starts: dict[tuple[int, int], tuple[int, _Start]] = {}
+    rows, count, ends, above = [], 0, "", None
+    for number, system in enumerate(systems):
+        if not system:
+            rows.append(None)
+            continue
+        row = _Row(*system[0], _lean([staff for staff, _ in system]))
+        rows.append(row)
+        here = _starts(row)
+        if here and not here[0].ends:
+            here[0].ends = ends
+        for start in here:
+            starts[number, start.index] = count + start.index, start
+        count += len(here)
+        ends = "".join(" " + s.rhythm for s in row.symbols[-3:] if _is_bar(s.rhythm))
+        strip, across = _strip(gray, row)
+        room = 0
+        if above is not None:  # (nothing of the system above)
+            top = float(np.mean([p.y[0] for p in row.staff.grid]))
+            room = max(0, round((ABOVE - (top - above) / row.unit + 0.6) * UNIT))
+        above = float(np.mean([p.y[-1] for p in system[-1][0].grid]))
+        found = _tokens(strip, int(np.searchsorted(across, float(row.staff.grid[0].x))), room)
+        _read(strip, found, reader)
+        for token in found:
+            token.system = number
+            x = float(across[min(len(across) - 1, round(token.center * UNIT))])
+            for start in here:
+                first = start.left - (BEFORE + 2 if start.index == 0 else 2) * row.unit
+                if first <= x and x - (token.right - token.left) * row.unit / 2 <= start.note + AFTER * row.unit and not (start.rest and abs(x - start.note) < AFTER * row.unit):
+                    token.start = start.index
+            token.x = x  # type: ignore[attr-defined]
+        tokens += found
+    chain = _numbers(tokens, starts)
+    if chain:
+        eprint("The numbers of the exercises:", [t.value for t in chain])
+    after = [t.after for t in chain]
+    # (all of them have the dot, or none; and it is easily lost, but nothing else looks like one)
+    mark = next((sign for sign in ".)" if 3 * after.count(sign) > len(after)), "")
+    signs = {(t.system, t.start) for t in tokens if t.sign}
+    numbers = [Number(f"{t.value}{mark}", rows[t.system], t.start, t.x, (t.system, t.start) in signs) for t in chain]  # type: ignore[attr-defined, arg-type]
+    return numbers, [s for i, row in enumerate(rows) if row for s in _other_digits(row, [t for t in tokens if t.system == i])]
+
+
+def signs_of_numbers(numbers: list[Number]) -> list[EncodedSymbol]:
+    """What the reading has for a number: an 8va sign or an ending which begins right where it is."""
+    result = []
+    for number in numbers:
+        for i, symbol in enumerate(number.row.symbols):
+            rhythm = symbol.rhythm
+            if rhythm == "voltaStart" or (rhythm == "octaveShift_8va" and not number.near_octave):
+                at = _place(number.row, i)
+                if at is not None and abs(at - number.x) < 2.5 * number.row.unit:
+                    result.append(symbol)
+    return result
+
+
+def put_numbers(numbers: list[Number]) -> bool:
+    """Each number goes to the first note of its measure, for the score to have it there."""
+    for number in numbers:
+        row = _Row(number.row.staff, number.row.symbols, number.row.lean)
+        for start in _starts(row):
+            if start.index == number.index:
+                start.symbol.melodraft_number = number.text  # type: ignore[attr-defined]
+    return bool(numbers)
+'''
+
+STAFF_PARSING_L42C = [
+    ('from homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\n',
+     'from homr.exercises import find_numbers, put_numbers, signs_of_numbers  # Melodraft L42c\nfrom homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\n'),
+    ('''    fill_blank_measures(  # Melodraft L44
+        [
+            [(row.staffs[k], results[(i, v)]) for k, v in enumerate(parts[i]) if (i, v) in results]
+            for i, row in enumerate(staffs)
+        ],
+        image,
+    )
+''', '''    systems = [  # Melodraft L42c
+        [(row.staffs[k], results[(i, v)]) for k, v in enumerate(parts[i]) if (i, v) in results]
+        for i, row in enumerate(staffs)
+    ]
+    fill_blank_measures(systems, image)  # Melodraft L44
+    try:
+        exercises, others = find_numbers(systems, image)  # Melodraft L42c
+    except Exception as e:  # noqa: BLE001 (a score without the numbers, not no score)
+        eprint("The numbers of the exercises could not be read:", repr(e))
+        exercises, others = [], []
+'''),
+    ('''    dropped = drop_numbers(list(read_so.values()))
+    if complete_measures(voices, inherited_times) or dropped:
+''', '''    dropped = drop_numbers(list(read_so.values()), [*signs_of_numbers(exercises), *others])
+    completed = complete_measures(voices, inherited_times)
+    if put_numbers(exercises) or completed or dropped:  # Melodraft L42c: the numbers last, on the symbols which are left
+'''),
+]
+
+NUMBERS_L42C = [
+    ('    time_signatures = [\n        (symbol, x)\n', '    from homr.exercises import time_sign  # noqa: PLC0415 (Melodraft L42c)\n\n    time_signatures = [\n        (symbol, x)\n'),
+    ('    for (symbol, _), reading in zip(time_signatures, readings, strict=True):\n',
+     '    for (symbol, at), reading in zip(time_signatures, readings, strict=True):\n'),
+    ('            symbol.rhythm = f"timeSignature{reading.numerator}/{reading.denominator}"\n',
+     '            symbol.rhythm = f"timeSignature{reading.numerator}/{reading.denominator}"\n'
+     '            symbol.melodraft_sign = time_sign(gray, at, staff, reading.numerator, reading.denominator)  # Melodraft L42c\n'),
+]
+
+MODEL_L42C = [
+    ('''class Time:
+    beats: str
+    beat_type: str
+    time: int = 0
+''', '''class Time:
+    beats: str
+    beat_type: str
+    time: int = 0
+    symbol: str = ""  # Melodraft L42c: "common" or "cut", when it is printed as a C
+
+
+@dataclass
+class Words:  # Melodraft L42c: the number of an exercise
+    text: str
+    time: int = 0
+'''),
+]
+
+BUILDER_L42C = [
+    ('            self.handlers[kind_of(group)](group, index)\n', '''            for symbol in group.symbols:  # Melodraft L42c
+                if hasattr(symbol, "melodraft_number"):
+                    self.measure.items.append(m.Words(symbol.melodraft_number, self.time))
+            self.handlers[kind_of(group)](group, index)
+'''),
+    ('        self.measure.items.append(m.Time(str(self.beats), str(denominator), self.time))\n', '''        sign = getattr(group.symbols[0], "melodraft_sign", "")  # Melodraft L42c
+        self.measure.items.append(m.Time(str(self.beats), str(denominator), self.time, sign))
+'''),
+]
+
+WRITER_L42C = [
+    ('        elif isinstance(item, m.Metronome):\n            _metronome(self.xml, item)\n',
+     '        elif isinstance(item, m.Metronome):\n            _metronome(self.xml, item)\n'
+     '        elif isinstance(item, m.Words):  # Melodraft L42c\n            _words(self.xml, item)\n'),
+    ('        elif isinstance(item, m.Attribute | m.Metronome):\n',
+     '        elif isinstance(item, m.Attribute | m.Metronome | m.Words):  # Melodraft L42c\n'),
+    ('        time_xml = _sub(xml, "time")\n', '        time_xml = _sub(xml, "time", **({"symbol": time.symbol} if time.symbol else {}))  # Melodraft L42c\n'),
+    ('def _barline(parent: ET.Element, barline: m.Barline) -> None:\n', '''def _words(parent: ET.Element, words: m.Words) -> None:  # Melodraft L42c
+    direction = _sub(parent, "direction", placement="above")
+    text = {"font-size": "14", "font-weight": "bold"}
+    _sub(_sub(direction, "direction-type"), "words", words.text, **text)
+
+
+def _barline(parent: ET.Element, barline: m.Barline) -> None:
+'''),
+]
+
+MUSIC_XML_L42C = [
+    ('    shorten_measure_rests_in_pickup(parts)\n', '    shorten_measure_rests_in_pickup(parts)\n    agree_on_signs(parts)  # Melodraft L42c\n'),
+    ('def last_time_signatures(root: ET.Element)', '''def agree_on_signs(parts: list[m.Part]) -> None:  # Melodraft L42c
+    """A time signature is printed the same way in all the parts: the way most of them were read."""
+    for measures in zip(*(part.measures for part in parts), strict=False):
+        times = [item for measure in measures for item in measure.items if isinstance(item, m.Time)]
+        signs = [time.symbol for time in times]
+        if len(set(signs)) > 1 and len({(time.beats, time.beat_type) for time in times}) == 1:
+            sign = max(sorted(set(signs), reverse=True), key=signs.count)
+            for time in times:
+                time.symbol = sign
+
+
+def last_time_signatures(root: ET.Element)'''),
+]
+
+# (a page printed with a C where the one before had digits: the signature stays)
+RELIEUR_L42C = [
+    ('                                    if in_force.get("Time") == time_attributes(xtime):\n',
+     '                                    was = in_force.get("Time")  # Melodraft L42c\n'
+     '                                    now = time_attributes(xtime)\n'
+     '                                    if was == now or (was is not None and "Sign" not in now and {**was, "Sign": ""} == {**now, "Sign": ""}):\n'),
+    ('    for a in get_children_of_type(time, "interchangeable"):\n',
+     '    if time.get("symbol"):  # Melodraft L42c\n        attributes["Sign"] = time.get("symbol")\n    for a in get_children_of_type(time, "interchangeable"):\n'),
+]
+
+# Item L35b (docs/LEVE-REGISTRO.md, L35b): the words over and under the staffs ("rit.", "pizz.", "dolce") and the
+# fingerings were lost. (1) printed_texts.py: every line of text of the page is read by RapidOCR, which reads the title too;
+# only a line whose words are all words of music, read with no doubt, near one staff and not in a row of words that are sung, is
+# a text of the staff; it goes to the note it is over or under. (2) fingerings.py: the digits from 0 to 5 beside, over and under
+# the heads of the notes are read by a small network of ours (tools/leve/conversao/dedos_treino.py; trained on digits drawn with
+# fonts and on what is near the notes of pages without fingerings, none of them sent by a person); they are fingerings if
+# there are enough of them on the page, as tall as each other, and not all the same; the 3 of a triplet, the number of a measure
+# and a piece of a stem are not. What is in doubt is left out. The notes are not changed by any of this.
+MARK_L35B = '# Melodraft L35b'
+
+PRINTED_TEXTS = r'''# Melodraft L35b: the texts of the staffs (docs/LEVE-REGISTRO.md, L35b)
+"""The words printed over and under the staffs, as "rit.", "pizz." or "dolce": each goes to the note it is over or under."""
+
+import copy
+import re
+import unicodedata
+from concurrent.futures import Future
+
+import cv2
+import numpy as np
+from rapidocr import RapidOCR
+
+from homr import title_detection
+from homr.long_rests import _dark
+from homr.model import Staff
+from homr.simple_logging import eprint
+from homr.staffs_together import _is_played, _lean, _place, _Row
+from homr.title_detection import TextBox, _merge_texts
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+SURE = 0.9  # how sure RapidOCR has to be of a line
+FAR = 11.0  # staff spaces a text may be from its staff
+TALL = 0.9, 4.2  # and how tall its line is
+SMALLER = 0.8  # the page on which the lines of text are looked for, of the page
+# What may stand by itself, without accents ("piu" is written "più" below). A line with any other word is left out.
+WORDS = set(
+    """accel lib accelerando affrettando agitato allargando allarg amabile amoroso animando animato animez appassionato appass
+    appoggiato arco archi arpeggio arpeggiato arpegg armonico armonici attacca ausdrucksvoll barre bewegt bisbigliando bouche
+    bravura breit breiter brillante brio brise calando calma calmato calme calmo cantabile cantando cant capo capriccioso
+    cedere cedez cesura chiuso clair coda comodo coperto cresc crescendo cuivre dampfer dampfung deciso decresc decrescendo
+    delicato delicatamente delicatissimo delicatement dim diminuendo diminuer distinto div divisi dolce dolcissimo dolciss dolente doloroso
+    douce doucement doux doppio drammatico dringend durchaus eco echo eilen einfach elargissez energico energique enchainez espress
+    espressivo espressione estinto etwas expressif expressive expressivo express falsetto fermata feroce fine flatterzunge flautando flautato
+    fluido flutter frei frisch frullato fuoco gebunden gedampft gestopft gettato giocoso giusto gliss glissando grave gracioso grandioso grazia grazioso
+    gradually growl gut hammer harm harmonic harmonics harmon hervortretend immer incalzando innig intimo jete joyeux kraftig laissez langsam
+    langsamer largamente larghetto largo lebendig lebhaft legato legatissimo leger legerement leggero leggiero legg leise lent lento licenza liberamente
+    libero libre lointain lontano lugubre luminoso lunga lungo lusingando maestoso maggiore marc marcatissimo marcato marcia markiert marque martellato martele marziale
+    mesto metalico metallico mezza minore misterioso moderato mosso morendo mormorando murmure mutes muted mute muta nachlassend natural naturale nat niente nobile open
+    opt ord ordinario ossia ottava parlando parlato passionato passione pastoso pausa perdendo perdendosi perd pesante piacere piacevole pizz pizzicato
+    play plunger ponticello pont portamento portato precipitando precipitato prestissimo presto pressez quieto rall rallentando rallent rallentir
+    ralentir rapido rapide rasch rasg rasgueado rasgueo recit recitativo retenez retenu rinf rinforzando risoluto rit ritard ritardando ritardato riten ritenuto roll
+    rubato ruhig ruhiger ruvido scherzando scherzoso schnell schneller schwer schwungvoll schwach scorrevole secco segno segue semplice semplicemente sempre senza
+    sereno serrez sfumato silenzio simile sim simply singend slargando slower smorz smorzando soave soft softly soli solo sonore sonoro soprasord sordini
+    sordino sordina sord sostenuto sost sostenendo sotto sourdine sourdines spiccato spicc spirito spiritoso staccato staccatissimo stacc steady stopped straight
+    stretto string stringendo strepitoso stringere strofico subito swing swung tacet tapping tasto tempo teneramente tenero ten tenuto
+    tenute tornando tranquillamente tranquillo tranq tratt trattenuto tratenuto trem tremolo tristamente triste trillo tutte tutti unis unisono unison vamp veloce
+    velato verklingend vibrato vib vif vigoroso vite vivace vivacissimo vivo voce voila volante volti warmly wuchtig zart zogernd zurtuckhalten zuruckhaltend zurnend
+    faster freely broadly gently lightly slowly quickly lively expressively sweetly smoothly boldly brightly tenderly singing marching
+    relaxed detached accented sustained hushed distant flowing majestic mysterious mysteriously playful playfully detache staccate louré loure
+    allegro allegretto allegrissimo adagio adagietto andante andantino vivamente
+    crescente diminuindo apressando apressado cedendo cantado cantando devagar depressa expressivo suave suavemente lentamente ligado destacado
+    abafado abafada alegre dolcemente gracioso livremente rapidamente ritmico ritmado ritmicamente saudoso solene choroso chorosa tranquilamente anima espressione sentimento tenerezza
+    rallentato animando affretando stentando stentato stent sciolto saltando saltato sautille sulla sultasto sulponticello punta talon talone tallone
+    legno mano destra sinistra damped damp choke staccati ondeggiando religioso ringing laisser vibrer""".split()
+)
+# What may be next to those
+BESIDE = set(
+    """ad a al alla allo all agli ai and an as assai au avec ben bene c ce chi colla col coll come con d da dal de degli del della delle di
+    du e ed en et gli g i ii iii iv v vi il im in ins at l la le les lo ma mais meno mehr mit moderate moins molto m d s mg md moto mp mf more much ne nel nella nicht non
+    note o ohne on one op or ou past peu per pesante piu plus pochissimo poco pp prima primo primero punto qualche quasi que
+    sans se sehr sfz si so sopra sord sub sul sur te the to troppo tres tout tous toujours tosto tanto tr un una und une uno very viel volta
+    volte wie with without wenig x zu bit little time times only both each first second third 1st 2nd 3rd 4th way gradually then until end fill fills
+    cue cues cup bucket hat stick sticks brush brushes brushed hand hands left right l r h side rim shot near bridge bow tip frog dal
+    anima animo dolore gusto energia forza tenerezza semplicita espressione sentimento calore delicatezza eleganza sentito
+    ausdruck empfindung ganz halb viel leicht bogen steg griffbrett holz am tempi istesso stesso l'istesso
+    let ring notes repeat optional feel slight laid back half double doppelt voix voce poi piano forte pianissimo fortissimo mezzo
+    ped pedal pedale sentido muito pouco mais menos com sem alma calor ao fim e movimento anterior volta voltar surdina arcos arco corda cordas corde string strings
+    d'arco dell'arco dell nell sull c. g. b f fis cis es as des ges h position pos bass treble""".split()
+)
+# ("f" and the others are the dynamics, which homr reads by itself)
+LOUD = {"p", "pp", "ppp", "f", "ff", "fff", "mf", "mp", "sf", "sfz", "fp", "fz", "sfp", "rfz", "sffz"}
+SHORT = set(  # what is written with a period
+    """accel lib allarg appass arpegg cant cresc decresc dim div dolciss espress express harm legg marc nat opt ord ped perd pizz rall rallent
+    rasg recit rinf rit ritard riten sim smorz sord sost spicc stacc stent string ten tranq tratt trem unis vib""".split()
+)
+ACCENTS = {  # how those read without an accent, or with another one, are written
+    "piu": "più", "bouche": "bouché", "cuivre": "cuivré", "detache": "détaché", "metalico": "metálico", "tres": "très",
+    "legerement": "légèrement", "gedampft": "gedämpft", "dampfer": "Dämpfer", "kraftig": "kräftig", "zogernd": "zögernd",
+    "zuruckhaltend": "zurückhaltend", "energique": "énergique", "cedez": "cédez", "elargissez": "élargissez", "louré": "louré", "jete": "jeté",
+    "martele": "martelé", "leger": "léger", "marque": "marqué", "sautille": "sautillé", "ritmico": "rítmico", "enchainez": "enchaînez",
+}
+MISREAD = {"crese": "cresc", "creso": "cresc", "gresc": "cresc", "ril": "rit", "rall1": "rall"}
+# Whole lines of digits and letters which are texts too
+WHOLE = [
+    r"d\.? ?[cs]\.?( ?al (fine|coda|segno))?( e poi( la)? coda)?", r"(to|al|alla) coda", r"tempo ?(i|l|1|1o|1\u00ba|10|1\u00b0|ii)\.?", r"[ao] ?[23]",
+    r"(1st|2nd|3rd|1a|2a|1\u00aa|2\u00aa)\.? (time|volta|vez)( only)?", r"capo ?[1-9]", r"(tacet|play|solo) (1st|2nd) (time|x)( only)?", r"(1st|2nd) x( only)?",
+    r"(con|senza|sempre|col|with|no|without|sans|avec|ohne|mit) (ped|pedal|pedale)\.?", r"sul [gdaec]", r"div\.? a [2-4]",
+]
+
+
+def _plain(text: str) -> str:
+    text = text.replace("\u2019", "'").replace("\u00df", "ss").lower()
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def _letters(word: str) -> str:
+    """A word with the letters which are read as digits ("so1o", "F1.")."""
+    return word if word.isdigit() else word.replace("1", "l").replace("0", "o")
+
+
+def _word(text: str) -> list[str] | None:
+    """One word as it is to be written, if it is of the music; several, when their spaces were lost ("conmoto"); or None."""
+    start, core, end = re.fullmatch(r"(\W*)(.*?)(\W*)", text, re.DOTALL).groups()  # type: ignore[union-attr]
+    if not core:
+        return []
+    core = _letters(core)
+    plain = _plain(core)
+    known = WORDS | BESIDE
+    if plain in MISREAD:
+        core = plain = MISREAD[plain]
+        end = "." + end
+    if plain in known:
+        words = [core]
+    elif len(plain) >= 7 and len(near := [w for w in WORDS if len(w) == len(plain) and sum(a != b for a, b in zip(w, plain, strict=True)) == 1]) == 1:  # noqa: PLR2004
+        words = [near[0].capitalize() if core[0].isupper() else near[0]]  # (one letter of a long word read as another)
+    else:
+        inside = [w for w in known if len(w) > 2 or w in ("a", "e", "un", "al", "la")]
+        ways: list[list[int] | None] = [[]] + [None] * len(plain)  # the best way to cut it: the fewest words
+        for at in range(1, len(plain) + 1):
+            for word in inside:
+                before = ways[at - len(word)] if len(word) <= at else None
+                if before is not None and plain.endswith(word, 0, at) and (ways[at] is None or len(before) + 1 < len(ways[at] or [])):
+                    ways[at] = [*before, at]
+        cuts = ways[-1]
+        if cuts is None or len(plain) != len(core) or len(cuts) > 3 or not any(plain[a:b] in WORDS and b - a > 3 for a, b in zip([0, *cuts], cuts)):  # noqa: PLR2004
+            return None
+        words = [core[a:b] for a, b in zip([0, *cuts], cuts)]
+    written = []
+    for word in words:
+        plain, accented = _plain(word), ACCENTS.get(_plain(word), "")
+        right = accented or plain
+        if word.lower() not in (plain, right.lower()):  # (an accent where there is none, or another one)
+            word = right.capitalize() if word[0].isupper() else right
+        written.append(word)
+    last = _plain(written[-1])
+    period = "." if end.startswith((".", ",")) and (last in SHORT or len(last) == 1 or last in ("op", "mg", "md", "ms")) else ""
+    written[-1] += period + "".join(c for c in end if c in ")]\"\u201d")
+    written[0] = "".join(c for c in start if c in "([\"\u201c") + written[0]
+    return written
+
+
+def direction(text: str) -> tuple[str, float]:
+    """A line of the page as a text of the staff, and how much of its beginning is left out (of 1); "" when it is none."""
+    text = re.sub(r"[\s\-_\u2010-\u2015\u2022\u00b7\u2026~]+$|\s*\.(\s*\.)+$", "", re.sub(r"(?<=\d)[\u0105\u0103]", "a", text.strip()))
+    text = re.sub(r"(?<=[^\W\d]{2}\.)(?=[^\W\d])", " ", text)  # ("dim.e rit.")
+    whole = _plain(text)
+    if any(re.fullmatch(one, whole) for one in WHOLE):
+        return re.sub(r"(?i)^(tempo) ?(1o|10|1\u00b0|1|l|i)\.?$", "\\1 I", text), 0.0
+    cut = re.split(r"[=\uff1d]|\s[(\[]?[\u2669\u266a\u266b]", text)  # (a metronome mark after the words)
+    if len(cut) > 1:
+        text = re.sub(r"\s*[(\[]?\s*\S{0,2}\s*$", "", cut[0])
+    # (the number of a measure, or a finger, next to it)
+    number = re.match(r"\d+(\s+(?=[^\W\d])|(?=[^\W\d]{2}))(?!(st|nd|rd|th|volt[ae]|times?|x)\b)", text)
+    left = number.end() if number else 0
+    text_only = re.sub(r"\s*\d+$", "", text[left:])
+    words, result = re.findall(r"\S+", text_only), []
+    while words and _plain(words[0]).strip(".,;:<>") in LOUD:
+        left += len(words.pop(0)) + 1
+    for word in words:
+        written = _word(word)
+        if written is None:
+            return "", 0.0
+        result += written
+    # (how loud, after the words; and a letter by itself, which is a flat or a speck)
+    while len(result) > 1 and (_plain(result[-1]).strip(".,;:<>") in LOUD or re.fullmatch(r"[b-hj-z]", _plain(result[-1]).strip("."))):
+        result.pop()
+    plain = [_plain(re.sub(r"\W+", "", word)) for word in result]
+    if plain[:1] == ["to"] and plain[1:2] != ["coda"]:  # ("Tempo" shortened to a T with an o above it)
+        return "", 0.0
+    if plain == ["pont", "a"]:
+        result = ["".join(result)]
+    if plain[-2:] == ["sul", "pont"]:
+        result[-1] = "pont."
+    half = len(plain) // 2
+    if half > 1 and plain[:half] == plain[half:]:  # (the same text twice, one after the other)
+        result = result[:half]
+    if not any(word in WORDS for word in plain) or sum(len(word) for word in plain) < 3 or not "".join(plain).isalnum():  # noqa: PLR2004
+        return "", 0.0
+    if any(re.search(r"\d", word) and not re.fullmatch(r"(1st|2nd|3rd|4th|[1-4])", word) for word in plain):
+        return "", 0.0
+    return " ".join(result), min(0.8, left / max(1, len(text)))
+
+
+def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff]) -> list[TextBox]:
+    """The lines of text near the staffs. They are looked for on the page made smaller, and read as they are: most of what
+    is found on a page of music is no text, and reading it would take longer than all the rest."""
+    small = cv2.resize(image, None, fx=SMALLER, fy=SMALLER, interpolation=cv2.INTER_AREA)
+    try:
+        found = reader(small, use_cls=False, use_rec=False).boxes
+    finally:
+        reader.update_params(use_det=True, use_cls=True, use_rec=True)
+    lines = []
+    for corners in [] if found is None else np.asarray(found, dtype=np.float32) / SMALLER:
+        one = TextBox("", corners)
+        one.tall = float(np.hypot(*(corners[3] - corners[0])))  # type: ignore[attr-defined]  (the line may climb or fall)
+        if one.width >= 0.95 * one.tall and _near_a_staff(one, staffs):  # type: ignore[attr-defined]  # noqa: PLR2004
+            lines.append((one, corners))
+    if not lines:
+        return []
+    read = reader.recognize_txt(reader.crop_text_regions(image, np.stack([corners for _, corners in lines])))
+    for (one, _), text, sure in zip(lines, read.txts or (), read.scores or (), strict=False):
+        one.text, one.sure = text, float(sure)  # type: ignore[attr-defined]
+    return [one for one, _ in lines if one.text.strip()]
+
+
+def _near_a_staff(box: TextBox, staffs: list[Staff]) -> bool:
+    """Whether it is close enough to a staff to be of it, and not on its lines."""
+    x, y, near = float(box.center), float(box.top + box.bottom) / 2, False
+    for staff in staffs:
+        point, unit = min(staff.grid, key=lambda p: abs(p.x - x)), float(staff.average_unit_size)
+        for first in range(0, len(point.y) - 4, 5):
+            top, bottom = float(point.y[first]), float(point.y[first + 4])
+            if top - 0.2 * unit < y < bottom + 0.2 * unit:
+                return False
+            near = near or top - (FAR + 2) * unit < y < bottom + (FAR + 2) * unit
+    return near
+
+
+def read_in_background(image: NDArray, staffs: list[Staff]) -> Future:
+    """The lines of text of the page, read while the notes are (in the thread that reads the title, one after the other)."""
+
+    def read() -> list[TextBox]:
+        if title_detection._reader is None:
+            title_detection.download_ocr_weights()
+        return read_page(cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image, title_detection._reader, staffs)  # noqa: PLR2004
+
+    return title_detection._executor.submit(read)
+
+
+class Lane:
+    """One staff of five lines (each hand of a piano), and where its notes and rests are."""
+
+    def __init__(self, system: int, row: _Row, hand: int):
+        self.system, self.row, self.hand, self.unit = system, row, hand, row.unit
+        grid = [p for p in row.staff.grid if len(p.y) == (10 if row.staff.is_grandstaff else 5)]
+        first = 5 * (hand - 1)
+        self.x = np.array([p.x for p in grid], float)
+        self.tops = np.array([p.y[first] for p in grid], float)
+        self.bottoms = np.array([p.y[first + 4] for p in grid], float)
+        self.played = []  # (where, which symbol), in the order they are played
+        for i, symbol in enumerate(row.symbols):
+            at = _place(row, i) if _is_played(symbol.rhythm) else None
+            if at is not None and (not row.staff.is_grandstaff or ("lower" in symbol.position) == (hand == 2)):  # noqa: PLR2004
+                self.played.append((at, i))
+
+    def top(self, x: float) -> float:
+        return float(np.interp(x, self.x, self.tops))
+
+    def bottom(self, x: float) -> float:
+        return float(np.interp(x, self.x, self.bottoms))
+
+
+def lanes_of(systems: list[list[tuple[Staff, list[EncodedSymbol]]]]) -> list[Lane]:
+    lanes = []
+    for number, system in enumerate(systems):
+        lean = _lean([staff for staff, _ in system]) if system else 0.0
+        for staff, symbols in system:
+            row = _Row(staff, symbols, lean)
+            lanes += [Lane(number, row, hand) for hand in ((1, 2) if staff.is_grandstaff else (1,))]
+    return lanes
+
+
+def _slant(gray: NDArray, box: TextBox) -> float:
+    """How far the letters lean to the right, for each step up: 0 for upright ones."""
+    part = gray[max(0, int(box.top)) : int(box.bottom) + 1, max(0, int(box.left)) : int(box.right) + 1]
+    if min(part.shape) < 6:  # noqa: PLR2004
+        return 0.0
+    ink = (part < (np.percentile(part, 97) + np.percentile(part, 3)) / 2).astype(np.float32)
+    best, result = 0.0, 0.0
+    for lean in np.arange(-0.1, 0.45, 0.05):
+        turned = cv2.warpAffine(ink, np.float32([[1, lean, -lean * len(ink) / 2], [0, 1, 0]]), ink.shape[::-1])
+        sharp = float((turned.sum(0) ** 2).sum())
+        if sharp > best:
+            best, result = sharp, float(lean)
+    return result
+
+
+class PageText:
+    """A text and the symbol it goes with."""
+
+    def __init__(self, text: str, above: bool, lane: Lane, index: int, italic: bool):
+        self.text, self.above, self.lane, self.index, self.italic = text, above, lane, index, italic
+        self.symbol = lane.row.symbols[index]
+
+
+def _its_staff(box: TextBox, lanes: list[Lane]) -> tuple[Lane, bool] | None:
+    """The staff a text is over (True) or under."""
+    x, y = float(box.center), float(box.top + box.bottom) / 2
+    here = [lane for lane in lanes if lane.x[0] - 2 * lane.unit < box.right and box.left < lane.x[-1]]
+    if any(lane.top(x) - 0.2 * lane.unit < y < lane.bottom(x) + 0.2 * lane.unit for lane in here):
+        return None
+    over = max((lane for lane in here if lane.bottom(x) < y), key=lambda lane: lane.bottom(x), default=None)
+    under = min((lane for lane in here if lane.top(x) > y), key=lambda lane: lane.top(x), default=None)
+    down = (under.top(x) - float(box.bottom)) / under.unit if under else 99.0  # (how far the staff under it is)
+    up = (float(box.top) - over.bottom(x)) / over.unit if over else 99.0
+    if min(up, down) > FAR:
+        return None
+    if over and under and over.system == under.system and over.row is under.row:
+        return (under, True) if down < 0.35 * up else (over, False)  # (between the hands of a piano)
+    if down <= up and under:
+        return under, True
+    return (over, False) if over else None
+
+
+def find_texts(lanes: list[Lane], image: NDArray, boxes: list[TextBox], known: str = "") -> list[PageText]:
+    """The texts of the staffs, among all the lines of text of the page. known: the tempo which the score has already."""
+    if not lanes or not boxes:
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    # (what was read in pieces goes together, but for texts which are one each)
+    whole = [box for box in boxes if direction(box.text)[0]]
+    boxes = whole + _merge_texts([copy.copy(box) for box in boxes if not any(box is one for one in whole)])
+    result = []
+    said = _plain(known).split()
+    for box in boxes:
+        text, cut = direction(box.text)
+        if not text or getattr(box, "sure", 0.0) < SURE:
+            continue
+        staff = _its_staff(box, lanes)
+        if staff is None:
+            continue
+        lane, above = staff
+        if not lane.played or not TALL[0] * lane.unit <= getattr(box, "tall", box.height) <= TALL[1] * lane.unit:
+            continue
+        # a line of the words that are sung
+        row = [b for b in boxes if b is not box and abs(b.top + b.bottom - box.top - box.bottom) < 1.2 * max(box.height, lane.unit) and re.search(r"[^\W\d]{2}", b.text)
+               and not direction(b.text)[0] and _its_staff(b, lanes) == staff]
+        if len(row) > 1:
+            continue
+        first = lane.system == 0 and above
+        if first and said and set(said) <= set(_plain(text).split()):
+            said = []
+            continue
+        left = float(box.left) + cut * float(box.width) + 0.6 * lane.unit
+        _, index = min((abs(at - left), i) for at, i in lane.played)
+        result.append(PageText(text, above, lane, index, _slant(gray, box) > 0.12))  # noqa: PLR2004
+    if result:
+        eprint("The texts of the staffs:", [text.text for text in result])
+    return result
+
+
+def put_texts(texts: list[PageText]) -> bool:
+    """Each text goes with its note, for the score to have it there (the note may have been read again since)."""
+    for text in texts:
+        symbols = text.lane.row.symbols
+        symbol = text.symbol
+        if not any(symbol is one for one in symbols):
+            row = _Row(text.lane.row.staff, symbols, text.lane.row.lean)
+            lane = Lane(text.lane.system, row, text.lane.hand)
+            read = getattr(text.lane, "read", None) or {i: x for x, i in text.lane.played}
+            at = read.get(text.index)
+            if at is None or not lane.played:
+                continue
+            symbol = symbols[min((abs(x - at), i) for x, i in lane.played)[1]]
+        if not hasattr(symbol, "melodraft_texts"):
+            symbol.melodraft_texts = []  # type: ignore[attr-defined]
+        said = (text.text, text.lane.hand, text.above, text.italic)
+        if said not in symbol.melodraft_texts:  # type: ignore[attr-defined]
+            symbol.melodraft_texts.append(said)  # type: ignore[attr-defined]
+    return bool(texts)
+
+
+def wordy(boxes: list[TextBox]) -> list[tuple[float, float, float, float]]:
+    """Where the page has words, for a letter not to be taken for the digit of a finger."""
+    return [(b.left, b.top, b.right, b.bottom) for b in boxes if getattr(b, "sure", 0) > 0.8 and re.search(r"[^\W\d_]{3}", b.text)]  # noqa: PLR2004
+'''
+
+FINGERINGS = r'''# Melodraft L35b: the fingerings (docs/LEVE-REGISTRO.md, L35b)
+"""The digits printed beside the notes, over them or under them, which say with which finger each one is played."""
+
+import base64
+import re
+from collections.abc import Sequence
+
+import cv2
+import numpy as np
+
+from homr.long_rests import _dark
+from homr.printed_texts import Lane
+from homr.simple_logging import eprint
+from homr.staffs_together import _is_bar, _Row
+from homr.type_definitions import NDArray
+
+TALL = 0.5, 1.6  # staff spaces: a digit
+SIDE = 24, 20  # pixels of its picture for the network, and how tall the digit is in it
+SURE = 0.75  # how likely a digit has to be
+SURER = 0.93  # and one which is in pieces
+ALIKE = 0.2  # how much taller or shorter than each other they may be
+LEAST = 4  # how many of them there are on a page which has any
+MOST = 0.75  # and how many of those may be the same digit
+GRAIN = 0.05  # and of all that was looked at: in the grain of a photo made too sharp there are digits too
+ROUND = 0.85  # how wide a 0 is, of its height, at the most: the circle of a harmonic is wider
+LETTERS = "CDEFGAB"
+LINES = {"G": 4 * 7 + 4, "F": 3 * 7 + 3, "C": 4 * 7}  # the note on the line of each clef, in steps from C0
+
+
+class Head:
+    """The head of a note which was read, where it is in the picture."""
+
+    def __init__(self, x: float, y: float, index: int, lane: Lane, chord: int):
+        self.x, self.y, self.index, self.lane, self.chord = x, y, index, lane, chord
+
+
+def _likeness(ink: NDArray, unit: float) -> NDArray:
+    """How much each place of the picture is like the middle of a head, filled or hollow: 1 at the most."""
+    half = int(np.ceil(unit))
+    y, x = np.mgrid[-half : half + 1, -half : half + 1] / unit
+    turned = x * 0.94 - y * 0.34, x * 0.34 + y * 0.94
+    away = np.hypot(turned[0] / 0.66, turned[1] / 0.47)
+    inside, around = away <= 1, (away > 1.12) & (away < 1.5) & (np.abs(y) < 0.75)  # noqa: PLR2004
+    core = np.hypot(turned[0] / 0.45, turned[1] / 0.2) <= 1
+    best = None
+    for good, bad in ((inside, around), (inside & (away > 0.75), around | core)):  # noqa: PLR2004
+        kernel = good / good.sum() - 0.6 * bad / bad.sum()
+        found = cv2.filter2D(ink.astype(np.float32), -1, kernel.astype(np.float32), borderType=cv2.BORDER_CONSTANT)
+        best = found if best is None else np.maximum(best, found)
+    return best  # type: ignore[return-value]
+
+
+def heads_of(lane: Lane, ink: NDArray) -> list[Head]:
+    """
+    The heads of the staff's notes: the note says how high its head is, and the picture where, with the notes one after the
+    other from left to right (where homr looked for a note is up to some spaces away from it). ink: without the lines.
+    """
+    symbols, unit = lane.row.symbols, lane.unit
+    at, low = {i: x for x, i in lane.played}, 4 * 7 + 2
+    first, left = max(0, int(lane.tops.min() - 8 * unit)), max(0, int(lane.x[0] - 2 * unit))
+    like = _likeness(ink[first : int(lane.bottoms.max() + 8 * unit), left : int(lane.x[-1] + 2 * unit)], unit)
+    chords: list[list[tuple[int, float, NDArray, NDArray]]] = []  # the notes played together: which symbol, where it was read, its row
+    joined = False
+    for i, symbol in enumerate(symbols):
+        if symbol.rhythm == "chord":
+            joined = True
+            continue
+        if symbol.rhythm.startswith("clef_") and ("lower" in symbol.position) == (lane.hand == 2):  # noqa: PLR2004
+            sign, line = symbol.rhythm[5], symbol.rhythm[6:7]
+            if sign in LINES and line.isdigit():
+                low = LINES[sign] - 2 * (int(line) - 1)
+        together, joined = joined, False
+        if not together:
+            chords.append([])
+        if i not in at or symbol.pitch[:1] not in LETTERS or not symbol.pitch[1:].isdigit() or not symbol.rhythm.startswith("note"):
+            continue
+        steps = 7 * int(symbol.pitch[1:]) + LETTERS.index(symbol.pitch[0]) - low
+        x = np.arange(like.shape[1]) + left
+        tops, bottoms = np.interp(x, lane.x, lane.tops), np.interp(x, lane.x, lane.bottoms)
+        rows = np.round(bottoms - steps * (bottoms - tops) / 8 - first).astype(int)
+        near = max(1, round(0.2 * unit))
+        if rows.min() < near or rows.max() >= len(like) - near:
+            continue
+        chords[-1].append((i, at[i], np.max([like[rows + d, x - left] for d in range(-near, near + 1)], axis=0), rows + first))
+    chords = [chord for chord in chords if chord]
+    # the best way through them: each chord somewhere to the right of the one before, or left out
+    reach = round(1.2 * unit)
+    ways: list[tuple[float, float, int, int]] = [(0.0, -9.0 * unit, -1, -1)]  # how good, where, which chord, after which way
+    for k, chord in enumerate(chords):
+        wide = [cv2.dilate(row[None].astype(np.float32), np.ones((1, 2 * reach + 1)))[0] if len(chord) > 1 else row for _, _, row, _ in chord]
+        score = np.mean(wide, axis=0)
+        score = np.where(np.max([row for _, _, row, _ in chord], axis=0) >= score - 0.1, score, -1)
+        middle = float(np.mean([x for _, x, _, _ in chord]))
+        around = range(max(1, int(middle - left - 14 * unit)), min(len(score) - 1, int(middle - left + 14 * unit)))
+        tops_of = [x for x in around if score[x] > 0.5 and score[x] >= score[max(0, x - reach // 2) : x + reach // 2 + 1].max()]  # noqa: PLR2004
+        new = []
+        for x in tops_of:
+            worth = float(score[x]) - 0.3 - 0.02 * abs(x + left - middle) / unit
+            before = max((j for j in range(len(ways)) if ways[j][1] < x + left - 0.8 * unit), key=lambda j: ways[j][0], default=-1)
+            if before >= 0:
+                new.append((ways[before][0] + worth, float(x + left), k, before))
+        ways += new
+    end = max(range(len(ways)), key=lambda j: ways[j][0])
+    result: list[Head] = []
+    while end > 0:
+        _, x, k, end = ways[end]
+        for i, _, row, high in chords[k]:
+            begin = max(0, int(x - left - reach))
+            here = row[begin : int(x - left + reach) + 1] - 0.05 * np.abs(np.arange(begin, min(len(row), int(x - left + reach) + 1)) - (x - left)) / unit
+            best = int(here.argmax())
+            if here[best] > 0.45:  # noqa: PLR2004
+                hx = best + begin + left
+                result.append(Head(float(hx), float(high[best + begin]), i, lane, k))
+    return result[::-1]
+
+
+def without_lines(dark: NDArray, lane: Lane) -> NDArray:
+    """The ink over, in and under a staff without the staff's lines: what stands on one keeps its strokes across it."""
+    result = dark.copy()
+    height, unit = len(dark), lane.unit
+    columns = np.arange(max(0, int(lane.x[0])), min(dark.shape[1], int(lane.x[-1]) + 1))
+    tops, bottoms = np.interp(columns, lane.x, lane.tops), np.interp(columns, lane.x, lane.bottoms)
+    reach, thick = max(2, round(0.2 * unit)), 0.26 * unit
+    for line in range(5):
+        ys = np.round(tops + (bottoms - tops) * line / 4).astype(int)
+        for x, y in zip(columns, ys, strict=True):
+            here = dark[max(0, y - 2 * reach) : min(height, y + 2 * reach + 1), x]
+            on = np.flatnonzero(here[reach:-reach]) if len(here) > 2 * reach else []
+            if not len(on):
+                continue
+            middle = reach + int(on[np.abs(on - reach).argmin()])
+            first = last = middle
+            while first > 0 and here[first - 1]:
+                first -= 1
+            while last < len(here) - 1 and here[last + 1]:
+                last += 1
+            if last - first + 1 <= thick + 1:
+                result[max(0, y - 2 * reach) + first : max(0, y - 2 * reach) + last + 1, x] = False
+    return result
+
+
+def pieces(lane: Lane, ink: NDArray) -> list[tuple[int, int, int, int]]:
+    """The pieces of ink near a staff which may be digits, parts of one or some together: left, top, width and height."""
+    unit = lane.unit
+    top, bottom = max(0, int(lane.tops.min() - 10 * unit)), int(lane.bottoms.max() + 10 * unit)
+    left = max(0, int(lane.x[0]))
+    part = ink[top:bottom, left : int(lane.x[-1])].astype(np.uint8)
+    whole = cv2.morphologyEx(part, cv2.MORPH_CLOSE, np.ones((3, 1), np.uint8))
+    count, _, stats, _ = cv2.connectedComponentsWithStats(whole, connectivity=8)
+    result = []
+    for x, y, w, h, area in stats[1:count]:
+        if 0.25 * unit <= h <= 4.5 * unit and 0.12 * unit <= w <= 1.5 * unit and area > 0.1 * w * h:  # noqa: PLR2004
+            result.append((int(x) + left, int(y) + top, int(w), int(h)))
+    return result
+
+
+def picture(gray: NDArray, box: tuple[int, int, int, int]) -> NDArray:
+    """A digit as the network knows it: as tall as each other, in the middle, the ink 1 and the paper 0."""
+    x, y, w, h = box
+    high, wide = SIDE
+    tall = high - 4
+    size = tall / h
+    across = np.arange(wide, dtype=np.float32) - (wide - 1) / 2
+    down = np.arange(high, dtype=np.float32) - (high - 1) / 2
+    source = cv2.GaussianBlur(gray[max(0, y - h) : y + 2 * h, max(0, x - 2 * h) : x + w + 2 * h], (0, 0), 0.45 / size) if size < 0.8 else gray[max(0, y - h) : y + 2 * h, max(0, x - 2 * h) : x + w + 2 * h]  # noqa: PLR2004
+    cx, cy = x + (w - 1) / 2 - max(0, x - 2 * h), y + (h - 1) / 2 - max(0, y - h)
+    mapped = cv2.remap(source, np.repeat((across / size + cx).astype(np.float32)[None], high, 0), np.repeat((down / size + cy).astype(np.float32)[:, None], wide, 1),
+                       cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
+    inside = mapped[2:-2]
+    paper, ink = float(np.percentile(mapped, 90)), float(np.percentile(inside, 3))
+    return np.clip((paper - mapped) / max(12.0, paper - ink), 0, 1)
+
+
+class Digit:
+    """What may be a digit near a note: which head it goes with, and from which side."""
+
+    def __init__(self, box: tuple[int, int, int, int], side: str, heads: list[Head]):
+        self.box, self.side, self.heads = box, side, heads
+        self.chances: NDArray = np.zeros(7)
+        self.far = 0.0  # staff spaces from the note
+
+    @property
+    def height(self) -> int:
+        return self.box[3]
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return self.box[0] + (self.box[2] - 1) / 2, self.box[1] + (self.box[3] - 1) / 2
+
+    @property
+    def value(self) -> int:
+        return int(self.chances.argmax())
+
+
+def beside_a_note(box: tuple[int, int, int, int], lane: Lane, chords: dict[int, list[Head]], beside: bool) -> Digit | None:
+    """The digit with its note, to the left of the head (beside), or over or under the chord."""
+    unit, (left, top, wide, high) = lane.unit, box
+    x, y = left + (wide - 1) / 2, top + (high - 1) / 2
+    if beside:
+        near = [h for heads in chords.values() for h in heads if 0.55 * unit < h.x - left - wide < 1.9 * unit and abs(h.y - y) < 0.8 * unit]  # noqa: PLR2004
+        return Digit(box, "left", [min(near, key=lambda h: (abs(h.y - y) > 0.4 * unit, h.x - x + abs(h.y - y)))]) if near else None  # noqa: PLR2004
+    best: tuple[float, str, list[Head]] | None = None
+    for heads in chords.values():
+        middle = (min(h.x for h in heads) + max(h.x for h in heads)) / 2
+        away = min(abs(x - middle), min(abs(x - h.x) for h in heads))
+        if away > 0.9 * unit:  # noqa: PLR2004
+            continue
+        high_one, low_one = min(h.y for h in heads), max(h.y for h in heads)
+        for side, far in (("above", high_one - y), ("below", y - low_one)):
+            if 0.9 * unit < far < 9 * unit and (best is None or far + 2 * away < best[0]):  # noqa: PLR2004
+                best = far + 2 * away, side, heads
+    if best is None:
+        return None
+    digit = Digit(box, best[1], best[2])
+    digit.far = best[0] / unit
+    return digit
+
+
+def _alone(box: tuple[int, int, int, int], others: list[tuple[int, int, int, int]]) -> bool:
+    """Whether nothing as tall as it is next to it, as in "12" or "C7", nor a dot after it, as in the "1." of an ending."""
+    left, top, wide, high = box
+    for x, y, w, h in others:
+        gap = max(x - left - wide, left - x - w)
+        shared = min(y + h, top + high) - max(y, top)
+        if (x, y, w, h) == box or gap < -1:
+            continue
+        if h > 0.6 * high and shared > 0.6 * min(h, high) and gap < 0.5 * high and h < 1.7 * high:  # noqa: PLR2004
+            return False
+        if h < 0.35 * high and w < 0.4 * high and x > left and gap < 0.4 * high and abs(y + h - top - high) < 0.15 * high:  # noqa: PLR2004
+            return False
+    return True
+
+
+def straighten(lanes: list[Lane], image: NDArray) -> list[Lane]:
+    """The notes of each staff put where their heads are, and what is between them as far as they were moved."""
+    if not lanes:
+        return lanes
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    dark = _dark(gray, float(np.median([lane.unit for lane in lanes])))
+    for lane in lanes:
+        ink = without_lines(dark, lane)
+        lane.dark, lane.ink, lane.heads = dark, ink, heads_of(lane, ink)  # type: ignore[attr-defined]
+        found = {head.index: head.x for head in lane.heads}  # type: ignore[attr-defined]
+        moved = [(at, found[i] - at) for at, i in lane.played if i in found]
+        if not moved:
+            continue
+        lane.read = dict((i, at) for at, i in lane.played)  # type: ignore[attr-defined]
+        by = np.interp([at for at, _ in lane.played], *np.array(sorted(moved), float).T)
+        lane.played = [(found.get(i, at + float(more)), i) for (at, i), more in zip(lane.played, by, strict=True)]
+    return lanes
+
+
+def found_near(lane: Lane, gray: NDArray, dark: NDArray) -> list[Digit]:
+    """Everything on a staff which stands where a fingering may be, with its picture read."""
+    ink = lane.ink  # type: ignore[attr-defined]
+    chords: dict[int, list[Head]] = {}
+    for head in lane.heads:  # type: ignore[attr-defined]
+        chords.setdefault(head.chord, []).append(head)
+    every = pieces(lane, ink)
+    lane.chords, lane.pieces = chords, every  # type: ignore[attr-defined]
+    boxes = [b for b in every if TALL[0] * lane.unit <= b[3] <= TALL[1] * lane.unit and b[2] <= 1.1 * b[3]]  # noqa: PLR2004
+    result = []
+    for box in boxes:
+        for beside in (True, False):
+            digit = beside_a_note(box, lane, chords, beside)
+            if digit is not None and (beside or _alone(box, boxes)):
+                digit.picture = picture(gray, box)  # type: ignore[attr-defined]
+                digit.lane = lane  # type: ignore[attr-defined]
+                result.append(digit)
+    return result
+
+
+SHAPES = [
+    ((12, 1, 3, 3), 0.0100505),
+    ((12,), 0.0062579),
+    ((24, 12, 3, 3), 0.0173611),
+    ((24,), 0.0024253),
+    ((32, 288), 0.0113623),
+    ((32,), 0.0077218),
+    ((7, 32), 0.0068539),
+    ((7,), 0.0034749),
+]
+WEIGHTS = """
+Fy`es7N;yHydeMw+4c_#9Ug%rR+Z~g@&q~@@zM|Xt2iy{EZN#C2mJLQKq?*=7vvcf@aq&ZO3L&?p~(K^<|g$D9`z&n?jtr97AyV=0zVxIQ}4em@}jKC%>ncTG&@6FI1B^(?ajf}7WNcI>ih~Kf$AkI
+2>1R0_5cC^1O)Q$1^(_20N&ZV-URLP0PVjF3JC=Z5D5eY4EFO1{q_w2?+5$p2mSC10QU0+_WS-
+4^z#t=0RaF70t5f^3H<T|01N~A_x|kg0qy7p1P2@l0{!|36a@eB^#<$p5AOFC`~dU%`1Ae${Q?0F0RI0C2n!n%3jpD>2HM8<=I8<a{rdO&@dO9>`~Maa5&#bm|NZ_41P25I65r+s2n-
+7g0~G}Q0SE>I{{9O5`TF_+0|pHU2J`Om@bdfg0Q&+2><0_!0T}BF3-
+jsY85sNe2=?#y|MLJ1`33|01OoXR8733`EC1;N4b|)O)7;$L@$?V%2MqHH0O0ck@B0eu2?Fx_5Df435Ag%+`Ud|1`TzX$1PBin3=a$u3<VVP_964+{0spT1p58{>hb9b=K}Ee@Y~-
+A^78Zg1?&hD5cvBC0|EC73;@=;^Zm)u8WQCU4i5hV1N;LL`2Ys{1@Z<6`1$t({tWyH5&aJyB?J}_1OWi~0s;yL{SXoO?gI<+00sK~?A_Gk=IzY`69^Xz{s{&N`2hC@2oUn}=-%-
+F`vnF6`}p<;3;+Q71_1y83<4bu?)mfi{T1@x>KE+m0RH<40|*2O{{RRI2mlTH3IO{60|fH)-
+}U?b3J329`ttz!`}qX;5Dftd{{aR7|Nj>a0`~;e?h*gu4D#p+%I^NQ0rBMR2@KZs{s8~}`T_g>0Qva=`1%F^0|Ed50{Q|3|NQ*^0Qma)|N8v;0Q&g&`1<<%{Q&v<0saB}{`&v@{`~m?0Qda+0Q&&`0
+|o#8`2Gj`0si{?{Qv#=00Q{_`vUs^0RZ~;{r>p|0QUd+`~v^}`vv|40tEW||Nj2{1^fU2`}zR;{Qdv{1pEW}`~Cs``~Lz3{R8^~{Qd+3|NZ{~1pfd1{`~^|1pfO0{rds@`}+I>`T+y`0R;v8{s992|
+Ni{_0{j95`~Uz2`~3d_{R8^@`}+d~`~ds`2LcKE2KxE*&jSqk`vdy^{0qg@?dtge(%c6A3=04Y3;+cP{0Q#!_uuvP3lRkP{{;I20|f{J_3;V__x=9~2n-Vn2nhxV^Y-
+`m^y~!!0Rrgj_38Th?#25A0RaI4{Ra>P0{Z|476=#&0RaR1{QUq00R#T}1p)v80sj5}{rmy@|NZ{`0R9F0{Qmy}009C11pog40RaL0`~m>{{`>v_0sQ{``~d#@`vV00{{I600R9900RI31{{H{|0{r
+{^`~d&{{r~;^0Q~{|00I620RjL41P1*I1pEpM0s{j43Ig>80O=Y41Na3O{T%k`_5t$(1M~z41PA*H1Md(B<_ZG<1pWRD0Q%+n8SCs53Hbd81P1^8{{Q;z2n7TO_W1z)?*kVG2MGW40}l=H|N83$(BI
+<a{toK(6Y|{;1@_(m0POt+^$q(A2>t~01qXreG^+Ox?+OO`3*q<#^7{Y(5&Q!F1_byA4-
+NSZ3jYH81Pbu&4fXc<{s!m+`VRvI0sR95{qhI^{sQ;_`uy<q2>9vv0sjIC@%Z=w`1<_<0rd$D=@9JV@%;b&{0Rc~2nq!R0{#951pWc-
+^6&HK(b&%N{ty285C!}X0}1>B{qzn7`U?yI2?PWY2Lk^D{qg(c@%ZQq0tf>G1p^BF1Nrs-^6vWc-39mi`u+a__V)n<2m|~56aD-
+I{Pg|>2o(|&`1lYD0}u2D{QCUs1_$^A3<KTpyYKeU1q%oM1rF)=9PsQF0r~9&5B~xO2mbm02?p@_|NPGY7Y_gCAPN5k2<`s>=lufv{{RRQ1nC9{|NZU@0SN}>`tUa&>+$LT+20NS{wC(^<_`GN{RtW
+W1_J5&>H!M;{Qvy?{s{aS^xyj9^6vr??+F3-_74gE3JCQC|LN@M`vMOQ1PlE0{R0CK=nDYh4EE{)2>SmA{rU<I{{-~;@#pB-+wcPx|NaE>>*oUg-tPVN6Al&P^9mLT4-
+^sy3HJF0{|OEK1rY`N2?hBN1Mt=T1MmU|?eYWt4gUrR1_cQR7zqIf`}`09_Z0j41O5FA0RH#=1n&h2=>HM<0R{R11q1*C0{Hm*0{Qy)?HB3y1o96601Ed10{a02{P_3=?eqBY_~-
+5g_x<_}`|=F(`U?pJ2?PiP`~DvA^c?2@4&D9e^a}O;1OxsF0|EX7`~MOD1_lWa3<CfM1P1K(2J!U|?*a%72nG!b2?_rU{_yno=l1&O{1OKB2><E~@ALud1nu$&_x%Lu_Vwid1pNXH0|EX63GxB)-
+uL+i`St(&^5zZ^5$y!|=jzl7`|}S0`wt2U`~Up^|M>w9@c8@+`v3p(<mm|v3l0(x4-
+*&&2oVDV2L$@~00|ET5CISh+voWP@8anH*~<X;^aA?)3K0bC`Tz9)2MP`)+U@=4{09pB`Tqq7`vD3G_WJ_|3>X3S_1^jf?%(<J2nGHI`UDO1`~3*^_x%VA{Rs&Q{QUUr_woGs;r0jw2@?qc3IhNI{q
++a)_4EMp^YQWi;QI*$0{;CE2Nw0?3H}Nd2LRXg8Riu)<@5&N`3v~?3k3cG0|5mF1q1*41OoR0;QbK)_5A7U`0w@-
+{Q(6D1O^8M3I7HJ1^)sJ{{H>x@ALWr{tf{K`~?96|N8_1^!NY(0s#8^|M~_8@%RV`_4No1{ucY~4fyaY6Y&4{^CJ-I_5=d#3kvk}^$!XD{0si|0S4~ltOW<~_XG{-
+1TO>k8VdyN5)uOM2oLxC4i*If009E~{s0mK`xXrW015&G1NZ_100aR73is>w{`B?z{{rac*z@h@;pNy1C;IgQ1pDF#>gekI@%0P??EDS(><t*<2L})W`2P#~0Sy5G=KA;s=Kc@z<sSPA1`G%I{1FuJ
+{}KQB6ABIh{|E>Q`UC<I2?P)g^$Z3I1^oZ}`2YS000Q>!`~UR+4*2Et{NL&+*6;i50|ol-2mA5m`|joK?gj<s-
+wW{A|LV%~^ZN_}{Rs#93HlZZ&lURP1^3?m3kLoD>G}us`UVO13JUW92>AvH^8f_%0tN~R5DNkk5cdNM1M~?81PBB7`T_I(2J-{``1u0r(f#SX>iYTf5C-`W^#&I3-
+T(Id2^a$!+y4~d{Qlwh2l@mF_yhv?3;+2F3-
+AFF?fm`z`u+X+_4w@h`2!06{R8|40QCb4_5=n4{s;*R2><;04fyK>1_K2C1OWm2^aKb100#jA`}6G%=KuiW@(>I9>l6L;3i<&G>jMV>0Uz}G{Qd>}1^D^+^aKbA0sjaF{sIB-
+@dx|><l*r1_y7?B`4b5N4-X6j3k?VS`UnXK0}KoX0R##G{sjgK0|N#G015>H2>b>8{rdIx_W<hj_4@So^7ioX?cVeO4g>-
+B3JwYZ`t|Mn4fg~SGh~uG<I>W9`Py%4=08Dp5@IGt<5(pb^&}G$@Dcj)1pMs&;r;^v{P6?_2>1RE3jyi~{q^<y2LlTP5f%y$0}%fG;p`0u_zVvF0}%uG{r>6m0saI9{{#d7{{Z^^1^xj91p5R4{{j5
+{1MmF%2H^Sz_x1-10RaO4{r>>}|NH?1+yMgP^#R!D`}*DR5)Bgg{P^<&Ao%eJ4GaAQ`2GC%`~V#Y`5+Jh2L}HQ{o?u<`t-
+vA{savY;SC%T68sAQ_yYOz{Nd*Q^ZD@k|NjvH2>%fX?GGyS2L$~H4&BrF+3vy}64xml1{gCS5EBFf2MYlH3IzZJ{2Bi94GsG2<nG+s3K9PQ4JH2V1n|<=0tF5G_6qs({qXbE1n~3t`~dL*1NHXZ{r3
+;_1p4{^2KDd~75@bQ0uTNH3HbaE2>1sK2MY=I@CE+}0|Frg{{{r~?ep>l{sa9B+q%^7_UsKG`5zGV3jqlO{r~?G0R#L40|oy6`~L$4{r&v=00aa40RjU8C?op*_x<kx?(FjC`~?C2`~m|3{rm(0_x}
+O~{Q?dK2@3lA^9dO8`t$w*`v?OID*Fct2M-
+1K2mj&u2J7bg*5&^2`vn3aBmnm3><s7W0Tb)$^#B0<`vMXK1rhiB{`U+N1qde&01*WH;qdg{=J);s`VJKe@cjD=2KyNW(+dCF{{8<53jh=h0{IOY+veNk*4+pG6cH91>F@Cd{qY9;76$|<&jS_n1qB
+of00#vZ@CYjX1P}W92LSvJ`Sbbn`3VaI0T~wp*bEZQ2?wXx|Dz5O?dR<F@A?M$75*C`>+9X{_yh3>6#@wT0TLMf^ymG?-
+|+Jf+zbED0{YVd0>1+U1p5U0{`&y?{`><30R#L6{s8>}1Oxy3_VWMi0SyKH2olou{{R01{sR5~{R061>jMM~2>z)C0>}9Lv((w~3K#$h`Uw22#q0(H_W=V63&Ri#>H`}d4H^0V{q52P_2<6>7t<O9_
+xkAoz4`>~{r|w%0-
+W0k@bLi)00;K;3F8F<_v{@9?(hcp;p6Dx5B~`p`uYY58tD%I0T>Aj3jG!d5c==|?g1M7_!9o|?DF&v`vVUS0u22C^zH%&=j{FZ1^n6g_2&5d<ofvf0u}lN1o;5y3J(Vb3<U}U`TGbLF#Q7o3JUNC3G
+M9&4;&)_3={DB`~Lg*0tW*E3<3uK2jT()^8x?^5+ni_8Vm{w{rU3y1o!p_`}Fwq|NH>^0{#B}0RjO40s;U2{{RI5`~?8}5DXOu4-
+W?o2M7iU`vLy_{{I320ssUB?d$yM?gRJ*2LuEKAqeRT@$B>c{r3VA4F(wK^$6$k3GD9*?d$ad_X!Rb8wC6d{1y}rBOwYK`X3Yx3kLo8_W<$x1rh)O5djAa0RsvB1{C@S0~s9w5*PdY69WGS_WB6?@b
+MV@0Q(XX1oZL$2LcKV0u=fA@&ozm^9=d%5&Z-F1@-Ir0Q~#~6#@L`5fT0l0`&j-0r&v;6%zRc1M>p}1p5dG`}hj@01o~I4-
+EkN?C=fl_xQZ_@Zt~o{{;a74Gj7P8|wZA3;f_92J{aJ5C{?*3l|jq=Lh=c>m&K~`1R`q_xJY<3Fij}1Ofm90s{s90RsH|{{8;_{Qm*}1ONT~`|AS#01XKICk_7-
+`~3j@1pWN}1Ofp65C8QT4fF34`~La{2>JXI4H5wU{{a8_0Rs*d015>E{pj=i@CFI=-|yJ)=I<5!`}h0<{|glI@(AhO2lf070{zzm1rP2C8x8*S6As!24AlY;`Q`8Z;^-
+vw0SEx{?)L=x{{;c~{{jF32?PEP{q+t63kL-S1Pl7-
+>hkdR;@=(!@%#Aj=<oyV;`|#17zX$p2l)2~{^tVv0rA`t0`?UP{|prP4iN_k^7an!0Qm(H1M3Uc;0Ema0MHp72>{sj?(+2z5*rL21NG_y2pk0e3kwAH67csO@|6bd?&|&_^ZgC!`~3C<^!)Sf1ONmB
+{rv#|{Qv+20s8~|009O60Q>>`00a*gB@YDt=+w&c0s{X81^@d1|NQ&{^7jS!0s<ZJ{=44#93CYV6dw5i?gak56YTy80|DR$5A_ci1`Gqxz}CsGjNIf4{{x{78Snl87WEGf`TGmw?)ca6`Of+N3KJ6U
+01E8@1r`kl3K+)&`Lyq*>H-@D{siIw2@MGm3=#tF1L*Pm==lW!000pg3nLZ^6Zqx>f&Asj2NWah^!578#^au>><0|<_W$MS?jaZT`4uAk2q5+O3jXro2n^*0`Re}c4iF|7Bqj0m2-
+@rZ`1b+%69yCi{{s5&{|oH|3l1Fa?F;b)0ssU38U_6Z6xb02%?Iq|ISu~+`TFwi2KWUd0098~0RjF5{r&y?`~Cj`1^oX60{s2|>hJ6W7Wf7g^!4`s`~d^}{{8~{0Q&#{5&RAN`33Rr3=0hl0sbKS01
+^%e4h8%P1q=J~{N?-
+e`z;#x4*UiT5dPix@A~>61px2|3CQ~V)cFGmFA)d(`vCO+0}TiU1^fj0{sIXD1{n?c4G;kY1^D6Z1m^rj@%R4m_v;1r{{#K<3I`Df1`Y)S6b}9oAPV*c0`~v&=;_=F8TtVa0RZ&+{pA5XK_~PK2KNL
+2{s;RI919Ev2nh)W2m<>63=IeJ3I5~&_Uz{q|IO{@?(6dc|LhC?^9BIx6a5GR<^Bo{009E~`27F_76kzg4FUq<0|oU7^8g6t<^2cQ^9J+!1PK8T{Q~~{1pEF41pWg70sR61`~d?2{Qdv@6ZqZ;^#b`
+S0S^=R0R#g31Ofp2|NsB~;RXx(`W5;54EzBP`}ybm1q%WY6#@eX`vnQ~3j_iC|KsrY>gEdl4g=cq^4sUo^Xu&P=j#y;-WC4-#me*B^#S$u1L^h!#`*^L3kC-
+V2M7cT@y^il2l)#L)eG+C>JtnB5A_fF3j6^H{ty=b`u+(9`2_dz66@^;3;O%~{p{}i((Co(1PJ8v_Ve`p=lb#n00kBT1^@R2`UBwr1o#L92L=fP1QQ+z5(*Uy_5Aqw-rNcK`3wvX1r8$K|MK@21>Fe
+){r&3&{ulxE_v`ZW-R9=+0`vdg#qZkf+VI%F_yQF21OE9600RyU|NjL70RI630{R980RI32{{Q^`{r&>{0T}NC8~o4|{p1J>0|fg4{sR90{r~_3`vwmF0RjC0{{I*O1PK-K_yYa>0r>q2820l7`}PF
+`69V@Q<?8X~y5QU2yX*PV5%Qwa>(bfY*aY$r@DB|41OW#L0s{gD6ABO&2?8Sv0U`_l$Kdp<0RsE@{R|Ti`ve^T^zQ@X?EUuqBKray0}&$)149q?z5Dyt?)VYy@(By?$^i=d2?GWO3J47q0sayF_XHC
+R2nh-
+d6aE4Q{{967{tgQRBM1il2l@vE{}BiUHRkCG@9_}>{Ri~$8Yn6X6Cel!`343B3K9bb5E%yg65{v@6$$qLEhYdc7#k!F68Fdr^XLTn`S<_v0{sC1{s8|2{saUD{rdy|1Oxy81pNI2`Tp?$1PKlK5eV@
+6`~L#}{{Z~{`~m(2{N&sV^!f$n|NQ>!9{%|a`vCav3G?j;Ivx!Z1qufJ?-~8?<InI8`3FK4ARHYX>moz@9xo6Z4-
+fJQ9RKST_xBP0`xgH876<bR0rmy`_w@Vz(FXGZ0R0dB`t|w^`Stez?d1mZ5cdWP?)nG#_y7M03<mrB`sMfY`3VI34hH=n`Qiln0tfm51^58{FD?NR8TbAG?(gyI3<BB_2k;3B@%;Yo==K)v{R{d64-
+5JR`T_vt^$+3a5%K!><m2t=^Y{1v4+QlC@$2RH_Zsv76YTN~5)J$E_vQ!*;0+kp;Q0#W{}JW^9O&*G{{I62{`~+2`~U>`{{s8~1^xd10{!~}2?G-
+d2m<@*^zHH%{{;U61qA*70005~>FxdS@e1eL4%_$=@d66;2@vTA`uPMB@#OII<p}HD2=Vdx`2YSD1@ajS?-
+Cpi75&Eo4$2Vx#1;eV?eG5U@&@hj{`>3l^#T0(1qk^30s#063Hb*C@z4<e2?_cO2?X*O8vYX)_Zb%X1^)y5{1o#GCIS!)^926?2kj*h^A-
+UH00s&I1^@yJ00Iao*YN%A^Zf@0{SyQQ>i!Y+0T%TN3jh-h4+8lR1oI&o`yLkm^bGqD2J{N${08Lw<M{Xh0s;OE0^0Eg_xkt%1oQ(0-
+vtZp_y7SW%h&<&<mK$<2NM7Z1^o5`0pA4z0{sH~0{s2_{Q&>`0|EX6`~3m`1O5E~4*muZ>;Mw?2N3WQ0sH&>{rv*|`~Ut0*#iLM`vCF-0_h6}-
+sZvh{g?y(wgd&Y?HCFH90v^t1^N#L4gmZm_x<tH$mZDJ=IG_@?AZVA$q(`H>Iwwt0tpBH2hscmp!y5(5)1Pb4BrY03=#wjF#!Vv90m|0`~UC;0{HFx_yz{{7!L^_0t*%h03Hnj`r)|{3ikZ~2-
+@@f`TV5{0O$(@5&;JV*#-Io4Fl^80oMi!3J3oT2Jr+5_6!I90qOw`2m%EB75?}U0>1&iya%tv6!-1-*8l_v{1EQ}3GWsW@%Rei1Ongb?e+l&2ju$<+4BPo?(Z1x^!WL_^8>i-
+3dH0E00ad4`~Lm~1poa1{{;X9{rvs{{Q&*|1MTn&>Ej3b+4tqw0ssX6{s8>}0RjI4APff0&jHDp|LVi>0SFKA{RGkP_w@o7?c@#N*apww1jq9T_Ui)B=LiK81qKK19~A2r4D<UB{|EO3{OI)M;Pv9!
+3GVjz5DEP4{t4p&`vndL6A9W94&w|I2@VqV_X-{X7995n4F2^C0{RvX3=s(q6A2I&_WlU;_5unA5)=Rl{Q(2|_xjuh3i|;71o-
+dq`ttJs{2d(n1@;O7{sr;)0}}ZF{`d|A0s;XF0|o&FE%WaU3+@OF^7sw-8YU4D2?+}a2j&X_925u<|K9@t=J*X0^6~iX9VgfV3-
+S;k6AA7d2Iv0%@$UQh0|5R41N;U3`v(2~{rdw00RjaD00aX94gvob2k;XB^%f2I{`>y_1qA>61O5K~4+8oG{Q(92{`vv=5%cX0@$vxt^$G>~4i*9o68#VZ{O9-
+n`04=T6%gD32;2G#*9Rcn_#yrYCK~P$EhGXD0|NT@0`2|+6$=6k2LS>D1M&z4{}u)R3@i!|`v?x>^aLCE_aXfU4Fm!X`T7h400sa0{{#60{`l|`1_jgz9P;-
+G@Z{_Z|Md0)1M~Rq2?_QO4)**80R03K7Xj)I`r`lr?*|3?>-rV_1rPWS4g3BL`2zm{{`~^~|N8*>{QCm^0Rj8{`2ha<`T+d``~Cp?`2ha_`}zL(_xb+<0sH|2`}_d>{`vp~`TY9-
+{{#gB0|fj60ssB}{R062{rm*|1^)v9{{Hs;0t5Z|`U3#^{Qdv}009L3`vd;`{`vs@`uq9>|NH|1`2qj~0{Z^`{Qm;}`2qU?0s#H|0R#K}{P_U?{QCO?`~3m`0sR31|Ni{{{R8{~0RQ>;`ThI>0sH*?
+{{Z>@0|Na5`vCs`0{Hv>0s8>^`vv&{{r&*~{r>&``~3j>{saC2{{Q{~{Qmv>1^WE|`~Cj<{{Q;`1^NR0{{sg81pxyA`~Uy{1^oL1{Qmj^{{jI4`~3X;1O)^D0RjL30|Wc~0sjF01OEjG2mB2b3=9hS
+@$ByT_4o1v{0A2q0POS*5FZ8rAR-<f4iXOi=<n&-=El|a2Jz+x4hZ)N{`Lq4{Qd(21N{U60|Wj4`~3X>0s;jC`vU#~2^A+E6#fV7?(*0K{sR60{{#H}0Q>_3-
+Ujyc8VdLb1l0r$7551I{|yN8{t*TK6ao7G6#@DU1k(T%2nGb~_v{Pw@elv@00IRX1MLOn`q}Xb1M~p&?Fjb#4E^%~=;!tJ?EM7(0vi$t0}A~0-1^S9+U@Dv{PhF}`4I&cAOiRU`2-XC01o*5?E?-
+483_XC>jM1h?+6eB@$&lZ{t)~S3Hc5T@bB^3?)~)t_z?#P?(*gG0|WE?|NRLP4iEbV1OxBt@C@<M;P3PP@%|7F1o`{|016-
+l3K#wZ@&xqo6d4Wl1_kx+1nKMw5fuso4h#?+{Rau|0^{Hb{qx=c|L6hw0R;T~1ONd6`~m#}1pNO5{`&m=`~(026a5GX4h;nn{15o}{`~*}0sa8|{sI5{_4MuT^84EH1M~s~|MBJs{M!cy1^opO4-
+gOt1_k!)^$_v>>hkdZ==>S^0RtBZ*bW!$925u{?*Rt<@Z$6m{{agF0~!SX@(2I`2L$^B1_1^I@#NA23d{oi@&Wq*=>iw@`tSPt_Xr0N`|}6`_5K3`2?Y584*<aW2@VVX00ICB{^Yp<1_Sj93iSj47Z
+~^%84(K!2=)gC7Xh~o3d#cw^!Ew>_xv6K1s4Ya7ytVS`3?^Y;qE}b_$%=K;Ophz`ugJ&1nUF_1PuZO{Qm#-
+`2q6c`}+{=yz%h!`uz754+0AU`2pbS`sfMi0{{H|00R5{0|o&2{ssL1`~Lm_{sI8|3;z87`O)U>)(a^P{saU6|NaB~{Q~;}_6!3B`v&^-
+^z0A;2M!SZ4GRbX0}K4`3I_4&_W=Iu`X2rR`VkQO?gIq~`0Nq>>hJyZ_Wt|>9{B|c=nE6@3;rAd^ceQ>(h2<W2>l2J_yqF)3LW|W01pZa8wMT{<NfyY{{0953j+lV{_5%X_XP0y1M>v+7#<%25)<|S
+0`3F(3?CTu2Lk{3@BIAW?FSbD1QG!h|Ni*!5(WYX0}KKC0{H{&=jrVF@azo<0{RE|7XtDT2=)a4`1bGs1^?~#|NHX>0PzU(^7;Px1N-
+&y1Nr*+0R#L12Lb{U3i9_2`}qX)0QB$r@cjGr1pfd90RH{~0{{a3{{jI70|WyE0Q>+10}THC1_t~2_5u0<00I2|{RIR91^@j2`}y$y_w@tm?)CKQ^Z*X?{`vs*2<!s|82$P8`Sbq&_Wk_$0rvj+`1J
+k-`T7F){{Hg^6Z`f5_6z&}0s;ID0`my_@%;q)2><Q}_wxGp_VfJi{`m_10ulQA^Zok-_517e_6zz2`SS$+^7!@m{__3;4+8)J`1}z8?(_Hr_yYj^^!OM6?g|3|`S<|-
+_wftz>H7Hq^#1V#@9+ch{Rj8%3H|K-
+0s;jH{{aU71PK2T1q2EF>HPEq{R0H_3;g#H5EU62`x5;E?eGHi0R|WR+8q7c8~OMX1MdD35aH(n{QV2?00Z|3?H2~y`vd_20|EQ|1O5R50|EX00R994|NjO3<I?I12LJx~{PO(s1q1s70{{H}1p@p3
+0R0T`_W<<={Vf>s^c)ol1oivu<?!|J6aD%3@&Ww{|05U)Bn%7z{{8a?2LBr20QKV(^z6*pEZp%O{Rj;1`vvX(2ni7l1pEg500#yM10)vs3=a+f?-tzwDESo=|MBVT?iK$D4IudcBK-
+0I{ul}m0u=rK_67|U`Sj}Z7x(=S5e*Lt`0nlo0s#W}3jPWP0saE?^$Y?Q0UIg%3k(VO?-2U!4G|6j^#tw-Ao2bX`~mm>`}h3<0RR2@0{r|01Oxv80|Ws4`vL&`{{aI30{#O2{rL9!{`md`{rda#{Q3
+a{{`~_31OEH^`~?351^)p5`~m_0`v3w1`vUy_`~?O4{P_0&0s#T?{Q>;`{Qd#^`v3w2{sR96`~3R-
+00963{sH{``~3U^1OEX21pEL2{{jU20sI340Q>?3|M&d=0r&g*_V@Mu00RB}0R92~{`&p<1pfm5008^|0R#Q}{sRF3|NHs_1OWW|`~dy~`~v#={`><1`uqR<|NR34{rv&|0{s920R#I3`vU<3|Nj61
+{R093{Q(32{QUm;_xJhx`2PF={r~_1{rv#`0sQ>?0s#N||NH>|0R8&>{{#E}1pNg20s8;?5#9Co^auF;{uBW53K|gX1N!y(`wkNn^auU$1@rs_{qOAr4C(qJ1s@$58zv_P_9GSh0t5yI|N9dJ`vLs~
+{Qv*^{saB{{Q>*}1Ofm4{{jO81rQVh0u%rf1MvI%0|NpA{{#H}0|Eg7_7e&c1OyfV{S6HQ1`6>0{{Z;&3G(v?FAWF}5&;DP{TJ-
+)`OLiq^6MlC1PTBM5e*;@1rQJ!8wmXU_yr5=3I6>I{0|TN`VR^5_yYLx{Q~s-
+>iGou3km@i3HJvBp3dme*3J0n0qocF4g=*D1nUb9^b!{L(Ax3x^9K3z`rhsT1_T290098~_zx5i?+Ok7`3wX32;1=d_zeL31^@X2{qp|;6Z`%X`~MmB2p9<p*$4&n`T6GH^zY>R_5BM53kCiY7W@t!
+^!WP$1_=8F69N<>{2vVS<^li(<?Hg{(CqO50R;B}1>FD-{rms{0{s02`~?610RII1{Qdm|`v3t0@8#eI4*e1s3MvTw|Na631N;F0`~3v}1_A>L|Nq+R`_}#m3l0Pd3kL-K0So!-
+`ThI;`vC0&1@Hy`{P_JE_4*U>&FA#p3IpH%?+h6Q=o|Ou?E(b}2?O@|_14$;84dvn0{!mv1l#ir`UK_v7V;t$;|koR0{;Q@`TF?v4DI*&68;Pe{0|8M7zqCT_znmO`2HsU(c|a7`2qj^2mc85;Oy|*
+1_=ZY2MiAg0QLd(68+{31^fmD0uK!R6A2#^2niYc0|WQ_wfFyl1_|c(5BKB?84v#m3<VMl0v7-5^aM2d`Rw=f^VsJ0>;?eQ^ZpS26eR-
+f>jVPg3H#6f`_BCX1OEN|`~v*^1pEO60{i{@0s;L0{`~s^@+KPN;SKEV^5p;m{s05}{{#O1{Q~_0{rm&M_5`Wo`>^l;;?|k>;;I4$?*R-4;T{R#2npWZ3dsHl%MbqB5C|0+0u})I{uCMT?-
+K{>;|UW2r|1UR@eJ_w1Oxy33-<sO2>|{E0|EXC0LA0?0`>m*@&okY8v67Q8u$qR1^)s72n`Mm5eD)C3<drD^zz5{0SpKa0uBN61o5=^2nzoM0q_b40Q&6o`TPS44-
+)kS3H}5H0rLO@3H}8d2nqBL4+Rhf=L-bl_#F=G3K9(L4+i-
+U+wK6~=jQJB@8SCv`0nxt0T>eh7Z(@|3l|Lp3IzN8@Z;Xy{R0B`3=0Pa5B(4v0{#I4{{s8|0R{T}`~Um=0{Z;}0Q?04At)#q6d?ow{SpP_|Ns5{0t5T~{R966_VoPx1P%lW4*T{F>;@0?{0#~N4+{?
+w1Pk~J0sRyJ2QBvj=K=or<NE99^Y-)n75w=a6X@{)-4*-w@(>O80}UJj3<moJ@c0Y-
+1Op5b0t5^L6C67a3<e4K=n41o@AU})0{IgL`uz#~3Hta14jcpr4)pi}{Qmyw0Q=zW`uXtw{qq0*3H<#F5C9St{QCR(0R9FF1P2lq`T7L|1_=uY2?GoW0p#)U>h|O91o`d(`TO|q^!(rQ-
+L&7P1o{L0{__?F^dblg`QY>I>FEUL-wNyL1O5H#1nt=U>dWWT3h(Xs^#|+(2^9$Z{008}`~m|5{{H~~{QU$3{rvs_{s92|0Tl!7^a0Tn=++MW0R98}{Q>~~`~Cg>4G#MH`vUpx4HFUj_WAws`uF(&0
+QLYD6$0@E{reLD`UMB?2Mz@n91jv15eXjm0r>9m3GU|m6zBH*4FUlY1`78D{TB%S3itvN2Lvw-
+`8f;!@DCpF>kH`X9q$7X2mBKP1^E*I3MBpd9|{5p2m%2G0T2QN==%T(1P&Gw5dRGg`vd#{0uTZG3<LTP?dtXe0{I*S^9}X)^YHcj`Tz{@01oH*2Mrnb0~G=a2M-
+Df8TafC^Wg>i{}A;K1nuSb`UCj+0}2TP`2Pw11Q+fB9ufiv1`YWU^X(G=3lbI-
+0}TNK2K)#J`2z;`0s;mA1pNH{{|EQ`0sR8~`~Cp}1pE8`1o_VN?D`4o{`>?21OEL2|NjO5{r~#{`}zwE7!4N%`TX?u`}q>~{Sy29^#J?y_VNA<1rQ7d01_7n1N-e02mLGv{UZt-
+5fK~m2qgsw7x@zk9P<Di{s0;V1u6*w6a^0h{RsH_`w0N~4g~8D0Q&v=2>S*P5(yL+9vA2W74h{8<qQx23+npr{O$%56zc*50R{UI1`!4Y76up&0s#yN{R{x`2Lb-
+;`S|GY{|EZ=<O&h<1OD;&^Y!xc>-hfy0t^2K2muTb;1T@L@bumO^yUEKBlP+a_Xh_BBo*!o?AZ1Q1sWO+5eoML78MNi8vpd~_zU&-
+_~rZg000FD02BH6|Nj90`~3a{1Nr*`0Q?38{{jI50sjI0*XiO33f&Iv@A2*h`~&>`{RIU5`~CX>{pj=i^Y{1u{}KNJ`3f8Y2ov`B`}gz?-
+1hSF)&TDG3Hk~C77_*b5(MV?1oG?$2od8J8|eM=2kr^^+W!I;{{8*={xuQzE&KTs1_$g201FcN6d3>q=kg5f=Liq$I0X0*0UQVq9Ty4i3;+xG^9uL~9t-
+pN3<n1q5dQuW3hDL@2MiAU`T70<1o#6VGzkI`0sHv_{0#g13ibQ|{{9R6^$PUr4j&W-2le+92j&z9)(rvr3j)sQ4yfS%>hSXL_!0H}1nUL-
+{rL_G1_t5*|M~>{`}_YW^xqcg5C{PH^bQFB2map%0MPXY{s0340|Nd2{Q?611O@&A|N8+21p)yB0R8d)_woq+<P#we{Qm?0|Nj5~1pog3?*stm`UKbY3orWy_3!rm|Ns8@>izl!?gRt*`UV2=039Is
+>HG}#6bk(j5EA-34))s&4eA{Y;Pe6Q0Pp|*;{oT`1?vO-?(g{C<O0*%|K#fg{sj#R{nG>p3f>Oq1oZ(C1`-
+Sq4+aYF?h_XI4h;ef4FLoO1P2WP?EA$17vlab3;g{I|N8L;2j>GU^ZWJu|N6Q12Ep$K{sRvJ1qk>A1@Z<7{}L1r1^pBU2mJm8<?a0e`V9g3^8g0Z7852D2LSrn-RkG`_XQ052Mq@c1n>9#2MG8K0q_
++ezwa2S|NIU82MYrD2l(z3{{H^|1pNF1`~ds}1pfm8`~Uw1{R0IA0P@-
+o8tWVo7Tf#{`~&;{0|Ed70|5Q|{O<z&{to{74jdK*@E#=n2?qBF{{0LH{1F5L1NsvC0}&St==1pZ@#+8S+W+*l^yaqh>Z#-6(-
+sI101X2D{{#vG2NDef6bu#n`wjyI4Fv@M2?xg$9rFVW2?gv31oq_q_T~Tm|MUz68tVBC0~-nm6d?QW*a`pq{Otw=`w{xr1p5OE|MCA21pojD5h@z}2L$o~2L%8D9}gb}1r7fQ2?hcO4-
+5nU1OM<57Xkeh)AIS^^bztP>-
+;Y20{{gE2mb;00r~L?78xQF4h9DT_2K>z2nG5K{OJDu_3!x$@C6C_0SOcP0QTth{Q?C1`vLp}0ssL2`~m|20|oy8|NaI40TTuR2kr?P6a@4d0{;H|{Qv#_0R#R00Q3O+?eYN*`~(B{5B3NF_ww!p0p
+tJ+5d9Ja1`PTS5a9U)1pM>*=j;8~$N%o`5C{AT0|O5R^bQFA1M~j|@dF0*2m1F00qFD;`UD0F65{&}`2Fnm6a)qW3ltU%6Z!NL1_J{5`U(i%{t6QU1p*Hf0TBlY7W>!(-
+`n@Z($VJW2mj>v@dX0!@Du9o0Sf;E1OfQ`1J?Qt1@sC0{R0923H}866B6<c5&{+a_yPV0^WF9Z`|cO@02TZS0sQm>0TKKK0s;u>0QB<$0Qds}{tNr=0`d6P8wv{#8x|k^?(+8h?ClHx{}c)N`}+d~`
+~C#{{s;m81pfd40{;8_1^oQ|_6rH|=n4GZ4F~E81pNdA0RR60{R9L9`RMHl_4xt{2HgP&0rvO<{{jyE{s{i-0|o~G_X`345Bv-
+n=H&<s=L0Pl7bp_@4jmvGBnAZx0O0)z^XdE&1NR{Y0t5sK8wdUl3jXs12Icw*1^fLN_x1|r=Lz=xClvh^4;lFc1Lyb*^#=#}_WAAm1NH^}`sDTX^8+Ca_AC$i@$UBg@9`M{_ZA823iImt`1St?_aGA
+X{p<Vx>-!4z_6_^&`~dFx`~3z8?+Xq60R%D$1s(qzSb;H986x=t2<-
+Y7`y&_)Of3sB?k;T#{<Ye*CK!P!LqUwJ8r=~01ri&Z2@<vXBP8)EI79OLh_x;02_X6Zwr~ni_3HEG#{dK``IQJ684Kj9DE%hoK^Hyn*ggmy<`>t(Cjt|$_MiVG7z|DS2gnW*(#ppG^3EwcKDqhd?G!
+A>J=PE8&fDS~692#$(YqKK3J|Bx-838xtlb70Dmy9?E9~=J+$jY464=HJ>Ad0#m$@R|7C-9_4hRq&xdy`hCj$T%QUL<m_Zi?hxcA!_057BgArs0P7soin*S-
+tqu|D$v88h@7_fa^lARspf0Qe_3bMk@e-G$f
+"""
+
+
+def _network() -> list[NDArray]:
+    """The weights of a small network of ours (dedos_treino.py), in 8 bits: two convolutions and two layers."""
+    raw, result, at = np.frombuffer(base64.b85decode("".join(WEIGHTS.split())), dtype=np.int8), [], 0
+    for shape, scale in SHAPES:
+        size = int(np.prod(shape))
+        result.append(raw[at : at + size].reshape(shape).astype(np.float32) * scale)
+        at += size
+    return result
+
+
+def read_digits(pictures: list[NDArray]) -> NDArray:
+    """How likely each picture is each digit from 0 to 5, and none of them."""
+    a, a0, b, b0, c, c0, d, d0 = _network()
+    x = np.stack(pictures).astype(np.float32)[:, None]
+    for kernel, bias in ((a, a0), (b, b0)):
+        count, _, high, wide = x.shape
+        out = np.zeros((count, len(kernel), high - 2, wide - 2), np.float32) + bias[None, :, None, None]
+        for i in range(3):
+            for j in range(3):
+                out += np.einsum("ncyx,kc->nkyx", x[:, :, i : high - 2 + i, j : wide - 2 + j], kernel[:, :, i, j], optimize=True)
+        out = np.maximum(out, 0)[:, :, : (high - 2) // 2 * 2, : (wide - 2) // 2 * 2]
+        x = out.reshape(count, len(kernel), out.shape[2] // 2, 2, out.shape[3] // 2, 2).max(axis=(3, 5))
+    last = np.maximum(x.reshape(len(x), -1) @ c.T + c0, 0) @ d.T + d0
+    last = np.exp(last - last.max(axis=1, keepdims=True))
+    return last / last.sum(axis=1, keepdims=True)
+
+
+class Fingering:
+    """A finger, the note it is of and the side of the note it is printed at."""
+
+    def __init__(self, finger: int, side: str, head: Head):
+        self.finger, self.side, self.head = finger, side, head
+        self.symbol = head.lane.row.symbols[head.index]
+
+
+def _a_long_line(dark: NDArray, box: tuple[int, int, int, int]) -> bool:
+    """Whether what is in the box is a piece of a stem or of a bar line, which go on over or under it."""
+    x, y, w, h = box
+    more, start, end = round(0.4 * h), max(0, x + round(0.15 * w)), x + round(0.85 * w)
+    ends = dark[max(0, y - more) : max(0, y), start:end], dark[y + h : y + h + more, start:end]
+    return any(len(part) >= more / 2 and part.shape[1] > 0 and (part > 0).mean(axis=0).max() >= 0.9 for part in ends)  # noqa: PLR2004
+
+
+def _by_itself(dark: NDArray, box: tuple[int, int, int, int]) -> bool:
+    """Whether there is nothing as tall as it on either side, as there is in the number of a measure or in a word."""
+    x, y, w, h = box
+    wide = round(0.45 * h)
+    sides = dark[max(0, y) : y + h, max(0, x - wide) : max(0, x - 1)], dark[max(0, y) : y + h, x + w + 1 : x + w + wide]
+    return all((part > 0).any(axis=1).mean() < 0.55 for part in sides if part.size)  # noqa: PLR2004
+
+
+def _in_pieces(lanes: list[Lane], gray: NDArray, dark: NDArray, kept: list[Digit], taken: list[Digit]) -> list[Digit]:
+    """The digits which are in pieces, where a staff line went through them, or joined to each other, as in a chord: looked for
+    where such a piece is, as tall as the others of the page."""
+    usual = float(np.median([d.height / d.heads[0].lane.unit for d in kept]))
+    found: list[Digit] = []
+    for beside in sorted({d.side == "left" for d in kept}):
+        for lane in lanes:
+            tall = max(4, round(usual * lane.unit))
+            for x, y, w, h in lane.pieces:  # type: ignore[attr-defined]
+                centers = np.arange(y + tall / 2, max(y + h - tall / 2, y + tall / 2) + 1, 0.15 * tall) if h > tall else y + h / 2 + np.array([-0.4, -0.2, 0, 0.2, 0.4]) * tall
+                for cy in centers:
+                    for cx in x + w / 2 + (np.array([-0.3, -0.15, 0, 0.15, 0.3]) * tall if w < 0.6 * tall else np.array([-0.1, 0.1]) * tall):  # noqa: PLR2004
+                        box = (round(cx - 0.3 * tall), round(cy - tall / 2), max(2, round(0.6 * tall)), tall)
+                        digit = beside_a_note(box, lane, lane.chords, beside)  # type: ignore[attr-defined]
+                        if digit is not None:
+                            found.append(digit)
+    if not found:
+        return []
+    for digit, chances in zip(found, read_digits([picture(gray, d.box) for d in found]), strict=True):
+        digit.chances = chances
+    found = sorted((d for d in found if d.value < 6 and d.chances.max() >= SURER and not _a_long_line(dark, d.box)), key=lambda d: -d.chances.max())  # noqa: PLR2004
+    result: list[Digit] = []
+    for digit in found:
+        (x, y), high = digit.center, digit.height
+        if digit.side != "left" and not _by_itself(dark, digit.box):
+            continue
+        if not any(abs(x - o.center[0]) < 0.7 * high and abs(y - o.center[1]) < 0.75 * high for o in [*taken, *result]):  # noqa: PLR2004
+            result.append(digit)
+    return [d for d in result if d.side == "left" or d.value != 3 or not _of_a_triplet(d, [*kept, *result])]  # noqa: PLR2004
+
+
+def _of_a_triplet(digit: Digit, digits: list[Digit]) -> bool:
+    """Whether a 3 is the one of a triplet: in the middle of three notes, and not in a row of digits like it."""
+    head = digit.heads[0]
+    symbols = [s for s in head.lane.row.symbols[: head.index + 1][::-1] if s.rhythm.startswith(("note", "rest"))][:2], [
+        s for s in head.lane.row.symbols[head.index + 1 :] if s.rhythm.startswith(("note", "rest"))][:4]
+    own = head.lane.row.symbols[head.index]
+    length = re.match(r"note_(\d+)", own.rhythm)
+    third = bool(length) and int(length[1]) % 3 == 0  # type: ignore[index]
+    beamed = "beamContinue" in own.slur or any("beamContinue" in s.slur for s in symbols[0][:1])
+    if not third and not beamed:
+        return False
+    # (a finger 3 may be there too: then there are two of them, and the one nearer to the note is the finger's)
+    return not any(d is not digit and d.value == 3 and d.heads[0] is head and d.far > digit.far for d in digits)  # noqa: PLR2004
+
+
+def _fingers(digits: list[Digit]) -> list[Digit]:
+    """Those which are fingerings, of the digits found on the page: as tall as each other, enough of them, and not all the same."""
+    # the same one may have been found from two staffs, or be both beside a note and over another one
+    aside = sum(d.side == "left" for d in digits) - sum(d.side != "left" for d in digits)
+    digits = sorted(digits, key=lambda d: ((d.side == "left") != (aside > 0), d.far))
+    kept: list[Digit] = []
+    for digit in digits:
+        x, y = digit.center
+        if not any(abs(x - k.center[0]) < 0.5 * digit.height and abs(y - k.center[1]) < 0.5 * digit.height for k in kept):  # noqa: PLR2004
+            kept.append(digit)
+    if not kept:
+        return []
+    tall = [d.height / d.heads[0].lane.unit for d in kept]
+    usual = max(sorted(tall), key=lambda t: sum(abs(o / t - 1) < 0.12 for o in tall))  # noqa: PLR2004
+    kept = [d for d, t in zip(kept, tall, strict=True) if abs(t / usual - 1) < ALIKE]
+    kept = [d for d in kept if d.side == "left" or d.value != 3 or not _of_a_triplet(d, kept)]  # noqa: PLR2004
+    values = [d.value for d in kept]
+    if len(kept) < LEAST or len(set(values)) < 2 or max(values.count(v) for v in values) > MOST * len(values):  # noqa: PLR2004
+        return []
+    # (the numbers of the exercises, of the endings and of the measures: few in a line, and each where a measure begins)
+    over = [d for d in kept if d.side != "left"]
+    if set(d.value for d in over) == {1, 2} or (over and sum(map(_begins_a_measure, over)) > 0.75 * len(over)  # noqa: PLR2004
+            and len(over) < 3 * len({id(d.heads[0].lane) for d in over})):  # noqa: PLR2004
+        return [d for d in kept if d.side == "left"] if len(kept) - len(over) >= LEAST else []
+    return kept
+
+
+def _begins_a_measure(digit: Digit) -> bool:
+    """Whether its note is the first one of a measure."""
+    head = digit.heads[0]
+    before = next((s.rhythm for s in head.lane.row.symbols[: head.index][::-1] if s.rhythm.startswith(("note", "rest")) or _is_bar(s.rhythm)), "barline")
+    return _is_bar(before)
+
+
+def _in_words(digit: Digit, words: Sequence[tuple[float, float, float, float]]) -> bool:
+    """Whether it is a letter or a number of a text of the page (each one's left, top, right and bottom)."""
+    x, y = digit.center
+    return any(left <= x <= right and top <= y <= bottom for left, top, right, bottom in words)
+
+
+def find_fingerings(lanes: list[Lane], image: NDArray, words: Sequence[tuple[float, float, float, float]] = ()) -> list[Fingering]:
+    """The fingerings of a page, each with its note; none when there is any doubt that they are fingerings."""
+    if not lanes:
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    dark = lanes[0].dark  # type: ignore[attr-defined]
+    digits = [digit for lane in lanes for digit in found_near(lane, gray, dark)]
+    if not digits:
+        return []
+    for digit, chances in zip(digits, read_digits([d.picture for d in digits]), strict=True):  # type: ignore[attr-defined]
+        digit.chances = chances
+    sure = [d for d in digits if d.value < 6 and d.chances.max() >= SURE and not (d.value == 0 and d.box[2] > ROUND * d.box[3])]  # noqa: PLR2004
+    result = []
+    groups: dict[tuple[int, int, str], list[Digit]] = {}
+    kept = _fingers([d for d in sure if not _in_words(d, words)])
+    if len(kept) < GRAIN * len(digits):
+        return []
+    if kept:
+        kept += [d for d in _in_pieces(lanes, gray, dark, kept, sure) if not _in_words(d, words)]
+    for digit in kept:
+        groups.setdefault((id(digit.heads[0].lane), digit.heads[0].chord, digit.side), []).append(digit)
+    for (_, _, side), those in groups.items():
+        if side == "left":
+            result += [Fingering(d.value, side, d.heads[0]) for d in those]
+            continue
+        # (the ones of a chord, one over the other: the one on top is of the highest note)
+        those.sort(key=lambda d: d.box[1])
+        heads = sorted(those[0].heads, key=lambda h: h.y)
+        if len(those) > len(heads):
+            those = those[-len(heads) :] if side == "above" else those[: len(heads)]
+        heads = heads[: len(those)] if side == "above" else heads[-len(those) :]
+        result += [Fingering(d.value, side, h) for d, h in zip(those, heads, strict=True)]
+    if result:
+        eprint("Fingerings:", len(result), "of", len(digits), "places")
+    return result
+
+
+def put_fingerings(fingerings: list[Fingering]) -> bool:
+    """Each finger goes to its note, for the score to have it there; one of a note which was read again as another is left out."""
+    for one in fingerings:
+        if one.side == "above" and getattr(one.symbol, "melodraft_number", "").rstrip(".") == str(one.finger):
+            continue  # (the number of an exercise)
+        symbols, symbol = one.head.lane.row.symbols, one.symbol
+        if not any(symbol is other for other in symbols):
+            lane = one.head.lane
+            near = [(abs(at - one.head.x), i) for at, i in Lane(lane.system, _Row(lane.row.staff, symbols, lane.row.lean), lane.hand).played if symbols[i].pitch == symbol.pitch]
+            if not near or min(near)[0] > 3 * lane.unit:
+                continue
+            symbol = symbols[min(near)[1]]
+        if not hasattr(symbol, "melodraft_fingers"):
+            symbol.melodraft_fingers = []  # type: ignore[attr-defined]
+        if (one.finger, one.side) not in symbol.melodraft_fingers:  # type: ignore[attr-defined]
+            symbol.melodraft_fingers.append((one.finger, one.side))  # type: ignore[attr-defined]
+    return bool(fingerings)
+'''
+
+STAFF_PARSING_L35B = [
+    ('from homr.exercises import find_numbers, put_numbers, signs_of_numbers  # Melodraft L42c\n',
+     'from homr.exercises import find_numbers, put_numbers, signs_of_numbers  # Melodraft L42c\n'
+     'from homr.fingerings import find_fingerings, put_fingerings, straighten  # Melodraft L35b\n'),
+    ('from homr.point_mapping import PointMapping,',
+     'from homr.printed_texts import find_texts, lanes_of, put_texts, wordy  # Melodraft L35b\nfrom homr.point_mapping import PointMapping,'),
+    ('    inherited_times: list[tuple[str, str] | None] | None = None,  # Melodraft L42\n',
+     '    inherited_times: list[tuple[str, str] | None] | None = None,  # Melodraft L42\n'
+     '    read_texts: Callable[[], tuple[list, str]] | None = None,  # Melodraft L35b\n'),
+    ("""        exercises, others = [], []
+""", """        exercises, others = [], []
+    boxes, known, texts, fingerings, lanes = [], "", [], [], []  # Melodraft L35b
+    try:
+        lanes = straighten(lanes_of(systems), image)
+        if read_texts is not None:
+            boxes, known = read_texts()
+        texts = find_texts(lanes, image, boxes, known)
+    except Exception as e:  # noqa: BLE001 (a score without its texts, not no score)
+        eprint("The texts of the staffs could not be read:", repr(e))
+    try:
+        fingerings = find_fingerings(lanes, image, wordy(boxes))
+    except Exception as e:  # noqa: BLE001
+        eprint("The fingerings could not be read:", repr(e))
+"""),
+    ("""    if put_numbers(exercises) or completed or dropped:  # Melodraft L42c: the numbers last, on the symbols which are left
+        voices = put_together()
+""", """    changed = put_numbers(exercises) or completed or dropped  # Melodraft L42c: the numbers last, on the symbols which are left
+    try:
+        changed = put_texts(texts) or changed  # Melodraft L35b
+        changed = put_fingerings(fingerings) or changed
+    except Exception as e:  # noqa: BLE001
+        eprint("The texts and the fingerings could not be put in the score:", repr(e))
+    if changed:
+        voices = put_together()
+"""),
+]
+
+MAIN_L35B = [
+    ('from homr.title_detection import detect_title, download_ocr_weights\n',
+     'from homr.printed_texts import read_in_background  # Melodraft L35b\nfrom homr.title_detection import detect_title, download_ocr_weights\n'),
+    ("""        transformer_config = Config()
+        transformer_config.use_gpu_inference""", """        words = None if config.read_staff_positions else read_in_background(image, [staff for row in multi_staffs for staff in row.staffs])  # Melodraft L35b
+
+        def read_texts() -> tuple[list, str]:  # Melodraft L35b: and the tempo over the first staff, which is in the score already
+            tempo = getattr(title_future.result(60), "tempo", None) or {}
+            return words.result(120), tempo.get("words", "")
+
+        transformer_config = Config()
+        transformer_config.use_gpu_inference"""),
+    ("""            inherited_times=inherited_times,  # Melodraft L42
+        )
+""", """            inherited_times=inherited_times,  # Melodraft L42
+            read_texts=read_texts if words is not None else None,  # Melodraft L35b
+        )
+"""),
+]
+
+MODEL_L35B = [
+    ("""    text: str
+    time: int = 0
+""", """    text: str
+    time: int = 0
+    staff: int = 0  # Melodraft L35b: a text of a staff, which is not a number of an exercise
+    placement: str = "above"
+    italic: bool = False
+"""),
+]
+
+BUILDER_L35B = [
+    ("""                    self.measure.items.append(m.Words(symbol.melodraft_number, self.time))
+""", """                    self.measure.items.append(m.Words(symbol.melodraft_number, self.time))
+                for text, staff, above, italic in getattr(symbol, "melodraft_texts", ()):  # Melodraft L35b
+                    self.measure.items.append(m.Words(text, self.time, staff, "above" if above else "below", italic))
+"""),
+    ("""        slurs, beam = split_slur_and_beam(symbol.slur)
+""", """        note.melodraft_fingers = getattr(symbol, "melodraft_fingers", ())  # Melodraft L35b
+        slurs, beam = split_slur_and_beam(symbol.slur)
+"""),
+]
+
+WRITER_L35B = [
+    ("""        if isinstance(item, m.Dynamics | m.OctaveShift):
+""", """        if isinstance(item, m.Dynamics | m.OctaveShift) or (isinstance(item, m.Words) and item.staff):  # Melodraft L35b
+"""),
+    ("""    return (item.start, 1) if isinstance(item, m.Note) else (item.time, 0)
+""", """    if isinstance(item, m.Words) and item.staff:  # Melodraft L35b: after the attributes, which are one element
+        return (item.time, 0.5)
+    return (item.start, 1) if isinstance(item, m.Note) else (item.time, 0)
+"""),
+    ("""    if not any(parts) and not note.has_tremolo:
+        return
+""", """    fingers = getattr(note, "melodraft_fingers", ()) if note.pitch is not None else ()  # Melodraft L35b
+    if not any(parts) and not note.has_tremolo and not fingers:
+        return
+"""),
+    ("""    if note.articulations:
+        articulations = _sub(xml, "articulations")
+""", """    if fingers:  # Melodraft L35b
+        technical = _sub(xml, "technical")
+        for finger, side in fingers:
+            _sub(technical, "fingering", finger, **({"placement": side} if side != "left" else {}))
+    if note.articulations:
+        articulations = _sub(xml, "articulations")
+"""),
+    ("""    direction = _sub(parent, "direction", placement="above")
+    text = {"font-size": "14", "font-weight": "bold"}
+""", """    direction = _sub(parent, "direction", placement=words.placement)
+    if words.staff:  # Melodraft L35b
+        _sub(_sub(direction, "direction-type"), "words", words.text, **({"font-style": "italic"} if words.italic else {}))
+        _sub(direction, "staff", words.staff)
+        return
+    text = {"font-size": "14", "font-weight": "bold"}
+"""),
+]
+
+HIDDEN_STAFFS = r'''# Melodraft L32b: the part of each staff, when a page does not show all of them (docs/LEVE-REGISTRO.md, L32b)
+"""
+Which part of the score each staff is, on a page which hides the staffs with nothing to play: by the name printed beside it,
+by its clef and by the order of the parts, which is always the same. The staffs of a system always play together, also when
+nothing tells which of the parts they are. The parts are kept from a page to the next.
+"""
+
+import copy
+import math
+import re
+import unicodedata
+import xml.etree.ElementTree as ET
+from collections import Counter
+from collections.abc import Callable
+from fractions import Fraction
+
+import numpy as np
+
+from homr.model import MultiStaff, Staff
+from homr.simple_logging import eprint
+from homr.transformer.vocabulary import EncodedSymbol, octaves_of_clef
+
+SURE = 0.8  # how sure the reader of the texts has to be of a name
+SAME, SHORT, NEAR = 10.0, 6.0, 4.0  # the same name; the short form of the long one; one letter apart
+OTHER = -8.0  # the names of two parts
+UNLIKE = -3.0  # a name which is not like the long one the part began with: its short form may be any ("E.H." of "Cor anglais")
+CLEF, OTHER_CLEF = 2.0, -1.5
+SMALL = 0.82  # how tall a small staff is at most, of the others on the page
+NEW = -4.0  # a part which was not seen before
+SIZE = -2.5  # small staffs, as those of the cues, and those of the usual size
+HANDS = -3.0  # a piano shown with one of its staffs, or one whose brace was not seen
+LONGEST_SLUR = 8  # measures: one still open after these has lost its end
+NUMERALS = {"i": 1, "l": 1, "ii": 2, "ll": 2, "il": 2, "li": 2, "iii": 3, "lll": 3, "iv": 4, "lv": 4, "v": 5}
+VOICES = {"s", "a", "t", "b"}
+
+Said = tuple[str, str]  # a name to compare with others: its letters, and its number
+
+
+def _players() -> set[str]:
+    from homr.title_detection import _PLAYERS  # noqa: PLC0415
+
+    return _PLAYERS
+
+
+def said(text: str) -> Said | None:
+    """What is printed beside a staff, when it may be a name: "Vlns. II" is ("vlns", "2"). None for a number alone."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    plain = re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1 ", plain)
+    plain = re.sub(r"\bv[1|!](?=\.? ?\d|[a-z])", "vl", plain)  # ("V1.2", which is "Vl. 2")
+    letters, number = "", ""
+    for word in re.findall(r"[a-z]+|\d+|[|!]+", plain):
+        if word.isdigit():
+            number += word
+        elif letters and (numeral := NUMERALS.get(re.sub(r"[|!]", "l", word))):
+            number += str(numeral)
+        elif word.isalpha():
+            glued = re.fullmatch(r"([a-z]{2,}?)([il]{1,3})", word)  # ("Violinll")
+            if glued and word not in _players() and glued[1] in _players() and not letters:
+                letters, number = letters + glued[1], number + str(NUMERALS[glued[2]])
+            else:
+                letters += word
+    if len(letters) < 2 and (letters not in VOICES or number):  # noqa: PLR2004
+        return None
+    return letters, number
+
+
+def _folded(letters: str) -> str:
+    """The letters, with those which are read one for the other made one."""
+    return letters.replace("i", "l").replace("j", "l").replace("o", "c").replace("e", "c").replace("rn", "m")
+
+
+def _apart(a: str, b: str) -> int:
+    """How many letters have to be changed, added or left out to go from one word to the other."""
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a):
+        last, row[0] = row[0], i + 1
+        for j, y in enumerate(b):
+            last, row[j + 1] = row[j + 1], min(row[j + 1] + 1, row[j] + 1, last + (x != y))
+    return row[-1]
+
+
+def _is_short(short: str, name: str) -> bool:
+    """Whether it has letters of the name, in their order and from the first on: "vlns" of "violins"."""
+    left = iter(name)
+    return short[0] == name[0] and len(short) < len(name) and all(letter in left for letter in short)
+
+
+def alike(name: Said, other: Said, long: bool) -> float:
+    """How much two names are one (0 when it can't be told). long: the other is the one a score begins with, in full."""
+    if name[1] and other[1] and name[1] != other[1]:
+        return OTHER
+    less = 0.0 if name[1] == other[1] else 3.0
+    if name[0] == other[0]:
+        return SAME - less
+    a, b = _folded(name[0]), _folded(other[0])
+    known = name[0] in _players() and other[0] in _players()
+    if a == b:
+        return (SAME if not known else NEAR) - less
+    if _is_short(name[0], other[0]) or (not long and _is_short(other[0], name[0])):
+        return SHORT - less
+    if long:
+        return UNLIKE
+    if known:
+        return OTHER
+    apart = _apart(a, b)
+    if apart == 1 and min(len(a), len(b)) >= 4:  # noqa: PLR2004
+        return NEAR - less
+    return OTHER if apart > max(1, 0.3 * max(len(a), len(b))) else 0.0
+
+
+class Part:
+    """A part of the score, as the pages read so far have shown it."""
+
+    def __init__(self, grand: bool):
+        self.grand = grand
+        self.names: dict[tuple[Said, bool], tuple[str, float]] = {}  # with whether it was in the first system of the score
+        self.clefs: set[tuple[str, ...]] = set()
+        self.small: bool | None = None
+        self.clef: list[EncodedSymbol] = []  # to begin a system where it is hidden with
+        self.time: tuple[str, str] | None = None  # in force at the end of the page before
+
+    def written(self, long: bool | None = None) -> tuple[str, float]:
+        """Its name as it is printed, and how sure that is."""
+        texts = [(sure, len(text), text) for (_, first), (text, sure) in self.names.items() if long is None or first == long]
+        sure, _, text = max(texts, default=(0.0, 0, ""))
+        return text, sure
+
+
+class Cast:
+    """The parts of a score, in their order, and those which each page read so far has."""
+
+    def __init__(self, goes_on: bool = False, several: bool = False) -> None:
+        self.goes_on = goes_on  # from another conversion, of the pages before
+        self.several = several or goes_on  # whether there are other pages
+        self.parts: list[Part] = []
+        self.pages: list[list[Part]] = []
+        self.first: list[int] = []  # the parts of the first system of the score
+
+    def times(self, given: list[tuple[str, str] | None] | None = None) -> list[tuple[str, str] | None] | None:
+        """The time signature each part of the last page goes on in. given: those of the parts in their order, on the first."""
+        if len(self.pages) <= 1:
+            return given
+        known = {part.time for part in self.parts if part.time}
+        return [part.time or (next(iter(known)) if len(known) == 1 else None) for part in self.pages[-1]]
+
+    def needs_names(self, sizes: list[int]) -> bool:
+        """Whether the names beside the staffs of a page may say something. sizes: how many staffs each of its systems has."""
+        return max([len(self.parts), *sizes]) > 1 and (self.several or len(set(sizes)) > 1)
+
+    def ends_in(self, times: list[tuple[str, str] | None]) -> None:
+        for part, time in zip(self.pages[-1], times, strict=False):
+            part.time = time or part.time
+
+
+class _Shown:
+    """A staff of a system, with what tells which part it is."""
+
+    def __init__(self, staff: Staff, clef: list[EncodedSymbol], beside: tuple[str, float], small: bool = False):
+        self.grand, self.clef, self.small = staff.is_grandstaff, clef, small
+        self.clefs = tuple(s.rhythm for s in clef if s.rhythm != "chord")
+        self.text, self.sure = beside
+        self.said = said(self.text) if self.sure >= SURE else None
+
+
+def text_beside(staff: Staff, boxes: list) -> tuple[str, float]:
+    """The text to the left of a staff, at its height (the lines of text of the page which are beside a staff)."""
+    unit, first, last = float(staff.average_unit_size), staff.grid[0].y[0], staff.grid[0].y[-1]
+    if staff.is_grandstaff:
+        unit = float(staff.grid[0].y[4] - staff.grid[0].y[0]) / 4
+    own = [
+        box
+        for box in boxes
+        if getattr(box, "beside", False) and box.right <= staff.min_x + 2 * unit
+        and first - unit < (box.top + box.bottom) / 2 < last + unit and re.search(r"[^\W\d_]", box.text)
+    ]
+    if not own:
+        return "", 0.0
+    own = [box for box in own if getattr(box, "sure", 0.0) >= SURE] or own  # (not the ends of a brace, taken for a letter)
+    own.sort(key=lambda box: (round((box.top + box.bottom) / 2 / (1.2 * unit)), box.left))
+    return " ".join(box.text.strip() for box in own), float(min(getattr(box, "sure", 0.0) for box in own))
+
+
+def _fits(staff: _Shown, part: Part) -> float:
+    score = 1.0 if staff.grand == part.grand else HANDS
+    if staff.small != (part.small or False):
+        score += SIZE
+    if staff.said and part.names:
+        later = [alike(staff.said, name, False) for name, long in part.names if not long]
+        first = [alike(staff.said, name, True) for name, long in part.names if long]
+        # (a name as it was printed before says more than the long one)
+        score += max(later) if later and max(later) != 0 else max([*later, *first])
+    if staff.clefs and part.clefs and staff.grand == part.grand:
+        score += CLEF if staff.clefs in part.clefs else OTHER_CLEF
+    return score
+
+
+def _align(system: list[_Shown], parts: list[Part]) -> list[int | None]:
+    """The part of each staff, in their order; None for a part which was not there before. Among equals, the upper ones."""
+    n, m = len(system), len(parts)
+    fits = [[_fits(staff, part) for part in parts] for staff in system]
+    best = np.zeros((n + 1, m + 1))
+    for i in range(n - 1, -1, -1):
+        best[i, m] = NEW + best[i + 1, m]
+        for j in range(m - 1, -1, -1):
+            best[i, j] = max(best[i, j + 1], best[i + 1, j] + NEW, best[i + 1, j + 1] + fits[i][j])
+    result: list[int | None] = []
+    i = j = 0
+    while i < n:
+        if j < m and best[i, j] == best[i + 1, j + 1] + fits[i][j]:
+            result.append(j)
+            i, j = i + 1, j + 1
+        elif j < m and best[i, j] == best[i, j + 1]:
+            j += 1
+        else:
+            result.append(None)
+            i += 1
+    return result
+
+
+def _before(new: _Shown, part: Part) -> bool:
+    """Whether a new part goes over one which was not beside it: "Vln. 1" over "Vln. 2", and a higher clef over a lower."""
+    if new.said and part.names:
+        for name, _ in part.names:
+            if name[0] == new.said[0] and name[1] and new.said[1]:
+                return new.said[1] < name[1]
+    order = {"clef_G": 0, "clef_C": 1, "clef_F": 2}
+    mine, its = ([order.get(clef[:6], 1) for clef in clefs] for clefs in (new.clefs, next(iter(part.clefs), ())))
+    return bool(mine and its and mine[0] < its[0])
+
+
+def _learn(part: Part, staff: _Shown, long: bool) -> None:
+    part.small = staff.small if part.small is None else part.small
+    if staff.said:
+        key = (staff.said, long)
+        if staff.sure > part.names.get(key, ("", 0.0))[1]:
+            part.names[key] = (" ".join(staff.text.split()), staff.sure)
+    if staff.clefs:
+        part.clefs.add(staff.clefs)
+        part.clef = part.clef or [EncodedSymbol(s.rhythm, s.pitch, s.lift, s.articulation, s.slur, s.position) for s in staff.clef]
+
+
+def _cast_system(system: list[_Shown], cast: Cast, long: bool) -> list[Part]:
+    """The parts of a system, the new ones put in the cast."""
+    places = _align(system, cast.parts)
+    parts, result, at = cast.parts, [], 0
+    known = list(parts)
+    for i, (staff, place) in enumerate(zip(system, places, strict=True)):
+        if place is not None:
+            part = known[place]
+            at = next(k for k, one in enumerate(parts) if one is part) + 1
+        else:
+            until = next((known[p] for p in places[i + 1 :] if p is not None), None)
+            while at < len(parts) and parts[at] is not until and not _before(staff, parts[at]):
+                at += 1
+            part = Part(staff.grand)
+            parts.insert(at, part)
+            at += 1
+        _learn(part, staff, long)
+        result.append(part)
+    return result
+
+
+def _trust(systems: list[list[_Shown]], cast: Cast, first: bool) -> None:
+    """Leaves out what is beside a staff and is no name of a part, as the number or the title of an exercise."""
+    count = Counter(said for row in systems for said in {staff.said for staff in row if staff.said})
+    names = {one for part in cast.parts for one in part.names}
+    names |= {(staff.said, True) for staff in systems[0] if first and staff.said}
+    for i, row in enumerate(systems):
+        letters = {staff.said for staff in row if staff.said and len(staff.said[0]) == 1}
+        for staff in row:
+            if not staff.said:
+                continue
+            if len(staff.said[0]) == 1:
+                known = len(letters) > 1 or any(alike(staff.said, *name) > 0 for name in names)
+            else:
+                known = count[staff.said] > 1 or staff.said[0] in _players() or (first and i == 0)
+                known = known or any(alike(staff.said, *name) > 0 for name in names)
+            if not known:
+                staff.said = None
+
+
+def cast_page(
+    staffs: list[MultiStaff], leading_clefs: Callable[[Staff], list[EncodedSymbol]], beside: Callable[[], list], cast: Cast
+) -> list[tuple[int, ...]]:
+    """
+    The parts which the staffs of each system are, as places among the parts of the page: those of the cast which it shows.
+    The systems with the most staffs go first, as they say the most about the parts.
+    """
+    if len(cast.parts) < 2 and all(len(row.staffs) == 1 for row in staffs):  # noqa: PLR2004  (one part alone)
+        cast.parts = cast.parts or [Part(staffs[0].staffs[0].is_grandstaff)]
+        _learn(cast.parts[0], _Shown(staffs[0].staffs[0], leading_clefs(staffs[0].staffs[0]), ("", 0.0)), False)
+        cast.first = [0]
+        cast.pages.append(list(cast.parts))
+        return [(0,)] * len(staffs)
+    clefs = [[leading_clefs(staff) for staff in row.staffs] for row in staffs]
+    boxes = beside()  # (after the staffs are read, as it waits for the texts, which are read along with them)
+    tall = {id(staff): float(staff.grid[0].y[4] - staff.grid[0].y[0]) for row in staffs for staff in row.staffs}
+    usually = float(np.median(list(tall.values())))
+    systems = [
+        [
+            _Shown(staff, its, text_beside(staff, boxes), tall[id(staff)] < SMALL * usually)
+            for staff, its in zip(row.staffs, own, strict=True)
+        ]
+        for row, own in zip(staffs, clefs, strict=True)
+    ]
+    first = not cast.pages and not cast.goes_on  # (the first system has the names in full)
+    _trust(systems, cast, first)
+    order = sorted(range(len(systems)), key=lambda i: (-len(systems[i]), i))
+    of: dict[int, list[Part]] = {}
+    for i in order:
+        of[i] = _cast_system(systems[i], cast, first and i == 0)
+    shown = [part for part in cast.parts if any(part is one for row in of.values() for one in row)]
+    cast.pages.append(shown)
+    if first:
+        cast.first = [next(k for k, part in enumerate(shown) if part is one) for one in of[0]]
+    result = [tuple(next(k for k, part in enumerate(shown) if part is one) for one in of[i]) for i in range(len(systems))]
+    if any(len(slots) < len(cast.parts) for slots in result):
+        eprint("The parts of the score:", [part.written() for part in cast.parts], "and of the systems of this page:",
+               [tuple(next(k for k, part in enumerate(cast.parts) if part is one) for one in of[i]) for i in range(len(systems))])
+    return result
+
+
+def usual(shown: list[list[EncodedSymbol]]) -> list[EncodedSymbol]:
+    """The staff of a system whose bar lines most of the others have too, for the rests of those which are hidden."""
+    bars = [sum("barline" in s.rhythm or "repeat" in s.rhythm for s in symbols) for symbols in shown]
+    return shown[bars.index(max(bars, key=lambda count: (bars.count(count), -bars.index(count))))]
+
+
+def close_slurs(root: ET.Element) -> bool:
+    """
+    Drops the slurs which would go on to an end that is not theirs, and says if there were any. One over a measure of
+    rest: when it goes on to the next system, and the part is hidden there, it would go over all of its rests to its next
+    note (and the end of one which began before them). And one whose end was not read, as when a tie is taken for a slur:
+    it would go to the end of the next, 22 measures later in a concerto. An end is the one of the last that began. Two
+    that begin in one measure stay, as nothing tells which is wrong, and the last of a part, which can end in the next
+    pages of a long PDF.
+    """
+    dropped = False
+    for part in root.findall("part"):
+        begun: dict[str, list[tuple[int, ET.Element, ET.Element]]] = {}
+        drop: list[tuple[int, ET.Element, ET.Element]] = []
+        lost: list[tuple[int, ET.Element, ET.Element]] = []
+        latest: dict[str, ET.Element] = {}
+        followed: dict[int, int] = {}  # where the next begins, by the id of a slur
+        rested: set[str] = set()  # the numbers of the slurs which none has begun with since the rests
+        for at, measure in enumerate(part.findall("measure")):
+            notes = measure.findall("note")
+            silent = bool(notes) and all(note.find("rest[@measure='yes']") is not None for note in notes)
+            for open_ones in begun.values():
+                while open_ones and (silent or at - open_ones[0][0] > LONGEST_SLUR):
+                    lost.append(open_ones.pop(0))
+                    if silent:
+                        drop.append(lost.pop())
+            if silent:
+                rested = {"1", "2"}
+            for note in notes:
+                for notations in note.findall("notations"):
+                    for slur in sorted(notations.findall("slur"), key=lambda one: one.get("type") == "start"):
+                        number = slur.get("number", "1")
+                        if slur.get("type") == "start":
+                            if number in latest:
+                                followed[id(latest[number])] = at
+                            latest[number] = slur
+                            begun.setdefault(number, []).append((at, notations, slur))
+                            rested.discard(number)
+                        elif begun.get(number):
+                            begun[number].pop()
+                        elif number in rested:
+                            drop.append((at, notations, slur))
+        lost.extend(one for open_ones in begun.values() for one in open_ones)
+        drop.extend(one for one in lost if followed.get(id(one[2]), -1) > one[0])
+        dropped = dropped or bool(drop)
+        for _, notations, slur in drop:
+            notations.remove(slur)
+        for note in part.iter("note") if drop else ():
+            for notations in note.findall("notations"):
+                if not len(notations):
+                    note.remove(notations)
+    return dropped
+
+
+def names_of(cast: Cast, names: tuple | list) -> list[tuple[str, str]]:
+    """The names of the parts of the first page. names: those read beside its first system, when that has the most staffs."""
+    from homr.title_detection import _part_name  # noqa: PLC0415
+
+    page = cast.pages[0]
+    result = [("", "")] * len(page)
+    if len(names) == len(cast.first):
+        for k, name in zip(cast.first, names, strict=True):
+            result[k] = name
+    for k, part in enumerate(page):
+        if not result[k][0] and (k not in cast.first or (not names and len(cast.first) < len(page))):
+            result[k] = (_part_name(*part.written(True)) or _part_name(*part.written()), "")
+    return result
+
+
+def _length(measure: ET.Element, divisions: int) -> Fraction:
+    at = end = 0
+    for item in measure:
+        long = int(item.findtext("duration") or 0)
+        if item.tag == "backup":
+            at -= long
+        elif item.tag == "forward" or (item.tag == "note" and item.find("chord") is None):
+            at += long
+        end = max(end, at)
+    return Fraction(end, divisions)
+
+
+def _silent(page: list[ET.Element], part: Part) -> ET.Element:
+    """A part with a rest in each measure of a page which does not show it, along the parts of the page."""
+    like = max(page, key=lambda one: len(one.findall("measure")))
+    lengths: list[Fraction] = []
+    for one in page:
+        divisions = 1
+        for i, measure in enumerate(one.findall("measure")):
+            divisions = int(measure.findtext("attributes/divisions") or divisions)
+            long = _length(measure, divisions)
+            lengths[i:] = [max(long, lengths[i]), *lengths[i + 1 :]] if i < len(lengths) else [long]
+    lengths = [long or Fraction(4) for long in lengths]
+    divisions = math.lcm(*(long.denominator for long in lengths))
+    result = ET.Element("part")
+    for number, (measure, long) in enumerate(zip(like.findall("measure"), lengths, strict=False)):
+        new = ET.SubElement(result, "measure", measure.attrib)
+        attributes = None
+        if number == 0:
+            attributes = ET.Element("attributes")
+            ET.SubElement(attributes, "divisions").text = str(divisions)
+        rested = False
+
+        def rest(into: ET.Element = new, long: Fraction = long) -> None:
+            for staff in (1, 2) if part.grand else (1,):
+                if staff == 2:  # noqa: PLR2004
+                    ET.SubElement(ET.SubElement(into, "backup"), "duration").text = str(int(long * divisions))
+                note = ET.SubElement(into, "note")
+                ET.SubElement(note, "rest", measure="yes")
+                ET.SubElement(note, "duration").text = str(int(long * divisions))
+                ET.SubElement(note, "voice").text = str(4 * staff - 3)
+                if part.grand:
+                    ET.SubElement(note, "staff").text = str(staff)
+
+        for item in measure:
+            if item.tag is ET.Comment and str(item.text).strip().startswith("img"):
+                new.append(copy.deepcopy(item))
+            elif item.tag == "print" or (item.tag == "barline" and item.get("location") == "left"):
+                new.append(copy.deepcopy(item))
+            elif item.tag == "attributes":
+                signs = [copy.deepcopy(sign) for sign in item if sign.tag in ("key", "time")]
+                if rested and signs:
+                    ET.SubElement(new, "attributes").extend(signs)
+                elif not rested:
+                    attributes = ET.Element("attributes") if attributes is None and signs else attributes
+                    if attributes is not None:
+                        attributes.extend(signs)
+            elif item.tag in ("note", "backup", "forward") and not rested:
+                rested = True
+                if attributes is not None:
+                    new.append(attributes)
+                if number == 0:
+                    if part.grand:
+                        ET.SubElement(attributes, "staves").text = "2"
+                    for k, clef in enumerate([c for c in part.clef if c.rhythm.startswith("clef")]):
+                        _clef(attributes, clef.rhythm, k + 1 if part.grand else 0)
+                rest()
+            elif item.tag == "barline":
+                new.append(copy.deepcopy(item))
+        if not rested:
+            rest()
+    return result
+
+
+def _clef(attributes: ET.Element, rhythm: str, staff: int) -> None:
+    clef = ET.SubElement(attributes, "clef", **({"number": str(staff)} if staff else {}))
+    ET.SubElement(clef, "sign").text = rhythm.split("_")[1][0]
+    ET.SubElement(clef, "line").text = rhythm.split("_")[1][1]
+    if octaves_of_clef(rhythm):
+        ET.SubElement(clef, "clef-octave-change").text = str(octaves_of_clef(rhythm))
+
+
+def with_every_part(paths: list[str], cast: Cast, told: bool) -> None:
+    """
+    Each page's file with all the parts of the score, in the same order: homr joins the pages by the order of their parts
+    alone. told: say what is printed beside each part too, for the app, which joins the pieces of a long PDF.
+    """
+    from homr.music_xml_generator import build_part_list, name_parts  # noqa: PLC0415
+    from homr.relieur import parse_with_comments  # noqa: PLC0415
+    from homr.title_detection import _part_name  # noqa: PLC0415
+
+    if len(cast.pages) != len(paths):
+        return
+    for number, (path, page) in enumerate(zip(paths, cast.pages, strict=True)):
+        every = len(page) == len(cast.parts)
+        if every and not (told and number == 0 and len(cast.parts) > 1):
+            continue
+        tree = parse_with_comments(path)
+        root = tree.getroot()
+        old = root.findall("part")
+        if len(old) != len(page):
+            continue
+        listed, about = root.find("part-list"), root.findall("part-list/score-part")
+        fresh = build_part_list([part.grand for part in cast.parts])
+        names = [_part_name(*part.written(True)) or _part_name(*part.written()) for part in cast.parts]
+        name_parts(fresh, [("" if any(part is one for one in page) else name, "") for part, name in zip(cast.parts, names, strict=True)])
+        if not every:
+            for one in [*old, *about]:
+                (root if one.tag == "part" else listed).remove(one)
+        for k, (part, new) in enumerate(zip(cast.parts, fresh.findall("score-part"), strict=True)):
+            at = next((i for i, one in enumerate(page) if one is part), None)
+            if not every:
+                body = _silent(old, part) if at is None else old[at]
+                if at is not None:
+                    new = _renumbered(about[at], f"P{k + 1}", k + 1)  # noqa: PLW2901
+                body.set("id", f"P{k + 1}")
+                listed.append(new)
+                root.append(body)
+            else:
+                new = about[k]  # noqa: PLW2901
+            texts = sorted({text for (_, long), (text, _) in part.names.items() if not long})
+            if told and number == 0 and len(cast.parts) > 1 and texts:
+                new.insert(0, ET.Comment(" beside: " + " | ".join(re.sub(r"[-|<>&]+", " ", text) for text in texts) + " "))
+        tree.write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def _renumbered(about: ET.Element, name: str, channel: int) -> ET.Element:
+    about.set("id", name)
+    for one in about.iter():
+        if one.tag in ("score-instrument", "midi-instrument"):
+            one.set("id", name + "-I1")
+        elif one.tag == "midi-channel":
+            one.text = str(channel)
+    return about
+'''
+
+MARK_L32B = '# Melodraft L32b'
+
+STAFF_PARSING_L32B = [
+    ('import math\n', 'import math\nimport re  # Melodraft L32b\n'),
+    ('from homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\n',
+     'from homr.hidden_staffs import Cast, cast_page, usual  # Melodraft L32b\n'
+     'from homr.long_rests import count_long_rests, long_rest, with_thick_bars  # Melodraft L44b\n'),
+    ("""    read_texts: Callable[[], tuple[list, str]] | None = None,  # Melodraft L35b
+) -> list[list[EncodedSymbol]]:
+""", """    read_texts: Callable[[], tuple[list, str]] | None = None,  # Melodraft L35b
+    cast: Cast | None = None,  # Melodraft L32b: the parts of the pages before
+) -> list[list[EncodedSymbol]]:
+"""),
+    ("""    if len({len(staff.staffs) for staff in staffs}) > 1:
+        # The voices are read across systems, a system with fewer staffs hides some
+        assigned = _assign_parts(staffs)
+        if assigned is None:
+            eprint("The layout changes on the page, reading every staff on its own")
+            staffs = [single for staff in staffs for single in staff.break_apart()]
+            parts = [(0,)] * len(staffs)
+        else:
+            eprint("Staffs are hidden in some systems, parts of the systems:", assigned)
+            parts = assigned
+    # For simplicity we call every staff in a multi staff a voice,
+    # even if it's part of a grand staff.
+    number_of_voices = max(len(staff.staffs) for staff in staffs)
+    layout = next(_layout(row) for row in staffs if len(row.staffs) == number_of_voices)
+""", """    lines: list[tuple[list, str]] = []  # Melodraft L32b: the lines of text of the page, once they are read
+
+    def texts_beside() -> list:
+        if read_texts is not None:
+            try:
+                lines.append(read_texts())
+            except Exception as e:  # noqa: BLE001
+                eprint("The names beside the staffs could not be read:", repr(e))
+        return lines[0][0] if lines else []
+
+    cast = cast or Cast()
+    parts = cast_page(staffs, lambda staff: _leading_signs(read(staff), ("clef",)), texts_beside, cast)
+    inherited_times = cast.times(inherited_times)
+    # For simplicity we call every staff in a multi staff a voice,
+    # even if it's part of a grand staff.
+    layout = [part.grand for part in cast.pages[-1]]
+    number_of_voices = len(layout)
+"""),
+    ("""            boxes, known = read_texts()
+""", """            boxes, known = lines[0] if lines else read_texts()  # Melodraft L32b
+            boxes = [box for box in boxes if not getattr(box, "beside", False)]
+"""),
+    ("""                symbols = _measure_rests_like(shown[0], layout[voice], clefs)
+""", """                symbols = _measure_rests_like(usual(shown), layout[voice], clefs)  # Melodraft L32b
+"""),
+    ("""            for i, position in enumerate(positions):
+                if i > 0:
+                    result.append(EncodedSymbol("chord"))
+                result.append(EncodedSymbol("measureRest", position=position))
+            in_measure = True
+""", """            many = re.fullmatch(r"rest_(\\d+)m", symbol.rhythm)  # Melodraft L32b
+            result.extend(long_rest(int(many[1]) if many else 1, is_grandstaff))
+            in_measure = True
+"""),
+    ("""    positions = ["upper", "lower"] if is_grandstaff else ["upper"]
+    result: list[EncodedSymbol] = list(clefs or [])
+""", """    result: list[EncodedSymbol] = list(clefs or [])
+"""),
+]
+
+PRINTED_TEXTS_L32B = [
+    ("""    if not lines:
+        return []
+    read = reader.recognize_txt(reader.crop_text_regions(image, np.stack([corners for _, corners in lines])))
+    for (one, _), text, sure in zip(lines, read.txts or (), read.scores or (), strict=False):
+        one.text, one.sure = text, float(sure)  # type: ignore[attr-defined]
+    return [one for one, _ in lines if one.text.strip()]
+""", """    return _read(lines, image, reader) + (read_names(image, reader, staffs) if names else [])  # Melodraft L32b
+"""),
+    ("""def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff]) -> list[TextBox]:
+""", """def _is_beside(box: TextBox, staffs: list[Staff]) -> bool:  # Melodraft L32b
+    \"\"\"Whether it is to the left of a staff, at its height: the name of a part.\"\"\"
+    y = float(box.top + box.bottom) / 2
+    for staff in staffs:
+        rows = staff.grid[0].y
+        unit = float(rows[4] - rows[0]) / 4
+        if box.right <= staff.min_x + 2 * unit and rows[0] - unit < y < rows[-1] + unit:
+            return True
+    return False
+
+
+def read_names(image: NDArray, reader: RapidOCR, staffs: list[Staff]) -> list[TextBox]:  # Melodraft L32b
+    \"\"\"The lines of text to the left of the staffs. On the whole page some of them are not found; on a strip of their own,
+    without the music past the beginning of each staff (in a photo they begin one further than the other), they are.\"\"\"
+    staffs = sorted(staffs, key=lambda staff: float(staff.grid[0].y[0]))
+    edges = [float(staff.min_x) for staff in staffs]
+    if not edges or max(edges) < 2 * float(np.median([staff.average_unit_size for staff in staffs])):
+        return []
+    strip = image[:, : int(max(edges))].copy()
+    rows = [float(staff.grid[0].y[0] + staff.grid[0].y[-1]) / 2 for staff in staffs]
+    past = np.arange(strip.shape[1])[None, :] > np.interp(np.arange(len(strip)), rows, edges)[:, None]
+    paper = np.median(strip.reshape(-1, strip.shape[2]), axis=0)
+    strip[past] = paper
+    # (a strip narrower than the least the reader takes would be made larger)
+    room = max(0, title_detection.OCR_PARAMS["Det.limit_side_len"] - strip.shape[1])
+    strip = cv2.copyMakeBorder(strip, 0, 0, 0, room, cv2.BORDER_CONSTANT, value=[float(v) for v in paper])
+    try:
+        found = reader(strip, use_cls=False, use_rec=False).boxes
+    finally:
+        reader.update_params(use_det=True, use_cls=True, use_rec=True)
+    lines = []
+    for corners in [] if found is None else np.asarray(found, dtype=np.float32):
+        one = TextBox("", corners)
+        one.beside = True  # type: ignore[attr-defined]
+        if _is_beside(one, staffs):
+            lines.append((one, corners))
+    return _read(lines, strip, reader)
+
+
+def _read(lines: list, image: NDArray, reader: RapidOCR) -> list[TextBox]:  # Melodraft L32b
+    if not lines:
+        return []
+    read = reader.recognize_txt(reader.crop_text_regions(image, np.stack([corners for _, corners in lines])))
+    for (one, _), text, sure in zip(lines, read.txts or (), read.scores or (), strict=False):
+        one.text, one.sure = text, float(sure)  # type: ignore[attr-defined]
+    return [one for one, _ in lines if one.text.strip()]
+
+
+def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff], names: bool = False) -> list[TextBox]:
+"""),
+    ("""def read_in_background(image: NDArray, staffs: list[Staff]) -> Future:
+""", """def read_in_background(image: NDArray, staffs: list[Staff], names: bool = False) -> Future:
+"""),
+    ("title_detection._reader, staffs)  # noqa: PLR2004", "title_detection._reader, staffs, names)  # noqa: PLR2004"),
+]
+
+SYSTEM_REPAIR_L32B = [
+    ("""def _flatten_staffs(""", """_apart: set[tuple[int, int]] = set()  # Melodraft L32b: the last staff of a system and the first of the next (by id), with no line
+
+
+def _flatten_staffs("""),
+    ("""        group = _flatten_staffs(staffs[start:end])
+""", """        if end > start + 1 and (id(staffs[end - 2].staffs[-1]), id(staffs[end - 1].staffs[0])) in _apart:  # Melodraft L32b
+            return None
+        group = _flatten_staffs(staffs[start:end])
+"""),
+    ("""def repair_systems(debug: Debug, staffs: list[MultiStaff]) -> list[MultiStaff]:
+    \"\"\"Repairs the grouping of staffs into systems, see _ensure_same_number_of_staffs.\"\"\"
+""", """def repair_systems(
+    debug: Debug, staffs: list[MultiStaff], apart: set[tuple[int, int]] | None = None
+) -> list[MultiStaff]:
+    \"\"\"Repairs the grouping of staffs into systems, see _ensure_same_number_of_staffs.\"\"\"
+    _apart.clear()  # Melodraft L32b
+    _apart.update(apart or ())
+"""),
+]
+
+MAIN_L32B = [
+    ("""def group_staffs(predictions: InputPredictions, staffs: list[Staff]) -> list[MultiStaff]:
+""", """def group_staffs(  # Melodraft L32b: doubts
+    predictions: InputPredictions, staffs: list[Staff], doubts: list[float] | None = None
+) -> list[MultiStaff]:
+"""),
+    ("""    # Melodraft L23o6: one pair taken for a system, with doubt, on a page of staffs which all stand alone
+""", """    if doubts is not None:  # Melodraft L32b
+        doubts.extend(
+            float(staffs[i].grid[0].y[-1] + staffs[j].grid[0].y[0]) / 2
+            for (i, j), p in zip(pairs, probabilities, strict=True) if p[staff_relations.SEPARATE] < 0.99  # noqa: PLR2004
+        )
+    # Melodraft L23o6: one pair taken for a system, with doubt, on a page of staffs which all stand alone
+"""),
+    ('from homr.relieur import mark_page, process_concat  # Melodraft L23n\n',
+     'from homr.relieur import mark_page, parse_with_comments, process_concat  # Melodraft L23n\n'),
+    ('from homr.printed_texts import read_in_background  # Melodraft L35b\n',
+     'from homr.hidden_staffs import Cast, close_slurs, names_of, with_every_part  # Melodraft L32b\n'
+     'from homr.printed_texts import read_in_background  # Melodraft L35b\n'),
+    ("""    inherited_times: list[TimeSignature | None] | None = None,
+) -> str:
+    eprint("Processing " + image_path)
+""", """    inherited_times: list[TimeSignature | None] | None = None,
+    cast: Cast | None = None,  # Melodraft L32b
+) -> str:
+    cast = cast or Cast()
+    eprint("Processing " + image_path)
+"""),
+    ("read_in_background(image, [staff for row in multi_staffs for staff in row.staffs])  # Melodraft L35b",
+     "read_in_background(  # Melodraft L35b\n"
+     "            image, [staff for row in multi_staffs for staff in row.staffs],\n"
+     "            names=cast.needs_names([len(row.staffs) for row in multi_staffs]),  # Melodraft L32b\n"
+     "        )"),
+    ("""            read_texts=read_texts if words is not None else None,  # Melodraft L35b
+""", """            read_texts=read_texts if words is not None else None,  # Melodraft L35b
+            cast=cast,  # Melodraft L32b
+"""),
+    ("""        eprint("Found title:", title)
+""", """        eprint("Found title:", title)
+        inherited_times = cast.times(inherited_times)  # Melodraft L32b
+        if len(cast.pages) == 1 and hasattr(title, "names"):
+            title.names = names_of(cast, title.names)
+"""),
+    ("""    multi_staffs = join_piano_hands(  # Melodraft L44
+        repair_systems(debug, group_staffs(single.predictions, staffs)),  # Melodraft L23x: before the title
+""", """    doubts: list[float] = []  # Melodraft L32b
+    systems = group_staffs(single.predictions, staffs, doubts)
+    apart = without_a_line(systems, cv2.cvtColor(single.predictions.original, cv2.COLOR_BGR2GRAY), doubts)
+    multi_staffs = join_piano_hands(  # Melodraft L44
+        repair_systems(debug, systems, apart),  # Melodraft L23x: before the title
+"""),
+    ("""    times = times_before()  # Melodraft L43c
+""", """    times = times_before()  # Melodraft L43c
+    cast = Cast(goes_on=times is not None, several=len(images) > 1)  # Melodraft L32b
+"""),
+    ("process_image(image_file, config, xml_generator_args, times)\n            xml_paths",
+     "process_image(image_file, config, xml_generator_args, times, cast)\n            xml_paths"),
+    ("""            times = last_time_signatures(ET.parse(xml_path).getroot())  # noqa: S314
+""", """            times = last_time_signatures(ET.parse(xml_path).getroot())  # noqa: S314
+            cast.ends_in(times)  # Melodraft L32b
+"""),
+    ("""    output_path = replace_extension(images[0], ".musicxml")
+""", """    with_every_part(xml_paths, cast, told=len(xml_paths) > 1 or cast.goes_on)  # Melodraft L32b
+    output_path = replace_extension(images[0], ".musicxml")
+"""),
+    ("""        eprint(f"Saved the generated musicxml at {output_path}")
+""", """        eprint(f"Saved the generated musicxml at {output_path}")
+    tree = parse_with_comments(output_path)  # Melodraft L32b
+    if close_slurs(tree.getroot()):
+        tree.write(output_path, encoding="UTF-8", xml_declaration=True)
+"""),
+]
+
+# L50: what a score of several movements says besides its notes (docs/LEVE-REGISTRO.md, L50): the tempo of each movement, how
+# loud with words ("sempre p"), the subtitle, a composer as "Surname, Name", the names with "Solo", a rest that fills the
+# measure in any meter, a slur whose beginning was not read, a note read without its pitch; no number of a measure that
+# the clef cuts is the number of an exercise; the staffs which the page hides are hidden, as large as they are there, and
+# each page begins a line.
+MOVEMENTS = r'''# Melodraft L50: a score of several movements (docs/LEVE-REGISTRO.md, L50)
+"""What a score of several movements says besides its notes: the tempos after the first, how loud with words, and its slurs."""
+
+import re
+import unicodedata
+import xml.etree.ElementTree as ET
+
+from homr.music_xml import model as m
+
+LOUD = {"p", "pp", "ppp", "f", "ff", "fff", "mf", "mp", "sf", "sfz", "fp", "fz", "sfp", "rfz", "sffz"}
+# The words that say how loud together with one of those: "sempre p" is one mark, and "cresc. f" is two
+WITH_LOUD = {"sempre", "subito", "sub", "piu", "meno", "molto", "poco", "un", "quasi", "ma"}
+
+
+def _plain(word: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", word.lower()) if c.isalnum())
+
+
+def how_loud(text: str) -> str:
+    """The "p" of "sempre p", or "" when the line is not only that."""
+    *words, last = [_plain(word) for word in text.split()] or [""]
+    return last if last in LOUD and words and all(word in WITH_LOUD for word in words) else ""
+
+
+def mend_slurs(part: m.Part) -> None:
+    """A slur whose end was read and its beginning was not begins at the note before, when that is how the ones around it are:
+    two notes as long as these, at most four measures away (a line of music)."""
+    before: dict[tuple[int, int], list[m.Note]] = {}
+    begun: dict[int, dict[int, list[m.Note]]] = {}  # of each staff, the voices with a slur that did not end yet, and its first note
+    pairs, alone = [], []
+    for number, measure in enumerate(part.measures):
+        for event in sorted(measure.chords(), key=lambda chord: chord[0].start):
+            first = event[0]
+            if first.is_rest:
+                before.pop((first.staff, first.voice), None)
+                continue
+            last, here = before.get((first.staff, first.voice)), begun.setdefault(first.staff, {})
+            stop = next((slur for note in event for slur in note.slurs if slur.type == "stop"), None)
+            if stop is not None and last is not None:
+                said = number, first.staff, last[0].duration, first.duration
+                if here.get(first.voice) is last:
+                    pairs.append(said)
+                elif not here and not any(note.slurs for note in last):
+                    alone.append((said, last[0], stop.number))
+            if stop is not None:
+                here.pop(first.voice if first.voice in here else next(iter(here), None), None)  # (the end may be read in the other voice)
+            if any(slur.type == "start" for note in event for slur in note.slurs):
+                here[first.voice] = event
+            before[first.staff, first.voice] = event
+    for (number, *kind), note, slur in alone:
+        if any(kind == its and abs(number - at) <= 4 for at, *its in pairs):
+            note.slurs.append(m.Slur("start", slur))
+
+
+def tie_pages(root: ET.Element) -> bool:
+    """A tie from the last note of a page to the first of the next is still two ends of a slur: each page is put together
+    by itself."""
+    tied = False
+    for part in root.findall("part"):
+        last: dict[tuple[str, str], list[ET.Element]] = {}
+        for measure in part.findall("measure"):
+            chords: dict[tuple[str, str], list[list[ET.Element]]] = {}
+            for note in measure.findall("note"):
+                of = chords.setdefault((note.findtext("staff") or "1", note.findtext("voice") or "1"), [])
+                of[-1].append(note) if of and note.find("chord") is not None else of.append([note])
+            for key, of in chords.items():
+                for note in last.get(key, ()):
+                    begin = note.find("notations/slur[@type='start']")
+                    held = next((one for one in of[0] if _sounds(one) and _sounds(one) == _sounds(note)), None)
+                    end = None if held is None else held.find("notations/slur[@type='stop']")
+                    if begin is not None and end is not None:
+                        _tie(note, begin, "start")
+                        _tie(held, end, "stop")
+                        tied = True
+            last = {key: of[-1] for key, of in chords.items()}
+    return tied
+
+
+def _sounds(note: ET.Element) -> tuple | None:
+    pitch = note.find("pitch")
+    return None if pitch is None else tuple(pitch.findtext(tag) or "0" for tag in ("step", "alter", "octave"))
+
+
+def _tie(note: ET.Element, slur: ET.Element, end: str) -> None:
+    notations = note.find("notations")
+    notations.remove(slur)
+    notations.insert(0, ET.Element("tied", type=end))
+    after = next((i for i, one in enumerate(note) if one.tag == "duration"), 0)
+    note.insert(after + 1, ET.Element("tie", type=end))
+
+
+def same_barlines(root: ET.Element) -> bool:
+    """A double or a final barline is of all the staffs: what most parts have there, as one staff alone may be read as another."""
+    rows = list(zip(*(part.findall("measure") for part in root.findall("part")), strict=False))
+    changed = False
+    for row in rows if len(root.findall("part")) > 1 else []:
+        ends = [next((one for one in measure.findall("barline") if one.get("location", "right") == "right"), None) for measure in row]
+        if any(one.tag != "bar-style" for end in ends if end is not None for one in end):
+            continue  # (a repeat, or a fermata over it)
+        styles = ["" if end is None else end.findtext("bar-style") or "" for end in ends]
+        if len(set(styles)) == 1:
+            continue
+        style = max(sorted(set(styles)), key=lambda one: (styles.count(one), "heavy" in one, one))
+        for measure, end in zip(row, ends, strict=True):
+            if end is not None:
+                measure.remove(end)
+            if style:
+                measure.append(ET.Element("barline", location="right"))
+                ET.SubElement(measure[-1], "bar-style").text = style
+        changed = True
+    return changed
+
+
+def break_at_pages(root: ET.Element) -> bool:
+    """The first line of a page begins a line of the score too, as its others do: homr says it only inside a page."""
+    done = False
+    for part in root.findall("part"):
+        for measure in part.findall("measure")[1:]:
+            begins = any(one.tag is ET.Comment and (one.text or "").strip().startswith("imgpage") for one in measure)
+            if begins and measure.find("print") is None:
+                at = next((i for i, one in enumerate(measure) if one.tag is not ET.Comment), len(measure))
+                measure.insert(at, ET.Element("print", {"new-system": "yes"}))
+                done = True
+    return done
+
+
+def hide_as_the_page(root: ET.Element) -> bool:
+    """The page hides the staffs that have nothing in a system: the score does it too, as a MusicXML of another program says
+    it, with one measure of rest whose staff is not printed (MuseScore's engine then hides them all)."""
+    for part in root.findall("part"):
+        for measure in part.findall("measure"):
+            notes = measure.findall("note")
+            if notes and all(note.find("rest[@measure='yes']") is not None for note in notes):
+                attributes = ET.Element("attributes")
+                for number in sorted({note.findtext("staff") or "1" for note in notes}):
+                    ET.SubElement(attributes, "staff-details", {"number": number, "print-object": "no"})
+                measure.insert(list(measure).index(notes[0]), attributes)
+                return True
+    return False
+
+
+def staff_size(edges: list[tuple[float, float]], unit: float, shape: tuple[int, ...], several: bool = False) -> float | None:
+    """
+    How tall the staffs of the page are, in mm, on the sheet the score is written for (A4, with MuseScore's margins), so
+    that a line of the page fits in one line; None when they are as large as MuseScore's (7 mm) or larger, or on a page
+    wider than it is tall. edges: where each staff begins and ends; several: a system has more than one, whose names take
+    some of the line.
+    """
+    high, wide = shape[:2]
+    if wide > high or not edges:
+        return None
+    line = (max(right for _, right in edges) - min(left for left, _ in edges)) / wide * 210
+    # (a photo has the table around the page, and a book wide margins: there the line is made longer, and the staffs with it)
+    size = 4 * unit / wide * 210 * min(max(line, 165.0), 166.0 if several else 180.0) / max(line, 1.0)
+    return None if size > 6.7 else round(max(size, 4.4), 2)
+
+
+def tempos_on_top(root: ET.Element) -> bool:
+    """The tempo at the beginning of a measure goes to the first part, which may be hidden there: it is of all of them."""
+    parts, moved = [part.findall("measure") for part in root.findall("part")], False
+    for measures in parts[1:]:
+        for at, measure in enumerate(measures):
+            for direction in measure.findall("direction"):
+                before = list(measure)[: list(measure).index(direction)]
+                if direction.find("sound[@tempo]") is None or at >= len(parts[0]) or any(one.tag in ("note", "forward") for one in before):
+                    continue
+                measure.remove(direction)
+                moved = True
+                top = parts[0][at]
+                if not any(one.find("sound[@tempo]") is not None for one in top.findall("direction")):
+                    place = next((i for i, one in enumerate(top) if one.tag in ("note", "forward", "backup")), len(top))
+                    for staff in direction.findall("staff"):
+                        direction.remove(staff)
+                    top.insert(place, direction)
+    return moved
+'''
+
+MARK_L50 = 'Melodraft L50'
+
+LIFT_THERE = """SURE_PITCH, SURE_LIFT = 0.7, 0.1  # Melodraft L50
+
+
+def _share(odds: dict[str, float], name: str) -> float:  # Melodraft L50
+    \"\"\"How much of what the network gives to these names goes to this one.\"\"\"
+    values = np.array(list(odds.values()), dtype=np.float64)
+    return float(np.exp(odds[name] - values.max()) / np.exp(values - values.max()).sum())
+
+
+def _lift_there(symbols: list[EncodedSymbol], pitch: str) -> str:  # Melodraft L50
+    \"\"\"The accidental of a note whose own was not read: the one its pitch had in this measure, or the key's.\"\"\"
+    here = True
+    for symbol in reversed(symbols):
+        here = here and "barline" not in symbol.rhythm
+        if here and symbol.pitch == pitch:
+            return symbol.lift
+        if symbol.rhythm.startswith("keySignature_"):
+            fifths = int(symbol.rhythm.split("_")[1])
+            return "#" if pitch[0] in "FCGDAEB"[: max(fifths, 0)] else "b" if pitch[0] in "BEADGCF"[: max(-fifths, 0)] else empty
+    return empty
+
+
+"""
+
+DECODER_L50 = [
+    ("""from typing import Any
+""", """import re  # Melodraft L50
+from typing import Any
+"""),
+    ("""from homr.transformer.vocabulary import EncodedSymbol
+""", """from homr.transformer.vocabulary import EncodedSymbol, empty, nonote  # Melodraft L50
+"""),
+    ("""            position_token = detokenize(position_sample, self.inv_position_vocab)
+""", """            position_token = detokenize(position_sample, self.inv_position_vocab)
+            if rhythm_token[:1] and rhythm_token[0].startswith("note") and pitch_token[:1] in ([empty], [nonote]):
+                # Melodraft L50: a note with no pitch would be a rest: the pitch it has most of, when no other is near (only
+                # as it is written: what the network goes on from stays its own, or the rest of the staff is read another way)
+                pitches = {name: pitchsp[0, -1, i] for i, name in self.inv_pitch_vocab.items() if re.fullmatch(r"[A-G]\\d", name)}
+                likely = max(pitches, key=pitches.get)
+                if _share(pitches, likely) >= SURE_PITCH:
+                    pitch_token = [likely]
+                    lifts = {name: liftsp[0, -1, i] for i, name in self.inv_lift_vocab.items()}
+                    altered = max((name for name in lifts if name not in (empty, nonote)), key=lifts.get)
+                    lift_token = [altered if _share(lifts, altered) >= SURE_LIFT else _lift_there(symbols, likely)]
+"""),
+    ("""class ScoreDecoder:
+""", LIFT_THERE + """class ScoreDecoder:
+"""),
+]
+
+EXERCISES_L50 = [
+    ("""        if len(group) > 3 or not alone:  # noqa: PLR2004
+            continue
+""", """        if len(group) > 3 or not alone or len(group) < 3 and _goes_on(strip, right, top, bottom, start):  # noqa: PLR2004
+            continue
+"""),
+    ("""def _pictures(strip: NDArray, token: Token)""", """def _goes_on(strip: NDArray, right: int, top: int, bottom: int, start: int) -> bool:  # Melodraft L50
+    \"\"\"Whether there is a digit more right after a number, which touches the clef under it: the number of a measure, as the
+    9 of 109, and not the 10 of an exercise.\"\"\"
+    high = bottom - top
+    if right > start + 3 * UNIT:
+        return False
+    beside = _dark(strip, UNIT)[top:bottom, right + 1 : right + round(0.9 * high)]
+    columns = beside.any(0)
+    first = int(columns.argmax()) if columns.any() else len(columns)
+    digit = beside[:, first : first + round(0.45 * high)]
+    # (the clef by itself is a thin line there, and leans to one side)
+    return first < 0.35 * high and digit.any(1).mean() > 0.85 and digit.any(0).mean() > 0.85  # noqa: PLR2004
+
+
+def _pictures(strip: NDArray, token: Token)"""),
+]
+
+TITLE_DETECTION_L50 = [
+    ("""class _Title(str):  # Melodraft L23m: the title, with the composer found with it
+    composer = ""
+""", """class _Title(str):  # Melodraft L23m: the title, with the composer found with it
+    composer = ""
+    subtitle = ""  # Melodraft L50
+"""),
+    ("""    name = re.sub(rf"\\.(?=[{_LATIN}])", ". ", name)  # Melodraft L23o6: "F.Schubert"
+""", """    name = re.sub(rf"\\.(?=[{_LATIN}])", ". ", name)  # Melodraft L23o6: "F.Schubert"
+    last_first = re.fullmatch(rf"([{_LATIN}' -]{{3,}}), ?([{_LATIN}][{_LATIN}.' -]*)", name)  # Melodraft L50: "Schubert, Franz"
+    if last_first:
+        first = last_first[2] + ("." if re.search(r"(^|[ .])[A-Z]$", last_first[2]) else "")
+        return f"{last_first[1]}, {first}" if _composer_name(f"{first} {last_first[1]}") else ""
+"""),
+    ("""def _melodraft_title(ranked""", """def _subtitle(ranked: list[TextBox], title: TextBox, width: int) -> str:  # Melodraft L50
+    \"\"\"The line under the title, in the middle as it is and smaller; "" when there is none, or it says something else.\"\"\"
+    # (the composer, at the right, may be higher)
+    under = [text for text in ranked if text is not title and text.top > (title.top + title.bottom) / 2 and abs(text.center - title.center) < 0.2 * width]
+    first = min(under, key=lambda text: text.top, default=None)
+    if first is None or abs(first.center - title.center) > 0.04 * width or first.top - title.bottom > 1.2 * title.height:
+        return ""
+    text = first.text.strip()
+    latin = re.findall(rf"[{_LATIN}]", text)
+    foreign = any(letter.isalpha() and letter not in latin and letter not in "\\u00aa\\u00ba" for letter in text)
+    row = [t for t in under if t is not first and min(t.bottom, first.bottom) - max(t.top, first.top) > 0.5 * min(t.height, first.height)]
+    if (
+        len(latin) < 4 or foreign or len(text) > 70 or getattr(first, "sure", 0.0) < 0.9  # noqa: PLR2004
+        or not 0.25 * title.height <= first.height <= 0.95 * title.height
+        or _is_instruction(text) or re.search(rf"[{_LATIN}]{{3}}", text) and _only_directions(text) or tempo_of_words(text)[1] or re.search(r"[=\\uff1d]|https?:|www|\\u00a9|\\(c\\)", text.lower())
+        or re.match(r"\\W*(by|words|music|lyrics|text|arr|arranged|arrangement|transcribed|edited|compos\\w+|letra|musica|m\\u00fasica|par|von|de|di|por|copyright|page|\\u00a9)\\b", text.lower())
+        or re.search(r"\\btune (the )?(uke|ukulele|banjo)\\b|\\bor banjulele\\b", text.lower())  # ("Tune Ukulele / or Banjulele Banjo")
+        or any(abs(t.center - title.center) < 0.1 * width for t in row)
+    ):
+        return ""
+    return text
+
+
+def _melodraft_title(ranked"""),
+    ("""    title = _Title(text)
+    # Melodraft L23o6: not another heading over or under the title
+""", """    title = _Title(text)
+    title.subtitle = "" if lesson else _subtitle(ranked, ranked[0], width)  # Melodraft L50
+    # Melodraft L23o6: not another heading over or under the title
+"""),
+    ("""_BESIDE = set("in e et und y and the 1st""", """_ROLES = set("solo soli principal principale concertante concertino ripieno continuo obbligato obligato".split())  # Melodraft L50
+_PLAYERS |= {"violone"}  # Melodraft L50
+_SHORT = {"vc": "cello", "vcl": "cello", "vlc": "cello", "cb": "bass", "db": "bass", "fg": "bassoon", "hn": "corn", "br": "viola", "pf": "piano"}
+_BESIDE = _ROLES | set("in e et und y and the 1st"""),
+    ("""    if not letters or letters[0] != whole[0] or not all(letter in left for letter in letters):
+        return ""
+""", """    if not letters or letters[0] != whole[0] or not all(letter in left for letter in letters):
+        # Melodraft L50: "Vc." of "Cello"
+        if letters and any(_SHORT.get(_name_words(short)[0], "?") in word for word in _name_words(name)):
+            return short
+        # or another name of it, whole ("Basso" of "Violoncello e contrabbasso")
+        other = [word for word in _name_words(short) if len(word) > 3]  # noqa: PLR2004
+        return short if sure >= 0.95 and other and all(word in _PLAYERS for word in other) else ""  # noqa: PLR2004
+"""),
+    ("""    title.composer = getattr(found, "composer", "")
+""", """    title.composer = getattr(found, "composer", "")
+    title.subtitle = getattr(found, "subtitle", "")  # Melodraft L50
+"""),
+]
+
+MAPPING_L50 = [
+    ("""BAR_STYLES = {"bolddoublebarline": "heavy-heavy",""", """# Melodraft L50: the one that ends a movement is a thin line and a thick one; two thick ones are hardly ever printed
+BAR_STYLES = {"bolddoublebarline": "light-heavy","""),
+]
+
+HIDDEN_STAFFS_L50 = [
+    ("""        self.first: list[int] = []  # the parts of the first system of the score
+""", """        self.first: list[int] = []  # the parts of the first system of the score
+        self.hides = False  # Melodraft L50: a system does not show them all
+"""),
+    ("""    if any(len(slots) < len(cast.parts) for slots in result):
+""", """    if any(len(slots) < len(cast.parts) for slots in result):
+        cast.hides = True  # Melodraft L50
+"""),
+]
+
+PRINTED_TEXTS_L50 = [
+    ("""    whole = [box for box in boxes if direction(box.text)[0]]
+""", """    whole = [box for box in boxes if direction(box.text)[0] or how_loud(box.text)]  # Melodraft L50
+"""),
+    ("""        text, cut = direction(box.text)
+        if not text or""", """        text, cut = direction(box.text)
+        if not text and how_loud(box.text):  # Melodraft L50: ("piu f")
+            text = " ".join(word for part in box.text.split()[:-1] for word in _word(part) or [part])
+        if not text or"""),
+    ("""getattr(box, "sure", 0.0) < SURE:
+            continue
+        staff = _its_staff""", """getattr(box, "sure", 0.0) < (SURE - 0.1 if _plain(box.text).strip(".") in OVER else SURE):  # Melodraft L50: (nothing else is written so)
+            continue
+        staff = _its_staff"""),
+    ("""from homr.long_rests import _dark
+""", """from homr.long_rests import _dark
+from homr.movements import LOUD as LOUDNESS, how_loud  # Melodraft L50
+"""),
+    ("""    for word in words:
+        written = _word(word)
+        if written is None:
+            return "", 0.0
+        result += written
+""", """    while len(words) > 1 and _plain(words[-1]).strip(".,;:<>") in LOUDNESS:  # Melodraft L50: ("dolce p")
+        words.pop()
+    for word in words:
+        written = _word(word)
+        if written is None:
+            return "", 0.0
+        result += written
+"""),
+    ("""        self.symbol = lane.row.symbols[index]
+""", """        self.symbol = lane.row.symbols[index]
+        self.loud = ""  # Melodraft L50: the "p" of "sempre p", and where the whole of it is
+        self.span = 0.0, 0.0
+        self.tempo: dict | None = None  # it is the tempo of the score from here on
+"""),
+    ("""def find_texts(lanes: list[Lane], image: NDArray, boxes: list[TextBox], known: str = "") -> list[PageText]:
+    \"\"\"The texts of the staffs, among all the lines of text of the page. known: the tempo which the score has already.\"\"\"
+""", """OVER_LINES, UNDER_LINES = 100, 150  # Melodraft L50: in the picture of a staff which homr reads (256 high, the staff in its middle), what is over it, and under
+OVER = set("solo soli tutti pizz pizzicato arco div divisi unis".split())  # Melodraft L50: printed over a staff
+
+
+def _tempo_here(box: TextBox, boxes: list[TextBox], lane: Lane, lanes: list[Lane], image: NDArray, begins: bool) -> dict | None:  # Melodraft L50
+    \"\"\"The tempo that a line over the first staff of a system says, with its number when it has one. begins: it is the page
+    where the score begins, whose first tempo was looked for already.\"\"\"
+    if any(other.system == lane.system and other.tops[0] < lane.tops[0] for other in lanes):
+        return None
+    near = float(box.left) < lane.x[0] + 0.25 * (lane.x[-1] - lane.x[0])
+    if begins and lane.system == 0 and near:
+        return None
+    line = re.sub(r"^\\d+\\s*(?=[^\\W\\d_])", "", box.text.strip())  # (the number of the measure may be read with it)
+    words = re.sub(r"\\s*\\d+$", "", line)
+    beside = [b for b in boxes if b is not box and -box.height < b.left - box.right < 4 * box.height and min(b.bottom, box.bottom) - max(b.top, box.top) > 0.4 * min(b.height, box.height)]
+    if words != line or any(re.search(r"[=\\uff1d]", b.text) for b in [box, *beside]):
+        if not near:
+            return None
+        return title_detection.read_tempo(cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image, lane.row.staff)  # noqa: PLR2004
+    if re.search(r"\\b(piu|meno|sempre|poco a poco)\\b", _plain(words)):  # (slower or faster than before, or little by little)
+        return None
+    written, speed = title_detection.tempo_of_words(words)
+    return {"words": written, "tempo": speed, "per_minute": ""} if speed else None
+
+
+def find_texts(lanes: list[Lane], image: NDArray, boxes: list[TextBox], known: str | None = "") -> list[PageText]:
+    \"\"\"The texts of the staffs, among all the lines of text of the page. known: the tempo which the score has already; None
+    on a page after the first.\"\"\"
+"""),
+    ("""    said = _plain(known).split()
+""", """    said = _plain(known or "").split()
+"""),
+    ("""        result.append(PageText(text, above, lane, index, _slant(gray, box) > 0.12))  # noqa: PLR2004
+""", """        text = PageText(text, above, lane, index, _slant(gray, box) > 0.12)  # noqa: PLR2004
+        text.loud, text.span = how_loud(box.text), (float(box.left), float(box.right))  # Melodraft L50
+        try:
+            text.tempo = _tempo_here(box, boxes, lane, lanes, image, known is not None) if above else None
+        except Exception as e:  # noqa: BLE001 (it stays a text)
+            eprint("The tempo could not be read:", repr(e))
+        if text.tempo:  # (it is over the beginning of a measure)
+            text.symbol = lane.row.symbols[_first_of_measure(lane, left, index)]
+        result.append(text)
+"""),
+    ("""        said = (text.text, text.lane.hand, text.above, text.italic)
+""", """        if text.tempo:  # Melodraft L50
+            symbol.melodraft_tempo = text.tempo  # type: ignore[attr-defined]
+            continue
+        said = (f"{text.text} {text.loud}" if text.loud else text.text, text.lane.hand, text.above, text.italic, bool(text.loud))
+"""),
+    ("""def put_texts(texts: list[PageText]) -> bool:
+""", """def _first_of_measure(lane: Lane, x: float, index: int) -> int:  # Melodraft L50
+    \"\"\"The first note or rest of a measure, when it is the nearest or next to it (a rest is in the middle of its measure).\"\"\"
+    first, firsts = True, []
+    where = dict((i, at) for at, i in lane.played)
+    for i, symbol in enumerate(lane.row.symbols):
+        if "barline" in symbol.rhythm or "repeat" in symbol.rhythm:
+            first = True
+        elif i in where and first:
+            firsts.append(i)
+            first = False
+    near = min(firsts, key=lambda i: abs(where[i] - x), default=index)
+    own = max((i for i in firsts if i <= index), default=index)
+    return near if abs(where[near] - x) < 6 * lane.unit else own
+
+
+def _without(symbols: list[EncodedSymbol], gone: list[EncodedSymbol]) -> None:  # Melodraft L50
+    \"\"\"Takes signs out of a reading, each with what joins it to the one next to it.\"\"\"
+    for symbol in gone:
+        i = next(i for i, one in enumerate(symbols) if one is symbol)
+        if [one.rhythm for one in symbols[i + 1 : i + 2]] == ["chord"]:
+            del symbols[i : i + 2]
+        elif i and symbols[i - 1].rhythm == "chord":
+            del symbols[i - 1 : i + 1]
+        else:
+            del symbols[i]
+
+
+def drop_from_above(lanes: list[Lane]) -> int:  # Melodraft L50
+    \"\"\"How loud, under a staff, is often read in the one below too, where it is over its lines: there it goes. And one that was read twice over.\"\"\"
+    count = 0
+    for symbols in {id(lane.row): lane.row.symbols for lane in lanes}.values():
+        twice = [one for one, joint, other in zip(symbols, symbols[1:], symbols[2:]) if one.rhythm.startswith("dynamic")
+                 and joint.rhythm == "chord" and (one.rhythm, one.position) == (other.rhythm, other.position)]
+        _without(symbols, twice)
+        count += len(twice)
+    for upper, lower in zip(lanes, lanes[1:]):
+        if upper.system != lower.system or upper.row.staff.is_grandstaff or lower.row.staff.is_grandstaff:
+            continue
+        loud = [[(one, at) for i, one in enumerate(lane.row.symbols) if one.rhythm.startswith("dynamic") and (at := _place(lane.row, i)) is not None] for lane in (upper, lower)]
+        gone = [one for one, at in loud[1] if np.asarray(one.coordinates).reshape(-1)[1] < OVER_LINES
+                and any(one.rhythm == other.rhythm and abs(at - x) < 4 * lower.unit and np.asarray(other.coordinates).reshape(-1)[1] > UNDER_LINES for other, x in loud[0])]
+        _without(lower.row.symbols, gone)
+        count += len(gone)
+    return count
+
+
+def drop_loudness(texts: list[PageText]) -> bool:  # Melodraft L50
+    \"\"\"The words with how loud ("sempre p") are often read as other marks ("pp", "dolce"): these go.\"\"\"
+    dropped = False
+    for text in texts:
+        if not text.loud:
+            continue
+        symbols, lane, gone = text.lane.row.symbols, text.lane, []
+        first = its = next((i for i, one in enumerate(symbols) if one is text.symbol), 0)  # (and what is right before its note)
+        while first and symbols[first - 1].rhythm.startswith(("dynamic", "chord")):
+            first -= 1
+        for i, symbol in enumerate(symbols):
+            if symbol.rhythm.startswith("dynamic") and (not lane.row.staff.is_grandstaff or ("lower" in symbol.position) == (lane.hand == 2)):  # noqa: PLR2004
+                at = _place(lane.row, i)
+                if first <= i < its or at is not None and text.span[0] - 3 * lane.unit < at < text.span[1] + 3 * lane.unit:
+                    gone.append(symbol)
+        _without(symbols, gone)
+        dropped = dropped or bool(gone)
+    return dropped
+
+
+def put_texts(texts: list[PageText]) -> bool:
+"""),
+    ("""    if over and under and over.system == under.system and over.row is under.row:
+""", """    # Melodraft L50: "Solo" or "Tutti" between two staffs is over the lower one, however near the upper one it is
+    if over and under and over.row is not under.row and _plain(box.text).strip(".") in OVER and over.system == under.system and down < FAR:
+        return under, True
+    # and "sempre p" is under the upper one, but over the staffs of a piano
+    if over and under and over.row is not under.row and how_loud(box.text) and over.system == under.system and up < FAR and not under.row.staff.is_grandstaff:
+        return over, False
+    if over and under and over.system == under.system and over.row is under.row:
+"""),
+]
+
+STAFF_PARSING_L50 = [
+    ('from homr.printed_texts import find_texts, lanes_of, put_texts, wordy  # Melodraft L35b\n',
+     'from homr.printed_texts import drop_from_above, drop_loudness, find_texts, lanes_of, put_texts, wordy  # Melodraft L35b, Melodraft L50\n'),
+    ("""        eprint("The fingerings could not be read:", repr(e))
+""", """        eprint("The fingerings could not be read:", repr(e))
+    try:
+        drop_loudness(texts)  # Melodraft L50
+        eprint("Marks read twice, or of the staff above:", drop_from_above(lanes))
+    except Exception as e:  # noqa: BLE001
+        eprint("The marks read twice could not be dropped:", repr(e))
+"""),
+]
+
+BUILDER_L50 = [
+    ("""                for text, staff, above, italic in getattr(symbol, "melodraft_texts", ()):  # Melodraft L35b
+                    self.measure.items.append(m.Words(text, self.time, staff, "above" if above else "below", italic))
+""", """                if hasattr(symbol, "melodraft_tempo"):  # Melodraft L50
+                    self.measure.items.append(m.Metronome(**symbol.melodraft_tempo, time=self.time))
+                for text, staff, above, italic, loud in getattr(symbol, "melodraft_texts", ()):  # Melodraft L35b
+                    if loud:  # ("sempre p")
+                        self.measure.items.append(m.Dynamics(staff, [("other-dynamics", text)], self.time))
+                        continue
+                    self.measure.items.append(m.Words(text, self.time, staff, "above" if above else "below", italic))
+"""),
+    ("""        \"\"\"A whole rest alone in its staff fills the measure in any meter, e.g. 9/8.\"\"\"
+""", """        \"\"\"A whole rest alone in its staff fills the measure in any meter, e.g. 9/8; and so does one as long as the measure
+        (Melodraft L50: homr reads the whole rest of a 3/4 as a dotted half).\"\"\"
+"""),
+    ("""            is_whole_rest = rest.is_rest and rest.type == "whole" and rest.dots == 0
+            if is_whole_rest and rest.time_modification is None:
+                rest.is_measure_rest = True
+""", """            is_whole_rest = rest.is_rest and (rest.type == "whole" and rest.dots == 0 or rest.duration == self.divisions(self.nominator))
+            if is_whole_rest and not rest.is_measure_rest and rest.time_modification is None:
+                rest.is_measure_rest = True
+                if rest.type != "whole":
+                    rest.type, rest.dots = None, 0
+"""),
+]
+
+PASSES_L50 = [
+    ("""from homr.music_xml.builder import get_xml_voice
+""", """from homr.music_xml.builder import get_xml_voice
+from homr.movements import mend_slurs  # Melodraft L50
+"""),
+    ("PASSES = [rebalance_voices, convert_ties,", "PASSES = [rebalance_voices, mend_slurs, convert_ties,"),
+]
+
+MUSIC_XML_L50 = [
+    ("""    root.append(build_work(title))
+""", """    root.append(build_work(title))
+    if getattr(title, "subtitle", ""):  # Melodraft L50: MuseScore's engine writes it under the title
+        number = ET.Element("work-number")
+        number.text = title.subtitle
+        root[-1].insert(0, number)
+"""),
+    ("""    defaults = ET.Element("defaults")
+""", """    defaults = ET.Element("defaults")
+    if getattr(args, "staff_size", None):  # Melodraft L50: the staffs as large as on the page
+        scaling = ET.SubElement(defaults, "scaling")
+        ET.SubElement(scaling, "millimeters").text = f"{args.staff_size:g}"
+        ET.SubElement(scaling, "tenths").text = "40"
+"""),
+    ("""    from homr.title_detection import _name_words  # noqa: PLC0415
+""", """    from homr.title_detection import _ROLES, _name_words  # noqa: PLC0415
+"""),
+    ("""    choir = any(word in (["soprano"], ["tenor"], ["tenore"]) for word in words)
+""", """    # Melodraft L50: "Violin Solo" is a violin, and "Violoncello and Organo", a cello
+    words = [[word for word in its if word not in _ROLES] for its in words]
+    words = [its[: next((i for i, word in enumerate(its) if i and word in ("e", "ed", "et", "und", "y", "and")), len(its))] for its in words]
+    choir = any(word in (["soprano"], ["tenor"], ["tenore"]) for word in words)
+"""),
+]
+
+MAIN_L50 = [
+    ('from homr.printed_texts import read_in_background  # Melodraft L35b\n',
+     'from homr.movements import break_at_pages, hide_as_the_page, same_barlines, staff_size, tempos_on_top, tie_pages  # Melodraft L50\nfrom homr.printed_texts import read_in_background  # Melodraft L35b\n'),
+    ("""            tempo = getattr(title_future.result(60), "tempo", None) or {}
+            return words.result(120), tempo.get("words", "")
+""", """            first = title_future.result(60)
+            tempo = getattr(first, "tempo", None) or {}
+            return words.result(120), tempo.get("words", "") if hasattr(first, "tempo") else None  # Melodraft L50
+"""),
+    ("""    if close_slurs(tree.getroot()):
+""", """    changed = tempos_on_top(tree.getroot())  # Melodraft L50
+    changed = tie_pages(tree.getroot()) or changed
+    changed = break_at_pages(tree.getroot()) or changed
+    changed = same_barlines(tree.getroot()) or changed
+    changed = cast.hides and hide_as_the_page(tree.getroot()) or changed
+    if close_slurs(tree.getroot()) or changed:
+"""),
+    ("""        eprint("Writing XML", result_staffs)
+""", """        every = [staff for row in multi_staffs for staff in row.staffs]  # Melodraft L50
+        xml_generator_args.staff_size = staff_size(
+            [(float(s.min_x), float(s.max_x)) for s in every], float(np.median([s.average_unit_size for s in every])), image.shape,
+            max(len(row.staffs) for row in multi_staffs) > 1,
+        )
+        eprint("Writing XML", result_staffs)
+"""),
+]
+
+# L51: a part which takes two staffs in some systems and one in the others, with its name once between the two
+# (docs/LEVE-REGISTRO.md, L51)
+DIVIDED = r'''# Melodraft L51: a part which takes two staffs in some systems and one in the others (docs/LEVE-REGISTRO.md, L51)
+"""
+The solo and the others, or "div.": two staffs with one name between them, where the score has one staff in other systems.
+They are one part of the score with two staffs, the second of which is hidden where the page does not have it. Until the
+pages are put together each of the two is a part of the cast by itself (Part.second), so that all that is done for a staff
+of its own is done for them too; merge_divided makes them one at the end.
+"""
+
+import copy
+import math
+import re
+import xml.etree.ElementTree as ET
+from collections.abc import Callable
+
+import numpy as np
+
+from homr import hidden_staffs as hidden
+from homr.model import MultiStaff, Staff
+from homr.simple_logging import eprint
+
+# What is written on two staffs by itself, or stands for several parts: a name between its two staffs is no "div."
+TWO_HANDS = set(
+    """piano pianoforte fortepiano pno pf keyboard keyboards synth synthesizer harpsichord cembalo clavecin cravo clave organ organo orgao
+    orgue orgel org continuo harp harpa harpe arpa hrp accordion acordeao akkordeon acc celesta cel marimba mar xylophone xyl vibraphone
+    vib glockenspiel glock guitar guitars guitarra gitarre guitare chitarra gtr violao violoes bandoneon choir coro chor choeur voices
+    vozes voces voci strings cordas archi streicher reduction reducao""".split()
+)
+PAIR = -1.0  # a part seen on one staff until now, on two
+UNNAMED = -4.0  # a part which was not seen before, without a name, where the others have theirs
+NAMELESS = -5.0  # two staffs of one part without its name between them
+UNUSED = -3.0  # a name printed in the system which is of none of its staffs
+ASIDE = -0.8  # each unit a name is away from the middle of what it names, after the first three
+FARTHEST = 9.0  # units
+LEVEL = -3.0  # the name of the two at the height of one of them
+CLEFS_APART = -4.0  # the two staffs with different clefs
+LIKELY = 0.6  # how sure the reader has to be of a name which was there before
+
+
+class Label:
+    """What is printed to the left of a system, between its first staff and its last."""
+
+    def __init__(self, text: str, sure: float, y: float):
+        self.text, self.sure, self.y = text, sure, y
+        self.number = re.sub(r"[^\dIVl|]", "", text) if re.fullmatch(r"[\dIl|. ]+|I?V\.?", text) else ""
+        self.said = hidden.said(text) if sure >= hidden.SURE and not self.number else None
+
+
+def _ends(staff: Staff) -> tuple[float, float]:
+    return float(staff.grid[0].y[0]), float(staff.grid[0].y[-1])
+
+
+def _unit(row: MultiStaff) -> float:
+    return float(np.median([(staff.grid[0].y[4] - staff.grid[0].y[0]) / 4 for staff in row.staffs]))
+
+
+def labels_of(row: MultiStaff, boxes: list) -> list[Label]:
+    unit, first, last = _unit(row), _ends(row.staffs[0])[0], _ends(row.staffs[-1])[1]
+    own = [
+        box for box in boxes
+        if getattr(box, "beside", False) and box.right <= max(s.min_x for s in row.staffs) + 2 * unit
+        and first - unit < (box.top + box.bottom) / 2 < last + unit
+    ]
+    own.sort(key=lambda box: (box.top + box.bottom) / 2)
+    groups: list[list] = []
+    for box in own:
+        if groups and box.top - max(one.bottom for one in groups[-1]) < 0.3 * unit:
+            groups[-1].append(box)
+        else:
+            groups.append([box])
+    result = []
+    for group in groups:
+        words = [box for box in group if re.search(r"[^\W\d_]{2}", box.text)]
+        named = [box for box in words if getattr(box, "sure", 0.0) >= hidden.SURE] or words
+        if named:  # (with the number beside it, and without the ends of a brace, taken for one)
+            named += [b for b in group if b not in words and any(abs(b.top + b.bottom - n.top - n.bottom) < unit and 0 < b.right - n.right < 6 * unit for n in named)]
+        its = named or group
+        its.sort(key=lambda box: (round((box.top + box.bottom) / 2 / (1.2 * unit)), box.left))
+        y = (min(box.top for box in its) + max(box.bottom for box in its)) / 2
+        result.append(Label(" ".join(box.text.strip() for box in its), float(min(getattr(box, "sure", 0.0) for box in its)), float(y)))
+    return result
+
+
+def _may_divide(label: Label, cast: "hidden.Cast") -> bool:
+    """Whether it is the name of an instrument which is written on one staff."""
+    if not label.said or label.said[0] in TWO_HANDS or not re.sub("[ls]+$", "", label.said[0]) or label.said[0].rstrip("s") in TWO_HANDS:
+        return False
+    if any(word in TWO_HANDS for word in re.findall("[a-z]+", label.text.lower())):
+        return False
+    return label.said[0] in hidden._players() or label.said[0] in ("vle", "vlo") or any(  # ("Vle.", also what is read of "Vlc.")
+        hidden.alike(label.said, *name) >= hidden.NEAR for part in cast.parts if not part.grand for name in part.names
+    )
+
+
+def _numbered(row: MultiStaff, i: int, labels: list[Label]) -> bool:
+    """Whether the two staffs have a number each, beside them: "Violin" between I and II are two parts."""
+    beside = [{label.number for label in labels if label.number and _ends(s)[0] <= label.y <= _ends(s)[1]} for s in row.staffs[i : i + 2]]
+    return all(beside) and beside[0] != beside[1]
+
+
+def is_divided(rows: list[MultiStaff], labels: list[list[Label]], clefs: list[list[tuple[str, ...]]], cast: "hidden.Cast") -> bool:
+    """Whether a part takes two staffs here, or did in a page before."""
+    if any(part.second for part in cast.parts):
+        return True
+    for row, its, own in zip(rows, labels, clefs, strict=True):
+        unit = _unit(row)
+        for label in its:
+            if not _may_divide(label, cast):
+                continue
+            for i, staff in enumerate(row.staffs):
+                top, bottom = _ends(staff)
+                if staff.is_grandstaff:
+                    if abs(label.y - (top + bottom) / 2) <= 3 * unit and len(set(own[i])) == 1:  # (one clef: the reader saw only one of the two)  # noqa: PLR2004
+                        return True
+                elif i + 1 < len(row.staffs) and not row.staffs[i + 1].is_grandstaff:
+                    below, end = _ends(row.staffs[i + 1])
+                    middle = abs(label.y - (top + end) / 2) <= 3 * unit
+                    if middle and bottom + unit < label.y < below - unit and own[i] and own[i] == own[i + 1] and not _numbered(row, i, its):
+                        return True
+    return False
+
+
+def split_hands(rows: list[MultiStaff], labels: list[list[Label]], clefs: list[list[tuple[str, ...]]], cast: "hidden.Cast") -> bool:
+    """The two staffs of a part taken for a piano's are two again, and those of a harp, whose brace was missed, are one."""
+    done = False
+    pianos = any(part.grand for part in cast.parts)
+    for row, its, own in zip(rows, labels, clefs, strict=True):
+        staffs = []
+        for i, (staff, signs) in enumerate(zip(row.staffs, own, strict=True)):
+            pieces = None
+            if i and staffs and staffs[-1] is row.staffs[i - 1] and _of_two_hands(row, i - 1, own, its):
+                staffs[-1] = staffs[-1].merge(staff)
+                done = True
+                continue
+            if staff.is_grandstaff:
+                top, bottom = _ends(staff)
+                beside = [label for label in its if label.said and top < label.y < bottom]
+                same = len(signs) == 2 and signs[0] == signs[1]  # noqa: PLR2004
+                hands = len(signs) == 2 and signs[0].startswith("clef_G") and signs[1].startswith("clef_F")  # noqa: PLR2004
+                if any(_may_divide(label, cast) for label in beside) or (not beside and not pianos and (same or not hands)):
+                    pieces = staff.split()
+            staffs.extend(pieces or [staff])
+            done = done or pieces is not None
+        row.staffs[:] = staffs
+    return done
+
+
+def without_doubles(rows: list[MultiStaff]) -> bool:
+    """A bit of a staff at the height of another one of its system, which was found without it, is no staff."""
+    done = False
+    for row in rows:
+        widest = max(staff.max_x - staff.min_x for staff in row.staffs)
+        for one in [staff for staff in row.staffs if not staff.is_grandstaff]:
+            top, bottom = _ends(one)
+            for other in row.staffs:
+                first, last = _ends(other)
+                inside = min(bottom, last) - max(top, first) > 0.8 * (bottom - top)
+                if other is not one and inside and one.max_x - one.min_x < 0.1 * widest:
+                    eprint("A bit of a staff, at", round(top), round(bottom), "in", round(first), round(last))
+                    row.staffs.remove(one)
+                    done = True
+                    break
+    return done
+
+
+def _of_two_hands(row: MultiStaff, i: int, clefs: list[tuple[str, ...]], labels: list[Label]) -> bool:
+    upper, lower = row.staffs[i : i + 2]
+    if upper.is_grandstaff or lower.is_grandstaff or [one[:6] for one in (*clefs[i], *clefs[i + 1])] != ["clef_G", "clef_F"]:
+        return False
+    middle, unit = (_ends(upper)[0] + _ends(lower)[1]) / 2, _unit(row)
+    return any(label.said and label.said[0] in TWO_HANDS and abs(label.y - middle) < 3 * unit for label in labels)
+
+
+def split_systems(rows: list[MultiStaff], labels: list[list[Label]], sure: bool = True) -> bool:
+    """Two systems taken for one are two again, when the names beside them begin again: the last part and then the first."""
+    done = False
+    at = 0
+    while at < len(rows):
+        row, its = rows[at], [label for label in labels[at] if label.said]
+        cut = next((k for k in range(3, len(its) - 2) if _begins_again(its, k)), None)
+        if cut is None:
+            at += 1
+            continue
+        middles = [sum(_ends(staff)) / 2 for staff in row.staffs]
+        near = [i for i in range(1, len(middles)) if middles[i] > its[cut - 1].y and middles[i - 1] < its[cut].y]
+        if not near:
+            at += 1
+            continue
+        i = max(near, key=lambda i: _ends(row.staffs[i])[0] - _ends(row.staffs[i - 1])[1])
+        eprint("The names beside a system begin again: two systems, of", i, "and", len(row.staffs) - i, "staffs")
+        y = (_ends(row.staffs[i])[0] + _ends(row.staffs[i - 1])[1]) / 2
+        rows[at : at + 1] = [MultiStaff(row.staffs[:i], []), MultiStaff(row.staffs[i:], [])]
+        labels[at : at + 1] = [[one for one in labels[at] if one.y < y], [one for one in labels[at] if one.y >= y]]
+        done = True
+        at += 1
+    return done
+
+
+def _begins_again(its: list[Label], cut: int) -> bool:
+    """Whether the names from this one on are those before it, from the first on (one of them may have been read wrong)."""
+    first, second = [one.said for one in its[:cut]], [one.said for one in its[cut:]]
+    if len(set(first)) < len(first) - 1 or min(len(first), len(second)) < 3 or first[0] != second[0]:  # noqa: PLR2004
+        return False
+    same = sum(a == b for a, b in zip(first, second, strict=False))
+    return same >= max(3, min(len(first), len(second)) - 1) and first[0] not in first[1:]
+
+
+class Unit:
+    """One staff of a system, or the two of a part, with the name which is theirs and the part they are."""
+
+    def __init__(self, at: int, staffs: int, label: Label | None, part: int | None):
+        self.at, self.staffs, self.label, self.part = at, staffs, label, part
+
+
+def _shown(staff: "hidden._Shown", label: Label | None) -> "hidden._Shown":
+    one = copy.copy(staff)
+    one.text, one.sure, one.said = (label.text, label.sure, label.said) if label else ("", 0.0, None)
+    one.doubt = False
+    return one
+
+
+def align(row: MultiStaff, system: list["hidden._Shown"], labels: list[Label], parts: list["hidden.Part"]) -> list[Unit]:
+    """
+    Which staffs of a system are of one part, whose name each name is, and which part of the score each is: all at once, as
+    each says something about the others. The names and the parts keep their order. parts: without the second staffs.
+    """
+    unit = _unit(row)
+    known = {name[0] for part in parts for name in part.names}
+    for label in labels:  # (a name which was seen before needs no more than to be likely)
+        if not label.said and label.sure >= LIKELY and hidden.said(label.text) in known:
+            label.said, label.sure = hidden.said(label.text), hidden.SURE
+    names = [label for label in labels if label.said]
+    n, m, q = len(system), len(parts), len(names)
+    ends = [_ends(staff) for staff in row.staffs]
+    every = [label.said for label in names]
+    away: dict[tuple[int, int, int], float | None] = {}
+    middle: set[tuple[int, int]] = set()  # the names just between two staffs: they are of the two, also when a clef was read wrong
+    for i in range(n):
+        for size in (1, 2):
+            for k in range(q) if i + size <= n else ():
+                far = abs(names[k].y - (ends[i][0] + ends[i + size - 1][1]) / 2) / unit
+                between = size == 2 and ends[i][0] < names[k].y < ends[i + 1][1]  # noqa: PLR2004
+                if between and far < 2 and ends[i][1] + unit < names[k].y < ends[i + 1][0] - unit:  # noqa: PLR2004
+                    middle.add((i, k))
+                away[i, size, k] = None if far > FARTHEST and not between else ASIDE * max(0.0, far - 3)
+                if size == 2 and away[i, size, k] is not None and any(first <= names[k].y <= last for first, last in ends[i : i + 2]):  # noqa: PLR2004
+                    away[i, size, k] += LEVEL
+    pairs = [
+        not system[i].grand and not system[i + 1].grand and not _numbered(row, i, labels) and system[i].small == system[i + 1].small
+        for i in range(n - 1)
+    ]
+    clefs = [0.0 if not a.clefs or not b.clefs or a.clefs == b.clefs else CLEFS_APART for a, b in zip(system, system[1:], strict=False)]
+    fits: dict[tuple[int, int, int], float] = {}
+    shown: dict[tuple[int, int], hidden._Shown] = {}
+
+    def fit(i: int, k: int, j: int) -> float:
+        if (i, k, j) not in fits:
+            if (i, k) not in shown:
+                shown[i, k] = _shown(system[i], names[k] if k >= 0 else None)
+                shown[i, k].doubt = hidden.doubtful(shown[i, k], every, parts)
+            fits[i, k, j] = hidden._fits(shown[i, k], parts[j])
+        return fits[i, k, j]
+
+    best: dict[tuple[int, int, int], tuple[float, tuple | None]] = {}
+    for i in range(n, -1, -1):
+        for j in range(m, -1, -1):
+            for k in range(q, -1, -1):
+                if i == n:
+                    best[i, j, k] = (UNUSED * (q - k), None)
+                    continue
+                choices = []
+                if j < m:
+                    choices.append((best[i, j + 1, k][0], ("part", i, j + 1, k)))
+                if k < q:
+                    choices.append((best[i, j, k + 1][0] + UNUSED, ("name", i, j, k + 1)))
+                for size in (2, 1):
+                    if i + size > n or (size == 2 and not pairs[i]):  # noqa: PLR2004
+                        continue
+                    for name in (k, -1) if k < q and away[i, size, k] is not None else (-1,):
+                        whole = 0.0 if size == 1 else clefs[i] * (0.2 if (i, name) in middle else 1.0)
+                        cost = whole + (away[i, size, name] if name >= 0 else 0.0 if size == 1 else NAMELESS)
+                        after = k + 1 if name >= 0 else k
+                        if j < m and not (size == 2 and parts[j].grand):  # noqa: PLR2004
+                            more = PAIR if size == 2 and not parts[j].second else 0.0  # noqa: PLR2004
+                            like = fit(i, name, j) if size == 1 else max(fit(i, name, j), fit(i + 1, name, j))  # (a clef may be read wrong)
+                            choices.append((best[i + size, j + 1, after][0] + cost + more + like, ("unit", i + size, j + 1, after, size, name, j)))
+                        more = hidden.NEW + (PAIR if size == 2 else 0.0) + (UNNAMED if name < 0 and 3 * q > n else 0.0)  # noqa: PLR2004
+                        choices.append((best[i + size, j, after][0] + cost + more, ("unit", i + size, j, after, size, name, None)))
+                best[i, j, k] = max(choices, key=lambda choice: choice[0])
+    result, state = [], (0, 0, 0)
+    while state[0] < n:
+        step = best[state][1]
+        if step[0] == "unit":
+            result.append(Unit(state[0], step[4], names[step[5]] if step[5] >= 0 else None, step[6]))
+        state = step[1:4]
+    return result
+
+
+def cast_divided(
+    rows: list[MultiStaff], systems: list[list["hidden._Shown"]], labels: list[list[Label]], cast: "hidden.Cast", first: bool
+) -> dict[int, list["hidden.Part"]]:
+    """The parts of the staffs of each system, the new ones put in the cast."""
+    of: dict[int, list[hidden.Part]] = {}
+    for at in sorted(range(len(rows)), key=lambda i: (-len(systems[i]), i)):
+        parts = [part for part in cast.parts if not part.second_of]
+        units = align(rows[at], systems[at], labels[at], parts)
+        whole = [_shown(systems[at][one.at], one.label) for one in units]
+        for one in whole:
+            one.doubt = hidden.doubtful(one, [other.said for other in whole], parts)
+        cast.parts = parts
+        found = hidden._cast_system(whole, cast, first and at == 0, [one.part for one in units])
+        of[at] = []
+        for one, part in zip(units, found, strict=True):
+            of[at].append(part)
+            if one.staffs == 2:  # noqa: PLR2004
+                if not part.second:
+                    part.second = hidden.Part(False)
+                    part.second.second_of = part
+                    part.second.small = part.small
+                hidden._learn(part.second, _shown(systems[at][one.at + 1], None), False)
+                of[at].append(part.second)
+        cast.parts = [one for part in cast.parts for one in (part, part.second) if one]
+        eprint("A part may take two staffs. System", at, ":", [(one.staffs, one.label.text if one.label else "") for one in units])
+    return of
+
+
+# What the parts of a score say together, once its pages are put together
+
+
+def _meter(time: ET.Element | None) -> tuple[str, str]:
+    return ("", "") if time is None else (time.findtext("beats") or "", time.findtext("beat-type") or "")
+
+
+def _quarters(meter: tuple[str, str]) -> float:
+    return 4 * int(meter[0]) / int(meter[1]) if meter[0].isdigit() and meter[1].isdigit() and int(meter[1]) else 0.0
+
+
+def same_meters(root: ET.Element) -> bool:
+    """
+    The meter is of all the parts, and homr reads it in each staff by itself: 2/8 in one and 2/2 in the others. Where one of
+    them changes it, all have the one most of them say, and the notes say more than a sign: as long as their measure is. With
+    three parts or more.
+    """
+    parts = [part.findall("measure") for part in root.findall("part")]
+    if len(parts) < 3:  # noqa: PLR2004
+        return False
+    fine, own, now = [_scaled(part) for part in root.findall("part")], [("", "")] * len(parts), ("", "")
+    changed = False
+    for at in range(min(map(len, parts))):
+        row = [measures[at] for measures in parts]
+        times = [[time for time in measure.iter("time")] for measure in row]
+        own = [_meter(its[-1]) if its else before for its, before in zip(times, own, strict=True)]
+        if any(times):
+            long = [_cursor(measure)[1] / its[at] for measure, its in zip(row, fine, strict=True)]
+            music = [note.find("rest[@measure='yes']") is None for measure in row for note in measure.findall("note")[:1]]
+            music = music if len(music) == len(row) else [True] * len(row)
+            told = {one for one in own if _quarters(one)}
+            if not told:
+                continue
+            said = max(sorted(told), key=lambda one: (
+                own.count(one) + sum(2 for quarters, plays in zip(long, music, strict=True) if plays and abs(quarters - _quarters(one)) < 1e-6), own.count(one)  # noqa: PLR2004
+            ))
+            signs = [time for its in times for time in its if _meter(time) == said]
+            sign = max(signs, key=lambda one: [time.get("symbol") for time in signs].count(one.get("symbol"))) if signs else ET.Element("time")
+            if not signs:
+                ET.SubElement(sign, "beats").text, ET.SubElement(sign, "beat-type").text = said
+            for measure, its in zip(row, times, strict=True):
+                if len(its) == 1 and _meter(its[0]) == said:
+                    continue
+                for block in measure.findall("attributes"):
+                    for time in block.findall("time"):
+                        block.remove(time)
+                    if not len(block):
+                        measure.remove(block)
+                if said != now or its:
+                    block = _attributes(measure)
+                    place = next((i for i, one in enumerate(block) if one.tag not in ("divisions", "key")), len(block))
+                    block.insert(place, copy.deepcopy(sign))
+                changed = True
+            now, own = said, [said] * len(parts)
+        for measure, its in zip(row, fine, strict=True):
+            length = round(_quarters(now) * its[at])
+            for note in measure.findall("note") if length and changed else ():
+                alone = [one for one in measure.findall("note") if (one.findtext("staff"), one.findtext("voice")) == (note.findtext("staff"), note.findtext("voice"))]
+                if note.find("rest[@measure='yes']") is not None and len(alone) == 1 and len(measure.findall("note")) == 1:
+                    note.find("duration").text = str(length)
+        changed = _rests_whole(row, fine, at, _quarters(now)) or changed
+    return changed
+
+
+def _rests_whole(row: list[ET.Element], fine: list, at: int, quarters: float) -> bool:
+    """A lone rest shorter than the measure, which two of the other parts fill, is the rest of the whole measure misread."""
+    full = [abs(_cursor(measure)[1] / its[at] - quarters) < 1e-6 for measure, its in zip(row, fine, strict=True)]
+    if not quarters or sum(full) < 2:  # noqa: PLR2004
+        return False
+    changed = False
+    for measure, its, fills in zip(row, fine, full, strict=True):
+        notes = measure.findall("note")
+        rest = notes[0].find("rest") if len(notes) == 1 and not fills else None
+        if rest is None or rest.get("measure") == "yes" or _cursor(measure)[1] > quarters * its[at]:
+            continue
+        rest.set("measure", "yes")
+        notes[0].find("duration").text = str(round(quarters * its[at]))
+        for one in [one for one in notes[0] if one.tag in ("type", "dot", "time-modification")]:
+            notes[0].remove(one)
+        changed = True
+    return changed
+
+
+def short_names(root: ET.Element, cast: "hidden.Cast") -> bool:
+    """The abbreviation of each part that has a name, when only the pages after the first print it."""
+    from homr.title_detection import _SHORT, _short_name  # noqa: PLC0415
+
+    about, changed = root.findall("part-list/score-part"), False
+    for one, part in zip(about, cast.parts, strict=False) if len(about) == len(cast.parts) else ():
+        name = one.findtext("part-name") or ""
+        if part.second_of or one.find("part-abbreviation") is not None or not part.written(True)[0]:
+            continue
+        texts = [(said[0] in _SHORT or said[0] in hidden._players(), sure, _short_name(text.replace(",", "."), sure, name)) for (said, long), (text, sure) in part.names.items() if not long]
+        short = max((text for text in texts if text[2] and text[2] != name), default=None)
+        if short:
+            written = ET.Element("part-abbreviation")
+            written.text = short[2]
+            one.insert(list(one).index(one.find("part-name")) + 1, written)
+            changed = True
+    return changed
+
+
+# The two parts made one, at the end
+
+
+def merge_divided(root: ET.Element, cast: "hidden.Cast") -> bool:
+    """The second staffs of the parts, which were parts of their own until now, go to the parts they are of."""
+    listed, parts = root.find("part-list"), root.findall("part")
+    about = root.findall("part-list/score-part")
+    if not any(part.second for part in cast.parts) or not len(parts) == len(about) == len(cast.parts):
+        return False
+    group = 0
+    for i, part in enumerate(cast.parts):
+        if not part.second:
+            continue
+        j = next(k for k, one in enumerate(cast.parts) if one is part.second)
+        _merge(parts[i], parts[j])
+        root.remove(parts[j])
+        listed.remove(about[j])
+        about[i].insert(0, ET.Comment(" divided "))
+        group += 1
+        at = list(listed).index(about[i])
+        start = ET.Element("part-group", type="start", number=str(group))
+        ET.SubElement(start, "group-symbol").text = "square"
+        ET.SubElement(start, "group-barline").text = "yes"
+        listed.insert(at, start)
+        listed.insert(at + 2, ET.Element("part-group", type="stop", number=str(group)))
+    for k, (one, its) in enumerate(zip(root.findall("part-list/score-part"), root.findall("part"), strict=True)):
+        hidden._renumbered(one, f"P{k + 1}", k % 16 + 1)
+        its.set("id", f"P{k + 1}")
+    return True
+
+
+ORDER = ["footnote", "level", "divisions", "key", "time", "staves", "part-symbol", "instruments", "clef", "staff-details", "transpose", "directive", "measure-style"]
+AFTER_STAFF = {"beam", "notations", "lyric", "play", "listen", "sound", "listening"}
+
+
+def _of_staff(item: ET.Element, staff: int) -> None:
+    for one in item.findall("staff"):
+        item.remove(one)
+    new = ET.Element("staff")
+    new.text = str(staff)
+    item.insert(next((i for i, one in enumerate(item) if one.tag in AFTER_STAFF), len(item)), new)
+
+
+def _attributes(measure: ET.Element) -> ET.Element:
+    """Those the measure begins with."""
+    for item in measure:
+        if item.tag == "attributes":
+            return item
+        if item.tag in ("note", "backup", "forward"):
+            break
+    new = ET.Element("attributes")
+    measure.insert(next((i for i, one in enumerate(measure) if one.tag not in (ET.Comment, "print") and not (one.tag == "barline" and one.get("location") == "left")), len(measure)), new)
+    return new
+
+
+def _scaled(part: ET.Element) -> list[int]:
+    """The divisions of each measure of a part."""
+    result, now = [], 1
+    for measure in part.findall("measure"):
+        now = int(measure.findtext("attributes/divisions") or now)
+        result.append(now)
+    return result
+
+
+def _merge(upper: ET.Element, lower: ET.Element) -> None:
+    fine = [_scaled(part) for part in (upper, lower)]
+    whole = math.lcm(*fine[0], *fine[1], 1)
+    for part, its in zip((upper, lower), fine, strict=True):
+        for measure, divisions in zip(part.findall("measure"), its, strict=True):
+            for long in [one for name in ("duration", "offset") for one in measure.iter(name)]:
+                long.text = str(round(float(long.text or 0) * whole / divisions))
+            for block in measure.findall("attributes"):
+                for one in block.findall("divisions"):
+                    block.remove(one)
+                if not len(block):
+                    measure.remove(block)
+    measures, others = upper.findall("measure"), lower.findall("measure")
+    for k in range(len(measures), len(others)):  # (the parts are as long as each other; if not, nothing is lost)
+        measures.append(ET.SubElement(upper, "measure", others[k].attrib))
+    told = False
+    for k, measure in enumerate(measures):
+        ends = [one for one in measure if one.tag == "barline" and one.get("location", "right") == "right"]
+        for one in ends:
+            measure.remove(one)
+        for item in list(measure):
+            if item.tag in ("note", "direction", "harmony", "forward"):
+                _of_staff(item, 1)
+        for clef in measure.iter("clef"):
+            clef.set("number", "1")
+        at, long = _cursor(measure)
+        other = others[k] if k < len(others) else ET.Element("measure")
+        long = max(long, _cursor(other)[1]) or 4 * whole
+        silent = all(note.find("rest[@measure='yes']") is not None for note in other.findall("note"))
+        if at:
+            ET.SubElement(ET.SubElement(measure, "backup"), "duration").text = str(at)
+        begun = False
+        for item in other:
+            if item.tag == "attributes":
+                its = [one for one in item if one.tag in ("clef", "staff-details")]
+                for one in its:
+                    one.set("number", "2")
+                if its and begun:
+                    ET.SubElement(measure, "attributes").extend(its)
+                elif its:
+                    _attributes(measure).extend(its)
+            elif item.tag in ("note", "forward", "backup", "direction", "harmony"):
+                begun = begun or item.tag != "direction"
+                if item.tag != "backup":
+                    _of_staff(item, 2)
+                for voice in item.findall("voice"):
+                    voice.text = str(int(voice.text or 1) + 4)
+                for name in ("slur", "wedge", "bracket", "dashes"):
+                    for one in item.iter(name):
+                        one.set("number", str(int(one.get("number", "1")) + 2))
+                measure.append(item)
+        if not other.findall("note"):
+            note = ET.SubElement(measure, "note")
+            ET.SubElement(note, "rest", measure="yes")
+            for name, text in (("duration", long), ("voice", 5), ("staff", 2)):
+                ET.SubElement(note, name).text = str(text)
+        measure.extend(ends)
+        if silent and not told:
+            # MuseScore's engine then hides this staff where it has nothing. Without the space, or with nothing after it, it
+            # would do that to every staff of the score, and here the others are there with their rests
+            told = True
+            block = _attributes(measure)
+            ET.SubElement(block, "staff-details", {"number": "2", "print-object": "no", "print-spacing": "yes"})
+            ET.SubElement(block, "staff-details", {"number": "2"})
+        if k == 0:
+            block = _attributes(measure)
+            ET.SubElement(block, "divisions").text = str(whole)
+            ET.SubElement(block, "staves").text = "2"
+        for block in measure.findall("attributes"):
+            if len(block) > 1:
+                block[:] = sorted(block, key=lambda one: ORDER.index(one.tag) if one.tag in ORDER else len(ORDER))
+
+
+def _cursor(measure: ET.Element) -> tuple[int, int]:
+    """Where a measure's music ends, and the farthest it goes."""
+    at = end = 0
+    for item in measure:
+        long = int(item.findtext("duration") or 0)
+        if item.tag == "backup":
+            at -= long
+        elif item.tag == "forward" or (item.tag == "note" and item.find("chord") is None):
+            at += long
+        end = max(end, at)
+    return at, end
+
+
+def in_two(
+    rows: list[MultiStaff], clefs: list[list], leading: Callable[[Staff], list], boxes: list, cast: "hidden.Cast", changed: Callable[[], None]
+) -> tuple[list[list[Label]], list[list]] | None:
+    """The names of each system and the clefs of its staffs, once the staffs are what they are, when a part takes two; else None."""
+    def signs() -> list[list[tuple[str, ...]]]:
+        return [[tuple(s.rhythm for s in its if s.rhythm != "chord") for its in own] for own in clefs]
+
+    double = without_doubles(rows)
+    labels = [labels_of(row, boxes) for row in rows]
+    apart = split_systems(rows, labels) or double
+    if apart:
+        clefs = [[leading(staff) for staff in row.staffs] for row in rows]
+    divided = is_divided(rows, labels, signs(), cast)
+    if divided and split_hands(rows, labels, signs(), cast):
+        apart = True
+    if apart:
+        changed()
+        clefs = [[leading(staff) for staff in row.staffs] for row in rows]
+    return (labels if divided else None, clefs) if divided or apart else None
+'''
+
+MARK_L51 = 'Melodraft L51'
+
+HIDDEN_STAFFS_L51 = [
+    ("""def said(text: str) -> Said | None:
+    \"\"\"What is printed beside a staff, when it may be a name: "Vlns. II" is ("vlns", "2"). None for a number alone.\"\"\"
+""", """SOFT = -3.0  # Melodraft L51: another name, or another number, when what was read is doubtful
+
+
+def said(text: str) -> Said | None:
+    \"\"\"What is printed beside a staff, when it may be a name: "Vlns. II" is ("vlns", "2"). None for a number alone.\"\"\"
+    text = re.sub(r"\\u2161[Il1|\\]]|\\u2160[Il1|\\]]", "II", text)  # Melodraft L51: ("II", as the reader writes it now and then)
+    text = re.sub(r"\\bV[1|!](?=\\.? ?I{1,3}\\b)", "Vl", text)  # ("V1.I", which is "Vl. I")
+"""),
+    ("""    if len(letters) < 2 and (letters not in VOICES or number):  # noqa: PLR2004
+""", """    if letters == "vi" and number:  # Melodraft L51: ("VI. I", which is "Vl. I" too: the two letters are drawn the same)
+        letters = "vl"
+    if len(letters) < 2 and (letters not in VOICES or number):  # noqa: PLR2004
+"""),
+    ("""class Part:
+    \"\"\"A part of the score, as the pages read so far have shown it.\"\"\"
+
+    def __init__(self, grand: bool):
+        self.grand = grand
+""", """def doubtful(staff: "_Shown", every: list[Said | None], parts: "list[Part]") -> bool:
+    \"\"\"
+    Melodraft L51: whether the name read beside a staff may be another one, "Vio. I" for "Vio. II" or "Vlc." printed for "Vla.":
+    it is there twice in the system, or has a number which no part has. every: the names of the system.
+    \"\"\"
+    if not staff.said:
+        return False
+    letters, number = staff.said
+    its = [(part, name) for part in parts for name, _ in part.names if name[0] == letters or _is_short(letters, name[0]) or _is_short(name[0], letters)]
+    twice = every.count(staff.said) > 1
+    numbers = {name[1] for _, name in its if name[1]}
+    if number:
+        return bool(numbers - {number}) and (twice or (number not in numbers and staff.sure < 0.96))  # noqa: PLR2004
+    clefs = {clef for part, _ in its for clef in part.clefs}
+    return twice and bool(clefs) and bool(staff.clefs) and staff.clefs not in clefs
+
+
+class Part:
+    \"\"\"A part of the score, as the pages read so far have shown it.\"\"\"
+
+    def __init__(self, grand: bool):
+        self.grand = grand
+        self.second: Part | None = None  # Melodraft L51: its other staff, in the systems where it has two
+        self.second_of: Part | None = None
+"""),
+    ("""        if len(self.pages) <= 1:
+            return given
+""", """        if len(self.pages) <= 1:
+            page = self.pages[-1] if self.pages else []
+            if given and any(part.second_of for part in page):  # Melodraft L51
+                parts = [part for part in page if not part.second_of]
+                same = len(set(given)) == 1
+                times = {id(part): time for part, time in zip(parts, given if len(given) == len(parts) else [given[0] if same else None] * len(parts), strict=True)}
+                return [times[id(part.second_of or part)] for part in page]
+            return given
+"""),
+    ("""        return max([len(self.parts), *sizes]) > 1 and (self.several or len(set(sizes)) > 1)
+""", """        self.named = max([len(self.parts), *sizes]) > 1 and (self.several or len(set(sizes)) > 1)
+        return self.named or max(sizes, default=0) > 1  # Melodraft L51: (for a name between two staffs, on any page)
+"""),
+    ("""        self.hides = False  # Melodraft L50: a system does not show them all
+""", """        self.hides = False  # Melodraft L50: a system does not show them all
+        self.named = True  # Melodraft L51: whether the names say which part each staff is
+"""),
+    ("""        self.said = said(self.text) if self.sure >= SURE else None
+""", """        self.said = said(self.text) if self.sure >= SURE else None
+        self.doubt = False  # Melodraft L51
+"""),
+    ("""        score += max(later) if later and max(later) != 0 else max([*later, *first])
+""", """        like = max(later) if later and max(later) != 0 else max([*later, *first])
+        score += max(like, SOFT) if staff.doubt else like  # Melodraft L51
+"""),
+    ("""    part.small = staff.small if part.small is None else part.small
+    if staff.said:
+""", """    part.small = staff.small if part.small is None else part.small
+    if staff.said and not (staff.doubt and part.names and max(alike(staff.said, *name) for name in part.names) < 0):  # Melodraft L51
+"""),
+    ("""def _cast_system(system: list[_Shown], cast: Cast, long: bool) -> list[Part]:
+    \"\"\"The parts of a system, the new ones put in the cast.\"\"\"
+    places = _align(system, cast.parts)
+""", """def _cast_system(system: list[_Shown], cast: Cast, long: bool, places: list[int | None] | None = None) -> list[Part]:
+    \"\"\"The parts of a system, the new ones put in the cast.\"\"\"
+    if places is None:  # Melodraft L51
+        for staff in system:
+            staff.doubt = doubtful(staff, [one.said for one in system], cast.parts)
+        places = _align(system, cast.parts)
+"""),
+    ("""    staffs: list[MultiStaff], leading_clefs: Callable[[Staff], list[EncodedSymbol]], beside: Callable[[], list], cast: Cast
+) -> list[tuple[int, ...]]:
+""", """    staffs: list[MultiStaff], leading_clefs: Callable[[Staff], list[EncodedSymbol]], beside: Callable[[], list], cast: Cast,
+    changed: Callable[[], None] = lambda: None,
+) -> list[tuple[int, ...]]:
+"""),
+    ("""    boxes = beside()  # (after the staffs are read, as it waits for the texts, which are read along with them)
+""", """    boxes = beside()  # (after the staffs are read, as it waits for the texts, which are read along with them)
+    from homr import divided  # noqa: PLC0415
+
+    two = divided.in_two(staffs, clefs, leading_clefs, boxes, cast, changed)  # Melodraft L51
+    labels, clefs = two or (None, clefs)
+    if not cast.named and labels is None:
+        boxes = []
+"""),
+    ("""    first = not cast.pages and not cast.goes_on  # (the first system has the names in full)
+    _trust(systems, cast, first)
+    order = sorted(range(len(systems)), key=lambda i: (-len(systems[i]), i))
+    of: dict[int, list[Part]] = {}
+    for i in order:
+""", """    first = not cast.pages and not cast.goes_on  # (the first system has the names in full)
+    _trust(systems, cast, first)
+    order = sorted(range(len(systems)), key=lambda i: (-len(systems[i]), i))
+    of: dict[int, list[Part]] = {}
+    if labels is not None:  # Melodraft L51
+        of = divided.cast_divided(staffs, systems, labels, cast, first)
+        order = []
+    for i in order:
+"""),
+    ("""    if any(len(slots) < len(cast.parts) for slots in result):
+        cast.hides = True  # Melodraft L50
+""", """    parts = sum(not part.second_of for part in cast.parts)  # Melodraft L51: (the second staff of a part is hidden by itself)
+    if any(sum(not shown[k].second_of for k in slots) < parts for slots in result):
+        cast.hides = True  # Melodraft L50
+    if any(len(slots) < len(cast.parts) for slots in result):
+"""),
+    ("""        if not result[k][0] and (k not in cast.first or (not names and len(cast.first) < len(page))):
+""", """        if part.second_of:  # Melodraft L51
+            result[k] = ("", "")
+            continue
+        divided = any(one.second for one in page)
+        if not result[k][0] and (k not in cast.first or divided or (not names and len(cast.first) < len(page))):
+"""),
+]
+
+STAFFS_TOGETHER_L51 = [
+    ("""import itertools
+
+""", """import itertools
+import re  # Melodraft L51
+
+"""),
+    ("""def fill_blank_measures(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> None:
+""", """def _pairs_of_bars(own: list[float], theirs: list[float]) -> tuple[float, set[int], set[int]]:
+    \"\"\"Which bar lines of a staff are those of the others, in order, so that they are as near as can be: how far the farthest is,
+    and the ones of each side which are left.\"\"\"
+    few, many = sorted((own, theirs), key=len)
+    ways = min(
+        ((sum(abs(a - many[k]) for a, k in zip(few, there, strict=True)), there) for there in itertools.combinations(range(len(many)), len(few))),
+        default=(0.0, ()),
+    )[1]
+    off, left = max((abs(a - many[k]) for a, k in zip(few, ways, strict=True)), default=0.0), set(range(len(many))) - set(ways)
+    return (off, left, set()) if many is own else (off, set(), left)
+
+
+def _first_bars(rows: list[_Row], lean: float, first: bool) -> list[_Row]:
+    \"\"\"
+    Melodraft L51: a staff read with a bar line before its first note. In the first system of a page homr writes a measure for it,
+    and in the others nothing: it is a first measure that was not read, which rests, when the others have one more, and else none.
+    \"\"\"
+    begins = [bool(row.measures and not row.measures[0].count and "barline" in row.symbols[row.measures[0].last].rhythm) for row in rows]
+    if not any(begins) or all(begins):
+        return rows
+    counts = [row.count for row, one in zip(rows, begins, strict=True) if not one]
+    usual = max(counts, key=lambda count: (counts.count(count), count))
+    theirs = [next((row.level(x) for m in row.measures if m.count and (x := _place(row, m.last)) is not None), None) for row, one in zip(rows, begins, strict=True) if not one and row.count == usual]
+    theirs = [x for x in theirs if x is not None]
+    for row, one in zip(rows, begins, strict=True):
+        at = row.measures[0].last if one else 0
+        if one and row.count == usual and first:
+            del row.symbols[at]
+        elif one and row.count + 1 == usual:
+            x = _place(row, at)
+            if first or (x is not None and theirs and abs(row.level(x) - float(np.median(theirs))) <= 4 * row.unit):
+                eprint("A staff begins with a bar line, and has a measure less than the others: it rests in the first")
+                row.symbols[at:at] = long_rest(1, row.staff.is_grandstaff)
+    return [_Row(row.staff, row.symbols, lean) for row in rows]
+
+
+def _bars_of(row: _Row) -> list[float | None]:
+    return [(row.level(x) if (x := _place(row, m.last)) is not None else None) for m in row.measures if m.count and m.closed]
+
+
+def _written(row: _Row, measure: _Measure) -> float:
+    \"\"\"How long what a staff of one voice has in a measure is, in whole notes, as well as it can be told.\"\"\"
+    total = 0.0
+    for i in range(measure.first, measure.last + 1):
+        said = re.fullmatch(r"(?:note|rest)_(\\d+)(\\.*)", row.symbols[i].rhythm)
+        if said and int(said[1]) and not (i and row.symbols[i - 1].rhythm == "chord"):
+            total += (2 - 0.5 ** len(said[2])) / int(said[1])
+    return total
+
+
+def _without_a_stray_rest(rows: list[_Row], lean: float) -> list[_Row]:
+    \"\"\"Melodraft L51: a staff with one measure more than the others, which is only a rest too short for one, where the others have no bar line.\"\"\"
+    for row in rows:
+        most = max(other.count for other in rows if other is not row)
+        played = [m for m in row.measures if m.count]
+        if row.count != most + 1 or row.staff.is_grandstaff or most < 2 or not all(m.closed for m in played):  # noqa: PLR2004
+            continue
+        theirs = [bars for other in rows if other.count == most and len(bars := _bars_of(other)) == most and None not in bars]
+        own, long = _bars_of(row), [_written(row, m) for m in played]
+        for k, measure in enumerate(played):
+            left = own[:k] + own[k + 1 :]
+            short = measure.rest is not None and 0 < long[k] <= 0.5 * float(np.median(long[:k] + long[k + 1 :]))
+            if short and theirs and None not in own and all(abs(a - b) <= 2 * row.unit for bars in theirs for a, b in zip(left, bars, strict=True)):
+                eprint("A staff has a measure more than the others, with only a short rest: it goes")
+                row.symbols[measure.first : measure.last + 1] = [s for s in row.symbols[measure.first : measure.last] if not _is_played(s.rhythm)]
+                return [_Row(one.staff, one.symbols, lean) for one in rows]
+    return rows
+
+
+def _as_many_as_the_others(rows: list[_Row], lean: float, first: bool = False) -> None:
+    \"\"\"
+    Melodraft L51: the staffs of a system have as many measures as each other, and one that was read with more or fewer goes on
+    beside the others by as much to the end of the piece. When at least two of three agree, their bar lines say which one of
+    the others is none, or was not read: what is past the last bar line (a time signature told ahead for the next line) goes,
+    and so does a bar line inside a measure; one that is missing is put. What this does not solve gets rests at the end of
+    the line, so that the next one begins together.
+    \"\"\"
+    rows = _without_a_stray_rest(_first_bars(rows, lean, first), lean)
+    counts = [row.count for row in rows]
+    usual = max(counts, key=lambda count: (counts.count(count), count))
+    if len(rows) > 2 and 3 * counts.count(usual) >= 2 * len(rows) and counts.count(usual) < len(rows) and usual < 13:  # noqa: PLR2004
+        ends = [_bars_of(row) for row in rows]
+        told = [own for own, count in zip(ends, counts, strict=True) if count == usual == len(own) and None not in own]
+        lines = [float(np.median(at)) for at in zip(*told, strict=True)] if told else []
+        for row, own, count in zip(rows, ends, counts, strict=True):
+            if count == usual or not lines or None in own or len(own) != count or abs(count - usual) > 2:  # noqa: PLR2004
+                continue
+            off, more, fewer = _pairs_of_bars(own, lines)
+            if off > 4 * row.unit:
+                continue
+            played = [m for m in row.measures if m.count]
+            past = [k for k in more if own[k] > lines[-1] + row.unit and all(j in more for j in range(k, count))]
+            inside = [k for k in more if k not in past and k + 1 < count]
+            if len(past) + len(inside) != len(more):
+                continue
+            drop = {i for k in past for i in range(played[k].first, played[k].last + 1)} | {played[k].last for k in inside}
+            put: list[int] = []
+            for k in fewer:
+                at = next((i for i, s in enumerate(row.symbols) if _is_played(s.rhythm) and (x := _place(row, i)) is not None and row.level(x) > lines[k]), None)
+                if at is not None and at > 0 and row.symbols[at - 1].rhythm != "chord" and any(m.first < at <= m.last and any(_is_played(s.rhythm) for s in row.symbols[m.first : at]) for m in played):
+                    put.append(at)
+            if len(put) != len(fewer):
+                continue
+            eprint("A staff has", count, "measures and the others", usual, "- dropped past the end:", len(past), "inside:", len(inside), "put:", len(put))
+            symbols = []
+            for i, symbol in enumerate(row.symbols):
+                symbols.extend([EncodedSymbol("barline")] * put.count(i))
+                if i not in drop:
+                    symbols.append(symbol)
+            row.symbols[:] = symbols
+    rows = [_Row(row.staff, row.symbols, lean) for row in rows]
+    long = [sum(max(1, _lasts(m)) for m in row.measures if m.count) for row in rows]
+    for row, count in zip(rows, long, strict=True):
+        if 0 < count < max(long) and len(rows) > 1:
+            eprint("A staff has", count, "measures and another", max(long), "- it rests in the last")
+            if row.symbols and not _is_bar(row.symbols[-1].rhythm):
+                row.symbols.append(EncodedSymbol("barline"))
+            for _ in range(max(long) - count):
+                row.symbols.extend([*long_rest(1, row.staff.is_grandstaff), EncodedSymbol("barline")])
+
+
+def fill_blank_measures(systems: list[list[tuple[Staff, list[EncodedSymbol]]]], image: NDArray) -> None:
+"""),
+    ("""        _agree_on_rests([_Row(staff, symbols, lean) for staff, symbols in system])
+""", """        _agree_on_rests([_Row(staff, symbols, lean) for staff, symbols in system])
+        _as_many_as_the_others([_Row(staff, symbols, lean) for staff, symbols in system], lean, system is systems[0])  # Melodraft L51
+"""),
+]
+
+MOVEMENTS_L51 = [
+    ("""def hide_as_the_page(root: ET.Element) -> bool:
+""", """def hide_as_the_page(root: ET.Element, seconds: set[int] | frozenset[int] = frozenset()) -> bool:  # Melodraft L51: seconds
+"""),
+    ("""it, with one measure of rest whose staff is not printed (MuseScore's engine then hides them all).\"\"\"
+    for part in root.findall("part"):
+""", """it, with one measure of rest whose staff is not printed (MuseScore's engine then hides them all). seconds: the places of
+    the parts which are the second staff of another.\"\"\"
+    for place, part in enumerate(root.findall("part")):
+        if place in seconds:
+            continue
+"""),
+]
+
+PRINTED_TEXTS_L51 = [
+    ("""def _is_beside(box: TextBox, staffs: list[Staff]) -> bool:  # Melodraft L32b
+    \"\"\"Whether it is to the left of a staff, at its height: the name of a part.\"\"\"
+    y = float(box.top + box.bottom) / 2
+""", """def _is_between(box: TextBox, staffs: list[Staff]) -> bool:  # Melodraft L51
+    \"\"\"Whether it is to the left of the staffs, between one and the next: the name of a part which has the two.\"\"\"
+    y = float(box.top + box.bottom) / 2
+    for upper, lower in zip(staffs, staffs[1:], strict=False):
+        unit = float(upper.average_unit_size)
+        if upper.grid[0].y[-1] < y < lower.grid[0].y[0] < upper.grid[0].y[-1] + 24 * unit:
+            return bool(box.right <= max(upper.min_x, lower.min_x) + 2 * unit and box.bottom - box.top < 5 * unit)
+    return False
+
+
+def _is_beside(box: TextBox, staffs: list[Staff]) -> bool:  # Melodraft L32b
+    \"\"\"Whether it is to the left of a staff, at its height: the name of a part.\"\"\"
+    y = float(box.top + box.bottom) / 2
+"""),
+    ("""    lines = []
+    for corners in [] if found is None else np.asarray(found, dtype=np.float32):
+""", """    lines, between = [], []
+    for corners in [] if found is None else np.asarray(found, dtype=np.float32):
+"""),
+    ("""        if _is_beside(one, staffs):
+            lines.append((one, corners))
+    return _read(lines, strip, reader)
+""", """        if _is_beside(one, staffs):
+            lines.append((one, corners))
+        elif _is_between(one, staffs):  # Melodraft L51
+            between.append((one, corners))
+    return _read(lines, strip, reader) + _read(between, strip, reader)
+"""),
+]
+
+TITLE_DETECTION_L51 = [
+    ("""_PLAYERS |= {"violone"}  # Melodraft L50
+""", """_PLAYERS |= {"violone"}  # Melodraft L50
+_PLAYERS |= {"violincello", "violincelli", "violincellos", "vio"}  # Melodraft L51: as many scores have them printed
+"""),
+    ("""    text = re.sub(r"\\b([ABDEG])b\\b", "\\\\1\u266d", text)  # "Bb Trumpet"
+""", """    if text.rstrip(".") != "Db":  # (Melodraft L51: the double bass)
+        text = re.sub(r"\\b([ABDEG])b\\b", "\\\\1\u266d", text)  # "Bb Trumpet"
+"""),
+]
+
+MUSIC_XML_L51 = [
+    ('"cello violoncello violoncellos violoncelo violoncelle",\n',
+     '"cello violoncello violoncellos violoncelo violoncelle violincello violoncelli violincelli",\n'),
+    ("""    choir = any(word in (["soprano"], ["tenor"], ["tenore"]) for word in words)
+""", """    choir = any(word in (["soprano"], ["tenor"], ["tenore"]) for word in words)
+    # Melodraft L51: the bass of the strings
+    strings = not choir and any(its and its[0] in names.split() for its in words for (sound, _), names in _SOUNDS.items() if sound in ("strings.violin", "strings.cello"))
+"""),
+    ("""        for (its_sound, program), known in _SOUNDS.items():
+""", """        low = "contrabass contrabasso contrabassi contrabasses contrabaixo contrabajo contrebasse contrebasses kontrabass kontrabasse"
+        if its[0] in low.split() or (strings and its[0] in ("bass", "basso", "basses", "bassi", "baixo", "bajo", "basse")):
+            sound.text = "strings.contrabass"
+            part.find("midi-instrument/midi-program").text = "44"
+            continue
+        for (its_sound, program), known in _SOUNDS.items():
+"""),
+]
+
+STAFF_PARSING_L51 = [
+    ("""    parts = cast_page(staffs, lambda staff: _leading_signs(read(staff), ("clef",)), texts_beside, cast)
+""", """    def changed() -> None:  # Melodraft L51: two staffs taken for a piano's are two, or two systems taken for one
+        regions.__init__(staffs)  # type: ignore[misc]
+        tell_staffs(staffs)
+
+    parts = cast_page(staffs, lambda staff: _leading_signs(read(staff), ("clef",)), texts_beside, cast, changed)
+"""),
+]
+
+MAIN_L51 = [
+    ('from homr.hidden_staffs import Cast, close_slurs, names_of, with_every_part  # Melodraft L32b\n',
+     'from homr.divided import merge_divided, same_meters, short_names  # Melodraft L51\n'
+     'from homr.hidden_staffs import Cast, close_slurs, names_of, with_every_part  # Melodraft L32b\n'),
+    ("""    changed = cast.hides and hide_as_the_page(tree.getroot()) or changed
+    if close_slurs(tree.getroot()) or changed:
+""", """    changed = same_meters(tree.getroot()) or changed  # Melodraft L51
+    changed = short_names(tree.getroot(), cast) or changed
+    seconds = {i for i, part in enumerate(cast.parts) if part.second_of}
+    changed = cast.hides and hide_as_the_page(tree.getroot(), seconds) or changed
+    changed = close_slurs(tree.getroot()) or changed
+    if merge_divided(tree.getroot(), cast) or changed:
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
-    ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
+    ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
     ('main.py', MARK_L23D3, MAIN_L23D3),
     ('autocrop.py', MARK_L23M, AUTOCROP_L23M),
@@ -3253,6 +8237,55 @@ STEPS = [
     ('main.py', MARK_L42, MAIN_L42),
     ('main.py', MARK_L43C, MAIN_L43C),
     ('relieur.py', 'Melodraft L43c', RELIEUR_L43C),
+    ('staffs_together.py', MARK_L44, STAFFS_TOGETHER),
+    ('staff_parsing.py', MARK_L44, STAFF_PARSING_L44),
+    ('main.py', MARK_L44, MAIN_L44),
+    ('long_rests.py', MARK_L44B, LONG_RESTS),
+    ('staff_parsing.py', MARK_L44B, STAFF_PARSING_L44B),
+    ('number_recognition.py', MARK_L44B, NUMBERS_L44B),
+    ('music_xml/builder.py', MARK_L44B, BUILDER_L44B),
+    ('music_xml/writer.py', MARK_L44B, WRITER_L44B),
+    ('exercises.py', MARK_L42C, EXERCISES),
+    ('staff_parsing.py', MARK_L42C, STAFF_PARSING_L42C),
+    ('number_recognition.py', 'Melodraft L42c', NUMBERS_L42C),
+    ('music_xml/model.py', 'Melodraft L42c', MODEL_L42C),
+    ('music_xml/builder.py', MARK_L42C, BUILDER_L42C),
+    ('music_xml/writer.py', MARK_L42C, WRITER_L42C),
+    ('music_xml_generator.py', MARK_L42C, MUSIC_XML_L42C),
+    ('relieur.py', MARK_L42C, RELIEUR_L42C),
+    ('printed_texts.py', MARK_L35B, PRINTED_TEXTS),
+    ('fingerings.py', MARK_L35B, FINGERINGS),
+    ('staff_parsing.py', MARK_L35B, STAFF_PARSING_L35B),
+    ('main.py', MARK_L35B, MAIN_L35B),
+    ('music_xml/model.py', 'Melodraft L35b', MODEL_L35B),
+    ('music_xml/builder.py', MARK_L35B, BUILDER_L35B),
+    ('music_xml/writer.py', MARK_L35B, WRITER_L35B),
+    ('hidden_staffs.py', MARK_L32B, HIDDEN_STAFFS),
+    ('printed_texts.py', MARK_L32B, PRINTED_TEXTS_L32B),
+    ('staff_parsing.py', MARK_L32B, STAFF_PARSING_L32B),
+    ('system_repair.py', MARK_L32B, SYSTEM_REPAIR_L32B),
+    ('main.py', MARK_L32B, MAIN_L32B),
+    ('movements.py', MARK_L50, MOVEMENTS),
+    ('transformer/decoder_inference.py', MARK_L50, DECODER_L50),
+    ('exercises.py', MARK_L50, EXERCISES_L50),
+    ('title_detection.py', MARK_L50, TITLE_DETECTION_L50),
+    ('hidden_staffs.py', MARK_L50, HIDDEN_STAFFS_L50),
+    ('printed_texts.py', MARK_L50, PRINTED_TEXTS_L50),
+    ('staff_parsing.py', MARK_L50, STAFF_PARSING_L50),
+    ('music_xml/mapping.py', MARK_L50, MAPPING_L50),
+    ('music_xml/builder.py', MARK_L50, BUILDER_L50),
+    ('music_xml/passes.py', MARK_L50, PASSES_L50),
+    ('music_xml_generator.py', MARK_L50, MUSIC_XML_L50),
+    ('main.py', MARK_L50, MAIN_L50),
+    ('divided.py', MARK_L51, DIVIDED),
+    ('hidden_staffs.py', MARK_L51, HIDDEN_STAFFS_L51),
+    ('staffs_together.py', MARK_L51, STAFFS_TOGETHER_L51),
+    ('movements.py', MARK_L51, MOVEMENTS_L51),
+    ('printed_texts.py', MARK_L51, PRINTED_TEXTS_L51),
+    ('title_detection.py', MARK_L51, TITLE_DETECTION_L51),
+    ('music_xml_generator.py', MARK_L51, MUSIC_XML_L51),
+    ('staff_parsing.py', MARK_L51, STAFF_PARSING_L51),
+    ('main.py', MARK_L51, MAIN_L51),
 ]
 
 

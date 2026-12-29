@@ -330,7 +330,7 @@ test.describe('light version, the search "What do you want to do?"', () => {
       await expect(name(page)).toHaveText(parts[1]);
       await page.getByRole('button', { name: S.useNow }).click();
       await expect(page.locator('dialog[open]')).not.toHaveId('want-dlg');
-      const typed = [high, fermata, parts].map(([text]) => text).concat(song, time);
+      const typed: string[] = [high[0], fermata[0], parts[0], song, time];
       expect(asked.filter((line) => typed.some((text) => decodeURIComponent(line).includes(text)))).toEqual([]);
       expect(errors).toEqual([]);
       await page.context().close();

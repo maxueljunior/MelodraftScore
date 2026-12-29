@@ -19,6 +19,8 @@ export interface TNote {
   beam?: number;
   /** Tied to the next note */
   tie?: boolean;
+  /** Which way the stem is said to go; `write` chooses it by the heads */
+  up?: boolean;
 }
 export interface TRest {
   type: 'rest';

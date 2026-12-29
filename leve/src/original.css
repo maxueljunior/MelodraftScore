@@ -7,6 +7,7 @@
     'tool tool tool tool'
     'note note note note'
     'rail panel desk orig'
+    'rail panel numb numb'
     'rail panel find find'
     'rail panel time time'
     'rail panel drum drum'
@@ -192,6 +193,7 @@
       'note note note' auto
       'rail panel desk' minmax(0, var(--or-score))
       'rail panel orig' minmax(0, var(--or-size))
+      'rail panel numb' auto
       'rail panel find' auto
       'rail panel time' auto
       'rail panel drum' auto
@@ -207,6 +209,7 @@
       'tool' auto
       'desk' minmax(0, var(--or-score))
       'orig' minmax(0, var(--or-size))
+      'numb' auto
       'find' auto
       'time' auto
       'drum' auto
@@ -256,6 +259,7 @@
       'head head head head' auto
       'tool tool tool tool' auto
       'rail panel desk orig' minmax(0, 1fr)
+      'rail panel numb numb' auto
       'rail panel find find' auto
       'rail panel time time' auto
       'rail panel drum drum' auto

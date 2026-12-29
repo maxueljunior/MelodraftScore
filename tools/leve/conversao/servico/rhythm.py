@@ -8,6 +8,8 @@ rhythm, a tight one the fine rhythm, with no limit to set by hand. Only numpy an
 import collections
 import functools
 import math
+import os
+import sys
 
 import numpy as np
 
@@ -297,6 +299,35 @@ def again(way, spans, line, count, o):
     return way, (line + way['was'] - math.floor(way['places'].min() + 1e-6)) % count
 
 
+def played(way, count, line, heard, score, down):
+    """The first bar line of a piano, and where the count of its beats breaks: meter.py's, which never breaks; with PIANO_BARS=1,
+    bars.py's (L23k7), or meter.py's when that one fails."""
+    if os.environ.get('PIANO_BARS') != '1':
+        return line, []
+    try:
+        import bars
+
+        return bars.follow(way, count, line, heard, score, down)
+    except Exception as e:
+        print('the bar lines as before:', type(e).__name__, file=sys.stderr, flush=True)
+        return line, []
+
+
+def mended(way, breaks, spans, o):
+    """The way with a beat put in where one is missing, halfway, and without the ones which are too many; and its notes on them."""
+    first, times = math.floor(way['places'].min() + 1e-6), list(way['times'])
+    for beat, kind in reversed(breaks):
+        at = first + beat
+        if kind == 1:
+            times.insert(at, (times[at - 1] + times[at]) / 2)
+        elif 0 < at < len(times) - 1:
+            del times[at]
+    times = np.array(times)
+    centers, of = together([a for a, _ in spans], o['together'])
+    _, places, sigma, use = grid(centers, times, way['compound'], o)
+    return {**way, 'times': times, 'places': places[of], 'sigma': sigma, 'cuts': use}
+
+
 def choose(spans, score, options=None, more=None, before=None):
     """The chosen way, with the start and the end of each note in beats from the first one of the page; None if there is none.
     more: (pitch, level, drum) of the notes, arrays, and the network's score of a bar line in each frame; with them, meter.py
@@ -312,7 +343,8 @@ def choose(spans, score, options=None, more=None, before=None):
     heard = (*np.array(spans, float).T, *notes)
     if not before:
         way, count, line = meter.choose(ways, heard, score, down)
-        return finish(spans, ways[way], o, count, line)
+        line, breaks = played(ways[way], count, line, heard, score, down)
+        return finish(spans, mended(ways[way], breaks, spans, o) if breaks else ways[way], o, count, line)
     said = after_before(meter.likely(ways, heard, score, down), ways, spans, before)
     way, choice = np.unravel_index(np.argmax(said), said.shape)
     count, line = meter.CHOICES[choice]

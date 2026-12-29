@@ -25,6 +25,12 @@ describe('the notes to check of a MusicXML', () => {
     ]);
   });
 
+  it('are in their measure after a rest of many measures (item L44b)', () => {
+    const rest = '<note><rest measure="yes"/><duration>8</duration></note>';
+    const xml = part(note('C'), `<attributes><measure-style><multiple-rest>2</multiple-rest></measure-style></attributes>${rest}`, rest, note('D', LOW));
+    expect(locate(readWritten(bytes(xml))!, [at(0, 0, 0, 60), at(3, 0, 0, 62)])).toEqual([{ measure: 3, staff: 0, at: 0, pitch: 62 }]);
+  });
+
   it('are none without a confidence, or when it was sure of all', () => {
     expect(readWritten(bytes(part(note('C') + note('D'))))).toBeNull();
     expect(readWritten(bytes(part(note('C', LIMITS.homr))))).toBeNull();
