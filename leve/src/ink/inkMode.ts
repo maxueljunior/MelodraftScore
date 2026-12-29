@@ -465,8 +465,10 @@ export class InkMode {
     const high = 4 * place.sp * this.layer.scale;
     const y = at.y - box.top;
     const left = near ? 0 : x < Math.min(150, desk.clientWidth * 0.12) || x > desk.clientWidth * 0.68 ? x - Math.max(170, desk.clientWidth * 0.36) : 0;
-    const roomBelow = desk.clientHeight - 96;
-    const top = y < 56 || y + high > roomBelow - 24 ? y - Math.max(64, (roomBelow - high) / 2) : 0;
+    // (over the pen's bar; and, with nothing to write on, over what it says of that too)
+    const roomBelow = desk.clientHeight - (near ? 140 : 96);
+    const least = near ? 16 : 64;
+    const top = y < 56 || y + high > roomBelow - 24 ? y - Math.max(least, (roomBelow - high) / 2) : 0;
     if (left || top) desk.scrollBy({ left, top, behavior: calm() ? 'instant' : 'smooth' });
   }
 
