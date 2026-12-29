@@ -41,6 +41,11 @@ describe('the search\'s catalog', () => {
 
 describe('the dictionary alone', () => {
   const first = (text: string) => words.search(text).found[0]?.id;
+  it('a slur asked by its name alone is the slur, with the tie beside it, and Draw only when drawing is asked for', () => {
+    const said = words.search('ligadura');
+    expect([said.found[0].id, said.others?.[0]?.id]).toEqual(['add-slur', 'b-prolongar']);
+    expect(first('desenhar uma ligadura')).toBe('b-desenhar');
+  });
   it('finds a function by its name, by another word and with a typing mistake', () => {
     expect(first('digitação')).toBe('fingering-text');
     expect(first('numero dos dedos')).toBe('fingering-text');
@@ -54,6 +59,27 @@ describe('the dictionary alone', () => {
     const item = words.itemSaid(entry, 'quinta acima')!;
     expect(item.name.pt).toBe('Quinta acima');
     expect(entryOfItem(entry, item)).toMatchObject({ whole: true, path: { pt: ['Adicionar', 'Intervalos', 'Quinta acima'] } });
+  });
+});
+
+describe('Draw with the pen, taught to the models after the rest (tools/leve/busca/acrescenta.mjs)', () => {
+  const WANTED: Record<string, string[]> = {
+    pt: ['desenhar as notas', 'escrever à mão', 'quero escrever com a caneta', 'apple pencil', 'caneta do tablet'],
+    en: ['draw the notes', 'handwriting', 'write with the pen', 'stylus'],
+    es: ['dibujar las notas', 'escribir a mano', 'escribir con el lápiz', 'apple pencil'],
+    fr: ['dessiner les notes', 'écrire à la main', 'stylet', 'apple pencil'],
+    de: ['Noten zeichnen', 'von Hand schreiben', 'Handschrift', 'Apple Pencil'],
+    ja: ['音符を手書き', '手書き入力', 'ペンで書く'],
+    zh: ['手写音符', '手写输入', '用笔写'],
+  };
+  it.each(Object.entries(WANTED))('is found with the small model too: %s', async (lang, texts) => {
+    const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];
+    const known = other ? new AskWords(buildCatalog(MENUS, undefined, other, titlesIn(lang as keyof typeof OTHERS)), other.words) : words;
+    const model = await AskModel.from(new Blob([readFileSync(`leve/src/models/ask-small${other ? `-${lang}` : ''}.bin`)]));
+    for (const text of texts) {
+      expect(known.search(text).found[0]?.id, text).toBe('b-desenhar');
+      expect(mix(text, known, known.search(text), model.guess(text)).found[0]?.id, text).toBe('b-desenhar');
+    }
   });
 });
 

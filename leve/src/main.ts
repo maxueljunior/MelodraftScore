@@ -1415,6 +1415,8 @@ function takeSizes(score: OpenScore, result: ShownNotation): void {
 /** Edit > Undo and Redo (NotationActionController::undo, redo), of the score shown. */
 function undoRedo(redo: boolean): void {
   const score = current;
+  // (ink not converted: its last stroke first)
+  if (!redo && ink?.pending) return void ink.undo();
   if (!score || !(redo ? score.parts.redo : score.parts.undo)) return;
   // Item L9c: in turn with the note input's actions and the selection's requests (the keys' order), by the engine's
   // leve_undo, the function leve_action's Undo and Redo call (item L9a); the selection after it is asked for again
@@ -1440,6 +1442,9 @@ function undoTitle(redo: boolean, name: string | null | undefined, done = false)
 /** The name of a change of the undo stack (the engine's, in English), as the app's language says it: in Edit > Undo's
  *  title and the History panel's rows (item L10i3: UndoHistoryModel, lastActionNameAtIdx().qTranslated()). */
 function undoName(name: string): string {
+  // The pen's own names (leve/src/ink/inkWrite.ts), which the desktop does not have
+  if (name === 'Draw with the pen') return t('undoPenDraw');
+  if (name === 'Move note') return t('undoPenMove');
   // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
   // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef"); item L10g4:
   // and "Drop element: %1"
@@ -1950,6 +1955,7 @@ async function playOnceReady(command: PlayCommand): Promise<void> {
 /** MuseScore's play action: plays, pauses, or goes on from where it paused. */
 async function togglePlay(): Promise<void> {
   if (!current || playWaits) return;
+  if (ink) await settleInk();
   if (lastPlay.allowed === false && lastPlay.status !== 'running') {
     tell(t('playNoVisible'));
     return;
@@ -1960,6 +1966,7 @@ async function togglePlay(): Promise<void> {
 /** MuseScore's "Play from selection" (Shift+Space, item L5j): from the first selected element, or the last one clicked. */
 async function playFromSelection(): Promise<void> {
   if (!current || playWaits) return;
+  if (ink) await settleInk();
   await playOnceReady('play-from-selection');
 }
 
@@ -2344,6 +2351,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
   if (!score || saving) return false;
   saving = true;
   try {
+    if (ink) await settleInk();
     if (mode === 'selection') return await saveSelection(score);
     const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeOrDownload } = await loadSaving();
     if (mode === 'save' && score.folder && (await mscVersionOf(new Uint8Array(score.bytes), score.bytesName)) >= 400) {
@@ -2468,6 +2476,7 @@ function exportStart(score: OpenScore): FileSystemHandle | undefined {
 async function exportScore(): Promise<void> {
   const focused = document.activeElement as HTMLElement | null;
   const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
+  if (ink) await settleInk();
   const { openExport } = await loadSaving();
   const score = current;
   await openExport(
@@ -2646,7 +2655,11 @@ let printing = false;
 async function printScore(): Promise<void> {
   if (printing) return;
   printing = true;
+  // (the horizontal view Draw put the score in is not how it is printed)
+  const drawn = ink && inkView?.mode === 'page' && horizontalView();
   try {
+    if (ink) await settleInk();
+    if (drawn) await noteAction('view-mode-page');
     const score = await currentInEngine();
     // (item L10o: as Project properties left it)
     await refreshWorkTitle(score);
@@ -2661,6 +2674,7 @@ async function printScore(): Promise<void> {
   } catch (error) {
     tell(t('printFailed', current?.title ?? '', error instanceof Error ? error.message : String(error)));
   } finally {
+    if (drawn && ink) await noteAction('view-mode-continuous');
     printing = false;
   }
 }
@@ -2669,6 +2683,7 @@ async function printScore(): Promise<void> {
  *  (askAboutSavingScore): Don't save closes it, Cancel keeps it, and Save saves it and closes it once saved. */
 async function closeScore(score: OpenScore | null = current): Promise<void> {
   if (!score || !scores.includes(score)) return;
+  if (ink && score === current) await settleInk();
   if (score.needSave) {
     const { ask } = await import('./dialog');
     const answer = await ask(t('saveBeforeClosing', score.shown), t('changesLost'), [
@@ -2689,6 +2704,7 @@ async function closeScore(score: OpenScore | null = current): Promise<void> {
 function dropScore(score: OpenScore): void {
   const at = scores.indexOf(score);
   scores.splice(at, 1);
+  inkKept.delete(score);
   forgetAutosave(score);
   // Item L7e: the engine lets it go now (kept, or the one open), before another tab comes
   if (scores.length && (engineOpen === score.key || engineKept.has(score.key))) {
@@ -2876,6 +2892,7 @@ function setAreaButtons(): void {
   // Item L10m: the status bar's Concert pitch follows the notation shown (NotationStatusBarModel::updateConcertPitchItem)
   $('#concert-pitch').setAttribute('aria-pressed', String(!!current?.parts.concertPitch));
   showViewMode();
+  showDrawing();
 }
 
 /** Item L10m2: the notation shown is in the page view (or none is shown). */
@@ -2946,7 +2963,7 @@ for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
 $('#logo').addEventListener('click', () => setArea('home'));
 // Leaving the page with a score not saved: the browser asks (the desktop asks before quitting, score by score)
 addEventListener('beforeunload', (event) => {
-  if (scores.some((score) => score.needSave)) event.preventDefault();
+  if (scores.some((score) => score.needSave) || ink?.pending || inkKept.size) event.preventDefault();
 });
 
 // --- Home: the recent scores
@@ -3676,7 +3693,7 @@ originalButton.addEventListener('click', () => setOriginalOpen(!current?.origina
 let doubtBar: import('./doubtBar').DoubtBar | null = null;
 const doubtsButton = $<HTMLButtonElement>('#rail-doubts');
 /** The plugins' interface's request for a script that answers in `out` (doubtNotes.ts, fitSystems.ts). */
-const askArgs = (source: string) => JSON.stringify({ source: '', func: '__leveAsk', accept: source, ids: { out: { value: null } } });
+const askArgs = (source: string, func = '__leveAsk') => JSON.stringify({ source: '', func, accept: source, ids: { out: { value: null } } });
 /** Item L23x: a script's numbers about the score just opened, before it has a tab; null when it could not answer. */
 async function askLines(source: string): Promise<number[] | null> {
   try {
@@ -3690,21 +3707,150 @@ async function askLines(source: string): Promise<number[] | null> {
 }
 /** A look at the score by the plugins' interface (leveplugins.cpp), or a selection by it, in turn with the actions; null
  *  when it can't be: another score, a part, or a text being edited, which it would end. */
-function askScore(source: string, select = false): Promise<unknown> {
+function askScore(source: string, select = false, func?: string): Promise<unknown> {
   const score = current;
   const run = selectionQueue.then(async () => {
     if (!score || score !== current || score.parts.view >= 0 || view.textShown) return null;
     await currentInEngine();
     if (score !== current || inEngineScore() !== score) return null;
-    const result = await engine.request('action', { code: 'plugin-run', args: askArgs(source), view: view.noteInputView(), errors: errorsState() });
+    const result = await engine.request('action', { code: 'plugin-run', args: askArgs(source, func), view: view.noteInputView(), errors: errorsState() });
     if (score !== current) return null;
     if (result.edit) notationEdited(score, result.edit.op, result.edit.shown);
-    if (select) applySelection(result.selection);
+    if (select || (func && result.edit)) applySelection(result.selection);
     return (result.pluginIds?.out as { value?: unknown } | undefined)?.value ?? null;
   });
   selectionQueue = run.then(() => {}, () => {});
   return run;
 }
+// docs/CANETA.md: Click | Draw, at the end of the note input bar. The pen mode (ink/inkMode.ts) is downloaded when Draw is
+// chosen, and is there only while a score is shown; with it off, the pen and the finger do what they always did.
+let ink: import('./ink/inkMode').InkMode | null = null;
+let inkScore: OpenScore | null = null;
+/** The ink not converted of each score, there again when Draw is */
+const inkKept = new Map<OpenScore, import('./ink/inkMode').InkLeft>();
+/** The view and the zoom the score had before Draw */
+let inkView: { mode: ViewMode; zoom: number; type: ZoomType; scroll: [number, number] } | null = null;
+let inkTurning: Promise<void> = Promise.resolve();
+const DRAW_KEPT = 'leve-draw';
+const kept = (key: string, value?: string): string | null => {
+  try {
+    if (value === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, value);
+  } catch {
+    // (a private window keeps nothing)
+  }
+  return null;
+};
+let drawing = kept(DRAW_KEPT) === '1';
+const drawButtons = $$<HTMLButtonElement>('#draw-mode button');
+drawButtons.forEach((button, i) => button.addEventListener('click', () => setDrawing(i === 1)));
+function setDrawing(on: boolean): void {
+  drawing = on;
+  kept(DRAW_KEPT, on ? '1' : '0');
+  // (who has used it needs no word that it is there)
+  if (on) kept('leve-draw-hint', '1');
+  showDrawing();
+}
+function showDrawing(): void {
+  drawButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(drawing === (i === 1))));
+  app.toggleAttribute('data-draw', drawing);
+  if (drawing || ink) inkTurning = inkTurning.then(turnInk).catch(drawFailed);
+}
+/** The mode did not come, or could not go on: off, with the score as it is */
+function drawFailed(error: unknown): void {
+  console.error('draw:', error);
+  if (ink) keepInk();
+  setDrawing(false);
+  tell(t('drawFailed'));
+}
+function keepInk(): void {
+  const left = ink?.stop();
+  if (inkScore && left) inkKept.set(inkScore, left);
+  else if (inkScore) inkKept.delete(inkScore);
+  ink = null;
+  inkScore = null;
+}
+async function turnInk(): Promise<void> {
+  const wanted = drawing && app.dataset.area === 'score' ? current : null;
+  if (wanted === inkScore) return;
+  if (ink) {
+    const score = inkScore;
+    if (score === current && (await ink.settle())) tell(t('drawKept', ink.pending));
+    keepInk();
+    if (score === current && inkView && current) {
+      const { mode, zoom, type, scroll } = inkView;
+      if (horizontalView() && mode !== 'continuous') await noteAction(`view-mode-${mode}`);
+      setZoom(zoom * 100, undefined, type);
+      [desk.scrollLeft, desk.scrollTop] = scroll;
+    }
+  }
+  inkView = null;
+  if (!wanted) return;
+  const { InkMode } = await import('./ink/inkMode');
+  if (current !== wanted || !drawing) return;
+  inkScore = wanted;
+  if (inNoteInput()) {
+    await noteAction('action://notation/cancel');
+    // ("Normal mode" would lie over the switch on a phone, and the pen's bar says what to do)
+    if (toast.textContent === t('normalMode')) toast.textContent = '';
+  }
+  inkView = { mode: wanted.parts.viewMode ?? 'page', zoom: view.zoom, type: wanted.zoomType ?? 0, scroll: [desk.scrollLeft, desk.scrollTop] };
+  if (wanted.parts.view < 0 && pageView()) await noteAction('view-mode-continuous');
+  if (current !== wanted || !drawing) return void (inkScore = null);
+  const run = (source: string, show = false): Promise<unknown> => askScore(source, show, '__leveInk');
+  /** The engine's own Copy and Paste, beside the system's clipboard */
+  const clip = (code: string, clipboard?: string): Promise<string | boolean | null> => {
+    const work = selectionQueue.then(async () => {
+      await currentInEngine();
+      if (current !== wanted) return null;
+      const result = await engine.request('action', { code, view: view.noteInputView(), errors: errorsState(), clipboard });
+      if (result.edit && current === wanted) notationEdited(wanted, result.edit.op, result.edit.shown);
+      return clipboard === undefined ? (result.copied ?? null) : !!result.edit;
+    });
+    selectionQueue = work.then(() => {}, () => {});
+    return work;
+  };
+  ink = new InkMode({
+    view,
+    desk,
+    app,
+    run,
+    selected: () => !!selectionShown && !selectionShown.none,
+    ranged: () => !!selectionShown?.range,
+    copy: () => clip('action://notation/copy') as Promise<string | null>,
+    paste: async (copied) => !!(await clip(PASTE, copied)),
+    sound: (pitch) => {
+      if (!playSettings.hearWhenEditing) return;
+      midiSound([0x90 | (pitch << 8) | (80 << 16)], 1);
+      setTimeout(() => midiSound([0x80 | (pitch << 8)], 1), 260);
+    },
+    undo: () => undoRedo(false),
+    canUndo: () => !!current?.parts.undo,
+    redo: () => undoRedo(true),
+    canRedo: () => !!current?.parts.redo,
+    zoomBy: (by) => setZoom(view.zoom * by * 100, { x: 0, y: desk.clientHeight / 2 }),
+    blocked: () => (current && current.parts.view >= 0 ? 'part' : null),
+    fail: drawFailed,
+  });
+  const left = inkKept.get(wanted);
+  if (left) ink.restore(left);
+  const why = await ink.begin();
+  if (why && ink && inkScore === wanted) {
+    setDrawing(false);
+    tell(why);
+  }
+}
+/** What waits as ink becomes notes, where it is sure, before the score is played, saved, exported or printed */
+async function settleInk(): Promise<void> {
+  if (ink?.pending && (await ink.settle())) ink?.note(t('drawKept', ink.pending));
+}
+// The first time a pen touches the score with Draw off, one word that it can write
+desk.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'pen' || drawing || kept('leve-draw-hint')) return;
+  kept('leve-draw-hint', '1');
+  tell(t('drawHint'));
+});
+
 /** The measures of the score shown (the Timeline's), or null with one of its parts shown. */
 async function scoreMeasures(): Promise<import('./protocol').TimelineData | null> {
   const score = current;
@@ -5986,6 +6132,8 @@ function showNoteBar(): void {
   // Item L9i: on a phone the toolbar, with the touch keys, while there is a selection or note input (style.css); the
   // keys' notes, rest, arrows and Delete on as the toolbar's buttons are (Undo and Redo have their own state)
   const writing = inInput || (shown && !!selectionShown && !selectionShown.none);
+  // (note input asked for with Draw on is to click the notes in)
+  if (inInput && drawing && ink) setDrawing(false);
   if (app.hasAttribute('data-writing') !== writing) {
     app.toggleAttribute('data-writing', writing);
     resetToolbars();
@@ -6588,6 +6736,20 @@ async function saveStyle(): Promise<void> {
  *  Item L5r2: with `midi` (the MIDI keys' actions, midiInput.ts), what it heard and clicked is left to the caller, which
  *  gets the result; null when it was not done (no score). */
 function noteAction(code: string, args?: string, pasted?: string, midi = false): Promise<MidiActionResult | null> {
+  // docs/CANETA.md: with Draw on, the toolbar's buttons act on the note touched or on the loop's; with none selected they
+  // would start the note input, which is for clicking the notes in, and Draw would end
+  if (drawing && ink && !midi && ON_NOTES.test(code)) {
+    return ink.idle().then(async () => {
+      await selectionQueue;
+      if (!drawing || !ink || (selectionShown && !selectionShown.none)) return noteActionNow(code, args, pasted, midi);
+      ink.needsNote();
+      return null;
+    });
+  }
+  return noteActionNow(code, args, pasted, midi);
+}
+const ON_NOTES = /^(pad-(note|dot|rest).*|note-(breve|longa)|rest|flat2?|nat|sharp2?|tie|lv|add-(slur|marcato|sforzato|tenuto|staccato)|(double|half)-duration|flip|voice-\d|(du|tri|quadru|quintu|sextu|septu|octu|nonu)plet|(tuplet-dialog|custom-tuplet))$/;
+function noteActionNow(code: string, args?: string, pasted?: string, midi = false): Promise<MidiActionResult | null> {
   const score = current;
   actionsUsed = true;
   const run = selectionQueue.then(async (): Promise<MidiActionResult | null> => {
@@ -6798,7 +6960,7 @@ interface Command {
 const needsScore = { enabled: () => !!current && app.dataset.area === 'score', why: () => t('noScoreOpen') };
 /** Edit > Undo and Redo: on while the score shown has a change to undo or redo (NotationActionController). */
 const undoCommand = (redo: boolean): Command => ({
-  enabled: () => needsScore.enabled() && !!(redo ? current?.parts.redo : current?.parts.undo),
+  enabled: () => needsScore.enabled() && !!(redo ? current?.parts.redo : current?.parts.undo || ink?.pending),
   why: () => (needsScore.enabled() ? t(redo ? 'nothingToRedo' : 'nothingToUndo') : t('noScoreOpen')),
   run: () => undoRedo(redo),
   label: () => undoTitle(redo, needsScore.enabled() ? (redo ? current?.parts.redo : current?.parts.undo) : null),
@@ -6845,6 +7007,10 @@ const COMMANDS: Record<string, Command> = {
   },
   // Item L10j: Format > Style, Load style and Save style
   'edit-style': { ...needsScore, run: () => void noteAction('edit-style') },
+  // docs/CANETA.md: Click | Draw
+  // (the search's "Use now": on, also when it is on already)
+  'draw-on': { ...needsScore, run: () => setDrawing(true) },
+  'draw-mode': { ...needsScore, run: () => setDrawing(!drawing), checked: () => drawing },
   'load-style': { ...needsScore, run: () => void loadStyle() },
   'save-style': { ...needsScore, run: () => void saveStyle() },
   // Item L10k: Format > Page settings (the engine answers with its dialog)
@@ -7234,7 +7400,7 @@ function itemFor(code: string, label: string, ownShortcut?: string, checkable = 
     checked: checkable || command.checked ? (command.checked?.() ?? false) : undefined,
     run: command.run,
     // Item L23i: the function most awaited, marked in the File menu
-    badge: code === 'file-convert-to-score' ? t('newBadge') : undefined,
+    badge: code === 'file-convert-to-score' ? t('newBadge') : code === 'draw-mode' ? t('cvbBeta') : undefined,
   };
 }
 
@@ -7260,7 +7426,9 @@ function toNode(entry: MenuEntry): MenuItem {
   if (entry.c === 'menu-workspaces') return { label, sub: workspaceItems };
   if (Array.isArray(entry.sub)) {
     const items = entry.sub;
-    return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => toNodes(items) };
+    // docs/CANETA.md: Draw, after Note input in Add > Notes: an item of this app's own, for the phone too
+    const own = (nodes: MenuNode[]): MenuNode[] => (entry.c === 'menu-notes' ? nodes.toSpliced(1, 0, { code: 'draw-mode', ...itemFor('draw-mode', t('drawNotes')) }) : nodes);
+    return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => own(toNodes(items)) };
   }
   return { code: entry.c, ...itemFor(entry.c, label, entry.k, entry.check === 1) };
 }

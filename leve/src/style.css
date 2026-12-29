@@ -672,9 +672,48 @@ input {
   scrollbar-width: none;
   min-width: 0;
 }
+/* docs/CANETA.md: the keys that write by touch are not for the pen: the height goes to the score */
+.app[data-draw] .keys {
+  display: none;
+}
+/* docs/CANETA.md: Click | Draw, at the end of the bar, always in view: the block goes from one to the other */
+.note > .notes,
+.note > .textbar {
+  flex: 1 1 0;
+}
+.draw-mode {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto;
+  flex: none;
+  isolation: isolate;
+  margin-left: 8px;
+  border: 1px solid var(--ink);
+}
+.draw-mode .b {
+  height: calc(var(--hit) - 2px);
+  padding: 0 11px;
+  font-weight: 700;
+}
+.draw-mode .b[aria-pressed='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.draw-mode .b[aria-pressed='false']:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+.draw-mode small {
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  font-size: calc(10px * var(--ui-scale, 1));
+  font-weight: 800;
+  line-height: 1.2;
+}
 /* Item L10c2: while a text is edited, its bar takes the note input toolbar's place (and the touch keys'): the font, the
    size, then the style and the script, each group set apart by a rule */
 .app[data-texting] .notes,
+.app[data-texting] .draw-mode,
 .app[data-texting] .keys,
 .app[data-texting] .note-tip {
   display: none !important;
@@ -2851,6 +2890,28 @@ body.mnemonics .menubar u {
   .notes {
     padding: 0 4px;
   }
+  /* docs/CANETA.md: with Draw on, the bar has only the switch, across it, and none of the keys; the buttons come over it
+     while a note is selected */
+  .app[data-draw] .note {
+    display: flex !important;
+    padding: 6px 8px;
+    min-height: 0;
+  }
+  .app[data-draw]:not([data-texting], [data-writing]) .note > :not(.draw-mode) {
+    display: none !important;
+  }
+  .app[data-draw][data-writing]:not([data-texting]) .note {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .app[data-draw][data-writing] .notes {
+    flex-basis: 100%;
+  }
+  .app[data-draw] .draw-mode {
+    flex: 1;
+    grid-template-columns: 1fr 1fr;
+    margin: 0;
+  }
   .keys {
     flex-wrap: wrap;
   }
@@ -2965,7 +3026,7 @@ body.mnemonics .menubar u {
    input bar comes up at the bottom while there is a selection or note input; here on one row, the durations beside the
    keys, each half scrolling by itself. */
 @media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
-  .app:not([data-writing]) .note,
+  .app:not([data-writing], [data-draw]) .note,
   .note-tip,
   .stat {
     display: none !important;

@@ -66,6 +66,21 @@ python empacota.py <pasta do e5> aluno.pt ../../../leve/src/models/ask-small.bin
 
 4. Medir, a cada mudança: `node tools/leve/busca/mede.mjs erros`
 
+**Uma função só, sem o modelo original** (item L53; `huggingface.co` pode estar fechado na rede da sessão): os passos 1, 2 e 4,
+e no lugar do 3, em cada língua, um destes. Os dois começam do modelo que está no app:
+
+```bash
+node tools/leve/busca/acrescenta.mjs <função> [es|fr|de|ja|zh]                  # 2 minutos, sem instalar nada
+python tools/leve/busca/acrescenta.py <função> pt saida.bin 4                   # 1 a 4 minutos, com torch e numpy
+node tools/leve/busca/mede.mjs [língua] erros modelo=saida.bin                  # mede um arquivo antes de pôr no app
+```
+
+- O primeiro só põe uma linha na última camada; o resto fica igual, número por número. Serviu para `es`, `fr`, `ja` e `zh`.
+- O segundo treina também as duas camadas de cima, preso ao que o modelo já respondia. Serviu para o português com o inglês e
+  para `de` (12 épocas), onde a linha sozinha tomava frases das outras funções ("book a flight" virava o Desenhar).
+- Em `treino.json` entram também frases parecidas que são de outra função ("desenha a clave" é a clave) e de assunto de fora.
+- Para várias funções juntas, ou um assunto que o app não tinha, ensine de novo: as frases já estão nos arquivos.
+
 ## Em espanhol, francês, alemão, japonês e chinês
 
 A linha da função em `askData.<língua>.ts` (`SAYS`: `id@o que faz@frases`) e, em `NAMES`, os nomes que não são dos menus, iguais

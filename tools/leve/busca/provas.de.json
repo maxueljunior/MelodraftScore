@@ -458,5 +458,13 @@
 ["meine Katze frisst nicht", "-", "val"],
 ["mach mir Musik zum Einschlafen", "-", "val"],
 ["Öl beim Auto wechseln", "-", "val"],
-["ins Chinesische übersetzen", "-", "val"]
+["ins Chinesische übersetzen", "-", "val"],
+["wie schreibe ich mit dem Stift vom iPad", "b-desenhar", "L53"],
+["ich will die Noten von Hand machen, wie auf Papier", "b-desenhar", "L53"],
+["kann man die Musik mit dem Finger zeichnen", "b-desenhar", "L53"],
+["mein Stift schreibt nicht in die Partitur", "b-desenhar", "L53"],
+["auf dem Handybildschirm zeichnen", "b-desenhar", "L53"],
+["wandelt es um, was ich kritzele", "b-desenhar", "L53"],
+["ich zeichne eine Note und das Programm erkennt sie", "b-desenhar", "L53"],
+["zeichnend komponieren", "b-desenhar", "L53"]
 ]
