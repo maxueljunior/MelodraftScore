@@ -14,7 +14,11 @@ sys.dont_write_bytecode = True
 import homr_patch
 class TextBox: pass
 names = {'TextBox': TextBox, 'Staff': object, 'Debug': object, 'np': types.SimpleNamespace(ndarray=object), 'eprint': lambda *a: None}
-exec(homr_patch.TITLE + homr_patch.NAMES, names)
+told = homr_patch.TITLE + homr_patch.NAMES
+for old, new in homr_patch.TITLE_DETECTION_L51[1:]:
+    assert told.count(old) == 1
+    told = told.replace(old, new)
+exec(told, names)
 sys.modules['homr'] = types.ModuleType('homr')
 sys.modules['homr.title_detection'] = types.SimpleNamespace(_name_words=names['_name_words'])
 xml = {'ET': ET}
@@ -82,6 +86,8 @@ describe.skipIf(missing)("the parts' names homr takes from the page", () => {
       ['Tenor 1', 'T. 1'],
       ['Alt', 'A.'],
     ]);
+    // (the double bass, no D flat: item L51)
+    expect(parts(sure('Double Bass', 'Db Piccolo'), sure('Db.', 'Db Picc.')).map(([name, short]) => [name, short])).toEqual([['Double Bass', 'Db.'], ['D♭ Piccolo', 'D♭ Picc.']]);
     // (the app would open these with a drum's staff, and move the notes)
     expect(parts(sure('Pamina', 'Snare Drum', 'Timbales')).map(([name]) => name)).toEqual(['Voice', 'Voice', 'Voice']);
   });

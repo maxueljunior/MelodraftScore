@@ -185,6 +185,8 @@ export function settings(env = process.env) {
         // A conversion is stopped when it takes this many times its estimate (and at least timeoutMinS).
         timeoutFactor: n('TIMEOUT_FACTOR', 3),
         timeoutMinS: n('TIMEOUT_MIN_S', 300),
+        // (item L51: pages of many staffs, or others beside it: while homr goes on saying what it reads, up to this many times that)
+        timeoutMoving: n('TIMEOUT_MOVING', 3),
         probeTimeoutS: n('PROBE_TIMEOUT_S', 60),
         // A result is deleted as soon as it is downloaded, or after keepResultS; the record of a job (no file, no address)
         // after keepJobS. A queued job nobody asked about for abandonS is dropped when its turn comes, or after keepWaitingS

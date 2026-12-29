@@ -181,4 +181,45 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     const xml = homr([{ pages: [[full]], attributes: key(0) + time('4/4') + G }]);
     expect(pagesIn(partsOf(joinPieces([piece(null, 2), piece(xml), piece(null, 3), piece(xml)])!)[0].measures)).toBe('1:2 2:6');
   });
+
+  describe('a part that takes two staves only in some systems (L51)', () => {
+    const G1 = '<clef><sign>G</sign><line>2</line></clef>';
+    const G2 = '<clef number="2"><sign>G</sign><line>2</line></clef>';
+    const second = (inner: string) => `<backup><duration>16</duration></backup>${inner.replace('<voice>1</voice>', '<voice>5</voice><staff>2</staff>')}`;
+    const resting = second('<note><rest measure="yes" /><duration>16</duration><voice>1</voice></note>');
+    const own = (inner: string) => inner.replace(/<voice>1<\/voice>/g, '$&<staff>1</staff>');
+    const viola = { attributes: key(0) + time('4/4') + '<clef><sign>C</sign><line>3</line></clef>' };
+    const beside = (xml: string, divided: boolean) =>
+      xml.replace(/<score-part id="P1">/, `$&<!-- beside: Vio. I -->${divided ? '<!-- divided -->' : ''}`).replace(/<score-part id="P2">/, '$&<!-- beside: Vla. -->');
+    const one = (pages: string[][]) => beside(homr([{ pages, attributes: key(0) + time('4/4') + G1 }, { pages: pages.map((page) => page.map(() => full)), ...viola }]), false);
+    const two = (pages: string[][]) => beside(homr([{ pages, attributes: key(0) + time('4/4') + G + G2, staves: 2 }, { pages: pages.map((page) => page.map(() => full)), ...viola }]), true);
+    const divided = two([[own(full) + second(note(16, 'E')), own(full) + resting]]);
+    const staff2 = (measures: string[]) => measures.map((m) => (m.match(/<note\b[\s\S]*?<\/note>/g) ?? []).filter((n) => n.includes('<staff>2</staff>')).map((n) => (n.includes('<rest') ? 'rest' : 'note')).join());
+
+    it('gets its second stave where a piece before had one only', () => {
+      const joined = joinPieces([piece(one([[full, full]])), piece(divided)])!;
+      const parts = partsOf(joined);
+      expect(parts).toHaveLength(2);
+      expect(staff2(parts[0].measures)).toEqual(['rest', 'rest', 'note', 'rest']);
+      expect(parts[0].measures[0]).toContain(`<staves>2</staves>${G}${G2}`);
+      expect(parts[0].measures[0]).toContain('<staff-details number="2" print-object="no" print-spacing="yes" /><staff-details number="2" />');
+      expect(parts[0].measures.join('').match(/<staves>/g)).toHaveLength(1);
+      expect(parts[0].measures[2]).not.toContain('<clef');
+      expect(joined).toMatch(/<part-group type="start" number="1"><group-symbol>square<\/group-symbol>[\s\S]*?<part-group type="stop" number="1" \/><score-part id="P2"/);
+    });
+
+    it('keeps it, resting, where a later piece has one only, and a pickup is as short in both', () => {
+      const parts = partsOf(joinPieces([piece(two([[own(note(4)) + second(note(16, 'E')).replace(/16/g, '4')]])), piece(one([[full, full]])), piece(divided)])!);
+      expect(parts).toHaveLength(2);
+      expect(staff2(parts[0].measures)).toEqual(['note', 'rest', 'rest', 'note', 'rest']);
+      expect(parts[0].measures[1]).toContain('<staff>1</staff>');
+      expect(parts[0].measures.slice(1).join('')).not.toMatch(/<clef|<staves>/);
+      expect(parts[0].measures.join('').match(/print-object="no"/g)).toHaveLength(1);
+    });
+
+    it('is not a piano, which goes on being another part', () => {
+      const piano = beside(homr([{ pages: [[own(full) + second(note(16, 'E'))]], attributes: key(0) + time('4/4') + G + F2, staves: 2 }, { pages: [[full]], ...viola }]), false).replace('Vio. I', 'Pno.');
+      expect(partsOf(joinPieces([piece(one([[full]])), piece(piano)])!)).toHaveLength(3);
+    });
+  });
 });

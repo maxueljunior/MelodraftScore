@@ -1,4 +1,4 @@
-// Items L35b, L32b and L50: draws with our engine the pages textos_make.py, escondidas_make.py or concerto_make.py wrote
+// Items L35b, L32b, L50 and L51: draws with our engine the pages textos_make.py, escondidas_make.py, concerto_make.py or divididas_make.py wrote
 // (style: what else a page sets; first: the number of its first measure; points: where the style puts something): <name>.mscz, <name>.pdf and its pages as pictures.
 //   node tools/leve/conversao/textos_draw.mjs <the folder of textos_make.py> [name...]
 import { spawnSync } from 'node:child_process';

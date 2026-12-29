@@ -8446,3 +8446,76 @@ con_hold and L32b's proof have no such note, so their single reading stands. In 
 Time and memory, the service's image, 8 threads, nothing kept, the two versions in turns: a quartet of 3 pages 111.3, 111.3, 118.3, 118.3 and 116.4 s before, 111.6,
 111.5, 115.0 and 118.0 s now (a fifth, 177.3 s, ran beside a build and does not count; measured before the last change to the decoder, which adds no reading); a page of one part 36.5 to 39.8 s, 36.3 to 40.0; peak 2.13 to 2.23 GB, 2.13 to 2.31 GB. `homr.zip`: 341,991 to 350,564 bytes. In the app's own converter (Chrome) `lone` and `duo` come out as in the service, in every count; `clarinet`, with
 a note read without its pitch, has that note right in both, and in another place one note the network reads as B natural (marked as not sure) and a false "pp".
+
+### L51: the scanned concerto grosso (2026-12-29)
+
+A user's score for string orchestra: 29 pages scanned at 600 dpi in black and white, with no text inside; five parts, each on one staff or on two (the solo and
+the rest, or "div."), with the short name once between the two. Converted in pieces of 10 pages, joined by `convertJoin.ts`. The layout of the original was counted
+by eye, system by system (80 systems, 473 measures, 457 staffs, with the staffs of each part), and its bar lines and staffs found by a program.
+
+| | original | the site's old conversion | L50's code | now |
+|---|---|---|---|---|
+| parts | 5 | 11 instruments, 17 staves | 16 | 5 (four of two staves) |
+| measures | 473 | 767 | 471 | 473 |
+| systems whose staffs all have the printed number of measures | 80 | | | 80 |
+| note heads in their part, staff and measure | | | 699 of 14365 | 14202 of 14375 |
+| rests | | | | 1166 of 1212 |
+
+A head is taken for the staff nearest to it on the page, so the 173 are mostly notes on ledger lines nearer to the next staff (violins I under the staff, pages 3, 4
+and 13). In the 29 pages looked at beside ours, no staff is in another part.
+
+Pitches: there is no truth. A program looked for each head we wrote at its place in the scan: 12703 of 14375 (88%) at that height, 1028 one step away, 644 farther. It fails on
+chords, on heads that touch and on ledger lines, so it is a floor, not a measure. Eight stretches come out in another clef (pages 4, 8, 12, 16, 17, 19, 27, 29), three pages an octave low
+under an "8va" (13, 18, 25), measures 272 to 275 in 3/2 (the 4/4 is told by a small sign at the end of the line), and one staff of measures 279 to 285 with a key of two flats
+that is not there.
+
+How it is told which staffs are of one part: for a system, the best of all ways to give its staffs, by one or by two, to the names beside it and to the parts of the score,
+all in order. What counts: the distance from the name to the middle of what it names, the likeness of the names, the clefs, the size, a pair not seen before, a name left
+over. Instruments written on two staffs (piano, harp, organ, celesta...), choirs, and two staffs with a number each never divide. The parts stay apart until the pages
+are joined, and are made one, with two staves, at the end; a second staff that is not printed in a system is hidden by `staff-details` with `print-spacing`, which MuseScore's
+importer reads as that staff only.
+
+Our own scores (`divididas_make.py`), as PDFs and as scans (turned by up to 0.7 degrees, 400 dpi, black and white). A note is right when it is in its part, staff and
+measure. The proof was read whole once, with the rule finished:
+
+| set | files | measures right | parts right | notes |
+|---|---|---|---|---|
+| tuning, before / now | 17 | 17 / 17 | 9 / 17 | 5689 / 10031 of 10100 |
+| proof, before / as read / with the last change | 21 | 21 / 21 / 21 | 7 / 19 / 20 | 7512 / 13046 / 13148 of 13335 |
+| second proof, new files, read once after the last change, before / now | 15 | 15 / 15 | 6 / 15 | 5063 / 8536 of 8553 |
+
+The last change came from the proof: in `winds_scan` homr took the two staves of the violas for a piano's, read one clef for both, and wrote the upper staff only. That was so
+before too. One clef now counts as two equal ones (`is_divided`), so the pair is made two staffs and both are read. What is still wrong in the proof is `harp_scan`: homr
+does not find the second staff of the violins I in one system. Quartet, piano quintet, song, organ with choir, violin and celesta, and horns stay as they are, 100% of the notes
+before and now, in both proofs.
+
+The sets that were there, all of them again (before / now):
+
+| set | files | before | now |
+|---|---|---|---|
+| L50's concerto | 15 pages | | equal: notes, rests, slurs, ties, texts, names |
+| con_hold, notes right / false of 12381 | 18 | 12012 / 342 | 12137 / 217 |
+| con_dev, of 14814 | 18 | 14393 / 385 | 14756 / 22 |
+| L32b, tuning; proof | 26; 26 | 7908 of 8140; 7317 of 7746 | 7945; 7334 (measures and parts right: the same) |
+| L32's hidden pages | 52 | 7155 of 8512 | 7211 |
+| L44, the 132 with a truth | 137 | 14028 of 26639 | 14053 |
+| L44b; L42c; L35b's tuning and proof | 87; 224; 36; 90 | | the same but `duo3_pdf`, where one staff lacked 64 measures and has them now |
+| L42's old pages | 423 | | 412 the same; the other 11, in place, 48.1 to 52.6 of 100, aligned 67.8 to 70.4 |
+
+In con_hold and con_dev nothing else falls: whole-measure rests 446 to 450 and 478 to 516, slurs 1440 to 1454 and 1772 to 1804, ties 315 to 318 and 324 to 333. Two files that were
+already broken lose half a point: `third/hidden5_scan` (two systems read as one, L32c; 26.5 to 26.0%) and `ia-after-sunset p24_angle` (in place 28.2 to 27.7, aligned 60.6 to 62.8). In both a
+staff had a measure the others lacked, and now they all go on together. In L44's sets, 3 more false whole-measure rests are measures a staff had lost, now rests.
+
+Versions before the proof made three pages worse, and were changed: a bar line read before the first note is a measure that was not read (`struck5_photo`, `bare6_pdf`), and a measure
+that is only a short rest, where the other staff has no bar line, goes (`bl/7_30`).
+
+The scan was converted whole through the app, in three pieces. Between that reading and the recorded one that was looked at page by page, 4 measures differ (13 notes): 12 and 461 are now as
+printed, 381 and 450 have a wrong length. All four were looked at in the scan.
+
+Time and memory, the service's image, 8 threads, nothing kept: a quartet of 3 pages 118.1 s before and 117.8 now, a page 39.8 and 38.0; peak 2.23 and 2.24 GB. The scan's pieces of 10, 10 and 9 pages
+took 604, 597 and about 460 s, 1661 s through the app. `homr.zip`: 350,564 to 364,062 bytes. In Chrome,
+through the app, two files of the second proof: `strings_scan` is the same as on the service (671 of 671 notes), `winds` has the parts right and 601 of 608 notes (the service: 603). "Db." for the double bass
+was written "D♭." in every version until now (`TITLE_DETECTION_L51`).
+
+The service stopped a conversion at three times its estimate (23 s a page: some 12 minutes for 10 pages). With another heavy program beside it, the first piece was stopped there. Now, while homr has said
+something in the last quarter of that limit, it goes on, to three times the limit (`TIMEOUT_MOVING`); a silent one stops as before. Audio is as it was.

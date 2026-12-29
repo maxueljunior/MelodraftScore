@@ -56,6 +56,8 @@ if (mode === 'probe') {
         say({ step: 'staffs', count: [1, 1, 1], at: [outline(0.2), outline(0.4), outline(0.6)] });
         say({ step: 'read', staff: 0 });
         say({ step: 'read', staff: 1 });
+        // (item L51: "again=MS", it goes on saying it until it ends)
+        if (text.includes('again=')) setInterval(() => say({ step: 'read', staff: 1 }), num(text, 'again', 0));
     }
     const by = /heardby=(\w+)(?: why=(\w+))?/.exec(text);
     if (by) process.stderr.write(`melodraft: ${JSON.stringify({ by: by[1], why: by[2]?.replaceAll('_', ' ') })}\n`);

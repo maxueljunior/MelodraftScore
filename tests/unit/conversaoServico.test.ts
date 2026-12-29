@@ -433,6 +433,14 @@ describe('the service', { timeout: 30_000 }, () => {
     const t = await start({ TIMEOUT_MIN_S: '0.3', TIMEOUT_FACTOR: '0.1' });
     const a = await (await t.send([[pdf('sleep=5000'), 'a.pdf']], '203.0.113.1')).json();
     await t.until(a.id, '203.0.113.1', ['failed']).then((j) => expect(j.error.code).toBe('timeout'));
+    // (item L51: one that goes on saying what it reads is not stopped at its limit, but it is at three times that)
+    const slow = await start({ TIMEOUT_MIN_S: '1.2', TIMEOUT_FACTOR: '0.1', TIMEOUT_MOVING: '3' });
+    const reads = await (await slow.send([[pdf('tells again=50 sleep=2000'), 'a.pdf']], '203.0.113.1')).json();
+    await slow.until(reads.id, '203.0.113.1', ['done']);
+    const quiet = await (await slow.send([[pdf('tells sleep=2000'), 'a.pdf']], '203.0.113.1')).json();
+    await slow.until(quiet.id, '203.0.113.1', ['failed']).then((j) => expect(j.error.code).toBe('timeout'));
+    const endless = await (await slow.send([[pdf('tells again=50 sleep=20000'), 'a.pdf']], '203.0.113.1')).json();
+    await slow.until(endless.id, '203.0.113.1', ['failed']).then((j) => expect(j.error.code).toBe('timeout'));
     const t2 = await start();
     const b = await (await t2.send([[pdf('sleep=5000'), 'a.pdf']], '203.0.113.1')).json();
     await t2.until(b.id, '203.0.113.1', ['running']);
