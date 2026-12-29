@@ -331,7 +331,7 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 
 **No `main`, como Beta (2026-12-29)**
 
-- A pedido do usuário, o Desenhar foi ao `main` **sem publicar** (`[skip ci]`): vai ao ar no próximo push nele (registro, L53).
+- **No ar em produção desde 2026-12-29** (registro, L40g).
 - O selo Beta, que já estava no botão, agora sai na língua do app, e a pessoa lê que o Desenhar ainda está em testes: na primeira vez, junto do que fazer, até o primeiro traço; uma vez, a quem já tinha desenhado; e ao passar o mouse no botão. No celular, o aviso "Modo normal" não cobre mais o botão.
 - O endereço de teste não foi publicado de novo: lá falta só isto.
 - **A busca:** os modelos foram ensinados a achar o Desenhar, nas sete línguas (`docs/LEVE-REGISTRO.md`, L53). A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
