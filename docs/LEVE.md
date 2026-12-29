@@ -72,7 +72,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
-- [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L51 (com o L32b, o L35b, o L42c e o L50c), e a busca (L48d: conferir no site e contar no L46). Como no L40f.
+- [ ] **L40g. A 1ª das duas publicações [Opus]**: antes, juntar o `origin/main` (de outra sessão: o Desenhar, Beta, e a busca que o acha; lá ele também se chama L49: dar outro número). o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L51 (com o L32b, o L35b, o L42c e o L50c), e a busca (L48d: conferir no site e contar no L46). Como no L40f.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
