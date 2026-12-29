@@ -37,7 +37,7 @@ const homr = (parts: PartOf[], head = ''): string => {
 const piece = (xml: string | null, pages = 1, told = true): Piece => ({ xml, pages, told });
 
 const partsOf = (xml: string) => [...xml.matchAll(/<part id="(\w+)">([\s\S]*?)<\/part>/g)].map(([, id, body]) => ({ id, measures: body.match(/<measure [\s\S]*?<\/measure>/g) ?? [] }));
-const has = (measure: string, name: string) => new RegExp(`<${name}[ >]`).test(measure);
+const has = (measure: string | undefined, name: string) => new RegExp(`<${name}[ >]`).test(measure ?? '');
 const pagesIn = (measures: string[]) => measures.flatMap((m, i) => [...m.matchAll(/imgpage: (\d+)/g)].map((found) => `${i + 1}:${found[1]}`)).join(' ');
 const full = note(16);
 
@@ -54,13 +54,15 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     const soft = '<direction><direction-type><dynamics><p /></dynamics></direction-type></direction>';
     const one = homr([{ pages: [[full, full], [full]], attributes: key(1) + time('4/4') + G, first: tempo }], '<work><work-title>Valsa</work-title></work>');
     const same = homr([{ pages: [[full, full]], attributes: key(1) + time('4/4') + G, first: tempo + soft }], '<work><work-title>Outra</work-title></work>');
-    const [part] = partsOf(joinPieces([piece(one, 2), piece(same)])!);
+    const [part] = partsOf(joinPieces([piece(one, 2), piece(same, 1, false)])!);
     expect(part.measures.map((m) => /number="(\d+)"/.exec(m)![1])).toEqual(['1', '2', '3', '4', '5']);
     expect(pagesIn(part.measures)).toBe('1:0 3:1 4:2');
     for (const name of ['attributes', 'metronome', 'sound']) expect(has(part.measures[3], name), name).toBe(false);
     expect(part.measures[3]).toContain(soft);
     expect(part.measures[3]).toContain('<!-- sure: 90 -->');
     expect(has(part.measures[0], 'metronome')).toBe(true);
+    // (a tempo printed over a later piece, which was told where it goes on, is another movement's: L50)
+    expect(has(partsOf(joinPieces([piece(one, 2), piece(same)])!)[0].measures[3], 'metronome')).toBe(true);
     const joined = joinPieces([piece(one, 2), piece(same)])!;
     expect(joined).toContain('Valsa');
     expect(joined).not.toContain('Outra');
@@ -107,9 +109,13 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     const sounds = parts.map((p) => p.measures.map((m) => (has(m, 'pitch') ? 'x' : '-')).join(''));
     expect(sounds).toEqual(['xx-x', 'xxxx', '---x']);
     // Nothing is written again after the rests, and the piano begins with its two staves
-    expect(parts[0].measures.slice(1).some((m) => has(m, 'attributes'))).toBe(false);
+    expect(parts[0].measures.slice(1).some((m) => has(m, 'divisions') || has(m, 'key') || has(m, 'clef'))).toBe(false);
+    // (L50: the page did not show the ones with nothing, and one measure says so, in an empty staff)
+    expect(joined.match(/<staff-details number="1" print-object="no" \/>/g)).toHaveLength(1);
+    expect(parts[0].measures[2]).toContain('print-object="no" /></attributes><note><rest ');
+    expect(joinPieces([piece(two), piece(two)])).not.toContain('staff-details');
     expect(parts[2].measures[0]).toContain('<staves>2</staves>');
-    expect(parts[2].measures[0].match(/<rest /g)).toHaveLength(2);
+    expect(parts[2].measures[0]!.match(/<rest /g)).toHaveLength(2);
     expect(parts[2].measures[3]).not.toContain('<attributes>');
     for (const part of parts) expect(pagesIn(part.measures)).toBe('1:0 3:1 4:2');
     expect([...joined.matchAll(/<score-part id="(\w+)"/g)].map((m) => m[1])).toEqual(['P1', 'P2', 'P3']);
@@ -150,6 +156,25 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     expect(sounds(['Oboe', 'Viola'], ['', 'Viola'], ['Viola'])).toEqual(['xx-', 'xxx']);
     expect(sounds(['Oboe', 'Viola | Vla.'], ['Vla.'])).toEqual(['x-', 'xx']);
     expect(joinPieces([piece(named(['Oboe'])), piece(named(['Oboe']))])).not.toContain('beside');
+  });
+
+  it('begins a line where a page begins (L50)', () => {
+    const all = key(0) + time('4/4') + G;
+    const two = homr([{ pages: [[full, full], [full]], attributes: all }, { pages: [[full, full], [full]], attributes: all }]);
+    const parts = partsOf(joinPieces([piece(two, 2), piece(homr([{ pages: [[full, full]], attributes: all }]))])!);
+    for (const part of parts) expect(part.measures.map((m) => m.match(/<print /g)?.length ?? 0)).toEqual([0, 0, 1, 1, 0]);
+  });
+
+  it('makes a tie of a slur from the last note of a piece to the same note in the next (L50)', () => {
+    const all = key(0) + time('4/4') + G;
+    const slurred = (type: string, step = 'C') => note(16, step).replace('</voice>', `</voice><notations><slur type="${type}" number="1" /></notations>`);
+    const seam = (to: string) => partsOf(joinPieces([piece(homr([{ pages: [[full, slurred('start')]], attributes: all }])), piece(homr([{ pages: [[slurred('stop', to), full]], attributes: all }]))])!)[0].measures;
+    const held = seam('C');
+    expect(held[1]).toContain('</duration><tie type="start" />');
+    expect(held[1]).toContain('<tied type="start" />');
+    expect(held[2]).toContain('<tie type="stop" />');
+    expect(held.join('')).not.toContain('<slur');
+    expect(seam('D').join('').match(/<slur /g)).toHaveLength(2);
   });
 
   it('counts the pages of a piece without music', () => {

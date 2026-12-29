@@ -3727,8 +3727,8 @@ async function loadReview(file: File): Promise<import('./doubtBar').Review | und
 let tempoBar: import('./tempoBar').TempoBar | null = null;
 async function loadTempo(file: File): Promise<import('./tempoBar').TempoAsk | undefined> {
   const xml = await file.text();
-  // (a score with one downloads nothing)
-  if (!xml.includes('<score-partwise') || /<metronome[\s>]|<sound\s[^>]*tempo=/.test(xml)) return undefined;
+  // (a score with one downloads nothing; the ones of the movements after the first, L50, don't say how it begins)
+  if (!xml.includes('<score-partwise') || /<metronome[\s>]|<sound\s[^>]*tempo=/.test(xml.slice(0, xml.search(/<\/measure>/)))) return undefined;
   const { TempoBar } = await import('./tempoBar');
   if (!tempoBar) {
     tempoBar = new TempoBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });

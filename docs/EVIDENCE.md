@@ -8354,3 +8354,95 @@ change, 24 slurs of three measures or more become 10, and the number of slurs is
 Time and memory, the service's image, 8 threads, nothing kept, twice each, a concerto of 3 pages: 83.2 and 76.6 s before, 78.3 and 76.6 s now; a song of one page 25.3 and 25.7 s,
 25.0 and 24.4 s; peak 2.12 and 2.18 GB, 2.11 and 2.07 GB. In the app's own converter (Chrome, first visit): the concerto 197.9 s and 2621 MB before, 204.9 s and 2634 MB now,
 with 366 of 366 notes in their part. `homr.zip`: 331,560 to 341,991 bytes.
+
+### L50: the rest of the concerto (2026-12-28)
+
+The user's concerto (15 pages, a clean PDF), converted by File > Convert file of the built app in Chrome (pt-BR), against the service of this computer: pieces of
+10 and 5 pages, joined by the app, no tempo given. Compared by a program with the symbols of the original's PDF, which is vector: heads, stems, beams, flags,
+dots, rests, accidentals (by sound: key and the measure's accidentals), slurs and ties (the note each end is nearest to), texts, names. "Before" is L32b's
+conversion.
+
+| | in the original | before | now |
+|---|---|---|---|
+| notes equal in part, place, duration and sound | 5225 | 5223 | 5224 |
+| note heads in their part, system and height (L32b's check) | 5219 | 5218 | 5219 |
+| rests equal in place and duration | 483 | 483 | 483 |
+| whole-measure rests written as such | 73 | 30 | 73 |
+| slurs with both ends right | 223 | 203, and 5 false | 220, and 2 false |
+| ties | 116 | 108, none false | 111, none false |
+| texts, tempos and dynamics at their note | 103 | 90, and 13 false | 97, none false |
+| tempo marks that change the speed | 3 | 1 | 3 (144, 35, 144) |
+| fermatas, trills, staccatos | 13, 6, 0 | 13, 6, 0 | 13, 6, 0 |
+| pages (A4) | 15 | 28 | 11, each of the 53 systems beginning at its measure |
+
+The slurs that differ, all in the solo: 23 (d to f, not there), 30 (the last ends a note early) and 67 (the last, not there); the second false one is a tie of the
+bass in measure 74 written as a slur. The program said 215 (198 before): it took the four arcs of measure 70 and the first of 204, which end just before a note,
+to end at the one before; looked at in the original, they cover four notes, as ours (and as the ones it counts right in 199, 201 and 203). Both columns are
+corrected by those five. The ties: the bass's second
+voice, measures 53, 56, 71 and 74 (two). The note: the second of a unison in measure 74, which homr drops as a duplicate. The texts: "Violoncello" and "Pedale
+(ORGANO)", three times each, outside the vocabulary (L35c). Not compared: stem directions, beam grouping, positions on the page, courtesy accidentals.
+
+Our own scores (`concerto_make.py`: soloist with strings, hidden staffs, two or three movements, subtitle, composer, "sempre p"), 6 in each set, as a PDF, a photo
+and a scan. `con_hold` was read whole once with the rule finished. There / right / false:
+
+| | con_dev before | con_dev (4th version of 12) | con_hold before | con_hold, **read once** |
+|---|---|---|---|---|
+| notes | 14814 / 14388 / 385 | 14391 / 387 | 12381 / 12012 / 342 | 12012 / 342 |
+| rests, false | 219 | 4 | 196 | 1 |
+| whole-measure rests | 516 / 282 / 25 | 478 / 39 | 450 / 253 / 8 | 446 / 10 |
+| slurs | 1863 / 1772 / 51 | 1772 / 39 | 1479 / 1439 / 50 | 1440 / 38 |
+| ties | 336 / 312 / 57 | 324 / 58 | 324 / 306 / 3 | 315 / 6 |
+| tempos | 54 / 15 / 0 | 40 / 2 | 54 / 18 / 0 | 54 / 0 |
+| texts | 279 / 207 / 65 | 259 / 31 | 240 / 173 / 67 | 224 / 16 |
+| dynamics | 780 / 740 / 76 | 761 / 15 | 609 / 571 / 62 | 597 / 15 |
+| subtitle | 18 / 0 / 0 | 14 / 1 | 18 / 0 / 0 | 15 / 3 |
+| composer | 18 / 6 / 0 | 18 / 0 | 18 / 3 / 0 | 18 / 0 |
+| names | 57 / 43 | 58 | 57 / 44 / 1 | 56 / 1 |
+| short names | 57 / 37 | 52 | 57 / 35 / 0 | 51 / 0 |
+
+The three false subtitles lack a space ("Opus31", "No.8 in", "8in"). The three more false ties are one slur over a page break in the quartet, whose start the network reads
+at the wrong note of the same pitch: before, the same three files had it as a false slur. `trumpet` as a PDF loses a measure, before and now.
+
+The sets that were there, put together again from the recorded readings of the network (no titles there):
+
+| set | files | notes | rests | slurs | other |
+|---|---|---|---|---|---|
+| L44 | 137 | the same | false 622 to 181, 441 whole-measure rests more | the same | false dynamics 417 to 401 |
+| L44b | 87 | the same | false 45 to 0 | the same | 3 "Allegro" are tempos now |
+| L42c | 224 | the same | the same | | 677 of 690 exercise numbers, the same; 16 words are tempos now |
+| L35b, tuning set | 36 | the same | the same | | 2 words are tempos now |
+| L35b, proof set | 90 | the same | the same | | 30 words are tempos now |
+| L42's old pages | 423 | the same | 67 whole-measure rests more | 37 changed ends | 26 dynamics that stood twice are gone |
+
+The first replay lost the numbers of one page of L42's exercise book (101 to 109, three digits): the rule against measure numbers now looks only at numbers of one or two
+digits, and the page is as before. It was changed before the proof was read.
+
+The titles and the names only show when a page is read whole, so L32b's three sets were:
+
+| set | files | before | now |
+|---|---|---|---|
+| L32b, tuning set | 26 | 26 measures right, 26 parts, 7908 notes in their part of 8140 | 26, 26, 7909 |
+| L32b, proof set | 26 | 25, 26, 7317 of 7746 | the same |
+| L32's hidden pages | 52 | 42, 47, 7155 of 8512 | the same |
+| the 12 old pages, the long PDFs and others | 31 | | see below |
+
+In both sets of L32b, 215 whole-measure rests more are written as such, and "Violino solo" is no longer "Voice" (7 files). In the 31 others the notes change only
+by the rule for a note without a pitch (below): `cordas2` 1883 to 1884 of 1888; `dawn`, which loses measures, 778 to 780 in their place, 1763 to 1767 of 1956 in order;
+`aint-we-got-fun p23` (measures 54 and 79) and `al-fresco p18_angle` (40), looked at on the page, have the printed note where there was a rest; `anchors-aweigh p27` has the
+printed heights (its clef is misread, as before); `aloma p7_angle` is misread around it, before and now. `cordas` has the same notes, with 5 false slurs over page breaks now
+ties (103 to 108 of 108); `graca` is the same. Seven pages gained a subtitle: five are the printed ones, and two ("Tune Ukulele or Banjulele Banjo", how to tune) were
+wrong; a line was added against it after the proof was read, with those two pages read again. It cannot touch the proof or the concerto, which have no such words.
+
+A note the network reads without its pitch came out as a rest. There are 105 of them in 66 of the 997 recorded files (89 in 55 of L42's old pages, 8 in L42c, 7 in L44, 1 in L35b's
+proof, none in L44b), 6 in our new tuning set and in L32b's, and none in con_hold. The first version, which was in the pages above when the proof was read, gave the likeliest
+pitch always and let the network go on from it. Scored on the 55 old pages with L42's references, it helped more than it harmed, but 7 wrong notes came where the pitch was
+not sure, and in `hold/15_taint-so-p2_fold` the network then added a measure (99.3 to 42.1 in place). Now the network goes on as before, and the note is written only when one
+pitch has 0.7 or more of what it gives to all of them (in the pages with one such note, the seven under it were wrong and 20 of 24 over it right; of the other four, two are
+under an "8va" that homr does not read, as the whole line, and two lacked a printed flat). Its accidental is the network's if any has 0.1, or the one of the measure, or the
+key's. The 55 pages, which set both limits: aligned 89.7 to 89.8 of 100, 29 better, 17 the same, 9 lower by 0.4 at most (two are the "8va" lines, the others pages already
+misread, where the count of notes changes). The 11 files that did not set them: 6 notes more right (8, with `dawn` in order), 4 more false (2). Of the concerto nothing changes, and
+con_hold and L32b's proof have no such note, so their single reading stands. In con_dev, 14393 right and 385 false.
+
+Time and memory, the service's image, 8 threads, nothing kept, the two versions in turns: a quartet of 3 pages 111.3, 111.3, 118.3, 118.3 and 116.4 s before, 111.6,
+111.5, 115.0 and 118.0 s now (a fifth, 177.3 s, ran beside a build and does not count; measured before the last change to the decoder, which adds no reading); a page of one part 36.5 to 39.8 s, 36.3 to 40.0; peak 2.13 to 2.23 GB, 2.13 to 2.31 GB. `homr.zip`: 341,991 to 350,564 bytes. In the app's own converter (Chrome) `lone` and `duo` come out as in the service, in every count; `clarinet`, with
+a note read without its pitch, has that note right in both, and in another place one note the network reads as B natural (marked as not sure) and a false "pp".

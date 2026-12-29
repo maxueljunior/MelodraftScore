@@ -71,32 +71,32 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L50. O resto do mesmo PDF [Opus, high]**: **antes do L40g**. Os três andamentos, "Voice", números de compasso que saem como de exercício, compositor e subtítulo, "sempre p", ligaduras e pausas (a lista: registro, "O concerto de 2026-12-28"; refazer a conversão pelo L32b).
-- [ ] **L51. O concerto grosso digitalizado [Opus, high]**: **antes do L40g**. Cada parte em uma pauta ou em duas (o solo e os outros), de 5 a 9 por sistema: 5 partes viram 11 instrumentos, e uns 450 compassos, 767 (registro, "O concerto grosso de 2026-12-28").
+- [ ] **L51. O concerto grosso digitalizado [Opus, high]**: **antes do L40g**. Cada parte em uma pauta ou em duas: 5 partes viram 11 instrumentos (registro, "O concerto grosso de 2026-12-28").
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
 - [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L50 (com o L32b, o L35b e o L42c), e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, xhigh]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
-- [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 (coro e teclado) parecem largas demais, e o caso `Dawn`; provar em música nova (registro, L41); e o tempo que falta, que pula no primeiro trecho (L40c).
+- [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, xhigh]**: as duas portas do L41 parecem largas demais; o caso `Dawn`; e o tempo que falta, que pula no 1º trecho (registro, L41 e L40c).
 - [ ] **L48c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L48).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L23w2. A pauta apagada como repetida [Opus, high]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w).
 - [ ] **L32c. As pautas escondidas que ainda erram [Opus, high]**: sem nome e de mesma clave, vão para a de cima; e a foto com os sistemas colados (registro, L32b).
-- [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: não por um compasso vazio, mas por uma barra que o homr perdeu ou inventou; 8 de 554 sistemas dos conjuntos (registro, L44).
-- [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus, high]**: 3 de 87 arquivos: a pauta cortada antes da pausa do fim, a última linha curta e um sinal antigo numa foto (registro, L44b).
+- [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: uma barra que o homr perdeu ou inventou; 8 de 554 sistemas (registro, L44).
+- [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus, high]**: 3 de 87 arquivos (registro, L44b).
 - [ ] **L42d. Os números de exercício que ainda escapam [Opus, high]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
 - [ ] **L35c. O resto dos textos e da digitação [Opus, high]**: p, i, m, a, cordas em círculo e pestana; dedos que faltam na foto; textos fora do vocabulário; D.C., Fine e Coda que toquem (registro, L35b).
+- [ ] **L50b. O que sobrou do concerto [Opus, high]**: 3 de 223 ligaduras; no baixo de duas vozes, 5 ligaduras de valor e um uníssono; o PDF que perde um compasso; o 1º andamento com o subtítulo ao lado (registro, L50).
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, xhigh, ultracode]**: a tremida, a sem claves, a torta de 7 a 12 graus e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
-- [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas (e 2 sem barra); e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
+- [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas; e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
 - [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L23o2. Os erros em série do homr [Opus, xhigh]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.
-- [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus, high]**: das 108 percussões, voltam com outro som 71, 106 e 107; muitos dos outros também (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
+- [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus, high]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
 - [ ] **L46. As novidades de cada versão [Opus, high]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com a janela das novidades (L46).
@@ -119,7 +119,6 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-26 (usuário): quando todos os itens de um relato estiverem no ar, apagar os arquivos que a pessoa mandou, e as cópias (também em `.cache/` e as do "Ruim").
 - Exceções a "não entra se piorar algum", aceitas pelo usuário, e só estas: o L41, o L23k6 e o L23k7 (este em 2026-12-27: ligar no L40g com `PIANO_BARS=1`; registro, L23k7 e "Decisões").
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
-- 2026-12-28 (usuário): o PDF do concerto (L50) é corrigido antes da 1ª publicação.
 
 ## Onde estamos
 

@@ -164,5 +164,14 @@ def read_titles(models: str) -> None:
         color = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image
         return _with_reader(models, 'The texts of the staffs', lambda: pt.read_page(color, td._reader, staffs, names), [])
 
+    read_tempo = td.read_tempo
+
+    def read_tempo_later(image: np.ndarray, staff: object) -> dict | None:
+        """The tempo of another movement, with its number (item L50): looked for after the notes, the models let go."""
+        if td._reader is not None:
+            return read_tempo(image, staff)
+        return _with_reader(models, 'The tempo', lambda: read_tempo(image, staff), None).result()
+
+    td.read_tempo = read_tempo_later
     hm.detect_title = detect_title
     hm.read_in_background = read_in_background
