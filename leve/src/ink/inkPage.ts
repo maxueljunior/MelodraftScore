@@ -3,7 +3,7 @@
 // is a stem because its head, its beam and what is beside it make sense too. No DOM and no score here.
 // Adjusted with real pages (tests/ink/pages.ts); nothing of them is in it.
 import { corners, near, shapeOf, splitAtStems, xAt, yAt, type Shape } from './inkShapes';
-import { bow, headLook, humps, isArc, isDot, squared, type HeadLook } from './inkLook';
+import { bow, headLook, humps, isArc, isDot, spans, squared, type HeadLook } from './inkLook';
 import { hollow, singles, type Around, type Single, type SingleSign } from './inkSingle';
 
 type Base = 1 | 2 | 4 | 8 | 16 | 32;
@@ -293,10 +293,11 @@ export function readPage(shapes: Shape[]): PagePart[] {
     const line = ledgers.get(e.id);
     if (line !== undefined) add([e], line, { kind: 'ledger' });
   }
+  const ends = heads.filter((h) => !isDot(h) && h.look!.cost < 0.7);
   for (const a of shapes) {
     const of = elsOf.get(a)!;
     if (a.w < 1.1 || a.angle > 68 || a.rounds > 1.15 || of.some((e) => isBeam.has(e))) continue;
-    if (isArc(a)) add(of, 0.12 + 0.1 * (of.length - 1), { kind: 'arc' });
+    if (isArc(a) || spans(a, ends)) add(of, 0.12 + 0.1 * (of.length - 1), { kind: 'arc' });
     else if (bow(a) > 0.06 && bow(a) < 1.5 && a.h < 6 && humps(a) < 2) add(of, 0.45 + under(bow(a), 0.13, 0.1) + 0.2 * (of.length - 1), { kind: 'arc' });
   }
 

@@ -177,6 +177,12 @@ export type Op =
   | { k: 'beam'; staff: number; ticks: number[]; num: number; den: number; end: number }
   | { k: 'tie'; staff: number; tick: number; line: number; to: number }
   | { k: 'slur'; staff: number; tick: number; to: number }
+  /** The measure at `tick` made this long, as its barline was drawn: with a time signature from it on, or it alone */
+  | { k: 'size'; staff: number; tick: number; ticks: number; meter: [num: number, den: number]; once: boolean }
+  /** A time signature */
+  | { k: 'meter'; staff: number; tick: number; meter: [num: number, den: number] }
+  /** The measure at `tick` was closed: there is one after it */
+  | { k: 'next'; staff: number; tick: number }
   /** Notes of a chord (all of them without `lines`) or a rest taken out */
   | { k: 'erase'; staff: number; tick: number; voice: number; lines?: number[] };
 
@@ -267,6 +273,28 @@ const drop_ = (e) => { (e.type === Element.CHORD ? e.notes : [e]).forEach((n, i)
 export const WRITE = (ops: Op[]): string => one('Draw with the pen', `${PITCHES}
 const ops = ${JSON.stringify(ops)};
 const done = new Map();
+// (the measures are others from there on: a layout of a part of them would go by the ones that are gone, and the engine stops)
+const all_ = () => { seen_.clear(); curScore.doLayout(fraction(0, 1), fraction(-1, 1)); };
+const meter_ = (tick, [num, den]) => {
+  const c = curScore.newCursor(); c.staffIdx = 0; c.voice = 0; c.rewindToTick(tick);
+  const t = newElement(Element.TIMESIG); t.timesig = fraction(num, den); c.add(t);
+  all_();
+};
+const size_ = (op) => {
+  if (!op.once) return meter_(op.tick, op.meter);
+  const m = measure_(op.tick);
+  // (what is written past the barline, in a staff that is not shown, say, is never taken out)
+  for (let s = m.firstSegment; s; s = s.nextInMeasure) {
+    if (s.segmentType !== Segment.ChordRest) continue;
+    for (let track = 0; track < curScore.ntracks; track += 1) { const e = s.elementAt(track); if (e && e.type === Element.CHORD && s.tick + e.actualDuration.ticks > op.tick + op.ticks) throw new Error('a note goes past the barline'); }
+  }
+  m.timesigActual = fraction(op.meter[0], op.meter[1]);
+  all_();
+};
+const longer_ = (op) => op.k === 'size' && op.ticks > measure_(op.tick).ticks.ticks;
+for (const op of ops) if (op.k === 'meter') meter_(op.tick, op.meter);
+const grown_ = ops.filter(longer_);
+grown_.forEach(size_);
 const mark = (staff, tick) => done.set(staff + ' ' + tick, [staff, tick]);
 const put = [];
 const chord = (op, c, more) => {
@@ -352,6 +380,8 @@ for (const op of ops) {
   if (!op.lines || e.type !== Element.CHORD || op.lines.length >= e.notes.length) drop_(e);
   else for (const line of op.lines) { const n = note_(at_(op.staff, op.tick, op.voice), line); if (n) drop_(n); }
 }
+for (const op of ops) if (op.k === 'size' && !grown_.includes(op)) size_(op);
+for (const op of ops) if (op.k === 'next' && !measure_(op.tick).nextMeasure) curScore.appendMeasures(1);
 // Notes drawn under one beam that the time signature would part
 const beams = new Map();
 for (const op of ops) if (op.k === 'note' && op.beam !== undefined) beams.set(op.staff + ' ' + op.beam, [...(beams.get(op.staff + ' ' + op.beam) || []), op]);

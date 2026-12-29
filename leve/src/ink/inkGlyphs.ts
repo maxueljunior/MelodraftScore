@@ -127,3 +127,65 @@ export function glyphDistances(strokes: Pt[][]): Map<Glyph, number> {
   }
   return out;
 }
+
+/** The numbers of a time signature in the ways hands write them, in the order the pen goes. Unlike the signs above, everybody
+ *  draws these in much the same order, and it tells a 4 from an 8 where the clouds do not */
+const NUMBERS: [string, string[]][] = [
+  ['1', ['.05 0 0 1']],
+  ['1', ['0 .4 .35 0 .3 1']],
+  ['2', ['0 .22 .3 0 .55 .2 .35 .6 0 1 .7 1']],
+  ['2', ['0 .1 .55 0 .4 .4 0 .95 .7 .9']],
+  ['2', ['0 .25 .3 0 .5 .2 .3 .7 .05 1 .05 .8 .3 .9 .8 .85']],
+  ['3', ['0 .1 .35 0 .5 .2 .2 .45 .55 .65 .4 .95 0 .95']],
+  ['3', ['0 0 .6 0 .25 .4 .6 .65 .4 1 0 .95']],
+  ['4', ['.4 0 0 .6 .7 .6', '.5 .3 .45 1']],
+  ['4', ['.1 0 0 .5 .6 .5', '.6 0 .55 1']],
+  ['4', ['.1 0 0 .5 .5 .45 .6 .1 .55 1']],
+  ['4', ['.45 0 0 .6 .55 .55 .55 .25 .5 1']],
+  ['4', ['.45 1 .5 0 0 .65 .7 .65']],
+  ['5', ['.1 0 .05 .4 .4 .35 .6 .65 .4 .95 0 1', '.1 0 .6 0']],
+  ['5', ['.6 0 .1 0 .05 .4 .4 .35 .6 .65 .4 .95 0 1']],
+  ['6', ['.5 0 .15 .35 0 .7 .2 1 .5 .9 .5 .6 .25 .5 .02 .7']],
+  ['6', ['.2 0 .02 .5 .1 .95 .4 .95 .5 .7 .3 .55 .05 .75']],
+  ['7', ['0 0 .65 0 .25 1']],
+  ['7', ['0 0 .65 0 .25 1', '.15 .5 .55 .5']],
+  ['8', ['.55 .1 .3 0 .05 .2 .3 .45 .6 .75 .3 1 .02 .78 .3 .48 .55 .15']],
+  ['8', ['.35 .02 .08 .18 .3 .45 .55 .72 .3 1 .05 .75 .3 .45 .5 .2 .35 .02']],
+  ['8', ['.05 .15 .3 0 .5 .2 .25 .45 .02 .78 .3 1 .55 .75 .25 .45 .05 .15']],
+  ['8', ['.3 0 .1 .2 .3 .45 .5 .2 .3 0', '.3 .45 .05 .72 .3 1 .55 .72 .3 .45']],
+  ['9', ['.55 .2 .3 0 .05 .2 .25 .45 .55 .15 .5 1']],
+  ['9', ['.55 .2 .3 0 .05 .2 .25 .45 .55 .15 .5 .8 .1 1']],
+];
+let numbers: { is: string; cloud: Cloud }[] | null = null;
+/** How far a path is from another, going along both: where they are, and which way they go. One may run ahead a little. */
+function along(a: Pt[], b: Pt[]): number {
+  const REACH = 5;
+  const way = (p: Pt[], i: number): Pt => {
+    const [q, r] = [p[Math.max(0, i - 1)], p[Math.min(N - 1, i + 1)]];
+    const d = Math.hypot(r.x - q.x, r.y - q.y) || 1;
+    return { x: (r.x - q.x) / d, y: (r.y - q.y) / d };
+  };
+  const [wa, wb] = [a, b].map((p) => p.map((_v, i) => way(p, i)));
+  let row = new Array<number>(N).fill(Infinity);
+  for (let i = 0; i < N; i += 1) {
+    const next = new Array<number>(N).fill(Infinity);
+    for (let j = Math.max(0, i - REACH); j < Math.min(N, i + REACH + 1); j += 1) {
+      const cost = Math.hypot(a[i].x - b[j].x, a[i].y - b[j].y) + 0.1 * (1 - wa[i].x * wb[j].x - wa[i].y * wb[j].y);
+      const from = i + j === 0 ? 0 : Math.min(row[j], j ? row[j - 1] : Infinity, j ? next[j - 1] : Infinity);
+      next[j] = from + cost;
+    }
+    row = next;
+  }
+  return row[N - 1] / N;
+}
+/** The numbers these strokes may be, the likeliest first: 0 is as drawn here, 1 has little in common */
+export function digits(strokes: Pt[][]): { is: string; cost: number }[] {
+  numbers ??= NUMBERS.map(([is, lines]) => ({ is, cloud: cloud(lines.map(lineOf)) }));
+  const drawn = cloud(strokes);
+  const out = new Map<string, number>();
+  for (const t of numbers) {
+    const d = (along(drawn.points, t.cloud.points) + 0.1 * Math.abs(Math.log(Math.max(0.15, drawn.shape) / Math.max(0.15, t.cloud.shape)))) / 0.3;
+    if (d < (out.get(t.is) ?? 1.6)) out.set(t.is, d);
+  }
+  return [...out].map(([is, cost]) => ({ is, cost })).sort((a, b) => a.cost - b.cost);
+}

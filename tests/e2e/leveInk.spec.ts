@@ -89,7 +89,7 @@ test.describe('light version, the pen mode', () => {
     );
   };
   const undo = async (page: Page, pen: Pen): Promise<void> => {
-    await page.locator('.ink-tools .b').first().click();
+    await page.locator('.ink-tools').getByRole('button', { name: 'Desfazer' }).click();
     await pen.quiet();
   };
   /** A touch of the pen out of the measure, over the staff's empty page */
@@ -137,7 +137,7 @@ test.describe('light version, the pen mode', () => {
     const count = (value: string) => expect(page.locator('.ink-count')).toHaveText(value);
 
     // Measure 1: two eighths and four sixteenths, and a touch out of the measure
-    await page.locator('.ink-how .b').nth(1).click();
+    await page.locator('.ink-how .b').nth(2).click();
     await pen.write(await pen.paper(), write(h, [...beamed(2, 2.6, [[3, 8], [2.5, 8]]), ...beamed(8, 2.2, [[3, 16], [2.5, 16], [2, 16], [1.5, 16]])]));
     await count('15');
     await pause(500);
@@ -247,7 +247,7 @@ test.describe('light version, the pen mode', () => {
       async (): Promise<void> => {
         // The four measures in one strip, and the button once: one step to undo
         const { page, pen, errors } = await start(blank(8), { viewport: { width: 1600, height: 1000 } });
-        await page.locator('.ink-how .b').nth(1).click();
+        await page.locator('.ink-how .b').nth(2).click();
         await pen.quiet();
         const h = hand(5);
         const before = await mscxOf(page);
@@ -297,7 +297,7 @@ test.describe('light version, the pen mode', () => {
     const scale = [['G', 4], ['A', 4], ['B', 4], ['C', 5], ['D', 5], ['E', 5], ['F', 5], ['E', 4]] as [string, number][];
     const bar = (i: number): string => [0, 1, 2, 3].map((k) => quarter(...scale[(i * 3 + k) % 8])).join('');
     const { page, pen, errors } = await start(blank(8, undefined, Object.fromEntries(Array.from({ length: 7 }, (_v, i) => [i + 1, bar(i)]))), { viewport: { width: 1600, height: 1000 } });
-    await page.locator('.ink-how .b').nth(1).click();
+    await page.locator('.ink-how .b').nth(2).click();
     await pen.quiet();
     await page.locator('#score').evaluate((desk) => void (desk.scrollLeft = 0));
     await page.waitForTimeout(300);
@@ -338,7 +338,7 @@ test.describe('light version, the pen mode', () => {
 
   test('ink that waits is never lost: at Play, at Save, at Export, at Print, at Click, at another score', async () => {
     const { page, pen, errors } = await start(blank(8));
-    await page.locator('.ink-how .b').nth(1).click();
+    await page.locator('.ink-how .b').nth(2).click();
     const h = hand(3);
     // Play: what is sure becomes notes first
     await pen.write(await pen.paper(), write(h, [n(3, 3, 4)]));
@@ -436,7 +436,7 @@ test.describe('light version, the pen mode', () => {
     const stem = Array.from({ length: 30 }, (_v, i) => ({ x: 4.6, y: 2.45 - (3.2 * i) / 29 }));
     const flat = write(hand(44), [n(4, 2.5, 2, { acc: ['flat'] })]).filter((s) => s.every((q) => q.x < 3.35));
     const strokes = [wound, stem, ...flat];
-    await page.locator('.ink-how .b').nth(1).click();
+    await page.locator('.ink-how .b').nth(2).click();
     await pen.write(await pen.paper(), strokes);
     await page.locator('.ink-convert').click();
     await pen.quiet();
@@ -476,7 +476,7 @@ test.describe('light version, the pen mode', () => {
   const ring = (x: number, y: number): Pt[] => Array.from({ length: 24 }, (_v, i) => ({ x: x + 0.62 * Math.cos(i * 0.27), y: y + 0.45 * Math.sin(i * 0.27) }));
   const line = (...ends: Pt[]): Pt[] => ends.slice(1).flatMap((b, i) => Array.from({ length: 12 }, (_v, j) => ({ x: ends[i].x + ((b.x - ends[i].x) * j) / 11, y: ends[i].y + ((b.y - ends[i].y) * j) / 11 + 0.03 * Math.sin(j) })));
   const arc = (a: Pt, b: Pt, high: number): Pt[] => Array.from({ length: 26 }, (_v, i) => ({ x: a.x + ((b.x - a.x) * i) / 25, y: a.y + ((b.y - a.y) * i) / 25 - high * Math.sin((Math.PI * i) / 25) }));
-  const byHand = async (page: Page): Promise<void> => page.locator('.ink-how .b').nth(1).click();
+  const byHand = async (page: Page): Promise<void> => page.locator('.ink-how .b').nth(2).click();
   const convert = async (page: Page, pen: Pen): Promise<void> => {
     await page.locator('.ink-convert').click();
     await pen.quiet();
@@ -535,6 +535,160 @@ test.describe('light version, the pen mode', () => {
     await pen.stroke(line({ x: note.x, y: note.y }, { x: note.x + 0.7 * note.sp, y: note.y - 1 * note.sp }));
     await pen.quiet();
     expect(music(await mscxOf(page))[0]).toMatch(/^4:71 4:69/);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  // The measure drawn by the person too: its barline says how long it is, and its time signature may be drawn
+  const barAt = (x: number, tilt = 0.15): Pt[] => line({ x: x + tilt, y: -0.4 }, { x, y: 4.3 });
+  const byMeasure = async (page: Page, pen: Pen): Promise<void> => {
+    await page.locator('.ink-how .b').nth(1).click();
+    await pen.quiet();
+  };
+  /** Each measure's time signature, as the file has it, and its own length when it is another */
+  const meters = (mscx: string): string[] =>
+    [...mscx.slice(mscx.indexOf('<Staff id="1">', mscx.indexOf('</Part>'))).matchAll(/<Measure([^>]*)>([\s\S]*?)<\/Measure>/g)].map(([, attr, body]) => {
+      const sig = /<TimeSig>[\s\S]*?<sigN>(\d+)<\/sigN>\s*<sigD>(\d+)<\/sigD>/.exec(body);
+      return `${/len="([^"]+)"/.exec(attr)?.[1] ?? ''}${sig ? `=${sig[1]}/${sig[2]}` : ''}`;
+    });
+
+  test('by measure: the barline drawn makes it music, as long as it was written, and what does not fit the time is asked', async () => {
+    const { page, pen, errors } = await start(blank(3));
+    await byMeasure(page, pen);
+    const h = hand(5);
+    // Nothing turns into music before the barline, however long one waits
+    await pen.write(await pen.paper(), write(h, [n(3, 3, 4), n(7, 2, 4), n(11, 1, 4), n(15, 2, 4)]));
+    await page.waitForTimeout(1600);
+    expect(music(await mscxOf(page))[0]).toBe('m:r');
+    await pen.write(await pen.paper(), [barAt(18.5)]);
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    expect(music(await mscxOf(page)).slice(0, 2)).toEqual(['4:67 4:71 4:74 4:71', 'm:r']);
+    expect((await pen.state())!.papers[0].cells[0].cell.measure).toBe(1);
+
+    // Three quarters in a measure of four: asked, and the notes are there already
+    await pen.write(await pen.paper(), [...write(h, [n(3, 3, 4), n(7, 2, 4), n(11, 1, 4)]), barAt(14.5)]);
+    const ask = page.locator('.ink-ask');
+    await expect(ask).toContainText('Você escreveu 3/4 num compasso de 4/4');
+    await expect(ask.locator('.ink-act')).toHaveText(['Mudar para 3/4 daqui em diante', 'Só este compasso em 3/4', 'Completar com pausas']);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[1]).toBe('4:67 4:71 4:74 4:r');
+    await ask.getByRole('button', { name: 'Só este' }).click();
+    await pen.quiet();
+    let mscx = await mscxOf(page);
+    expect(music(mscx).slice(0, 3)).toEqual(['4:67 4:71 4:74 4:71', '4:67 4:71 4:74', 'm:r']);
+    expect(meters(mscx)).toEqual(['=4/4', '3/4', '']);
+
+    // Five quarters, more than there is room for in the time; the last measure, so that one more comes after it
+    await pen.write(await pen.paper(), [...write(h, [n(3, 3, 4), n(7, 2, 4), n(11, 1, 4), n(15, 2, 4), n(19, 3, 4)]), barAt(22.5)]);
+    await expect(ask).toContainText('Você escreveu 5/4 num compasso de 4/4');
+    await expect(ask.locator('.ink-act')).toHaveCount(2);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[2]).toBe('m:r');
+    await ask.getByRole('button', { name: 'Mudar para 5/4' }).click();
+    await pen.quiet();
+    mscx = await mscxOf(page);
+    expect(music(mscx)).toEqual(['4:67 4:71 4:74 4:71', '4:67 4:71 4:74', '4:67 4:71 4:74 4:71 4:67', 'm:r']);
+    expect(meters(mscx)[2]).toBe('=5/4');
+    expect((await pen.state())!.ink).toBe(0);
+    // One step to undo
+    await undo(page, pen);
+    expect(music(await mscxOf(page))).toEqual(['4:67 4:71 4:74 4:71', '4:67 4:71 4:74', 'm:r']);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('by measure: what is written after the barline goes on to the next measure, a time signature is drawn, and music after is not lost', async () => {
+    const { page, pen, errors } = await start(blank(4, undefined, { 4: 'CDEF'.split('').map((s) => quarter(s, 5)).join('') }), { viewport: { width: 1600, height: 1000 } });
+    await byMeasure(page, pen);
+    const h = hand(5);
+    // The time signature: 3/4
+    const three = line({ x: 1.2, y: 0.2 }, { x: 2, y: 0 }, { x: 2.3, y: 0.4 }, { x: 1.7, y: 0.9 }, { x: 2.3, y: 1.3 }, { x: 1.9, y: 1.9 }, { x: 1.1, y: 1.85 });
+    const four = [line({ x: 1.5, y: 2.1 }, { x: 1.1, y: 3.2 }, { x: 2.4, y: 3.2 }), line({ x: 2, y: 2.6 }, { x: 1.95, y: 4 })];
+    // All at once, two measures and the ink of the third
+    await pen.write(await pen.paper(), [three, ...four, ...write(h, [n(6, 3, 4), n(10, 2, 4), n(14, 1, 4)]), barAt(17.5), ...write(h, [n(21, 3, 4), n(25, 2, 2)])]);
+    await expect.poll(async () => (await pen.state())!.papers[0].cells[0].cell.measure, { timeout: 15_000 }).toBe(1);
+    const state = await pen.quiet();
+    expect(state.ink).toBe(4);
+    let mscx = await mscxOf(page);
+    expect(music(mscx).slice(0, 2)).toEqual(['4:67 4:71 4:74', 'm:r']);
+    expect(meters(mscx)[0]).toBe('=3/4');
+    // The ink that was after it is in the next measure, inside its paper
+    await pen.write(await pen.paper(), [barAt(9.5)]);
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    mscx = await mscxOf(page);
+    expect(music(mscx).slice(0, 2)).toEqual(['4:67 4:71 4:74', '4:67 2:71']);
+    expect((mscx.match(/<pitch>/g) ?? []).length).toBe(9);
+    // Shorter, with music after it: this measure alone is the first answer, and the music stays as it is
+    const last = music(mscx).slice(3);
+    await pen.write(await pen.paper(), [...write(h, [n(3, 3, 2)]), barAt(6.5)]);
+    const ask = page.locator('.ink-ask');
+    await expect(ask.locator('.ink-act').first()).toHaveText('Só este compasso em 2/4');
+    // (going on without an answer: it is not lost, and Convert tells it again)
+    await ask.locator('.ink-act').first().click();
+    await pen.quiet();
+    mscx = await mscxOf(page);
+    expect(music(mscx)[2]).toBe('2:67');
+    expect(music(mscx).slice(3)).toEqual(last);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('a barline drawn while the app converts by itself: gone where the measure is full, asked where it is not', async () => {
+    const { page, pen, errors } = await start(blank(3), { viewport: { width: 1600, height: 1000 } });
+    const h = hand(5);
+    await pen.write(await pen.paper(), [...write(h, [n(3, 3, 4), n(7, 2, 4), n(11, 1, 4), n(15, 2, 4)]), barAt(18.5)]);
+    await expect.poll(async () => (await pen.state())!.ink, { timeout: 15_000 }).toBe(0);
+    await pen.quiet();
+    expect(music(await mscxOf(page)).slice(0, 2)).toEqual(['4:67 4:71 4:74 4:71', 'm:r']);
+    // Drawn a little late, over the printed one
+    await pen.write(await pen.paper(), [barAt(0.2)]);
+    await expect.poll(async () => (await pen.state())!.ink, { timeout: 15_000 }).toBe(0);
+    // Two notes and a barline
+    await pen.write(await pen.paper(), [...write(h, [n(3, 3, 4), n(7, 2, 4)]), barAt(10.5)]);
+    const ask = page.locator('.ink-ask');
+    await expect(ask).toContainText('Você escreveu 2/4 num compasso de 4/4', { timeout: 15_000 });
+    await pen.quiet();
+    expect(music(await mscxOf(page))[1]).toBe('4:67 4:71 2:r');
+    await ask.getByRole('button', { name: 'Completar com pausas' }).click();
+    await pen.quiet();
+    expect((await pen.state())!.ink).toBe(0);
+    expect(music(await mscxOf(page)).slice(0, 3)).toEqual(['4:67 4:71 4:74 4:71', '4:67 4:71 2:r', 'm:r']);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('the eraser of the bar takes out ink and notes, until it is put down', async () => {
+    const { page, pen, errors } = await start(blank(4));
+    await byHand(page);
+    const at = await pen.paper();
+    await pen.write(at, write(hand(3), [n(3, 3, 4), n(7, 2, 4)]));
+    await convert(page, pen);
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:r');
+    await pen.write(await pen.paper(), write(hand(3), [n(3, 3, 4)]));
+    expect((await pen.state())!.ink).toBeGreaterThan(1);
+    const rubber = page.getByRole('button', { name: 'Borracha' });
+    await rubber.click();
+    await expect(rubber).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.ink-say')).toContainText('Borracha ligada');
+    const now = await pen.paper();
+    await pen.stroke(line({ x: now.x + 1.5 * now.sp, y: now.y + 3 * now.sp }, { x: now.x + 5 * now.sp, y: now.y + 2.6 * now.sp }, { x: now.x + 3 * now.sp, y: now.y - now.sp }));
+    await pen.quiet();
+    expect((await pen.state())!.ink).toBe(0);
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:r');
+    // A touch on a note's head, with the eraser: the note goes, and is not chosen
+    const [, second] = await pen.notes();
+    await pen.tap(second.x, second.y);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:r 2:r');
+    await undo(page, pen);
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:r');
+    await rubber.click();
+    await expect(rubber).toHaveAttribute('aria-pressed', 'false');
+    await pen.write(await pen.paper(), write(hand(3), [n(3, 3, 4)]));
+    expect((await pen.state())!.ink).toBeGreaterThan(0);
+    // What the panel shows answers at once after the pen (on a tablet it did not)
     expect(errors).toEqual([]);
     await page.context().close();
   });
@@ -890,7 +1044,7 @@ test.describe('light version, the pen mode', () => {
   test('two staves of a piano take the ink each on its own; a tablature and the percussion say why they do not', async () => {
     const two = blank(4, '<key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
     const piano = await start(two);
-    await piano.page.locator('.ink-how .b').nth(1).click();
+    await piano.page.locator('.ink-how .b').nth(2).click();
     const top = await piano.pen.paper(0);
     const h = hand(3);
     await piano.pen.write(top, write(h, [n(3, 3, 4)]));

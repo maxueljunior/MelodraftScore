@@ -177,4 +177,39 @@ check('the copy is over the rests', said() === '71-16th 73-16th 74-16th 76-16th 
 undo();
 check('   … one Undo gives the file as it was', mscx() === before);
 
+// 4. The measure drawn: its barline and its time signature
+const lengths = () => [...mscx().matchAll(/<Measure([^>]*)>([\s\S]*?)<\/Measure>/g)].map(([, attr, body]) => `${/len="([^"]+)/.exec(attr)?.[1] ?? ''}${/<TimeSig>/.test(body) ? `=${/<sigN>(\d+)/.exec(body)[1]}/${/<sigD>(\d+)/.exec(body)[1]}` : ''}`).join(' | ');
+for (const staves of [1, 2]) {
+  const sized = (name, given, first, ops, wanted, lens, count = 9) => {
+    open({ staves, ...given });
+    if (first.length) ask(WRITE(first));
+    const was = mscx();
+    const answer = ask(WRITE(ops));
+    const rests = staves > 1 ? '' : said(count);
+    const got = `${rests} (${lengths()})`;
+    const want = `${staves > 1 ? '' : wanted} (${staves > 1 ? lens.concat(' | ', lens.replace(/=\S+/g, (m) => m)) : lens})`;
+    check(`${name}, ${staves} staves`, got === want && !answer?.failed, `${got}, not ${want}${answer?.failed ? ` (${answer.failed})` : ''}`);
+    // (the page is as the engine lays it out: every measure is there to be written)
+    check('   … each measure can be looked at', look().length === staves * (mscx().split('<Measure').length - 1) / staves, String(look().length));
+    undo();
+    // (a barline with nothing of its own is the one the engine draws anyway: its Undo of a measure added leaves it out)
+    const [a, b] = [was, mscx()].map((file) => file.replace(/\s*<BarLine>\s*<\/BarLine>/g, '').split('\n'));
+    const at = a.findIndex((l, i) => l !== b[i]);
+    check('   … one Undo gives the file as it was', at < 0 && a.length === b.length, `line ${at}: ${b.slice(at, at + 4).join('')}, not ${a.slice(at, at + 4).join('')}`);
+  };
+  const q4 = [0, 1, 2, 3].map((i) => quarter(5760 + 480 * i, 3));
+  const notes = (count, from = 0) => Array.from({ length: count }, (_v, i) => n(from + 480 * i, 1, 4, 4));
+  const size = (tick, num, once = true) => ({ k: 'size', staff: 0, tick, ticks: 480 * num, meter: [num, 4], once });
+  const next = (tick) => ({ k: 'next', staff: 0, tick });
+  const q = (count, more = '') => `${Array(count).fill('71-quarter').join(' ')}${more}`;
+  const m = 'r-measure';
+  sized('a time signature drawn', { measures: 4 }, q4, [{ k: 'meter', staff: 0, tick: 0, meter: [3, 4] }], [m, m, m, m, '72-quarter 72-quarter 72-quarter', '72-quarter r-half'].join(' | '), '=3/4 |  |  |  |  | ');
+  sized('a time signature further on', { measures: 4 }, q4, [{ k: 'meter', staff: 0, tick: 1920, meter: [6, 8] }], [m, m, m, 'r-half 72-quarter', '72-quarter 72-quarter 72-quarter'].join(' | '), '=4/4 | =6/8 |  |  | ');
+  sized('a measure made shorter, alone', { measures: 4 }, q4, [...notes(3), size(0, 3), next(0)], [q(3), m, m, '72-quarter 72-quarter 72-quarter 72-quarter'].join(' | '), '3/4=4/4 |  |  | ');
+  sized('a measure made longer, alone', { measures: 4 }, q4, [size(1920, 5), ...notes(5, 1920), next(1920)], [m, q(5), m, '72-quarter 72-quarter 72-quarter 72-quarter'].join(' | '), '=4/4 | 5/4 |  | ');
+  sized('the last measure, shorter: one more after it', { measures: 2 }, [], [...notes(3, 1920), size(1920, 3), next(1920)], [m, q(3), m].join(' | '), '=4/4 | 3/4 | ');
+  sized('the last measure, longer, with a time signature', { measures: 2 }, [], [size(1920, 5, false), ...notes(5, 1920), next(1920)], [m, q(5), m].join(' | '), '=4/4 | =5/4 | ');
+  sized('shorter, with a time signature from it on', { measures: 3 }, [], [...notes(3), size(0, 3, false), next(0)], [q(3), m, m, m].join(' | '), '=3/4 |  |  | ');
+}
+
 finish();

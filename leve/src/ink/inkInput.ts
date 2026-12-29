@@ -288,6 +288,8 @@ export class InkInput {
 
   /** iPad and Android scroll with the pen too, unless its touch is prevented; the palm's is as well */
   private readonly touch = (event: TouchEvent): void => {
+    // (the mode's own buttons are over the page: a touch prevented would never click them)
+    if (!this.stroke && (event.target as Element | null)?.closest?.('.ink-ui')) return;
     const stylus = [...event.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus');
     if (stylus || this.stroke || this.penDown || event.timeStamp - this.penAt < PALM_MS) {
       if (event.cancelable) event.preventDefault();

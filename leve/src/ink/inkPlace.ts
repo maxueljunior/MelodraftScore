@@ -16,6 +16,8 @@ export interface Slot {
   x1: number;
   /** From here on, the rests are under the paper: nobody sees them, so nothing is after them. Null: they are all seen */
   open: number | null;
+  /** The measure is as long as what is written in it, up to this, until its barline is drawn (ticks) */
+  cap?: number;
 }
 
 /** Why some ink was not written: no room in its measure; between two notes with no room there; not where it can be; or it
@@ -160,7 +162,7 @@ export function place(
   }
   for (const [slot, list] of bySlot) {
     const { cell } = slot;
-    const end = cell.tick + cell.ticks;
+    const end = cell.tick + (slot.cap ?? cell.ticks);
     // What is seen in the measure, in its time: the chords, and the rests not under the paper
     const seen = cell.els.filter((e) => e.voice === 0 && (!e.rest || slot.open === null || e.x + e.w / 2 < slot.open || mine(cell.staff, e.tick, e.ticks)) && !(e.rest && !e.base && !mine(cell.staff, e.tick, e.ticks)));
     /** What this conversion wrote, and what was there: nothing new goes over it */
@@ -281,13 +283,30 @@ export function place(
   return { ops: order(ops), made, left };
 }
 
+/** The box of a rest, that hangs or sits: in a measure with anything else in it, it can only be a half rest */
+export function settleRests(reading: Reading, slots: Slot[], origin: { x: number; y: number; sp: number }, mine: (staff: number, tick: number, ticks: number) => boolean): void {
+  const slotOf = (x: number): Slot | undefined => slots.find((s) => origin.x + x * origin.sp >= s.x0 && origin.x + x * origin.sp < s.x1);
+  const shared = (x: number, self: unknown): boolean => {
+    const slot = slotOf(x);
+    if (!slot || slot.cell.no) return false;
+    return slot.cell.els.some((e) => e.voice === 0 && (!e.rest || e.tuplet || mine(slot.cell.staff, e.tick, e.ticks))) || reading.items.some((i) => i !== self && (i.type === 'note' || i.type === 'rest') && slotOf(i.x) === slot);
+  };
+  for (const item of reading.items) if (item.type === 'rest' && item.base === 1 && shared(item.x, item)) item.base = 2;
+  reading.doubts = reading.doubts.filter((d) => {
+    const half = d.choices.find((c): c is ReadRest => c.type === 'rest' && c.base === 2);
+    if (!half || d.mates.length || d.choices.some((c) => c.type !== 'rest' || c.base > 2) || !shared(d.x, null)) return true;
+    reading.items.push({ ...half, strokes: d.strokes });
+    return false;
+  });
+}
+
 /** Until when nothing but rests nobody wrote follows a chord, in its measure */
 function roomAfter(cell: LookCell, tick: number, self: number, mine: (staff: number, tick: number, ticks: number) => boolean): number {
   const next = cell.els.find((e) => e.voice === 0 && e.tick > tick && e.tick !== self && (!e.rest || e.tuplet || mine(cell.staff, e.tick, e.ticks)));
   return next ? next.tick : cell.tick + cell.ticks;
 }
 
-const PLACE = { beam: 0, len: 1, add: 2, sign: 2, note: 2, rest: 2, tie: 3, slur: 3, erase: 4 };
+const PLACE = { beam: 0, len: 1, add: 2, sign: 2, note: 2, rest: 2, tie: 3, slur: 3, erase: 4, meter: 0, size: 5, next: 6 };
 /** Changes of what is printed first, then what is new from the left, then the ties */
 const order = (ops: Op[]): Op[] => ops.map((op, i) => ({ op, i })).sort((a, b) => PLACE[a.op.k] - PLACE[b.op.k] || tickOf(a.op) - tickOf(b.op) || a.i - b.i).map(({ op }) => op);
 const tickOf = (op: Op): number => (op.k === 'beam' ? op.ticks[0] : op.tick);

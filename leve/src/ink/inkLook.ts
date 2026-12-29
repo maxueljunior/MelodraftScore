@@ -48,6 +48,15 @@ export const isArc = (s: Shape): boolean => {
   return sharpest(s) < (splitAtStems(s).filter(isStem).length > 1 ? 45 : 75);
 };
 
+/** From one of these heads to another, over them or under them, however short */
+export const spans = (s: Shape, heads: Shape[]): boolean => {
+  if (s.w < 0.9 || s.angle > 60 || s.rounds > 0.85 || s.L > 3 * s.w || bow(s) < 0.2 || humps(s) !== 1 || sharpest(s) > 90) return false;
+  const at = (p: { x: number; y: number }): Shape | undefined =>
+    heads.filter((h) => h.stroke !== s.stroke && Math.hypot(Math.max(0, h.x0 - p.x, p.x - h.x1), Math.max(0, h.y0 - p.y, p.y - h.y1)) < 0.6).sort((m, n) => Math.hypot(m.cx - p.x, m.cy - p.y) - Math.hypot(n.cx - p.x, n.cy - p.y))[0];
+  const [a, b] = [at(s.pts[0]), at(s.pts[s.pts.length - 1])];
+  return !!a && !!b && a !== b && Math.abs(a.cx - b.cx) > 0.9 && (s.y0 < Math.min(a.y0, b.y0) - 0.15 || s.y1 > Math.max(a.y1, b.y1) + 0.15);
+};
+
 export interface HeadLook {
   cost: number;
   /** 0 filled in, 1 hollow */

@@ -115,13 +115,23 @@ export function under(cells: LookCell[], path: Pt[], mine: (staff: number, tick:
 }
 
 /** The heads an eraser passed over */
-export function rubbed(cells: LookCell[], path: Pt[], reach: number): { cell: LookCell; el: LookEl; lines: number[] | null }[] {
+export function rubbed(cells: LookCell[], path: Pt[], reach: number, mine: (staff: number, tick: number, ticks: number) => boolean = () => false): { cell: LookCell; el: LookEl; lines: number[] | null }[] {
   const out: { cell: LookCell; el: LookEl; lines: number[] | null }[] = [];
   for (const cell of cells) {
     if (cell.no) continue;
     for (const el of cell.els) {
+      if (el.rest) {
+        // (only the ones written: the others are what fills the measure)
+        if (mine(cell.staff, el.tick, el.ticks) && path.some((p) => p.x > el.x - reach && p.x < el.x + el.w + reach && p.y > cell.y + 0.3 * cell.sp - reach && p.y < cell.y + 3.7 * cell.sp + reach)) out.push({ cell, el, lines: null });
+        continue;
+      }
       const lines = el.notes.filter((n) => path.some((p) => Math.abs(p.x - centre(n)) < n.w / 2 + reach && Math.abs(p.y - heightOf(cell, n)) < cell.sp / 2 + reach)).map((n) => n.line);
-      if (lines.length) out.push({ cell, el, lines: lines.length === el.notes.length ? null : lines });
+      // Its stem, away from the heads, is all of it
+      const { stem } = el;
+      const ys = el.notes.map((n) => heightOf(cell, n));
+      const [a, b] = stem ? (el.up ? [stem[1], Math.min(...ys) - 0.6 * cell.sp] : [Math.max(...ys) + 0.6 * cell.sp, stem[1]]) : [0, 0];
+      const onStem = !!stem && !lines.length && path.some((p, i) => p.y > a - reach && p.y < b + reach && (Math.abs(p.x - stem[0]) < reach || (i > 0 && (path[i - 1].x - stem[0]) * (p.x - stem[0]) < 0)));
+      if (lines.length || onStem) out.push({ cell, el, lines: onStem || lines.length === el.notes.length ? null : lines });
     }
   }
   return out;
