@@ -393,6 +393,8 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 - **Cuidado no motor:** depois de mudar a fórmula ou o tamanho, o layout é refeito inteiro (`doLayout(0, -1)`). De um trecho só, o motor trava: os compassos são outros.
 - **De fora:** clave e armadura à mão, ritornelo e barra dupla.
 
+**Publicado no endereço de teste em 2026-12-29** (`c9f6a008`, com os quatro arquivos de `/desenhar/`): as correções do segundo vídeo, o compasso desenhado e a borracha. Ainda não está na `main`.
+
 **A Borracha (2026-12-29):** botão na barra da caneta. Ligada, todo traço apaga: a tinta na hora, a nota escrita ao soltar. No celular, os três jeitos de converter viraram um botão com menu, para ela caber.
 
 **A busca:** conferida. A explicação do Desenhar conta a barra desenhada e a borracha, nas sete línguas, com frases novas no dicionário e nas listas de ensino. O modelo não foi ensinado de novo. Medida antes e depois em cada língua: nada piorou na lista mostrada. Menus, paletas e lugares não mudaram.
