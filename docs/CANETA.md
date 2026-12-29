@@ -336,6 +336,8 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 - O endereço de teste não foi publicado de novo: lá falta só isto.
 - **A busca:** os modelos foram ensinados a achar o Desenhar, nas sete línguas (`docs/LEVE-REGISTRO.md`, L49). A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
 
+**Tela preta num tablet Android (relato e vídeo de 2026-12-29, corrigido no teste).** No Chrome de um tablet, no endereço de teste, a área da partitura ficava preta assim que a caneta tocava para desenhar, e a barra continuava visível por cima. Recarregar limpava até o próximo traço. Não era o zoom nem versão antiga: era o canvas do traço (`inkLayer.ts`), do tamanho da área toda, criado com `desynchronized: true`, um modo de baixa espera que o Chrome pede para não ter nada por cima. Aquele aparelho o pinta opaco. No iPhone 14 com Safari não acontecia, e no Chromium daqui não se reproduz. Correção: canvas comum, que só existe na tela enquanto se desenha. **Não voltar a usar `desynchronized` aqui.** Publicada só no endereço de teste (`71bd7acb`). Falta confirmar no tablet de quem relatou. Na `main` desde 2026-12-29, para a próxima publicação. A busca foi conferida: nada muda, porque nada mudou de nome, lugar ou uso.
+
 **Falta**
 
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.

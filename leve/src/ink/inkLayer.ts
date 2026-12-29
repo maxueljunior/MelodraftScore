@@ -92,7 +92,10 @@ export class InkLayer {
     this.el.append(this.spacer);
     this.live.className = 'ink-live';
     this.live.setAttribute('aria-hidden', 'true');
-    this.ctx = this.live.getContext('2d', { desynchronized: true });
+    // (not `desynchronized`: Chrome asks that nothing be over such a canvas, and the pen's bar is; on an Android tablet the
+    // whole desk went black as the pen landed. And the canvas is there only while a stroke is drawn)
+    this.live.hidden = true;
+    this.ctx = this.live.getContext('2d');
     document.body.append(this.live);
     this.watched = view.watch((change) => {
       if (change.kind === 'layout' || change.kind === 'show') this.place();
@@ -145,6 +148,7 @@ export class InkLayer {
   begin(): void {
     const r = this.desk.getBoundingClientRect();
     const dpr = Math.min(3, window.devicePixelRatio || 1);
+    this.live.hidden = false;
     this.box = { left: r.left, top: r.top, width: this.desk.clientWidth, height: this.desk.clientHeight };
     const width = Math.round(this.box.width * dpr);
     const height = Math.round(this.box.height * dpr);
@@ -184,6 +188,7 @@ export class InkLayer {
 
   clear(): void {
     this.ctx?.clearRect(this.box.left, this.box.top, this.box.width, this.box.height);
+    this.live.hidden = true;
   }
 
   // --- Points
