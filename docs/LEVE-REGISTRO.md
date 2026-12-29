@@ -10250,6 +10250,8 @@ Na foto e no PDF, uma parte que ocupa duas pautas em alguns sistemas (o solo e o
 - O compasso 163 (página 11 do original, as fusas de "Tutti div") sai embaralhado: as pautas não batem entre si e as fusas caem no tempo errado.
 - Em 84 dos 2365 compassos (473 em 5 partes), fora a anacruse, a soma das durações não é a da fórmula de compasso.
 
+**As ligaduras que se perdem ao abrir (L51c; achado pelo orquestrador em 2026-12-29, na conferência da publicação).** O MusicXML que sai do leitor (`.cache/conversao/grosso/novo/grosso.musicxml`) tem 1323 ligaduras distintas; a partitura aberta pelo app (`grosso.mscz`, da mesma pasta, e a convertida no site, em `no-ar/`) tem cerca de 715. Faltam 629, e 16 aparecem com outro começo ou fim. Todas nas partes 1 a 4 (116 e 44 nas duas pautas da 1ª, 129, 193 e 147), quase sempre curtas, de duas notas, na mesma voz. As primeiras são as dos compassos 63, 64, 73 e 75 a 78 (contando a anacruse). As dos compassos 76 e 77 do violino 1 estão impressas no original (página 5), então não é o leitor que inventa: a perda é entre o MusicXML e a partitura aberta. No concerto do L50 não se perde nenhuma (222 de 222). A causa não foi procurada. Ver se acontece em outras conversões, que é o que mais importa, e pôr um teste.
+
 ## L50c. Um staccato em cada acorde e "Moderato" sem ninguém pôr (relato do usuário, 2026-12-29)
 
 Primeiro, os fatos e a ordem da procura, como estavam antes do item; o que foi achado e feito está no fim da seção.
@@ -10384,3 +10386,5 @@ Pedido do usuário em 2026-12-28. O plano, os números, as decisões e o que fal
 **Não conferido:** um iPhone, um iPad e uma caneta de verdade (L53b); a barra do piano com uma gravação nova.
 
 **Como voltar.** O serviço: o `vps_docker_create` do `melodraft-converter` com o `compose.yml` de agora e, em `environment`, `SCORES_AT_ONCE=6` e `IMAGE_TAG=2026-12-27-005bb22e`; só a barra do piano, com a imagem de agora e `PIANO_BARS=0`. O app: o Rollback do Cloudflare Pages, ou `git revert` até o `e9d61663`. Um não precisa do outro.
+
+**Conferido pelo orquestrador depois de publicado (2026-12-29, 18h40).** O concerto convertido no site contra o de `novo2/`, os dois abertos pelo app: 1199 de 1200 compassos de pauta idênticos, e o 1º só difere pela marca que tira a anacruse da contagem (L49); 5224 notas, 222 ligaduras, 111 prolongamentos, 0 staccatos, três andamentos. Contra o original, 5219 de 5219 notas procuradas na parte, no sistema e na altura certos. O concerto grosso: as mesmas 14375 notas e 25 de 4257 compassos de pauta com alguma diferença. Nele apareceu a perda de ligaduras do L51c, que não vem da publicação.
