@@ -10054,3 +10054,27 @@ Numa partitura que só mostra, em cada sistema, as pautas que tocam, cada pauta 
 - **A busca (L48):** conferida pela lista de `tools/leve/busca/LEIA.md`; nada a mudar. Nenhuma função mudou de nome, de lugar nem de jeito de usar, e a explicação do Converter continua verdadeira.
 - **Testes:** `tests/unit/homrHidden.test.ts` (novo), `homrSystems.test.ts` e `leveConvertJoin.test.ts`. `npm test`: 1754 passam; o teste do Converter no navegador, 35 de 35.
 - **Onde está tudo:** `docs/EVIDENCE.md`, "L32b"; `.cache/conversao/l32b/` tem o resto.
+
+## O concerto grosso de 2026-12-28 (relato do usuário; L51)
+
+Uma partitura de orquestra de cordas digitalizada (29 páginas de imagem, 600 dpi, 1 bit, sem texto; três movimentos), convertida no site com o app de antes do L32b. O arquivo fica fora do Git. Olhadas as 29 páginas do original; das 182 nossas, 50, e todas as notas contadas por programa. **Nada foi convertido de novo com o L32b: é o primeiro passo do item, e parte disto já pode ter mudado.**
+
+- **O original:** 5 partes (violinos I e II, violas, violoncelos, contrabaixo), uns 80 sistemas e uns 450 compassos (contados por programa, que erra em alguns; o número certo sai com o agente). Cada sistema tem de 5 a 9 pautas: uma parte ocupa uma pauta ou duas (o solo em cima, "gli altri" embaixo; ou "div."), e muda de um sistema para o outro. Nas duas pautas, **o nome abreviado sai uma vez só, no meio das duas** ("Vio.I", "Vio.II", "Vla.", "Vlc.", "Cb."), com uma chave reta. Na página 1, só o primeiro sistema tem nomes.
+- **O nosso:** 767 compassos em 182 páginas, com 17 pautas de 11 instrumentos: "Violin I" (2), "Voice" (4), "Violin II", "Viola" (2) e "Bass" (2); seis deles são pianos que não existem, de duas pautas.
+  - *Em fila:* em 64 das 182 páginas só uma pauta tem notas. O trecho grande vai do nosso compasso 167 (página 44) ao 443 (página 103) e começa na página 11 do original, onde começa o segundo pedaço de 10 páginas; o outro, das nossas páginas 119 a 133.
+  - *Fora da fila, a parte troca de lugar:* as mesmas violas saem ora na pauta 11, ora na 7, na 8 ou na 17, conforme o número de pautas do sistema.
+  - *O compasso de 1/2* (o 2/2 que muda no fim da linha e volta): nos violoncelos do nosso compasso 13 sai uma semibreve, e as notas dele vão para o 14.
+  - *Arcos enormes* sobre compassos vazios (nossas páginas 16 a 18, 19 a 22, 181 e 182), como no L32b.
+  - *Textos:* não sai nenhum, a não ser um "più" que o original não tem na página. Faltam Allegro, Moderato, "Aria adagio", "Allegro con brio", "Solo", "tutti", "pizz.", "arco" (o L35b já deve trazer parte) e os números de ensaio em quadrado (1 a 20, 1 a 9 e 1 a 16).
+- **O que saiu certo:** na página 1, as notas dos cinco instrumentos, o título e o compositor.
+- **Não conferido:** nota por nota, porque a digitalização não tem texto para comparar.
+- **"Pronto":** converter de novo, inteiro, em pedaços de 10 páginas; os compassos do original; 5 partes, cada pauta de cada sistema na parte dela nas 29 páginas, e as de duas pautas como duas pautas (ou duas vozes) da mesma parte, nunca um piano; nenhum trecho em fila. Notas, ligaduras e textos: medir uma amostra de cada movimento contra a imagem e dizer o que ficou. Provar em partituras nossas com "div." e solo, sem piorar as do L32b. A ordem (antes do L40g) é do orquestrador, pela mesma razão do L50; se o que sobrar for grande, vai para a 2ª publicação.
+
+## L52. As digitalizações de verdade, para medir o Converter (pedido do usuário, 2026-12-28)
+
+O usuário sugeriu usar as partituras gratuitas do IMSLP. Quase todos os nossos conjuntos são páginas desenhadas por nós; de digitalização de verdade há pouco.
+
+- **O gabarito** é o que falta numa digitalização. As transcrições do OpenScore (canções e quartetos de cordas, CC0, em `.mscx`; já usadas no L23k6) dão a resposta certa; ver em `data/` se dizem de que edição vieram, e usar a mesma do IMSLP.
+- **As regras do site** (lidas em 2026-12-28): o `robots.txt` proíbe a robôs a pasta dos arquivos (`/images/`) e a página que entrega o download. Então: poucas (umas 20 a 30), escolhidas, e baixadas à mão. O agente monta a lista com os endereços; quem baixa é o usuário.
+- **Direitos:** "domínio público" lá muda de país para país. O concerto grosso do L51, por exemplo, está como "Public Domain - Non-PD EU". Só entram obras de compositor morto há mais de 70 anos, em edição também antiga. Ficam em `.cache/`, fora do Git, e não são publicadas.
+- **Para quê:** medir, com um conjunto para ajustar e outro lido uma vez só. Escolher de tipos diferentes: quarteto, canção com piano, orquestra pequena, impressão velha e torta.

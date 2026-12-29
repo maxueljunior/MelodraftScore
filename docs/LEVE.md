@@ -72,8 +72,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L50. O resto do mesmo PDF [Opus, high]**: **antes do L40g**. Os três andamentos, "Voice", números de compasso que saem como de exercício, compositor e subtítulo, "sempre p", ligaduras e pausas (a lista: registro, "O concerto de 2026-12-28"; refazer a conversão pelo L32b).
+- [ ] **L51. O concerto grosso digitalizado [Opus, high]**: **antes do L40g**. Cada parte em uma pauta ou em duas (o solo e os outros), de 5 a 9 por sistema: 5 partes viram 11 instrumentos, e uns 450 compassos, 767 (registro, "O concerto grosso de 2026-12-28").
 - [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
 - [ ] **L40g. A 1ª das duas publicações [Opus]**: o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L50 (com o L32b, o L35b e o L42c), e a busca (L48d, já no `main`: conferir no site e contar no L46). Como no L40f.
+- [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: do IMSLP, com o gabarito do OpenScore; o agente faz a lista e o usuário baixa (registro, L52).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo: as canções coreanas do CSD não servem.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, xhigh]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
