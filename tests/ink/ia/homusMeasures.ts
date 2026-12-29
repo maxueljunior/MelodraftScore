@@ -107,7 +107,8 @@ const all = Array.from({ length: Number(many) }, (_v, n) => {
   const truth: any[] = [];
   let id = 1;
   const put = (s: Sym, dx: number, dy: number): number => {
-    const from = id;
+    // (the number after the last one given: with the last one itself, a sign after a beam was taught as a beam)
+    const from = (id += 1);
     id += 10;
     const move = (p: Pt[]): Pt[] => p.map((q) => ({ x: q.x + dx, y: q.y + dy }));
     for (const q of s.strokes) strokes.push({ of: '?', id: strokes.length, box: [0, 0, 1, 1], pts: move(q).map((p) => [p.x, p.y]) });
@@ -273,6 +274,8 @@ const all = Array.from({ length: Number(many) }, (_v, n) => {
       arcs.push({ kind: 'slur', from: f[1], to: t[1] });
     }
   }
+  const kindOf = new Map<number, string>();
+  for (const p of parts) if ((kindOf.get(p.id) ?? p.of) !== p.of) throw new Error(`measure ${n}: ${p.of} and ${kindOf.get(p.id)} are one symbol`); else kindOf.set(p.id, p.of);
   return teach ? { who: 200000 + who, page: 0, strokes: parts, links } : { who, page: 0, staff: 0, at: n, voices: 1, truth, arcs, links: [], strokes };
 }).filter((m) => m.strokes.length > 1);
 if (process.argv.includes('--measures')) {
