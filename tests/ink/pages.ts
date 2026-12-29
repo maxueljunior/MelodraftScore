@@ -2,7 +2,7 @@
 // musicians wrote them. tests/ink/muscima.py makes the files, that stay out of this repository.
 // Accidentals and rests found in a picture come in pieces no pen makes: with --homus=<folder>/HOMUS (see homus.ts) each is
 // drawn with the strokes of a musician of the same half, at the size and place it has on the page.
-//   node tests/ink/run.mjs pages <folder> --homus=<folder>/HOMUS [--apart] [--errors] [--list=beamed] [--every=4]
+//   node tests/ink/run.mjs pages <folder> --homus=<folder>/HOMUS [--apart] [--errors] [--list=beamed] [--every=4 --of=1]
 // The writers of odd numbers are the ones the reader may be adjusted with; --apart measures the others, never looked at.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,7 @@ const [folder] = process.argv.slice(2);
 const has = (name: string): boolean => process.argv.includes(`--${name}`);
 const value = (name: string): string | undefined => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const every = Number(value('every') ?? 1);
-const all = (JSON.parse(readFileSync(join(folder, has('apart') ? 'even.json' : 'odd.json'), 'utf8')) as Measure[]).filter((m, i) => m.voices === 1 && i % every === 0);
+const all = (JSON.parse(readFileSync(join(folder, has('apart') ? 'even.json' : 'odd.json'), 'utf8')) as Measure[]).filter((m, i) => m.voices === 1 && i % every === Number(value('of') ?? 0));
 
 const sizeOf = (strokes: [number, number][][]): [number, number, number, number] => {
   const p = strokes.flat();

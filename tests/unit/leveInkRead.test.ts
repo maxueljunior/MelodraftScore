@@ -231,6 +231,27 @@ describe('the pen: people who only want the notes in the score', () => {
     it('a note over the staff, with its ledger lines', () => {
       expect(say([full(3, -2), line([2.4, -1], [3.6, -1]), line([2.4, -2], [3.6, -2]), line([2.8, -1.9], [2.8, 1.8]), full(7, 2), line([7.3, 2], [7.3, -1.4])])).toEqual(['n4[-2] n4[2]', 0, 0]);
     });
+    it('a sixteenth rest between two notes of a beam, up where they are and down against the beam, its two hooks drawn apart', () => {
+      const notes = [full(2, 0), line([1.5, 0], [1.5, 4]), full(7, -0.5), line([6.5, -0.5], [6.5, 4]), line([1.4, 4], [6.6, 4])];
+      for (const y of [0, 1.5]) {
+        const hooks = [line([3.4, y - 1.1], [3.6, y - 0.7], [4.6, y - 1.1], [3.6, y + 1.2]), line([3.1, y - 0.2], [3.3, y + 0.2], [4.1, y])];
+        expect(say([...notes, ...hooks])).toEqual(['n8[0] r16 n8[0]', 0, 0]);
+      }
+    });
+    it('heads painted flat, under two beams that do not reach the stems', () => {
+      const thin = (x: number, y: number): Pt[] => line([x - 0.7, y + 0.12], [x + 0.7, y - 0.12], [x - 0.6, y + 0.18], [x + 0.65, y], [x - 0.5, y + 0.05]);
+      const stems = [2.6, 5.1].map((x) => line([x, 2.7], [x, -0.8]));
+      expect(say([thin(2, 3), thin(4.5, 3), ...stems, line([2.5, -1], [5.3, -1]), line([2.9, -0.2], [4.7, -0.2])])).toEqual(['n16[3] n16[3]', 0, 0]);
+    });
+    it('the second head of a chord, a dash across the stem, is no flag', () => {
+      expect(say([full(5, 0), line([4.5, 0.1], [4.5, 5]), line([4.1, 3.4], [5, 3.05]), full(9, 1), line([8.5, 1.1], [8.5, 4.6])])).toEqual(['n4[0,3] n4[1]', 0, 0]);
+    });
+  });
+  it('a head as much painted as open, with its flat: which of the two notes it is, is asked', () => {
+    const wound = Array.from({ length: 50 }, (_v, i) => ({ x: 4 + 0.62 * (1 - i / 98) * Math.cos((i / 49) * 11.3), y: 2.5 + 0.45 * (1 - i / 98) * Math.sin((i / 49) * 11.3) }));
+    const flat = write(hand(44), [n(4, 2.5, 2, { acc: ['flat'] })]).filter((s) => s.every((q) => q.x < 3.35));
+    const out = of([wound, line([4.6, 2.45], [4.6, -0.75]), ...flat]);
+    expect([out.items.length, out.doubts.map((d) => said(d.choices))]).toEqual([0, ['n2flat n4flat']]);
   });
   it('a stem with three flags is one note, though a flag may look like a head or the four like a sharp', () => {
     const flags = (dy: number): Pt[][] => [0, 0.7, 1.4].map((k) => line([3, dy + k], [3.6, dy + k + 0.45], [3.7, dy + k + 0.9]));

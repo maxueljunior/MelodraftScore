@@ -900,30 +900,51 @@ function together(shapes: Shape[], printed: Printed[], done: boolean, was: Readi
     const mineParts = parts.filter((p) => mine(p.strokes));
     const margin = Math.min(...mineParts.filter((p) => ['note', 'rest', 'sign'].includes(p.item.kind)).map((p) => p.margin));
     const ledger = mineParts.some((p) => p.item.kind === 'ledger');
-    const how = choose({ a, b, aOpen, bOpen, same, margin, ledger, waits: !a.length && was.waits.some((w) => w.why === 'sign' && mine(w.strokes) && shapes.every((s) => top(s.stroke) !== id || w.strokes.includes(s.stroke))), worst: Math.max(...mineParts.map((p) => p.cost)) });
-    // (a question that has its answers already stays)
-    if (how === 'was' || (how === 'ask' && was.doubts.some((d) => mine(d.strokes) && d.choices.length > 1))) continue;
+    const how = choose({ a, b, aOpen, bOpen, same, margin, ledger, left: mineParts.some((p) => p.item.kind === 'none'), waits: !a.length && was.waits.some((w) => w.why === 'sign' && mine(w.strokes) && shapes.every((s) => top(s.stroke) !== id || w.strokes.includes(s.stroke))), worst: Math.max(...mineParts.map((p) => p.cost)) });
+    // (a question that has its answers already stays; and of one note alone, also when the page is hardly surer)
+    if (how === 'was' || ((how === 'ask' || (b.length === 1 && margin < 0.25)) && was.doubts.some((d) => mine(d.strokes) && d.choices.length > 1))) continue;
     out.push(...mineParts.map((p) => wholeOf(p, how === 'now' ? 9 : 0)));
   }
   return out;
 }
-interface Two { a: (ReadNote | ReadRest)[]; b: (ReadNote | ReadRest)[]; aOpen: number; bOpen: number; same: boolean; margin: number; ledger: boolean; worst: number; waits: boolean }
-/** The two readings of the same strokes, stroke by stroke (`a`) and all at once (`b`): what each one is good at was measured on
- *  real pages and on people in a hurry (docs/CANETA.md) */
-function choose({ a, b, aOpen, bOpen, same, margin, ledger, worst, waits }: Two): 'was' | 'now' | 'ask' {
-  if (bOpen || (same && !aOpen)) return 'was';
-  // (a whole accidental that waits for its note)
-  if (waits) return 'was';
-  if (aOpen) return margin > 0.42 && worst < 1.2 ? 'now' : 'ask';
-  // (ledger lines taken for heads)
-  if (ledger && b.length <= a.length) return 'now';
-  if (b.length > a.length || margin < 0.6) return 'was';
-  // (what one of them has for a rest is seldom a note)
-  const rests = (list: Two['a']): number => list.filter((i) => i.type === 'rest').length;
-  if (rests(a) !== rests(b)) return 'was';
-  const flat = (list: Two['a']): string => list.map((i) => sayItem({ ...i, base: 4 })).join();
-  if (b.length === a.length && flat(a) === flat(b)) return 'was';
-  return 'now';
+interface Two { a: (ReadNote | ReadRest)[]; b: (ReadNote | ReadRest)[]; aOpen: number; bOpen: number; same: boolean; margin: number; ledger: boolean; left: boolean; worst: number; waits: boolean }
+/** What a wrong note costs, against one written right: this much, and it is better to ask */
+const WRONG = 1.5;
+/** The two readings of the same strokes, stroke by stroke (`a`) and all at once (`b`): how likely each is to be right was measured
+ *  on pages of real musicians and on people in a hurry (docs/CANETA.md), and these are the weights of what tells it */
+function choose({ a, b, aOpen, bOpen, same, margin, ledger, left, worst, waits }: Two): 'was' | 'now' | 'ask' {
+  // (a whole accidental waits for its note)
+  if ((same && !aOpen) || waits) return 'was';
+  type List = Two['a'];
+  const heads = (list: List): number => list.reduce((t, i) => t + (i.type === 'note' ? i.heads.length : 0), 0);
+  const rests = (list: List): number => list.filter((i) => i.type === 'rest').length;
+  const flags = (list: List): number => list.filter((i) => i.type === 'note' && i.base > 4 && i.beam === undefined).length;
+  const agree = b.filter((i) => a.some((o) => Math.abs(o.x - i.x) < 0.95 && sayItem(o) === sayItem(i))).length;
+  const told: [number | boolean, number, number][] = [
+    [Math.min(margin, 0.4) / 0.4, -1.17, 1.23], // how far the next reading of the page is
+    [Math.min(Math.max(margin - 0.4, 0), 0.6) / 0.6, 0.05, 0.41],
+    [Math.min(worst, 2), 0.49, -0.99], // its worst part
+    [left, -0.87, 1.07], // strokes it could not explain
+    [aOpen > 0, -1.38, 1.06],
+    [bOpen > 0, 1.58, -1.44],
+    [!a.length, 0.0, 0.04],
+    [b.length === 1, -0.42, 1.39],
+    [b.length > 2, -0.2, 0.75],
+    [a.length ? over(b.length, a.length) : 0, 0.56, -0.36],
+    [over(a.length, b.length), -0.56, 0.49],
+    [heads(a) > heads(b), -0.54, 0.39],
+    [Math.min(2, over(rests(a), rests(b))), -0.1, -0.51],
+    [a.length ? Math.min(2, over(rests(b), rests(a))) : 0, 0.18, -0.34],
+    [a.length > 0 && flags(a) > flags(b), 0.13, -0.27],
+    [b.some((i) => i.type === 'note' && i.beam !== undefined), -1.05, 1.9],
+    [ledger, -0.82, 0.83],
+    [agree / Math.max(1, b.length), 4.29, 1.36], // of its notes and rests, how many the other reading has too
+  ];
+  const [sureA, sureB] = [1, 2].map((k) => 1 / (1 + Math.exp(-told.reduce((t, w) => t + Number(w[0]) * (k === 1 ? w[1] : w[2]), k === 1 ? 0.79 : -2.01))));
+  const worth = (sure: number, n: number): number => n * (sure * (1 + WRONG) - WRONG);
+  const [asWas, asNow] = [worth(sureA, a.length), worth(sureB, b.length)];
+  if (asNow > 0 && asNow > asWas) return 'now';
+  return asWas > 0 ? 'was' : 'ask';
 }
 
 /** Strokes read together as one symbol (inkSingle.ts) */

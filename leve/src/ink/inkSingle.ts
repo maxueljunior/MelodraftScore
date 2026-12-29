@@ -156,8 +156,8 @@ function notes(shapes: Shape[], box: Box, out: Single[]): void {
 }
 
 /** The tail of a rest with hooks: the longest run that goes down to the left, however much it leans, and what is left */
-function tailOf(s: Shape, h: number): { tail: Shape; left: Shape[] } | null {
-  const at = corners(s.pts, Math.max(0.16, 0.055 * h));
+function tailOf(s: Shape, h: number, fine = 1): { tail: Shape; left: Shape[] } | null {
+  const at = corners(s.pts, fine * Math.max(0.16, 0.055 * h));
   let best: [number, number] | null = null;
   let most = 0;
   for (const sign of [1, -1]) {
@@ -176,7 +176,9 @@ function tailOf(s: Shape, h: number): { tail: Shape; left: Shape[] } | null {
   }
   if (!best) return null;
   const left = [s.pts.slice(0, best[0] + 1), s.pts.slice(best[1])].filter((p) => p.length > 2).map((p) => shapeOf(s.stroke, p)).filter((p) => p.L > 0.3);
-  return { tail: shapeOf(s.stroke, s.pts.slice(best[0], best[1] + 1)), left };
+  const tail = shapeOf(s.stroke, s.pts.slice(best[0], best[1] + 1));
+  // (bent: the hook went into it)
+  return tail.straight < 0.86 && fine === 1 ? tailOf(s, h, 0.45) ?? { tail, left } : { tail, left };
 }
 /** Whether a zigzag starts to the left, as a crotchet's rest does and the hook of a quaver's does not */
 function leansBack(s: Shape, h: number): boolean {
@@ -191,7 +193,7 @@ function hooked(shapes: Shape[], box: Box, out: Single[]): void {
     if (!found) continue;
     const { tail } = found;
     if (tail.angle < 33 || tail.straight < 0.85 || tail.h < 0.5 * box.h || (!tail.rises && tail.angle < 78)) continue;
-    let cost = 0.05 + over(box.y1 - tail.y1, 0.2 * box.h, 0.4) + over(tail.y0 - box.y0, 0.32 * box.h, 0.3) + under(tail.angle, 38, 12);
+    const start = 0.05 + over(box.y1 - tail.y1, 0.2 * box.h, 0.4) + over(tail.y0 - box.y0, 0.32 * box.h, 0.3) + under(tail.angle, 38, 12);
     const hooks: Shape[] = [];
     for (const p of [...found.left, ...shapes.filter((o) => o !== of)]) {
       if (p.L < 0.15 || p.pts.every((q) => Math.abs(q.x - xAt(tail, q.y)) < 0.2)) continue;
@@ -216,27 +218,40 @@ function hooked(shapes: Shape[], box: Box, out: Single[]): void {
     }
     for (const p of levels.length ? [] : hooks) {
       const start = (o: Shape): Pt => (o.pts[0].x < o.pts[o.pts.length - 1].x ? o.pts[0] : o.pts[o.pts.length - 1]);
-      const mate = levels.find((l) => l[0].w > 1.3 * p.w && p.w < 0.9 && Math.hypot(Math.max(0, p.x0 - start(l[0]).x, start(l[0]).x - p.x1), Math.max(0, p.y0 - start(l[0]).y, start(l[0]).y - p.y1)) < 0.28);
+      const gap = (l: Shape[]): number => Math.hypot(Math.max(0, p.x0 - start(l[0]).x, start(l[0]).x - p.x1), Math.max(0, p.y0 - start(l[0]).y, start(l[0]).y - p.y1));
+      // (a line of its own, however short, is one more hook)
+      const blob = (Math.max(p.w, p.h) < 0.35 && !(p.straight > 0.9 && p.L > 0.2)) || (Math.max(p.w, p.h) < 0.9 && p.rounds > 0.85);
+      const mate = blob ? levels.filter((l) => l[0].w > 1.3 * p.w && gap(l) < 0.4).sort((m, n) => gap(m) - gap(n))[0] : undefined;
       if (mate) mate.push(p);
       else levels.push([p]);
     }
-    if (levels.length > 3) continue;
-    // (hooks one under the other are of nothing else)
-    cost -= 0.05 * (levels.length - 1);
-    levels.sort((a, b) => boxOf(a).cy - boxOf(b).cy);
-    for (const l of levels) {
-      const b = boxOf(l);
-      const x = xAt(tail, b.cy);
-      cost += over(b.x1 - x, 0.65, 0.35) + under(x - b.x0, 0.3, 0.2) + over(x - b.x1, 0.7, 0.6) + over(b.h, 0.55 * box.h, 0.4);
+    const ways = [levels];
+    // (three pieces or more in two heaps, one under the other: two hooks, however the pen went about them)
+    if (levels.length !== 2 && hooks.length > 2 && hooks.length < 6) {
+      const down = [...hooks].sort((p, q) => p.cy - q.cy);
+      const [[gap, at], [next]] = down.slice(1).map((p, i) => [p.cy - down[i].cy, i + 1]).sort((m, g) => g[0] - m[0]);
+      if (gap > 0.1 * box.h && next < 0.6 * gap) ways.push([down.slice(0, at), down.slice(at)]);
     }
-    const [first, last] = [boxOf(levels[0]), boxOf(levels[levels.length - 1])];
-    cost += over(first.y0 - tail.y0, 0.35 * box.h, 0.3) + under(tail.y1 - last.cy, 0.24 * box.h, 0.2);
-    // (a painted head at the side of a line that stands is a note)
-    if (levels.length === 1 && shapes.length > 1 && tail.angle > 78 && ink(hooks) > 2.2) cost += 0.6;
-    // (three runs or more, with no blob: a crotchet's zigzag)
-    if (levels.length === 1 && shapes.length === 1 && of.turns < 0.6 && first.h > 0.22 * box.h && leansBack(of, box.h)) cost += 0.6;
-    cost += over(Math.abs(box.cy - 1.75), 1.6, 0.5);
-    out.push({ kind: 'rest', base: (4 * 2 ** levels.length) as 8 | 16 | 32, cost });
+    for (const levels of ways) {
+      if (levels.length > 3) continue;
+      // (hooks one under the other are of nothing else)
+      let cost = start - 0.05 * (levels.length - 1) + (levels === ways[0] || ways[0].length < 3 ? 0 : 0.2);
+      levels.sort((a, b) => boxOf(a).cy - boxOf(b).cy);
+      for (const l of levels) {
+        const b = boxOf(l);
+        const x = xAt(tail, b.cy);
+        cost += over(b.x1 - x, 0.65, 0.35) + under(x - b.x0, 0.3, 0.2) + over(x - b.x1, 0.7, 0.6) + over(b.h, 0.55 * box.h, 0.4);
+      }
+      const [first, last] = [boxOf(levels[0]), boxOf(levels[levels.length - 1])];
+      cost += over(first.y0 - tail.y0, 0.35 * box.h, 0.3) + under(tail.y1 - last.cy, 0.24 * box.h, 0.2);
+      // (a painted head at the side of a line that stands is a note)
+      if (levels.length === 1 && shapes.length > 1 && tail.angle > 78 && ink(hooks) > 2.2) cost += 0.6;
+      // (three runs or more, with no blob: a crotchet's zigzag)
+      if (levels.length === 1 && shapes.length === 1 && of.turns < 0.6 && first.h > 0.22 * box.h && leansBack(of, box.h)) cost += 0.6;
+      // (one that hangs from a beam stands where the notes do)
+      cost += Math.min(levels.length > 1 ? 0.35 : 1.2, over(Math.abs(box.cy - 1.75), 1.6, 0.5));
+      out.push({ kind: 'rest', base: (4 * 2 ** levels.length) as 8 | 16 | 32, cost });
+    }
   }
 }
 

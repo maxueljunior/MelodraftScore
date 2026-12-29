@@ -69,7 +69,8 @@ export function headLook(s: Shape): HeadLook | null {
     if (s.L > 2.3 || s.angle > 74) return null;
     return { cost: over(s.L, 1.65, 0.5) + over(s.angle, 58, 15) + under(s.angle, 9, 18) + (s.rises ? 0 : 0.25), open: 0 };
   }
-  const size = over(s.w, 1.75, 0.3) + over(s.h, 1.35, 0.25) + over(s.h / Math.max(s.w, 0.1), 1.25, 0.3) + over(s.w / Math.max(s.h, 0.1), 2.05, 0.3) + under(Math.max(s.w, s.h), 0.6, 0.15);
+  // (painted, it may come out flat, or tall)
+  const size = over(s.w, 1.75, 0.3) + over(s.h, 1.35, 0.25) + Math.min(0.7, over(s.h / Math.max(s.w, 0.1), 1.25, 0.3)) + Math.min(0.4, over(s.w / Math.max(s.h, 0.1), 2.05, 0.3)) + under(Math.max(s.w, s.h), 0.6, 0.15);
   // Drawn around once and closed, with room inside
   const ring = Math.min(clamp((s.fill - 0.4) / 0.16), clamp((1.75 - s.rounds) / 0.35), clamp((0.36 - s.gap) / 0.12), clamp((1.72 - s.turns) / 0.4));
   // (four corners: the box of a rest)

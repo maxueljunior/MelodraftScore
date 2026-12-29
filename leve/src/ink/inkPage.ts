@@ -41,7 +41,7 @@ export function readPage(shapes: Shape[]): PagePart[] {
   const up = els.filter((e) => e.angle > 60 && e.straight > 0.86 && e.L > 0.95);
   const heads = els.filter((e) => e.look && e.look.cost < 1.15 && !up.includes(e));
   const headAt = (x: number, y: number, dir: number): boolean =>
-    heads.some((h) => { const past = (h.cy - y) * dir; return past > -0.9 && past < 2.8 && Math.max(0, h.x0 - x, x - h.x1) < 0.8; });
+    heads.some((h) => { const past = (h.cy - y) * dir; return past > -0.65 && past < 2.8 && Math.max(0, h.x0 - x, x - h.x1) < 1.08; });
 
   // Symbols alone: accidentals, rests, whole notes, and the notes whose heads are in pieces
   interface Alone { set: Shape[]; as: Single; x0: number; x1: number; level: number; before: boolean }
@@ -65,17 +65,17 @@ export function readPage(shapes: Shape[]): PagePart[] {
   };
   const single = (set: Shape[]): void => {
     const b = { x0: Math.min(...set.map((s) => s.x0)), x1: Math.max(...set.map((s) => s.x1)), y0: Math.min(...set.map((s) => s.y0)), y1: Math.max(...set.map((s) => s.y1)) };
-    const right = heads.filter((h) => !set.includes(h.of) && h.cx > b.x1 - 0.1 && h.x0 - b.x1 < 2.4 && h.cy > b.y0 - 0.5 && h.cy < b.y1 + 0.5);
+    const right = heads.filter((h) => !set.includes(h.of) && h.cx > b.x1 - 0.18 && h.x0 - b.x1 < 2.4 && h.cy > b.y0 - 0.5 && h.cy < b.y1 + 0.5);
     const around: Around = { before: right.length > 0, close: 0, after: false };
     const read = singles(set, around);
-    if (b.y1 - b.y0 < 2.2 && b.y1 - b.y0 > 0.65 && b.x1 - b.x0 < 2.2) {
+    if (b.y1 - b.y0 < 2.2 && b.y1 - b.y0 > 0.88 && b.x1 - b.x0 < 2.2) {
       // (small, it is told by what it would be as big as most people write it)
-      const k = Math.min(2, 2.5 / (b.y1 - b.y0));
+      const k = Math.min(2, 3.38 / (b.y1 - b.y0));
       const [cx, cy] = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
       const big = set.map((s) => shapeOf(s.stroke, s.pts.map((p) => ({ x: cx + (p.x - cx) * k, y: cy + (p.y - cy) * k }))));
       for (const s of singles(big, around)) {
         if (s.kind === 'sign') read.push({ ...s, cost: s.cost + 0.05, y: cy + (s.y - cy) / k });
-        else if (s.kind === 'rest' && s.base > 2) read.push({ ...s, cost: s.cost + 0.05 });
+        else if (s.kind === 'rest' && s.base > 2) read.push({ ...s, cost: s.cost + 0.068 });
       }
     }
     const before = right.some((h) => h.x0 - b.x1 < 1.4 && Math.abs(h.cy - (b.y0 + b.y1) / 2) < 0.7);
@@ -97,7 +97,7 @@ export function readPage(shapes: Shape[]): PagePart[] {
   const crossed = new Set<Shape>();
   for (const { set, as, level } of alone) {
     if (as.kind !== 'sign' || as.sign !== 'sharp' || as.cost > 0.35 || level > 1 || set.length < 3) continue;
-    const ends = up.filter((u) => set.includes(u.of) && [u.y0, u.y1].some((y) => heads.some((h) => !set.includes(h.of) && Math.abs(h.cy - y) < 0.6 && Math.max(0, h.x0 - xAt(u, y), xAt(u, y) - h.x1) < 0.3)));
+    const ends = up.filter((u) => set.includes(u.of) && [u.y0, u.y1].some((y) => heads.some((h) => !set.includes(h.of) && Math.abs(h.cy - y) < 0.43 && Math.max(0, h.x0 - xAt(u, y), xAt(u, y) - h.x1) < 0.3)));
     if (ends.length < 2) set.forEach((o) => crossed.add(o));
   }
 
@@ -105,13 +105,13 @@ export function readPage(shapes: Shape[]): PagePart[] {
   interface Beam { e: El; stems: { u: El; top: boolean }[]; g: number }
   const beams: Beam[] = [];
   type Under = { u: El; top: boolean; d: number; off: number; far: boolean };
-  const like = els.filter((e) => e.straight >= 0.88 && e.angle <= 52 && e.w >= 0.8 && bow(e) <= 0.16 && !up.includes(e) && !crossed.has(e.of));
+  const like = els.filter((e) => e.straight >= 0.88 && e.angle <= 52 && e.w >= 0.8 && bow(e) <= 0.12 && !up.includes(e) && !crossed.has(e.of));
   const meet = new Map(like.map((e) => [e, up.flatMap((u): Under[] => {
     if (u === e || crossed.has(u.of)) return [];
     const x = xAt(u, e.cy);
     const y = yAt(e, x);
     const off = Math.max(0, e.x0 - x, x - e.x1);
-    if (off > 1.7) return [];
+    if (off > 1.22) return [];
     const [t, b] = [Math.abs(y - u.y0), Math.abs(y - u.y1)];
     const top = t < b;
     // (a second or a third beam is farther from the end)
@@ -130,7 +130,7 @@ export function readPage(shapes: Shape[]): PagePart[] {
     }
     // (some beams go between notes above and notes below)
     const tops = at.filter((a) => a.top).length;
-    const mixed = tops > 0 && tops < at.length && at.every((a) => (a.top ? a.u.cy > yAt(e, a.u.cx) : a.u.cy < yAt(e, a.u.cx)) && a.d < 0.5);
+    const mixed = tops > 0 && tops < at.length && at.every((a) => (a.top ? a.u.cy > yAt(e, a.u.cx) : a.u.cy < yAt(e, a.u.cx)) && a.d < 0.68);
     const stems = mixed ? at : at.filter((a) => a.top === tops * 2 >= at.length);
     if (stems.length < 2 || Math.max(...stems.map((s) => s.u.cx)) - Math.min(...stems.map((s) => s.u.cx)) < 0.7) continue;
     beams.push({ e, stems, g: beams.length });
@@ -166,7 +166,7 @@ export function readPage(shapes: Shape[]): PagePart[] {
 
   /** A round head at this end of a stem: it is its head, whatever else could be */
   const rounded = (x: number, y: number, set: (e: El) => boolean): boolean =>
-    heads.some((h) => h.look!.cost < 0.45 && h.rounds > 0.95 && !isDot(h) && !lined(h) && !set(h) && Math.abs(h.cy - y) < 1.05 && Math.max(0, h.x0 - x, x - h.x1) < 0.5);
+    heads.some((h) => h.look!.cost < 0.45 && h.rounds > 0.95 && !isDot(h) && !lined(h) && !set(h) && Math.abs(h.cy - y) < 1.42 && Math.max(0, h.x0 - x, x - h.x1) < 0.68);
 
   /** What is drawn over a head, to paint it or to close it */
   const riders = new Map(heads.map((h) => [h, els.filter((e) => {
@@ -180,7 +180,8 @@ export function readPage(shapes: Shape[]): PagePart[] {
     const group = beamed.get(u);
     const twin = up.some((o) => o !== u && !beamed.has(o) && Math.abs(o.cx - u.cx) < 0.95 && Math.min(o.y1, u.y1) - Math.max(o.y0, u.y0) > 0.5 * Math.min(o.L, u.L));
     for (const way of [true, false]) {
-      let cost = 0.12 + over(bow(u), 0.12, 0.2) + under(u.L, group ? 1 : 1.7, 1.2) + over(u.L, 7, 1.5) + (twin && !group ? 0.5 : 0);
+      // (what leans is more likely the tail of a rest)
+      let cost = 0.12 + over(78 - u.angle, 0, 10) + over(bow(u), 0.086, 0.2) + under(u.L, group ? 1 : 1.7, 1.2) + over(u.L, 7, 1.5) + (twin && !group ? 0.68 : 0);
       if (group && group.top !== way) cost += 1.5;
       const [end, tip] = way ? [u.y1, u.y0] : [u.y0, u.y1];
       if (rounded(xAt(u, tip), tip, () => false) && !rounded(xAt(u, end), end, () => false)) cost += 0.6;
@@ -190,10 +191,10 @@ export function readPage(shapes: Shape[]): PagePart[] {
         const x = xAt(u, h.cy);
         const gap = Math.max(0, h.x0 - x, x - h.x1);
         const inn = inward(h.cy);
-        if (gap > 0.95 || inn < -4.2 || inn > Math.max(0.9, u.L - 0.9)) return [];
+        if (gap > 0.95 || inn < -5.67 || inn > Math.max(0.9, u.L - 0.9)) return [];
         const side = way ? h.cx - x : x - h.cx;
-        const c = h.look!.cost + over(gap, 0.3, 0.8) + over(-inn, 0.45, 1.7) + (side > 0.3 ? (heads.some((o) => o !== h && o.of !== h.of && o.x0 > h.x1 - 0.2 && o.x0 - h.x1 < 1.8 && Math.abs(o.cy - h.cy) < 0.9) ? (group ? 0.9 : 1.1) : 0.3) : 0) + (isDot(h) ? 0.6 : 0) + (lined(h) ? 0.95 : 0) + (group ? (h.straight > 0.9 && h.angle < 30 && inn > 0.55 * u.L ? 0.4 : 0) : over(inn, Math.max(0.6, u.L - 2)));
-        return c - over(-inn, 0.45, 1.7) < 1.2 ? [{ h, inn, c }] : [];
+        const c = h.look!.cost + over(gap, 0.3, 0.8) + over(-inn, 0.45, 1.7) + (side > 0.12 ? (heads.some((o) => o !== h && o.of !== h.of && o.x0 > h.x1 - 0.2 && o.x0 - h.x1 < 1.8 && Math.abs(o.cy - h.cy) < 0.65) ? (group ? 0.9 : 1.1) : 0.3) : 0) + (isDot(h) ? 0.6 : 0) + (lined(h) ? 1.28 : 0) + (group ? (h.straight > 0.9 && h.angle < 30 && inn > 0.4 * u.L ? 0.4 : 0) : over(inn, Math.max(0.43, u.L - 2)));
+        return c - over(-inn, 0.32, 1.7) < 1.2 ? [{ h, inn, c }] : [];
       }).sort((a, b) => a.inn - b.inn);
       if (!mine.length) continue;
       // What is at the other end: beams, short ones, or flags
@@ -210,12 +211,12 @@ export function readPage(shapes: Shape[]): PagePart[] {
           const y = yAt(e, x);
           const d = Math.abs(y - tip);
           const gap = Math.max(0, e.x0 - x, x - e.x1);
-          if (gap > 0.4 || d > Math.max(1.3, 0.62 * u.L) || (way ? y < tip - 0.4 : y > tip + 0.4) || d < 0.15) continue;
-          ends.push({ e, c: 0.1 + gap + over(e.angle, 32, 20) + over(d, 0.5 * u.L, 0.8), d });
+          if (gap > 0.7 || d > Math.max(1.3, 0.45 * u.L) || (way ? y < tip - 0.4 : y > tip + 0.4) || d < 0.058) continue;
+          ends.push({ e, c: 0.1 + gap + over(gap, 0.4, 1) + over(e.angle, 32, 20) + over(d, 0.5 * u.L, 0.8), d });
         }
       } else {
         for (const e of els) {
-          if (e === u || up.includes(e) || isBeam.has(e) || e.L < 0.4 || e.L > 4.6 || e.w < 0.25) continue;
+          if (e === u || up.includes(e) || isBeam.has(e) || e.L < 0.4 || e.L > 4.6 || e.w < 0.18) continue;
           const [a, b] = [e.pts[0], e.pts[e.pts.length - 1]];
           const [root, free] = Math.abs(a.x - xAt(u, a.y)) <= Math.abs(b.x - xAt(u, b.y)) ? [a, b] : [b, a];
           const x = xAt(u, root.y);
@@ -244,9 +245,9 @@ export function readPage(shapes: Shape[]): PagePart[] {
             // (its first head is at the end of the stem, or past it, and the others one after another)
             const past = set.map((s) => -s.inn).filter((v) => v > 0.45);
             const far = over(-set[set.length - 1].inn, 2.1, 0.4) + past.slice(1).reduce((t, v, i) => t + 0.05 + over(past[i] - v, 1.7, 1.2), 0);
-            let c = cost + set.reduce((t, s) => t + s.c - over(-s.inn, 0.45, 1.7), 0) + over(-set[set.length - 1].inn, 0.45, 2.6) + far + over(set[0].inn, 0.5, 0.6) + f.reduce((t, q) => t + q.c, 0) + 0.04 * (set.length - 1);
+            let c = cost + set.reduce((t, s) => t + s.c - over(-s.inn, 1.11, 1.7), 0) + over(-set[set.length - 1].inn, 0.45, 2.6) + far + over(set[0].inn, 0.5, 0.6) + f.reduce((t, q) => t + q.c, 0) + (k && !group ? over(f[0].d, 0.5, 1) : 0) + 0.04 * (set.length - 1);
             // (one symbol in one stroke is told as a whole)
-            if (f.every((q) => q.e.of === u.of) && set.every((q) => q.h.of === u.of) && !group) c += 0.2;
+            if (f.every((q) => q.e.of === u.of) && set.every((q) => q.h.of === u.of) && !group) c += 0.27;
             const els_ = [u, ...set.map((s) => s.h), ...set.flatMap((s) => riders.get(s.h)!), ...f.map((q) => q.e)];
             const at = { kind: 'note' as const, heads: [...ys].sort((a, b) => a - b), x: set.reduce((t, s) => t + s.h.cx, 0) / set.length, up: way, ...(g !== undefined ? { beam: g } : {}) };
             if (count) add(els_, c + 0.1 * open, { ...at, base: (4 * 2 ** count) as Base });
@@ -260,35 +261,41 @@ export function readPage(shapes: Shape[]): PagePart[] {
   for (const { set, as, x0, x1, level, before } of alone) {
     const of = set.flatMap((s) => elsOf.get(s)!);
     if (of.some((e) => isBeam.has(e))) continue;
-    const under_ = of.some((e) => beamed.has(e));
+    // (a line that stops short of the beam over it is no stem of it)
+    const hangs = Math.max(0, ...of.map((e) => {
+      const at = beamed.get(e);
+      if (!at) return 0;
+      const gap = Math.min(...beams.filter((b) => b.stems.some((s) => s.u === e)).map((b) => Math.abs(yAt(b.e, e.cx) - (at.top ? e.y0 : e.y1))));
+      return Math.max(0.15, Math.min(1, 1 - (gap - 0.35) / 0.6));
+    }));
     // (nothing is written against a stem at its right but its flags)
     const leans = as.kind === 'sign' && up.some((u) => !of.includes(u) && !crossed.has(u.of) && u.L > 1.7 && of.every((e) => e.cx > xAt(u, e.cy)) && of.some((e) => e.x0 - xAt(u, e.cy) < 0.4 && e.cy > u.y0 - 0.2 && e.cy < u.y1 + 0.2 && near(e, u) < 0.3));
-    if (as.kind === 'sign') add(of, as.cost + 0.05 + (leans ? 0.7 : 0) + over(level, 0.6, 0.9) + (under_ ? 0.8 : 0), { kind: 'sign', sign: as.sign, x: (x0 + x1) / 2, x1, y: as.y });
-    else if (as.kind === 'rest') add(of, as.cost + 0.15 + (under_ ? 2 : 0) + (before ? 0.5 : 0), { kind: 'rest', base: as.base, x: (x0 + x1) / 2 });
+    if (as.kind === 'sign') add(of, as.cost + 0.05 + (leans ? 0.5 : 0) + over(level, 0.6, 0.9) + (before ? 0 : 0.25) + 0.8 * hangs, { kind: 'sign', sign: as.sign, x: (x0 + x1) / 2, x1, y: as.y });
+    else if (as.kind === 'rest') add(of, as.cost + 0.2 + 2 * hangs + (before ? 0.36 : 0), { kind: 'rest', base: as.base, x: (x0 + x1) / 2 });
     else if (as.kind === 'note') {
       // (a stem with its head left out, or the head without the stem)
       const lost = as.base === 1
-        ? up.some((u) => !of.includes(u) && !crossed.has(u.of) && [u.y0, u.y1].some((y) => Math.max(0, x0 - xAt(u, y), xAt(u, y) - x1) < 0.5 && Math.abs(y - as.y) < 1.1))
+        ? up.some((u) => !of.includes(u) && !crossed.has(u.of) && [u.y0, u.y1].some((y) => Math.max(0, x0 - xAt(u, y), xAt(u, y) - x1) < 0.5 && Math.abs(y - as.y) < 2.71))
         : of.some((u) => up.includes(u) && rounded(xAt(u, as.up ? u.y0 : u.y1), as.up ? u.y0 : u.y1, (h) => Math.abs(h.cy - as.y) < 0.6));
-      add(of, as.cost + (lost ? 1 : 0) + (as.base > 1 ? 0.3 : 0.2) + (under_ ? 3 : 0) + (before ? 0.5 : 0) + 0.5 * of.filter((e) => lined(e) || isDot(e)).length + 0.1 * Math.max(0, set.length - 2), { kind: 'note', base: as.base, heads: [as.y], x: as.x, up: as.up });
+      add(of, as.cost + (lost ? 1 : 0) + (as.base > 1 ? 0.3 : 0.2) + 3 * hangs + (before ? 0.5 : 0) + 0.5 * of.filter((e) => lined(e) || isDot(e)).length + 0.1 * Math.max(0, set.length - 2), { kind: 'note', base: as.base, heads: [as.y], x: as.x, up: as.up });
     }
   }
 
   for (const e of els) {
     if (isBeam.has(e)) continue;
     const whole = elsOf.get(e.of)!.length === 1;
-    add([e], !whole && e.L < 0.5 ? 0.25 : e.L < 0.4 ? 0.7 : Math.min(2.9, NONE + over(e.L, 2, 3)), { kind: 'none' });
+    add([e], !whole && e.L < 0.5 ? 0.25 : e.L < 0.4 ? 0.5 : Math.min(2.9, NONE + over(e.L, 2, 3)), { kind: 'none' });
     if (isDot(e) && whole) {
-      const by = heads.some((h) => h !== e && !isDot(h) && !lined(h) && e.cx - h.cx > 0.4 && e.cx - h.cx < 2.4 && Math.abs(h.cy - e.cy) < 0.85);
+      const by = heads.some((h) => h !== e && !isDot(h) && !lined(h) && e.cx - h.cx > 0.4 && e.cx - h.cx < 1.73 && Math.abs(h.cy - e.cy) < 0.85);
       const rest = shapes.some((s) => s !== e.of && s.h > 1 && e.cx - s.x1 > 0 && e.cx - s.x1 < 1.4 && e.cy > s.y0 - 0.3 && e.cy < s.y1 + 0.3);
-      add([e], by ? 0.12 : rest ? 0.3 : 0.9, { kind: 'dot' });
+      add([e], by ? 0.3 : rest ? 0.3 : 0.9, { kind: 'dot' });
     }
     const line = ledgers.get(e.id);
     if (line !== undefined) add([e], line, { kind: 'ledger' });
   }
   for (const a of shapes) {
     const of = elsOf.get(a)!;
-    if (a.w < 1.1 || a.angle > 68 || a.rounds > 0.85 || of.some((e) => isBeam.has(e))) continue;
+    if (a.w < 1.1 || a.angle > 68 || a.rounds > 1.15 || of.some((e) => isBeam.has(e))) continue;
     if (isArc(a)) add(of, 0.12 + 0.1 * (of.length - 1), { kind: 'arc' });
     else if (bow(a) > 0.06 && bow(a) < 1.5 && a.h < 6 && humps(a) < 2) add(of, 0.45 + under(bow(a), 0.13, 0.1) + 0.2 * (of.length - 1), { kind: 'arc' });
   }

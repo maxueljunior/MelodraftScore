@@ -301,6 +301,33 @@ O HOMUS só tem símbolos soltos. O conjunto MUSCIMA++ (50 músicos, páginas in
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
 - Publicado em `teste` (`fd60ff09`); produção intacta (`e38660a5`).
 
+**Acordes, notas sob barra e pausas de semicolcheia (2026-12-29)**
+
+Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido só com os músicos ímpares; medido no fim nos pares, em compassos deles que nunca tinham sido usados (`--apart --every=3 --of=1` e `--of=2`: 1.306 compassos, cerca de 7 mil símbolos), com o leitor publicado antes e com o novo:
+
+| | Certo, antes | Certo, agora | Pergunta, antes | Pergunta, agora | Errado, antes | Errado, agora |
+|---|---|---|---|---|---|---|
+| **notas sob barra** | 71,6% | **91,8%** | 17,4% | 2,5% | 11,0% | 5,7% |
+| **acordes sob barra** | 66,4% | **89,6%** | 22,4% | 4,5% | 11,2% | 6,0% |
+| **acordes de semínima** | 61,2% | **72,8%** | 16,5% | 19,4% | 22,3% | 7,8% |
+| **acordes com bandeirola** (só 40) | 45,0% | **60,0%** | 30,0% | 22,5% | 25,0% | 17,5% |
+| **pausas de semicolcheia** | 58,6% | **79,6%** | 30,9% | 15,4% | 10,5% | 4,9% |
+| notas com bandeirola | 74,2% | 78,4% | 16,5% | 14,7% | 9,3% | 6,9% |
+| semínimas | 86,3% | 86,9% | 5,3% | 6,3% | 8,4% | 6,8% |
+| pausas de colcheia | 83,0% | 82,2% | 8,4% | 12,2% | 8,6% | 5,7% |
+| ligaduras | 68,6% | 80,2% | 28,6% | 16,7% | 2,8% | 3,1% |
+| **tudo** | **74,3%** | **87,2%** | **15,4%** | **6,9%** | **10,3%** | **6,0%** |
+| **compassos sem nada a corrigir** | **49,8%** | **63,7%** | | | | |
+
+- Do que o app converte em compassos inteiros, 93,6% está certo (antes, 87,8%). **Ainda abaixo dos 95% do critério**; nos símbolos soltos passa (96,2%).
+- **O que mudou:** cabeça pintada achatada ou alta é cabeça; o segundo gancho de uma pausa não é tomado pela bolinha do primeiro, e a pausa pode ficar na altura das notas; um risco que não chega à barra não é haste dela; a segunda cabeça de um acorde não vira bandeirola; os pesos de `inkPage.ts` foram ajustados um a um pelo computador, só aceitando o que melhora as duas metades dos ímpares sem piorar os desenhos com pressa; e a decisão entre as duas leituras (`choose`, em `inkRead.ts`) passou de regras escritas à mão a pesos medidos, validados sempre em músicos fora do ajuste. Era ela que mais perdia: a leitura do compasso já acertava mais do que o app usava.
+- **Símbolos soltos (HOMUS, músicos pares, medidos pela terceira vez):** 90,2% → 89,5% certos, 6,3% → 7,0% de pergunta, 3,5% de erro nos dois. A perda é na fusa (87,2% → 82,0%), que agora é mais perguntada.
+- **Simulados que não entraram no ajuste:** gente com pressa, 97,7% → 97,8% do que converte, com menos perguntas (4,7% → 4,1%); mãos caprichadas, 99,2% → 99,4%.
+- **O mais fraco:** acordes com bandeirola (60%) e de semínima (73%), que ficam em pergunta uma vez em cada cinco.
+- **Tentado e deixado de fora**, por aumentar os erros: perguntar só pela parte duvidosa de um trecho em vez do trecho inteiro.
+- **O que esta medida não prova:** o mesmo de antes; foi escrito no papel, e não na tela.
+- **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+
 **Falta, antes de ir ao `main`**
 
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
