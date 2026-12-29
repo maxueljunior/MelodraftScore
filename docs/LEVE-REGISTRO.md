@@ -9779,7 +9779,7 @@ O 2/4 que sai 4/4 com as barras no lugar, e o 6/8 contra o 12/8, que nem uma pes
 
 Pedido do usuário em 2026-12-28. O plano, os números, as decisões e o que falta estão em `docs/CANETA.md` ("Andamento").
 
-- **No `main` desde 2026-12-29, a pedido do usuário, sem publicar** (L48d): o envio levou `[skip ci]`, e **o próximo push no `main`, seja do que for, publica o Desenhar junto com a busca** (`docs/PUBLICAR.md`). O mesmo código passou antes no `ci/caneta`.
+- **No `main` desde 2026-12-29, a pedido do usuário, sem publicar** (L48d): o envio levou `[skip ci]`, e **o próximo push no `main`, seja do que for, publica o Desenhar junto com a busca** (`docs/PUBLICAR.md`). O mesmo código, já com a busca ensinada (`f23e567`), passou inteiro antes no `ci/caneta`.
 - **O que é.** Na barra de notas, **Clicar | Desenhar** (no celular, depois do lápiz; também no menu Adicionar > Notas). Vem desligado, e o código dele (55 KB com Brotli, mais 2 KB de estilo) só é baixado ao ligar; a página baixa os mesmos 3,77 MB. Fica em `leve/src/ink/`; em `main.ts`, os pontos de ligação são os que citam `ink`.
 - **É Beta, por decisão do usuário,** abaixo da meta do plano: do que converte em compassos inteiros, 94% está certo (a meta é 95%), e um compasso em cada três precisa de algum ajuste. O selo está nas sete línguas, e na primeira vez aparece "O Desenhar ainda está em testes: confira as notas".
 - **A novidade em português,** para o L46 quando estiver no ar: "Escreva à mão na partitura. Escolha Desenhar, em cima dela, e use a caneta, o dedo ou o mouse: o que você desenha vira nota. Ainda em testes (Beta): confira o resultado."
