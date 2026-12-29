@@ -196,22 +196,33 @@ export function restPaths(h: Hand, base: number, x: number): Pt[][] {
   return [[...first, tail], ...Array.from({ length: hooks - 1 }, (_v, i) => hook(i + 1))];
 }
 
+/** What each stroke is, told beside it: its class (several, when the pen was not lifted), the symbol it is of, and what it goes with */
+export interface Tag { of: string[]; id: string; to: string[] }
+export const TAGS: Tag[] = [];
+export const headId = (t: Truth, k = 0): string => { const n = t as any; n.nid ??= `${Math.random()}`; return `${n.nid}/${k}`; };
+export const headsOf = (...t: Truth[]): string[] => t.flatMap((n) => (n.type === 'note' ? n.heads.map((_h, k) => headId(n, k)) : [headId(n)]));
+export const ACC: Record<string, string> = { sharp: 'accidentalSharp', flat: 'accidentalFlat', natural: 'accidentalNatural', sharp2: 'accidentalDoubleSharp' };
+export const RESTS: Record<number, string> = { 1: 'restWhole', 2: 'restHalf', 4: 'restQuarter', 8: 'rest8th', 16: 'rest16th', 32: 'rest32nd' };
+export const headOf = (base: number, open: boolean): string => (base === 1 ? 'noteheadWhole' : open ? 'noteheadHalf' : 'noteheadFull');
+let fresh = 0;
+export const uid = (): string => `s${(fresh += 1)}`;
 /** The strokes of what `truth` says, in the order this hand draws them. */
 export function write(h: Hand, truth: Truth[]): Pt[][] {
   const out: Pt[][] = [];
-  const put = (path: Pt[], tremble = 1): void => void out.push(draw(h, path, tremble));
+  const put = (path: Pt[], tag: Tag, tremble = 1): void => { TAGS.push(tag); out.push(draw(h, path, tremble)); };
   const done = new Set<Truth>();
-  const dot = (x: number, y: number): void => {
+  const dot = (x: number, y: number, to: string): void => {
+    const tag = { of: ['augmentationDot'], id: uid(), to: [to] };
     // (a dot on a line goes to the space above it)
     const at = off(h, x, Math.abs(y - Math.round(y)) < 0.1 ? y - 0.5 : y);
-    if (h.dotStyle === 'tap') put([at, { x: at.x + 0.05, y: at.y + 0.03 }], 0.2);
-    else put([at, { x: at.x + 0.12, y: at.y + 0.12 }], 0.2);
+    if (h.dotStyle === 'tap') put([at, { x: at.x + 0.05, y: at.y + 0.03 }], tag, 0.2);
+    else put([at, { x: at.x + 0.12, y: at.y + 0.12 }], tag, 0.2);
   };
   truth.forEach((item, index) => {
     if (done.has(item)) return;
     if (item.type === 'rest') {
-      restPaths(h, item.base, item.x).forEach((p) => put(p));
-      if (item.dots) dot(item.x + 1.1, 1.5);
+      restPaths(h, item.base, item.x).forEach((p) => put(p, { of: [RESTS[item.base]], id: headId(item), to: [] }));
+      if (item.dots) dot(item.x + 1.1, 1.5, headId(item));
       done.add(item);
       return;
     }
@@ -248,27 +259,30 @@ export function write(h: Hand, truth: Truth[]): Pt[][] {
           : bend(a, { x: p.x + 0.15, y: a.y + side * 0.75 }, off(h, p.x + 0.85, a.y + side * 1.5));
       });
     };
+    const tH = (p: (typeof plan)[0], k: number): Tag => ({ of: [headOf(p.g.base, p.g.base <= 2)], id: headId(p.g, k), to: [] });
+    const tS = (p: (typeof plan)[0]): Tag => ({ of: ['stem'], id: uid(), to: headsOf(p.g) });
+    const tF = (p: (typeof plan)[0]): Tag => ({ of: ['flag8thUp'], id: uid(), to: headsOf(p.g) });
     const joinable = !beamed && item.heads.length === 1 && item.base > 1;
     if (h.joined === 'head' && joinable && (h.head !== 'blob' || item.base === 2)) {
       const [p] = plan;
       const head = heads(p)[0];
       const [a, b] = [off(h, p.x, p.from, 0.4), off(h, p.x, p.tip, 0.7)];
-      put([...(Math.hypot(head[0].x - a.x, head[0].y - a.y) < Math.hypot(head[head.length - 1].x - a.x, head[head.length - 1].y - a.y) ? [...head].reverse() : head), a, b]);
-      flags(p).forEach((f) => put(f));
+      put([...(Math.hypot(head[0].x - a.x, head[0].y - a.y) < Math.hypot(head[head.length - 1].x - a.x, head[head.length - 1].y - a.y) ? [...head].reverse() : head), a, b], { ...tH(p, 0), of: [tH(p, 0).of[0], 'stem'] });
+      flags(p).forEach((f) => put(f, tF(p)));
     } else if (h.joined === 'flag' && joinable && item.base === 8) {
       const [p] = plan;
-      heads(p).forEach((s) => put(s));
+      heads(p).forEach((s, k) => put(s, tH(p, k)));
       const [f] = flags(p);
-      put([off(h, p.x, p.from, 0.7), f[0], ...f.slice(1)]);
+      put([off(h, p.x, p.from, 0.7), f[0], ...f.slice(1)], { ...tF(p), of: ['flag8thUp', 'stem'] });
     } else if (h.order === 'layers') {
-      plan.flatMap(heads).forEach((s) => put(s));
-      if (item.base > 1) plan.map(stem).forEach((s) => put(s));
-      plan.flatMap(flags).forEach((f) => put(f));
+      plan.map((p) => heads(p).map((s, k) => ({ s, tag: tH(p, k) }))).flat().forEach((q) => put(q.s, q.tag));
+      if (item.base > 1) plan.map((p) => ({ s: stem(p), tag: tS(p) })).forEach((q) => put(q.s, q.tag));
+      plan.flatMap((p) => flags(p).map((s) => ({ s, tag: tF(p) }))).forEach((q) => put(q.s, q.tag));
     } else {
       for (const p of plan) {
-        heads(p).forEach((s) => put(s));
-        if (p.g.base > 1) put(stem(p));
-        flags(p).forEach((f) => put(f));
+        heads(p).forEach((s, k) => put(s, tH(p, k)));
+        if (p.g.base > 1) put(stem(p), tS(p));
+        flags(p).forEach((f) => put(f, tF(p)));
       }
     }
     if (beamed) {
@@ -287,7 +301,7 @@ export function write(h: Hand, truth: Truth[]): Pt[][] {
           // A beam of one note is a short one, to its left when there is a note there
           if (i === j) [a, b] = i > 0 ? [plan[i].x - 0.9, plan[i].x] : [plan[i].x, plan[i].x + 0.9];
           const over = between(h.r, -0.05, 0.25) * (i === j ? 0.4 : 1);
-          put([off(h, a - over, y(a, level), 0.7), off(h, b + over, y(b, level), 0.7)]);
+          put([off(h, a - over, y(a, level), 0.7), off(h, b + over, y(b, level), 0.7)], { of: ['beam'], id: uid(), to: headsOf(...plan.slice(i, j + 1).map((q) => q.g)) });
           i = j + 1;
         }
       }
@@ -295,15 +309,15 @@ export function write(h: Hand, truth: Truth[]): Pt[][] {
     for (const g of group) {
       g.heads.forEach((y, k) => {
         const acc = g.acc?.[k];
-        if (acc && acc !== 'sharp2') accidental(h, acc, g.x - 1.5, y).forEach((s) => put(s));
-        if (g.dots) dot(g.x + between(h.r, 1.1, 1.4), y);
+        if (acc && acc !== 'sharp2') { const tag = { of: [ACC[acc]], id: uid(), to: [headId(g, k)] }; accidental(h, acc, g.x - 1.5, y).forEach((s) => put(s, tag)); }
+        if (g.dots) dot(g.x + between(h.r, 1.1, 1.4), y, headId(g, k));
       });
       if (g.tie) {
         const next = truth.slice(index).find((o) => o.type === 'note' && o.x > g.x) as TNote | undefined;
         if (next) {
           const below = up ? 1 : -1;
           const [a, b] = [off(h, g.x + 0.45, g.heads[0] + below * 0.8), off(h, next.x - 0.45, next.heads[0] + below * 0.8)];
-          put(bend(a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + below * between(h.r, 0.9, 1.5) }, b));
+          put(bend(a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + below * between(h.r, 0.9, 1.5) }, b), { of: ['slur'], id: uid(), to: [headId(g), headId(next)] });
         }
       }
     }

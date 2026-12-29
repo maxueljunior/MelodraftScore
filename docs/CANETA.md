@@ -336,6 +336,31 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 - O endereço de teste não foi publicado de novo: lá falta só isto.
 - **A busca:** os modelos foram ensinados a achar o Desenhar, nas sete línguas (`docs/LEVE-REGISTRO.md`, L49). A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
 
+**A prova da IA (2026-12-29): vale a pena, e ainda não está no app**
+
+Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa tem de corrigir? Feita fora do app, só neste branch (`tests/ink/ia/`, com o passo a passo em `LEIA.md`).
+
+- **O que é:** uma rede de 631 mil pesos (0,67 MB, JavaScript puro) que diz o que é cada traço e quais andam juntos; as notas são montadas com isso. Se ela e o leitor concordam, ou se é provável que um dos dois esteja certo, escreve; se não, pergunta.
+- **Treino:** 50 músicos do HOMUS e 25 do MUSCIMA++ (os ímpares), mais pessoas simuladas. Só com papel ela ia muito mal na tela (9% dos compassos limpos nas pessoas apressadas).
+- **Prova, uma vez só, com o ajuste congelado antes:** os 25 músicos pares do MUSCIMA++, com símbolos dos 50 pares do HOMUS; cada modelo só lê páginas de música que não viu; 1.950 compassos.
+
+| | Leitor | Leitor + IA | Meta |
+|---|---|---|---|
+| Compassos sem nada para corrigir | 63,0% | **76,9%** | 75%: passou |
+| Do que converte, certo | 93,2% | **95,6%** | 95%: passou |
+| Erro silencioso | 6,3% | **4,3%** | 4%: **não passou, por 0,3** |
+| Pergunta | 6,8% | 2,3% | - |
+
+- Melhorou nos 25 músicos, um por um. Acidentes, nas notas lidas: 86,9% → 94,6%. Pausa de semicolcheia: 76,5% → 79,5%, a que menos ganhou. Acordes com barra: 87,5% → 90,6%; de semínima: 73,6% → 85,6%; com bandeirola: 54,2% → 79,7%.
+- **Pior que o leitor:** semibreve (90,0% → 85,7%, n=70) e acorde de mínimas (65,2% → 60,9%, n=23).
+- **Símbolos desenhados na tela por gente de verdade** (HOMUS, músicos pares, postos lado a lado em 400 compassos): limpos, 41,5% → 57,0%; erro silencioso, 11,4% → 8,3%, ainda alto.
+- **Letra simulada que não entrou no treino** (`handsApart.ts`): compassos limpos, 86,5% → 85,3%; erro, 0,7% → 2,2%. **Piorou.** Os erros dela foram vistos uma vez no ajuste, então ela já não conta como separada.
+- **Perguntando um pouco mais** (`--t=0.6`): 75,2% limpos e 3,8% de erro, dentro de todas as metas. Mas isso foi visto **depois** da prova: é uma pista, não um resultado.
+- **Velocidade**, no Chromium com o processador 4 vezes mais lento: 0,2 s no compasso do meio, 0,9 s nos 5% maiores, 2,1 s no maior. Precisa rodar fora da linha da tela (worker). Não foi medida em celular de verdade.
+- **O que falta para ir ao app:** corrigir a piora na letra simulada; ler nota nova ao lado de nota já escrita e desenho pela metade (a prova é de compasso inteiro, terminado); o worker; e uma prova nova, com traços de pessoas na tela, porque os músicos guardados já foram usados.
+- **Licença:** o usuário disse em 2026-12-29 que os autores do MUSCIMA++ e do HOMUS autorizaram o uso. O texto das autorizações não foi visto aqui: guardar por escrito, e conferir que cobre distribuir o modelo treinado. Se for ao app, dar o crédito aos dois. Os desenhos e os modelos continuam fora do repositório.
+- **A busca:** conferida; nada muda, porque nada mudou no app.
+
 **Falta**
 
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.

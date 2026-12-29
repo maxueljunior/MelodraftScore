@@ -277,8 +277,9 @@ def page(path):
                 return [[round((x - a) / space, 3), round(float(height(s, x, y)), 3)] for x, y in p]
             strokes = [{'of': n.name, 'id': n.id, 'box': sum(to([(n.left, n.top), (n.left + n.w, n.top + n.h)]), []), 'pts': to(p)} for n in sorted(use.values(), key=lambda n: (n.left, n.id)) for p in lines(n)]
             two = any(abs(p['x'] - q['x']) < 0.8 * space for i, p in enumerate(truth) for q in truth[i + 1:])
-            for t in truth: t['x'] = round((t['x'] - a) / space, 3); del t['ids']
-            out.append({'who': who, 'page': number, 'staff': s['id'], 'at': int(a), 'voices': 2 if two else 1, 'truth': truth, 'arcs': arcs, 'strokes': strokes})
+            links = [[n.id, o] for n in use.values() for o in n.out if o in use]
+            for t in truth: t['x'] = round((t['x'] - a) / space, 3)
+            out.append({'who': who, 'page': number, 'staff': s['id'], 'at': int(a), 'voices': 2 if two else 1, 'truth': truth, 'arcs': arcs, 'links': links, 'strokes': strokes})
     return out
 
 

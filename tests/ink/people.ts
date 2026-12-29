@@ -2,7 +2,7 @@
 // rules of handwriting: stems at either side of the head and to either way, heads not painted, lines that stop before what
 // they are for or go past it, accidentals far from their note, a mouse that draws corners. Made after what the first
 // testers did (videos of 2026-12-28). By code too, so NOT real handwriting: the testers' own drawings are cases in tests/unit/leveInkRead.test.ts.
-import { accidental, bend, between, draw, hand, loop, measure, off, one, restPaths, rng, type Hand, type TNote, type Truth } from './hands';
+import { ACC, headId, headOf, headsOf, RESTS, TAGS, uid, type Tag, accidental, bend, between, draw, hand, loop, measure, off, one, restPaths, rng, type Hand, type TNote, type Truth } from './hands';
 import type { Pt } from '../../leve/src/ink/inkShapes';
 
 export interface Person {
@@ -54,7 +54,7 @@ export function scrawl(p: Person, truth: Truth[]): Pt[][] {
   const { h } = p;
   const { r } = h;
   const out: Pt[][] = [];
-  const put = (path: Pt[], tremble = 1): void => void out.push(draw(h, path, tremble));
+  const put = (path: Pt[], tag: Tag, tremble = 1): void => { TAGS.push(tag); out.push(draw(h, path, tremble)); };
   const done = new Set<Truth>();
   const head = (x: number, y: number, open: boolean): Pt[] => {
     const s = h.headSize;
@@ -71,8 +71,8 @@ export function scrawl(p: Person, truth: Truth[]): Pt[][] {
   truth.forEach((item, index) => {
     if (done.has(item)) return;
     if (item.type === 'rest') {
-      restPaths(h, item.base, item.x).forEach((q) => put(q));
-      if (item.dots) put([{ x: item.x + 1.2, y: 1.5 }, { x: item.x + 1.26, y: 1.54 }], 0.2);
+      restPaths(h, item.base, item.x).forEach((q) => put(q, { of: [RESTS[item.base]], id: headId(item), to: [] }));
+      if (item.dots) put([{ x: item.x + 1.2, y: 1.5 }, { x: item.x + 1.26, y: 1.54 }], { of: ['augmentationDot'], id: uid(), to: [headId(item)] }, 0.2);
       done.add(item);
       return;
     }
@@ -93,21 +93,22 @@ export function scrawl(p: Person, truth: Truth[]): Pt[][] {
       const x = g.x + right * (0.55 * h.headSize + between(r, -0.1, 1) * p.gap);
       return { g, x, from: far + between(r, -0.35, 0.35), tip: beamed ? reach + slope * (x - group[0].x) : near - down * long };
     });
-    for (const q of plan) q.g.heads.forEach((y) => put(head(q.g.x, y, q.g.base <= 2 || (q.g.base > 4 && !p.paints))));
+    for (const q of plan) q.g.heads.forEach((y, k) => { const open = q.g.base <= 2 || (q.g.base > 4 && !p.paints); put(head(q.g.x, y, open), { of: [headOf(q.g.base, open)], id: headId(q.g, k), to: [] }); });
+    const tF = { of: ['flag8thUp'], to: headsOf(item) };
     const stem = (q: (typeof plan)[0]): Pt[] => (r() < 0.6 ? [off(h, q.x, q.from), off(h, q.x, q.tip)] : [off(h, q.x, q.tip), off(h, q.x, q.from)]);
     const first = plan[0];
     const last = plan[plan.length - 1];
     const bridge = beamed && p.bridge;
-    for (const q of plan) if (q.g.base > 1 && !(bridge && (q === first || q === last))) put(stem(q));
+    for (const q of plan) if (q.g.base > 1 && !(bridge && (q === first || q === last))) put(stem(q), { of: ['stem'], id: uid(), to: headsOf(q.g) });
     if (!beamed) {
       for (let i = 0; i < Math.log2(item.base) - 2; i += 1) {
         const a = off(h, first.x, first.tip + down * i * 0.8);
-        put(h.flag === 'straight' ? [a, off(h, first.x + 1, a.y + down * between(r, 0.5, 1.2))] : bend(a, { x: first.x + 0.2, y: a.y + down * 0.8 }, off(h, first.x + 0.9, a.y + down * 1.5)));
+        put(h.flag === 'straight' ? [a, off(h, first.x + 1, a.y + down * between(r, 0.5, 1.2))] : bend(a, { x: first.x + 0.2, y: a.y + down * 0.8 }, off(h, first.x + 0.9, a.y + down * 1.5)), { ...tF, id: uid() });
       }
     } else {
       const levels = group.map((g) => Math.log2(g.base) - 2);
       const at = (x: number, level: number): number => reach + slope * (x - group[0].x) + down * level * 0.8;
-      if (bridge) put([off(h, first.x, first.from), off(h, first.x, at(first.x, 0), 0.5), off(h, last.x, at(last.x, 0), 0.5), off(h, last.x, last.from)]);
+      if (bridge) put([off(h, first.x, first.from), off(h, first.x, at(first.x, 0), 0.5), off(h, last.x, at(last.x, 0), 0.5), off(h, last.x, last.from)], { of: ['beam', 'stem', 'stem'], id: uid(), to: headsOf(...group), ends: [headsOf(first.g), headsOf(last.g)] } as any);
       for (let level = bridge ? 1 : 0; level < Math.max(...levels); level += 1) {
         for (let i = 0; i < plan.length; i += 1) {
           if (levels[i] <= level) continue;
@@ -116,7 +117,7 @@ export function scrawl(p: Person, truth: Truth[]): Pt[][] {
           let [a, b] = [plan[i].x, plan[j].x];
           const over = i === j ? 0.1 : between(r, -0.6, 1) * p.beam;
           if (i === j) [a, b] = i > 0 ? [plan[i].x - 1, plan[i].x] : [plan[i].x, plan[i].x + 1];
-          put([off(h, a - over, at(a, level)), off(h, b + over, at(b, level))]);
+          put([off(h, a - over, at(a, level)), off(h, b + over, at(b, level))], { of: ['beam'], id: uid(), to: headsOf(...plan.slice(i, j + 1).map((q) => q.g)) });
           i = j;
         }
       }
@@ -124,16 +125,16 @@ export function scrawl(p: Person, truth: Truth[]): Pt[][] {
     for (const g of group) {
       g.heads.forEach((y, k) => {
         const acc = g.acc?.[k];
-        if (acc && acc !== 'sharp2') accidental(h, acc, g.x - p.far + (right < 0 ? -0.35 : 0), y + between(r, -1, 1) * p.high).forEach((s) => put(s));
+        if (acc && acc !== 'sharp2') accidental(h, acc, g.x - p.far + (right < 0 ? -0.35 : 0), y + between(r, -1, 1) * p.high).forEach((s, _i, all_: any) => put(s, (all_.tag ??= { of: [ACC[acc]], id: uid(), to: [headId(g, k)] })));
         if (g.dots) {
           const d = { x: g.x + Math.max(1.2, right > 0 ? 0.55 * h.headSize + 0.75 : 0), y: y + between(r, -0.5, 0.3) };
-          put([d, { x: d.x + 0.08, y: d.y + 0.06 }], 0.2);
+          put([d, { x: d.x + 0.08, y: d.y + 0.06 }], { of: ['augmentationDot'], id: uid(), to: [headId(g, k)] }, 0.2);
         }
       });
       const next = g.tie ? (truth.slice(index).find((o) => o.type === 'note' && o.x > g.x) as TNote | undefined) : undefined;
       if (next) {
         const [a, b] = [off(h, g.x + between(r, 0, 0.5), g.heads[0] + down * 0.7, 1.5), off(h, next.x - between(r, 0, 0.5), next.heads[0] + down * 0.7, 1.5)];
-        put(bend(a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + down * between(r, 1, 2.6) }, b));
+        put(bend(a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + down * between(r, 1, 2.6) }, b), { of: ['slur'], id: uid(), to: [headId(g), headId(next)] });
       }
     }
   });
@@ -151,6 +152,7 @@ export const scene = (seed: number): { truth: Truth[]; strokes: Pt[][]; slurs: T
   const truth = room(measure(seed));
   // Double sharps, drawn as an x, sometimes with dots round it
   const crosses: Pt[][] = [];
+  const CT: Tag[] = [];
   const slurs: TSlur[] = [];
   const notes = truth.filter((t): t is TNote => t.type === 'note');
   const crossed = notes.filter((t) => t.acc?.[0] === 'sharp' && r() < 0.35);
@@ -158,8 +160,10 @@ export const scene = (seed: number): { truth: Truth[]; strokes: Pt[][]; slurs: T
   const strokes = scrawl(p, truth);
   for (const t of crossed) {
     const [x, y, a, b] = [t.x - p.far, t.heads[0] + between(r, -1, 1) * p.high, between(r, 0.45, 0.85), between(r, 0.45, 0.95)];
+    const cTag = { of: ['accidentalDoubleSharp'], id: uid(), to: [headId(t)] };
+    CT.push(cTag, cTag);
     crosses.push(...[[off(p.h, x - a, y - b), off(p.h, x + a, y + b)], [off(p.h, x + a, y - b), off(p.h, x - a, y + b)]].map((q) => draw(p.h, q)));
-    if (r() < 0.3) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) crosses.push(draw(p.h, [{ x: x + i * a, y: y + j * b }, { x: x + i * a + 0.06, y: y + j * b + 0.05 }], 0.2));
+    if (r() < 0.3) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) CT.push(cTag), crosses.push(draw(p.h, [{ x: x + i * a, y: y + j * b }, { x: x + i * a + 0.06, y: y + j * b + 0.05 }], 0.2));
     t.acc = ['sharp2'];
   }
   if (r() < 0.5 && notes.length > 1) {
@@ -173,9 +177,11 @@ export const scene = (seed: number): { truth: Truth[]; strokes: Pt[][]; slurs: T
       const lie = strokes.flat().filter((q) => q.x > from.x - 0.8 && q.x < to.x + 0.8);
       const far = over < 0 ? Math.min(...lie.map((q) => q.y)) : Math.max(...lie.map((q) => q.y));
       const [a, b] = [from, to].map((n) => off(p.h, n.x + between(r, -0.4, 0.4), (over < 0 ? Math.min(...n.heads) : Math.max(...n.heads)) + over * between(r, 0.1, 1.2), 1.5));
+      TAGS.push({ of: ['slur'], id: uid(), to: [headId(from, over < 0 ? 0 : from.heads.length - 1), headId(to, over < 0 ? 0 : to.heads.length - 1)] });
       strokes.push(draw(p.h, bend(a, { x: (a.x + b.x) / 2, y: far + over * between(r, 0.6, 2.4) }, b)));
       slurs.push({ from, to });
     }
   }
+  TAGS.push(...CT);
   return { truth, strokes: [...strokes, ...crosses], slurs };
 };
