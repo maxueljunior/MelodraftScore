@@ -361,6 +361,10 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 - **Licença:** o usuário disse em 2026-12-29 que os autores do MUSCIMA++ e do HOMUS autorizaram o uso. O texto das autorizações não foi visto aqui: guardar por escrito, e conferir que cobre distribuir o modelo treinado. Se for ao app, dar o crédito aos dois. Os desenhos e os modelos continuam fora do repositório.
 - **A busca:** conferida; nada muda, porque nada mudou no app.
 
+**A página das pessoas (2026-12-29):** https://teste.notavia.pages.dev/desenhar/, dez compassos para copiar (`tests/ink/ia/pagina/`), prévia `teste`, publicação `368569dd`, que mantém o app de teste como estava. Uma nova publicação no endereço de teste tem de levar os quatro arquivos de `/desenhar/` junto, ou a página sai do ar.
+
+**Relato em aberto (2026-12-29): tela preta ao dar zoom num tablet.** Não reproduzido no Chromium simulando tablet (pinça de 100% a 1600% e de volta, no app publicado e no de teste, com e sem o Desenhar). Faltam o aparelho, o navegador e o endereço. Dois suspeitos: a pinça estica as páginas já desenhadas até 12 vezes ou mais antes de redesenhar (`main.ts`), pesado para a memória de vídeo do tablet; e, só com o Desenhar, o canvas `desynchronized` com a barra por cima (`inkLayer.ts`), que a documentação do Chrome diz para não fazer.
+
 **Falta**
 
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
