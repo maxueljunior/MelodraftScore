@@ -1328,7 +1328,8 @@ test.describe('light version, Convert file with the service', () => {
     await expect(heard.page.locator('#number-all')).toBeVisible({ timeout: 60_000 });
     await expect(box).toBeChecked();
     const measures = await heard.page.evaluate(() => (window as unknown as { leveAsk(source: string): Promise<number> }).leveAsk('out.value = curScore.nmeasures;'));
-    expect((await numbered(heard.page)).numbers).toEqual(range(1, measures));
+    // (the box says it at once; the numbers come a moment later)
+    await expect.poll(async () => (await numbered(heard.page)).numbers).toEqual(range(1, measures));
     await box.uncheck();
     await expect.poll(async () => (await numbered(heard.page)).numbers).toEqual([]);
     await heard.done();
@@ -1913,7 +1914,7 @@ test.describe('light version, Convert file with the service', () => {
     await expect(box).toBeFocused();
     await expect(page.locator('#number-all')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('#number-all').getByRole('checkbox')).toBeChecked();
-    expect((await numbered(page)).numbers).toEqual(range(1, 13));
+    await expect.poll(async () => (await numbered(page)).numbers).toEqual(range(1, 13));
     await on.done();
   });
 
