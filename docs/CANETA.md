@@ -327,6 +327,7 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 - **Tentado e deixado de fora**, por aumentar os erros: perguntar só pela parte duvidosa de um trecho em vez do trecho inteiro.
 - **O que esta medida não prova:** o mesmo de antes; foi escrito no papel, e não na tela.
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
+- Publicado em `teste` (`1e24db2b`); produção intacta (`e38660a5`). No ar, 61 dos 62 testes de tela passaram de primeira; o do dedo que escolhe uma nota achou um traço de tinta sobrando uma vez e passou nas 28 repetições seguintes. A causa não foi achada: se voltar, olhar.
 
 **Falta, antes de ir ao `main`**
 
