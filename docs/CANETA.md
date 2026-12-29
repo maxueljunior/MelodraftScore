@@ -329,7 +329,14 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 - **A busca:** conferida; nada muda, porque a função, o nome e o lugar são os mesmos.
 - Publicado em `teste` (`1e24db2b`); produção intacta (`e38660a5`). No ar, 61 dos 62 testes de tela passaram de primeira; o do dedo que escolhe uma nota achou um traço de tinta sobrando uma vez e passou nas 28 repetições seguintes. A causa não foi achada: se voltar, olhar.
 
-**Falta, antes de ir ao `main`**
+**No `main`, como Beta (2026-12-29)**
+
+- A pedido do usuário, o Desenhar foi ao `main` **sem publicar** (`[skip ci]`): vai ao ar no próximo push nele (registro, L49).
+- O selo Beta, que já estava no botão, agora sai na língua do app, e a pessoa lê que o Desenhar ainda está em testes: na primeira vez, junto do que fazer, até o primeiro traço; uma vez, a quem já tinha desenhado; e ao passar o mouse no botão. No celular, o aviso "Modo normal" não cobre mais o botão.
+- O endereço de teste não foi publicado de novo: lá falta só isto.
+- **A busca:** conferida; nada muda. A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
+
+**Falta**
 
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
 - Ensinar a função aos modelos da busca (`NOT_TAUGHT` em `tests/unit/leveAsk.test.ts`): hoje quem a acha é o dicionário. Em português, uma das frases medidas deixou de mostrar o MIDI.
