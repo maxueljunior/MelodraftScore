@@ -10225,6 +10225,11 @@ Na foto e no PDF, uma parte que ocupa duas pautas em alguns sistemas (o solo e o
 - **Testes:** `tests/unit/homrDivided.test.ts` (novo, 9) e `leveConvertJoin.test.ts` (mais 3). `homrNames.test.ts`, com o "Db."; `conversaoServico.test.ts`, com o limite de tempo novo. `npm test`: 1780 passam; no navegador, os 71 do Converter e da busca.
 - **Onde está tudo:** `docs/EVIDENCE.md`, "L51"; `.cache/conversao/l51/` tem o resto.
 
+**Visto depois, na conferência do orquestrador (2026-12-29), para o L51b.** Olhadas 9 das 29 páginas ao lado do original (1, 11 a 13, 17, 18, 20, 24 e 27) e a partitura inteira por programa: 5 partes, 473 compassos em cada uma, nenhuma página com uma parte só tocando sozinha em fila. Ainda errado:
+- "Allegro" do compasso 1 sai como texto comum, sem mudar a velocidade; "Moderato" (213), "adagio" (222) e "Allegro con brio" (305) saem como andamento.
+- O compasso 163 (página 11 do original, as fusas de "Tutti div") sai embaralhado: as pautas não batem entre si e as fusas caem no tempo errado.
+- Em 84 dos 2365 compassos (473 em 5 partes), fora a anacruse, a soma das durações não é a da fórmula de compasso.
+
 ## L50c. Um staccato em cada acorde e "Moderato" sem ninguém pôr (relato do usuário, 2026-12-29)
 
 O item ainda não foi feito: aqui estão só os fatos e a ordem da procura.
