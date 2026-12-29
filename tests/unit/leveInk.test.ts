@@ -1,9 +1,10 @@
 // The pen mode without the page nor the engine (leve/src/ink/): when the ink is converted, where each symbol goes, the open
 // measure, and what the pen takes, chooses and rubs out.
 import { describe, expect, it, vi } from 'vitest';
-import { InkWhen, type Clock, type Wait } from '../../leve/src/ink/inkWhen';
+import { BAR_WAIT, InkWhen, type Clock, type Wait } from '../../leve/src/ink/inkWhen';
 import { freeFrom, place, printedOf, ticksOf } from '../../leve/src/ink/inkPlace';
 import { firstOpen, layPaper, slotsOf } from '../../leve/src/ink/inkBar';
+import { meterFor } from '../../leve/src/ink/inkFrame';
 import { headAt, pick, rubbed, under } from '../../leve/src/ink/inkMove';
 import { INK_TEXTS } from '../../leve/src/ink/inkTexts';
 import type { Base, Reading, ReadNote, ReadRest } from '../../leve/src/ink/inkRead';
@@ -53,6 +54,21 @@ describe('the pen: when the ink is converted', () => {
     expect([waits, convert.mock.calls]).toEqual([[], []]);
     when.now();
     expect(convert.mock.calls).toEqual([['asked']]);
+  });
+  it('by measure: only once a barline is drawn, and a stroke after it holds it', () => {
+    const { when, convert, waits, ring } = setup();
+    when.setHow('bar');
+    when.penDown(); when.penUp(true); ring();
+    expect([waits, convert.mock.calls]).toEqual([[], []]);
+    when.penDown(); when.penUp(true, true);
+    expect(waits).toEqual([BAR_WAIT]);
+    when.penDown(); ring();
+    expect(convert).not.toHaveBeenCalled();
+    when.penUp(true, true); ring();
+    expect(convert.mock.calls).toEqual([['wait']]);
+    // The barline erased: nothing to wait for
+    when.penDown(); when.penUp(true, true); when.changed(3, false); ring();
+    expect(convert).toHaveBeenCalledTimes(1);
   });
   it('changing the way with ink waiting loses nothing', () => {
     const { when, convert, ring } = setup('hand');
@@ -150,6 +166,34 @@ describe('the pen: the open measure', () => {
     expect(firstOpen([...lower, full, empty(1)], nobody, seen)).toEqual({ staff: 0, measure: 1 });
     expect(firstOpen([...lower, full, empty(1)], nobody, { ...seen, x1: 190 })).toEqual({ staff: 1, measure: 0 });
     expect(firstOpen([full, empty(7)], nobody, seen)).toEqual({ staff: 0, measure: 7 });
+  });
+});
+
+describe('the pen: a measure as long as it is written', () => {
+  it('its paper has no end, and is much wider', () => {
+    const cells = [empty(0), empty(1)];
+    const paper = layPaper(cells, 0, 0, 1, nobody, Infinity, 1)!;
+    expect(paper.open).toBe(true);
+    expect(paper.cells).toHaveLength(1);
+    expect(paper.x1 - paper.x0).toBeGreaterThanOrEqual(400);
+    // Past what is written, however far
+    expect(layPaper(cells, 0, 0, 1, nobody, Infinity, 2000)!.x1).toBeGreaterThanOrEqual(2000);
+  });
+  it('takes more than the time signature has', () => {
+    const cells = [empty(0), empty(1)];
+    const five = reading(...[10, 30, 50, 70, 90].map((x) => note(x / 10, 4)));
+    const [slot, ...others] = slotsOf(cells, [layPaper(cells, 0, 0, 1, nobody, Infinity, 1)!]);
+    const placed = place(five, [{ ...slot, x1: Infinity, cap: 7680 }, ...others], origin, printedOf(cells, origin).els, nobody, []);
+    expect(placed.made.map((m) => m.tick)).toEqual([0, 480, 960, 1440, 1920]);
+  });
+  it('the time signature it would have: 3/4 and 6/8 by the notes under one beam', () => {
+    const eighths = (each: number): { k: string; beam: number; num: number; den: number }[] => Array.from({ length: 6 }, (_v, i) => ({ k: 'note', beam: Math.floor(i / each), num: 1, den: 8 }));
+    expect(meterFor(1440)).toEqual([3, 4]);
+    expect(meterFor(1440, eighths(2))).toEqual([3, 4]);
+    expect(meterFor(1440, eighths(3))).toEqual([6, 8]);
+    expect(meterFor(2400)).toEqual([5, 4]);
+    expect(meterFor(1680)).toEqual([7, 8]);
+    expect(meterFor(120)).toEqual([1, 16]);
   });
 });
 

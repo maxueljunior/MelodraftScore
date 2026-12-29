@@ -2,6 +2,7 @@
 // with hooks at its left, a zigzag, a cross… For what inkRead.ts, that shares out strokes one by one, is not sure of: heads
 // away from their stems or made of two strokes, stems gone over twice, flags of any bend. No DOM and no score here.
 // Adjusted by looking at how a hundred musicians write (tests/ink/homus.ts); no drawing of theirs is in it.
+import { squared } from './inkLook';
 import { corners, shapeOf, splitAtStems, xAt, yAt, type Pt, type Shape } from './inkShapes';
 
 export type SingleSign = 'sharp' | 'flat' | 'natural' | 'sharp2';
@@ -459,10 +460,12 @@ function lying(shapes: Shape[], box: Box, out: Single[]): void {
   const straight = shapes.length === 1 && shapes[0].straight > 0.85;
   if (straight) return;
   const wound = shapes.reduce((t, s) => t + s.turns, 0);
-  out.push({ kind: 'note', base: 1, x: box.cx, y: box.cy, up: false, cost: 0.1 + under(wound, 0.65, 0.25) + under(open, 0.75, 0.4) + under(box.h, 0.45, 0.2) });
+  // (four corners where the rests go: the box of one)
+  const boxed = shapes.length === 1 && squared(shapes[0]) && box.w > 1.1 * box.h && box.cy > 0.6 && box.cy < 2.4;
+  out.push({ kind: 'note', base: 1, x: box.cx, y: box.cy, up: false, cost: 0.1 + (boxed ? 0.9 : 0) + under(wound, 0.65, 0.25) + under(open, 0.75, 0.4) + under(box.h, 0.45, 0.2) });
   const painted = 1 - open;
   const at = box.cy < 1.5 ? 1 : 2;
-  out.push({ kind: 'rest', base: at, cost: 0.15 + under(painted, 0.6, 0.5) + under(box.w / Math.max(0.1, box.h), 1.6, 0.3) + over(box.h, 0.95, 0.25) + over(Math.abs(box.cy - (at === 1 ? 1.26 : 1.74)), 0.35, 0.2) + under(ink(shapes), 1.8, 0.5) });
+  out.push({ kind: 'rest', base: at, cost: 0.15 + (boxed ? 0 : under(painted, 0.6, 0.5)) + under(box.w / Math.max(0.1, box.h), 1.6, 0.3) + over(box.h, 0.95, 0.25) + over(Math.abs(box.cy - (at === 1 ? 1.26 : 1.74)), 0.35, 0.2) + (boxed ? 0 : under(ink(shapes), 1.8, 0.5)) });
 }
 
 /** The readings of these strokes as one symbol, the likeliest first */

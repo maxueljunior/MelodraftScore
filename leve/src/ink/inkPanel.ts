@@ -24,6 +24,8 @@ export interface PanelHooks {
   save(): void;
   /** How many strokes there are to save */
   drawings(): number;
+  /** The eraser taken, or put down */
+  rub(on: boolean): void;
   choose(index: number): void;
   drop(): void;
   /** The choices put away, with the ink left as it is */
@@ -52,6 +54,7 @@ const button = (className: string, run: () => void, text = ''): HTMLButtonElemen
   });
   return made;
 };
+const WAYS: [How, InkText][] = [['auto', 'auto'], ['bar', 'bybar'], ['hand', 'hand']];
 const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A note or a rest drawn small, in the app's own strokes */
@@ -104,6 +107,9 @@ export class InkPanel {
   private readonly action: HTMLButtonElement;
   private readonly label = el('span', 'ink-label');
   private readonly number = el('span', 'ink-count');
+  private readonly rubber: HTMLButtonElement;
+  /** The three ways as one button, where the bar has no room for them */
+  private readonly way: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
   private readonly redo: HTMLButtonElement;
   private readonly words = el('p', 'ink-say');
@@ -125,8 +131,22 @@ export class InkPanel {
     const how = el('div', 'ink-how');
     how.setAttribute('role', 'group');
     how.setAttribute('aria-label', it('how'));
-    this.how = { auto: button('b', () => hooks.set({ how: 'auto' }), it('auto')), hand: button('b', () => hooks.set({ how: 'hand' }), it('hand')) };
-    how.append(this.how.auto, this.how.hand);
+    this.how = { auto: button('b', () => hooks.set({ how: 'auto' }), it('auto')), bar: button('b', () => hooks.set({ how: 'bar' }), it('bybar')), hand: button('b', () => hooks.set({ how: 'hand' }), it('hand')) };
+    how.append(this.how.auto, this.how.bar, this.how.hand);
+    this.way = el('button', 'b ink-way');
+    this.way.type = 'button';
+    this.way.append(el('span', 'ink-way-name'), icon('i-chev'));
+    this.way.setAttribute('aria-haspopup', 'menu');
+    this.way.setAttribute('aria-expanded', 'false');
+    menuButton(this.way, () => it('how'), () => WAYS.map(([way, text]) => ({ label: it(text), checked: this.settings.how === way, run: () => hooks.set({ how: way }) })), 'above');
+
+    this.rubber = button('b ic ink-rubber', () => hooks.rub(this.rubber.getAttribute('aria-pressed') !== 'true'));
+    const eraser = svg('svg', { class: 'i', viewBox: '0 0 20 20', 'aria-hidden': 'true' });
+    eraser.append(svg('path', { d: 'M8 16.5 3.2 11.7a1 1 0 0 1 0-1.4l7-7a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L9.8 16.5M6.6 6.9l6.4 6.4M6 16.5h11' }));
+    this.rubber.append(eraser);
+    this.rubber.title = it('rubber');
+    this.rubber.setAttribute('aria-label', it('rubber'));
+    this.rubber.setAttribute('aria-pressed', 'false');
 
     this.undo = button('b ic', () => hooks.undo());
     this.undo.append(icon('i-undo'));
@@ -153,8 +173,8 @@ export class InkPanel {
     this.action.append(outline, this.label, this.number);
 
     const tools = el('div', 'ink-tools');
-    tools.append(this.undo, this.redo, more);
-    bar.append(how, tools, this.action);
+    tools.append(this.rubber, this.undo, this.redo, more);
+    bar.append(how, this.way, tools, this.action);
     this.el.append(this.words, bar, this.heard);
     this.ask.hidden = true;
     this.pick.hidden = true;
@@ -198,6 +218,15 @@ export class InkPanel {
     this.settings = settings;
     for (const [how, made] of Object.entries(this.how)) made.setAttribute('aria-pressed', String(how === settings.how));
     this.el.dataset.side = settings.side;
+    this.el.dataset.how = settings.how;
+    const name = it(WAYS.find(([way]) => way === settings.how)![1]);
+    this.way.firstElementChild!.textContent = name;
+    this.way.setAttribute('aria-label', `${it('how')}: ${name}`);
+  }
+  /** The eraser in the hand, or not */
+  rubbing(on: boolean): void {
+    this.rubber.setAttribute('aria-pressed', String(on));
+    this.say(on ? it('rubberOn') : '');
   }
 
   /** How many strokes wait, on the button */
@@ -239,14 +268,15 @@ export class InkPanel {
 
   /** The first time: what to do, and that this is still in testing, until the first stroke */
   teach(pen: boolean): void {
-    const text = it(pen || !matchMedia('(any-pointer: coarse)').matches ? 'teachPen' : 'teachFinger');
+    const text = it(this.settings.how === 'bar' ? 'teachBar' : pen || !matchMedia('(any-pointer: coarse)').matches ? 'teachPen' : 'teachFinger');
     this.say(`${text}\n${it('beta')}`);
     clearTimeout(this.sayTimer);
   }
 
-  /** Beside the ink not understood: what is the matter with it, what it may be (to choose), or what was read of it */
-  showAsk(why: string, choices: (ReadNote | ReadRest)[], read: (ReadNote | ReadRest)[] = []): void {
-    const key = why + JSON.stringify([choices, read].map((list) => list.map((c) => [c.type, c.base, c.dots, c.type === 'note' && c.heads.map((h) => h.sign)])));
+  /** Beside the ink not understood: what is the matter with it, what it may be (to choose), or what was read of it. `acts`:
+   *  what can be done instead, in words, one under the other */
+  showAsk(why: string, choices: (ReadNote | ReadRest)[], read: (ReadNote | ReadRest)[] = [], acts: string[] = [], out: InkText = 'drop'): void {
+    const key = why + acts.join('|') + JSON.stringify([choices, read].map((list) => list.map((c) => [c.type, c.base, c.dots, c.type === 'note' && c.heads.map((h) => h.sign)])));
     if (key === this.asked) return;
     this.asked = key;
     this.ask.setAttribute('aria-label', why);
@@ -256,16 +286,17 @@ export class InkPanel {
     close.title = it('closeAsk');
     close.setAttribute('aria-label', it('closeAsk'));
     head.append(el('p', 'ink-why', why), close);
-    const row = el('div', 'ink-choices');
+    const row = el('div', acts.length ? 'ink-choices ink-acts' : 'ink-choices');
+    acts.forEach((text, i) => row.append(button('b ink-act', () => this.hooks.choose(i), text)));
     choices.forEach((item, i) => {
       const made = button('b ink-choice', () => this.hooks.choose(i), nameOf(item));
       made.prepend(symbol(item));
       row.append(made);
     });
-    const drop = button('b ink-drop', () => this.hooks.drop(), choices.length ? '' : it('drop'));
+    const drop = button('b ink-drop', () => this.hooks.drop(), choices.length ? '' : it(out));
     drop.prepend(icon('i-trash'));
-    drop.title = it('drop');
-    drop.setAttribute('aria-label', it('drop'));
+    drop.title = it(out);
+    drop.setAttribute('aria-label', it(out));
     row.append(drop);
     this.ask.replaceChildren(head);
     if (read.length) {

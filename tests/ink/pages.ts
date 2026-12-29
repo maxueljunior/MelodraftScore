@@ -4,8 +4,11 @@
 // drawn with the strokes of a musician of the same half, at the size and place it has on the page.
 //   node tests/ink/run.mjs pages <folder> --homus=<folder>/HOMUS [--apart] [--errors] [--list=beamed] [--every=4 --of=1]
 // The writers of odd numbers are the ones the reader may be adjusted with; --apart measures the others, never looked at.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { resample, shapeOf } from '../../leve/src/ink/inkShapes';
+import { partsOf } from './ia/label';
+import { mix } from './ia/mix';
 import { readInk, snap, type ReadNote, type ReadRest } from '../../leve/src/ink/inkRead';
 
 interface TItem { type: 'note' | 'rest'; x: number; heads?: number[]; acc?: (string | null)[]; base: number; dots: number; beam?: number[] }
@@ -14,7 +17,13 @@ const [folder] = process.argv.slice(2);
 const has = (name: string): boolean => process.argv.includes(`--${name}`);
 const value = (name: string): string | undefined => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const every = Number(value('every') ?? 1);
-const all = (JSON.parse(readFileSync(join(folder, has('apart') ? 'even.json' : 'odd.json'), 'utf8')) as Measure[]).filter((m, i) => m.voices === 1 && i % every === Number(value('of') ?? 0));
+const all = (JSON.parse(readFileSync(join(folder, value('set') ? `${value('set')}.json` : has('apart') ? 'even.json' : 'odd.json'), 'utf8')) as Measure[]).filter((m, i) => { (m as any).raw = i; return m.voices === 1; }).map((m, n) => { (m as any).n = n; return m; }).filter((m) => (m as any).raw % every === Number(value('of') ?? 0) && (!value('who') || value('who')!.split(',').includes(`${m.who}`)) && (!value('page') || value('page')!.split(',').includes(`${m.page}`)));
+const load = (name: string): Record<string, any> | null => value(name) ? Object.assign({}, ...value(name)!.split(',').map((f) => JSON.parse(readFileSync(f, 'utf8')))) : null;
+const saved = load('saved');
+const ai = load('ai');
+const save: Record<string, any> = {};
+const rows: any[] | undefined = value('rows') ? [] : undefined;
+const weights = value('weights') ? JSON.parse(readFileSync(value('weights')!, 'utf8')) : undefined;
 
 const sizeOf = (strokes: [number, number][][]): [number, number, number, number] => {
   const p = strokes.flat();
@@ -25,7 +34,7 @@ const PEN: Record<string, string> = { accidentalSharp: 'Sharp', accidentalFlat: 
 const drawn = new Map<string, [number, number][][][]>();
 const homus = value('homus');
 if (homus && existsSync(homus)) {
-  for (const who of readdirSync(homus).map(Number).filter((w) => w && (w % 2 === 0) === has('apart')).sort((a, b) => a - b)) {
+  for (const who of readdirSync(homus).map(Number).filter((w) => w && (w % 2 === 0) === has('apart') && (value('pens') === 'dev' ? w % 10 === 1 : value('pens') === 'teach' ? w % 10 !== 1 : true)).sort((a, b) => a - b)) {
     for (const file of readdirSync(join(homus, `${who}`)).sort()) {
       const [name, ...lines] = readFileSync(join(homus, `${who}`, file), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
       if (!Object.values(PEN).includes(name)) continue;
@@ -55,7 +64,7 @@ export function penned(m: Measure): Measure['strokes'] {
     // As big as the one on the page, in the shape that hand gave it
     const [c0, d0, c1, d1] = s.box;
     const k = Math.hypot(c1 - c0, d1 - d0) / Math.max(1, Math.hypot(a1 - a0, b1 - b0));
-    for (const q of by) out.push({ of: s.of, id: s.id, box: s.box, pts: q.map(([x, y]) => [(c0 + c1) / 2 + (x - (a0 + a1) / 2) * k, (d0 + d1) / 2 + (y - (b0 + b1) / 2) * k]) });
+    for (const q of by) out.push({ ...((s as any).skip ? { skip: true } : {}), of: s.of, id: s.id, box: s.box, pts: q.map(([x, y]) => [(c0 + c1) / 2 + (x - (a0 + a1) / 2) * k, (d0 + d1) / 2 + (y - (b0 + b1) / 2) * k]) });
   }
   return out;
 }
@@ -65,6 +74,22 @@ const groupOf = (t: TItem): string => {
   const shape = t.heads!.length > 1 ? 'chord' : 'note';
   return t.beam?.length ? `${shape} beamed` : t.base >= 8 ? `${shape} with flags` : `${shape} 1/${t.base}`;
 };
+/** What was read of each thing written, by the order from left to right: the way that leaves the least to put right */
+function inOrder(truth: TItem[], read: (ReadNote | ReadRest)[]): [number, ReadNote | ReadRest][] {
+  const off = (t: TItem, i: ReadNote | ReadRest): number => {
+    if (t.type !== i.type) return 1.5;
+    const heads = i.type === 'note' ? i.heads.map((h) => snap(h.y)).sort((a, b) => a - b) : [];
+    const want = [...(t.heads ?? [])].sort((a, b) => a - b);
+    return (t.base === i.base ? 0 : 0.4) + (t.dots === i.dots ? 0 : 0.2) + (heads.length === want.length ? Math.min(0.6, heads.reduce((s, y, k) => s + Math.abs(y - want[k]), 0) * 0.2) : 0.5);
+  };
+  const cost = Array.from({ length: truth.length + 1 }, (_v, a) => Array.from({ length: read.length + 1 }, (_w, b) => (a && b ? 0 : a + b)));
+  for (let a = 1; a <= truth.length; a += 1) for (let b = 1; b <= read.length; b += 1) cost[a][b] = Math.min(cost[a - 1][b] + 1, cost[a][b - 1] + 1, cost[a - 1][b - 1] + off(truth[a - 1], read[b - 1]));
+  const out: [number, ReadNote | ReadRest][] = [];
+  for (let [a, b] = [truth.length, read.length]; a && b;) {
+    if (cost[a][b] === cost[a - 1][b - 1] + off(truth[a - 1], read[b - 1])) { out.push([a - 1, read[b - 1]]); a -= 1; b -= 1; } else if (cost[a][b] === cost[a - 1][b] + 1) a -= 1; else b -= 1;
+  }
+  return out;
+}
 type Count = { right: number; asked: number; wrong: number };
 const zero = (): Count => ({ right: 0, asked: 0, wrong: 0 });
 const total = new Map<string, Count>();
@@ -79,17 +104,30 @@ const add = (name: string, how: keyof Count, k = 1): void => {
   c[how] += k;
   total.set(name, c);
 };
+if (value('dump')) {
+  writeFileSync(value('dump')!, JSON.stringify(all.map((m) => ({ ...m, strokes: penned(m).flatMap((s, i) => { const parts = partsOf(shapeOf(i, resample(s.pts.map(([x, y]) => ({ x, y }))))); return parts.map((q) => ({ of: s.of, id: s.id, from: i, pts: parts.length > 1 ? q.pts.map((p) => [p.x, p.y]) : s.pts })); }) }))));
+  writeFileSync(value('dump')! + '.pens', JSON.stringify(Object.fromEntries(drawn)));
+  process.exit(0);
+}
 for (const m of all) {
   const start = performance.now();
-  const out = readInk(penned(m).map((s, id) => ({ id, points: s.pts.map(([x, y]) => ({ x, y })) })), [], true);
+  const ink = penned(m);
+  // (what is not finished is not judged)
+  const open = new Set(ink.flatMap((s, i) => ((s as any).skip ? [i] : [])));
+  const key = `${(m as any).n}`;
+  let out: any = saved?.[key] ?? readInk(ink.map((s, id) => ({ id, points: s.pts.map(([x, y]) => ({ x, y })) })), (m as any).printed ?? [], !has('going'));
+  save[key] = out;
+  if (ai) out = ai[key] ? mix(out, ai[key], { how: 'mix', truth: m.truth, arcs: m.arcs, w: weights, t: Number(value('t') ?? 0), ta: Number(value('ta') ?? value('t') ?? 0), rows, open }) : { items: [], doubts: [], waiting: [], waits: [] };
   took = Math.max(took, performance.now() - start);
-  const items = out.items.filter((i): i is ReadNote | ReadRest => i.type === 'note' || i.type === 'rest');
+  const items = out.items.filter((i: any): i is ReadNote | ReadRest => (i.type === 'note' || i.type === 'rest') && !(open.size && i.strokes.some((q: number) => open.has(q))));
   const at = new Map<ReadNote | ReadRest, number>();
   let clean = true;
   // Each read is of the nearest one written
-  const pairs = m.truth.flatMap((t, k) => items.map((i) => ({ k, i, d: Math.abs(i.x - t.x) }))).filter((p) => p.d < 0.95).sort((a, b) => a.d - b.d);
+  const pairs = m.truth.flatMap((t, k) => items.map((i: ReadNote | ReadRest) => ({ k, i, d: Math.abs(i.x - t.x) }))).filter((p) => p.d < 0.95).sort((a, b) => a.d - b.d);
   const got = new Map<number, ReadNote | ReadRest>();
-  for (const p of pairs) if (!got.has(p.k) && !at.has(p.i)) { got.set(p.k, p.i); at.set(p.i, p.k); }
+  // (who copied a measure put things where they liked: what counts is the order)
+  if ((m as any).order) for (const [k, i] of inOrder(m.truth, [...items].sort((a, b) => a.x - b.x))) { got.set(k, i); at.set(i, k); }
+  else for (const p of pairs) if (!got.has(p.k) && !at.has(p.i)) { got.set(p.k, p.i); at.set(p.i, p.k); }
   const id = `${m.who}/${m.page}/${m.staff}/${m.at}`;
   m.truth.forEach((t, k) => {
     const i = got.get(k);
@@ -103,7 +141,7 @@ for (const m of all) {
     const say = (b: number, dots: number, heads: string[]): string => `${b}${'.'.repeat(dots)}[${heads.join(',')}]`;
     const read = i.type === 'note' ? [...i.heads].sort((a, b) => a.y - b.y) : [];
     const want = t.type === 'note' ? t.heads!.map((y, q) => ({ y, sign: t.acc![q] ?? '' })).sort((a, b) => a.y - b.y) : [];
-    const good = t.type === i.type && t.base === i.base && t.dots === i.dots && read.length === want.length && want.every((h, q) => snap(read[q].y) === h.y && (read[q].sign ?? '') === h.sign);
+    const good = t.type === i.type && t.base === i.base && t.dots === i.dots && read.length === want.length && want.every((h, q) => ((t as any).free || snap(read[q].y) === h.y) && (read[q].sign ?? '') === h.sign);
     add(name, good ? 'right' : 'wrong');
     if (t.type === 'note' && i.type === 'note') {
       const mark = (p: keyof typeof parts, ok: boolean): void => { parts[p][ok ? 0 : 1] += 1; };
@@ -130,7 +168,7 @@ for (const m of all) {
     if (value('list') && e.includes(value('list')!)) list.push(`${id} at ${i.x.toFixed(1)}: ${e}`);
   }
   // The arcs, by the notes they join
-  const read = out.items.flatMap((i) => (i.type === 'tie' || i.type === 'slur' ? [[i.from, i.to].map((r) => at.get(out.items[r.item!] as ReadNote))] : []));
+  const read = out.items.flatMap((i: any) => (i.type === 'tie' || i.type === 'slur' ? [[i.from, i.to].map((r) => (r.item === undefined ? undefined : at.get(out.items[r.item] as ReadNote)))] : []));
   const left = [...m.arcs];
   for (const [f, t] of read) {
     const k = left.findIndex((a) => a.from === f && a.to === t);
@@ -164,3 +202,6 @@ if (!has('short')) console.log(`\nOf the notes read as notes: ${Object.entries(p
 if (!has('quiet')) console.log(`Pages: ${pc(sum.right, n).trim()} right, ${pc(sum.asked, n).trim()} asked, ${pc(sum.wrong, n).trim()} wrong, of ${n}; measures with nothing to put right: ${pc(whole, all.length).trim()} of ${all.length}. Slowest: ${took.toFixed(0)} ms`);
 if (has('errors')) for (const [e, k] of [...errors].sort((a, b) => b[1] - a[1]).slice(0, 45)) console.log(k, e);
 if (value('list')) console.log(list.join('\n'));
+
+if (value('save')) writeFileSync(value('save')!, JSON.stringify(save));
+if (rows) writeFileSync(value('rows')!, JSON.stringify(rows));

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Desenhe dez compassos · Melodraft</title>
+<style>
+@font-face { font-family: Archivo; src: url(data:font/woff2;base64,/*FONTE*/) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+:root { --accent: #1f3e9e; --deep: #142a70; --ink: #0d1120; --soft: #4a4f61; --paper: #eeeae0; --sheet: #fffdf7; --rule: #cfc9ba; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 400 16px/1.45 Archivo, system-ui, sans-serif; color: var(--ink); background: var(--paper); -webkit-tap-highlight-color: transparent; }
+::selection { background: var(--accent); color: #fff; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+h1, h2 { font-stretch: 112%; font-weight: 720; letter-spacing: -.015em; line-height: 1.12; margin: 0; text-wrap: balance; }
+button { font: inherit; font-weight: 600; color: var(--accent); background: none; border: 0; border-radius: 10px; min-height: 48px; padding: 0 16px; cursor: pointer; touch-action: manipulation; }
+button:hover { background: rgb(31 62 158 / 9%); }
+button:disabled { color: #6d7080; cursor: default; background: none; }
+button.main { background: var(--accent); color: #fff; padding: 0 24px; }
+button.main:hover { background: var(--deep); }
+button.main:disabled { background: #d8d3c5; color: #5a5d6b; }
+[hidden] { display: none !important; }
+.read { min-height: 100dvh; max-width: 36rem; margin: auto; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.read h1 { font-size: clamp(2rem, 8vw, 2.9rem); }
+.read p { margin: 0; max-width: 60ch; }
+.read .small { color: var(--soft); font-size: .94rem; }
+.read .do { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+#draw { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 18px 4px; }
+.top h2 { font-size: 1.18rem; }
+.top span { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#model { display: block; width: 100%; height: clamp(88px, 23dvh, 190px); padding: 0 10px; }
+#sheet { position: relative; background: var(--sheet); border-block: 1px solid var(--rule); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; min-height: 0; }
+#sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#sheet .staff { stroke: #a9a596; }
+#sheet .ink path { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+#hint { position: absolute; inset: auto 0 10px; text-align: center; color: var(--soft); font-size: .94rem; pointer-events: none; transition: opacity .25s; }
+#hint.off { opacity: 0; }
+.bar { display: flex; align-items: center; gap: 4px; padding: 8px 12px; }
+.bar .main { margin-left: auto; }
+@media (max-width: 440px) { .bar { gap: 0; padding: 8px; } .bar button { padding: 0 11px; } .bar .main { padding: 0 18px; } }
+@media (max-height: 460px) { #draw { grid-template: auto minmax(0, 1fr) / minmax(0, 32fr) minmax(0, 68fr); } .top { flex-direction: column; gap: 0; } #sheet { grid-area: 1 / 2 / 3 / 3; border-block: 0; border-inline: 1px solid var(--rule); } #model { height: 100%; } .bar { grid-column: 1; grid-row: 3; flex-wrap: wrap; } #draw { grid-template-rows: auto minmax(0, 1fr) auto; } #sheet { grid-row: 1 / 4; } .bar .main { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main id="start" class="read">
+  <h1>Desenhe dez compassos</h1>
+  <p>Aparece um compasso pronto em cima, e você o copia embaixo, com o dedo, a caneta ou o mouse. Leva uns cinco minutos.</p>
+  <p><strong>Desenhe do seu jeito, sem caprichar.</strong> Só as notas precisam ficar na mesma linha ou no mesmo espaço. Não sabe ler partitura? Copie o que vê.</p>
+  <p class="small">O arquivo guarda os traços, a hora de cada um e se foi dedo, caneta ou mouse. Não guarda seu nome, foto nem lugar, e nada sai daqui sozinho: no fim, é você quem manda. Ao mandar, você autoriza o Melodraft a usar esses traços para testar e melhorar o Desenhar.</p>
+  <div class="do"><button class="main" id="go">Começar</button></div>
+</main>
+<main id="draw" hidden>
+  <div class="top"><h2>Copie este compasso</h2><span id="count"></span></div>
+  <svg id="model" role="img" aria-label="Compasso para copiar"></svg>
+  <div id="sheet" aria-label="Pauta para desenhar"><svg><g class="staff"></g><g class="ink"></g></svg><div id="hint">Desenhe aqui</div></div>
+  <div class="bar"><button id="back">Voltar</button><button id="undo">Desfazer</button><button id="clear">Limpar</button><button class="main" id="next">Próximo</button></div>
+</main>
+<main id="end" class="read" hidden>
+  <h1>Pronto, falta mandar o arquivo</h1>
+  <p id="said">Mande o arquivo para quem te passou este endereço.</p>
+  <div class="do"><button class="main" id="share">Mandar o arquivo</button><button id="save">Baixar</button><button id="again">Rever os desenhos</button></div>
+  <p class="small" id="note" role="status"></p>
+</main>
+<script>
+const GLYPHS = /*GLIFOS*/;
+const MEASURES = /*COMPASSOS*/;
+const $ = (id) => document.getElementById(id);
+const KEY = 'melodraft-desenhar-1';
+const fresh = () => ({ id: Math.random().toString(36).slice(2, 10), at: 0, on: 'start', done: MEASURES.map(() => []) });
+let state = fresh();
+try { const was = JSON.parse(localStorage.getItem(KEY)); if (was && was.done.length === MEASURES.length) state = was; } catch { /* no storage: it goes on without */ }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* the same */ } };
+
+// The measure to copy
+const el = (name, at) => { const e = document.createElementNS('http://www.w3.org/2000/svg', name); for (const k in at) e.setAttribute(k, at[k]); return e; };
+const WIDE = 19;
+function model(m) {
+  const svg = $('model'); svg.replaceChildren();
+  const g = el('g', { fill: '#0d1120', stroke: 'none' });
+  const put = (name, x, y) => { const p = el('path', { d: GLYPHS[name][1], transform: `translate(${x} ${y})` }); g.append(p); };
+  const line = (x0, y0, x1, y1, w) => g.append(el('line', { x1: x0, y1: y0, x2: x1, y2: y1, 'stroke-width': w, stroke: '#0d1120' }));
+  for (let i = 0; i < 5; i += 1) line(0, i, WIDE, i, 0.09);
+  line(0, 0, 0, 4, 0.16); line(WIDE, 0, WIDE, 4, 0.16);
+  let [top, low] = [0, 4];
+  const see = (y) => { top = Math.min(top, y); low = Math.max(low, y); };
+  const tips = m.items.map((t) => {
+    if (t.type === 'rest') { put(`r${t.base}`, t.x - GLYPHS[`r${t.base}`][0] / 2, t.base === 1 ? 1 : 2); if (t.dots) put('dot', t.x + 1, 1.5); return null; }
+    const up = t.up ?? t.heads.reduce((a, b) => a + b, 0) / t.heads.length >= 2;
+    const name = t.base === 1 ? 'n1' : t.base === 2 ? 'n2' : 'n4';
+    const w = GLYPHS[name][0];
+    t.heads.forEach((y, k) => {
+      put(name, t.x - w / 2, y); see(y);
+      for (let l = -1; l >= y; l -= 1) line(t.x - w / 2 - 0.35, l, t.x + w / 2 + 0.35, l, 0.15);
+      for (let l = 5; l <= y; l += 1) line(t.x - w / 2 - 0.35, l, t.x + w / 2 + 0.35, l, 0.15);
+      if (t.acc?.[k]) { const a = GLYPHS[t.acc[k]]; put(t.acc[k], t.x - w / 2 - 0.35 - a[0], y); see(y - 1.6); see(y + 1.4); }
+      if (t.dots) put('dot', t.x + w / 2 + 0.35, Number.isInteger(y) ? y - 0.5 : y);
+    });
+    if (t.base === 1) return null;
+    const far = up ? Math.max(...t.heads) : Math.min(...t.heads);
+    const near = up ? Math.min(...t.heads) : Math.max(...t.heads);
+    return { t, up, x: t.x + (up ? w / 2 - 0.06 : -w / 2 + 0.06), from: far + (up ? -0.16 : 0.16), to: near + (up ? -3.5 : 3.5) };
+  });
+  for (const id of new Set(m.items.map((t) => t.beam).filter(Boolean))) {
+    const s = tips.filter((q) => q?.t.beam === id); const up = s[0].up; const w = up ? 1 : -1;
+    const y = up ? Math.min(...s.map((q) => q.to)) : Math.max(...s.map((q) => q.to)); s.forEach((q) => { q.to = y; });
+    const levels = s.map((q) => Math.log2(q.t.base) - 2);
+    for (let l = 0; l < Math.max(...levels); l += 1) for (let i = 0; i < s.length; i += 1) { if (levels[i] <= l) continue; let j = i; while (levels[j + 1] > l) j += 1; const [a, b] = i === j ? (i ? [s[i].x - 1.1, s[i].x] : [s[i].x, s[i].x + 1.1]) : [s[i].x, s[j].x]; line(a - 0.06, y + w * (0.25 + 0.75 * l), b + 0.06, y + w * (0.25 + 0.75 * l), 0.5); i = j; }
+  }
+  for (const q of tips) if (q) { line(q.x, q.from, q.x, q.to, 0.12); see(q.to); if (!q.t.beam && q.t.base > 4) put(`f${q.t.base}${q.up ? 'u' : 'd'}`, q.x - 0.06, q.to); }
+  for (const a of m.arcs ?? []) { const [p, q] = [m.items[a.from], m.items[a.to]]; const o = a.over ? -1 : 1; const edge = (t) => (a.over ? Math.min(...t.heads) : Math.max(...t.heads)) + o * 0.8; const [y0, y1] = [edge(p), edge(q)]; const h = o * (1 + 0.09 * (q.x - p.x)); const [x0, x1] = [p.x, q.x]; const c = (k) => `C${x0 + (x1 - x0) * 0.25} ${y0 + h * k} ${x0 + (x1 - x0) * 0.75} ${y1 + h * k} `; g.append(el('path', { d: `M${x0} ${y0}${c(1.25)}${x1} ${y1}C${x0 + (x1 - x0) * 0.75} ${y1 + h * 1.5} ${x0 + (x1 - x0) * 0.25} ${y0 + h * 1.5} ${x0} ${y0}Z` })); see(y0 + h * 1.3); }
+  svg.setAttribute('viewBox', `-0.3 ${top - 0.7} ${WIDE + 0.6} ${low - top + 1.4}`);
+  svg.append(g);
+}
+
+// The staff to draw on: everything is kept in spaces of it, 0 is its top line
+const sheet = $('sheet');
+const [staff, ink] = [sheet.querySelector('.staff'), sheet.querySelector('.ink')];
+let place = { x: 0, y: 0, sp: 20 };
+function lay() {
+  const { width, height } = sheet.getBoundingClientRect();
+  const sp = Math.max(9, Math.min(width / (WIDE + 1), height / 13.5));
+  place = { x: Math.max(sp * 0.5, (width - WIDE * sp) / 2), y: height / 2 - 2 * sp, sp };
+  staff.replaceChildren(...[0, 1, 2, 3, 4].map((i) => el('line', { x1: 0, x2: width, y1: place.y + i * sp, y2: place.y + i * sp, 'stroke-width': Math.max(1, sp * 0.07) })));
+  paint();
+}
+const path = (pts) => 'M' + pts.map(([x, y]) => `${(place.x + x * place.sp).toFixed(1)} ${(place.y + y * place.sp).toFixed(1)}`).join('L') + (pts.length === 1 ? 'h.1' : '');
+const wide = () => Math.max(2, place.sp * 0.14);
+function paint() {
+  ink.replaceChildren(...now().map((s) => el('path', { d: path(s.pts), 'stroke-width': wide() })));
+  $('hint').classList.toggle('off', now().length > 0);
+  $('undo').disabled = $('clear').disabled = $('next').disabled = !now().length;
+}
+const now = () => state.done[state.at];
+let [live, line_, pen] = [null, null, 0];
+const from = (e) => { const b = sheet.getBoundingClientRect(); return [+((e.clientX - b.left - place.x) / place.sp).toFixed(3), +((e.clientY - b.top - place.y) / place.sp).toFixed(3), Math.round(e.timeStamp), +(e.pressure || 0).toFixed(2)]; };
+sheet.addEventListener('pointerdown', (e) => {
+  if (e.button > 0 || live) return;
+  if (e.pointerType === 'pen') pen = Date.now();
+  else if (e.pointerType === 'touch' && Date.now() - pen < 60000) return; // the palm of who uses a pen
+  e.preventDefault();
+  sheet.setPointerCapture(e.pointerId);
+  live = { by: e.pointerType, id: e.pointerId, pts: [from(e)] };
+  ink.append((line_ = el('path', { d: path(live.pts), 'stroke-width': wide() })));
+  $('hint').classList.add('off');
+});
+sheet.addEventListener('pointermove', (e) => {
+  if (!live || e.pointerId !== live.id) return;
+  const all = e.getCoalescedEvents?.() ?? []; 
+  live.pts.push(...(all.length ? all : [e]).map(from));
+  line_.setAttribute('d', path(live.pts));
+});
+const lift = (e) => {
+  if (!live || e.pointerId !== live.id) return;
+  if (e.type === 'pointerup') now().push({ by: live.by, pts: live.pts });
+  live = null; keep(); paint();
+};
+sheet.addEventListener('pointerup', lift);
+sheet.addEventListener('pointercancel', lift);
+sheet.addEventListener('contextmenu', (e) => e.preventDefault());
+new ResizeObserver(() => { if (!$('draw').hidden) lay(); }).observe(sheet);
+
+function show(on) {
+  state.on = on; keep();
+  for (const id of ['start', 'draw', 'end']) $(id).hidden = id !== on;
+  if (on !== 'draw') return;
+  $('count').textContent = `${state.at + 1} de ${MEASURES.length}`;
+  $('next').textContent = state.at + 1 < MEASURES.length ? 'Próximo' : 'Terminar';
+  $('back').disabled = false;
+  model(MEASURES[state.at]); lay();
+}
+$('go').onclick = () => show('draw');
+$('next').onclick = () => { if (state.at + 1 < MEASURES.length) { state.at += 1; show('draw'); } else show('end'); };
+$('back').onclick = () => { if (state.at) { state.at -= 1; show('draw'); } else show('start'); };
+$('undo').onclick = () => { now().pop(); keep(); paint(); };
+$('clear').onclick = () => { state.done[state.at] = []; keep(); paint(); };
+$('again').onclick = () => { state.at = 0; show('draw'); };
+const file = () => new File([JSON.stringify({ kind: 'melodraft-desenhar', version: 1, id: state.id, screen: [innerWidth, innerHeight, devicePixelRatio], measures: state.done.map((strokes, i) => ({ measure: MEASURES[i].id, strokes })) })], `desenhos-${state.id}.json`, { type: 'application/json' });
+function download() { const a = document.createElement('a'); const f = file(); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); $('note').textContent = `O arquivo ${f.name} foi para os seus downloads. Agora é só mandar.`; }
+$('save').onclick = download;
+$('share').onclick = async () => {
+  // (some phones only share files whose kind they know)
+  const f = file(); const t = new File([f], f.name.replace('.json', '.txt'), { type: 'text/plain' });
+  const one = [f, t].find((q) => navigator.canShare?.({ files: [q] }));
+  if (!one) { download(); return; }
+  try { await navigator.share({ files: [one] }); $('note').textContent = 'Obrigado! Se o arquivo não chegou, use Baixar.'; } catch (e) { if (e.name !== 'AbortError') download(); }
+};
+show(state.on);
+</script>
+</body>
+</html>

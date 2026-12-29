@@ -26,6 +26,8 @@ export interface Paper {
   x1: number;
   /** It goes over the start of what is written next, as a slip of paper, while there is no other room */
   flap: boolean;
+  /** Its barline is for the person to draw: it has none, and goes on as far as one writes */
+  open: boolean;
 }
 
 /** What a whole note's time of handwriting takes: a measure of sixteenths, 16 notes a little over two spaces apart */
@@ -33,11 +35,14 @@ const WHOLE_SPACES = 36;
 const LEAST_SPACES = 9;
 /** What the strip may have at least, even over the start of what is written next */
 const TIGHT_SPACES = 16;
+/** What a measure with no end has: a good deal more than one of four quarters takes */
+const OPEN_SPACES = 56;
 
 const spanOf = (ticks: number, sp: number): number => Math.max(LEAST_SPACES, (WHOLE_SPACES * ticks) / 1920 + 2) * sp;
 
-/** The strip that starts in this measure of this staff, over at most `many` measures; null when it has no room to write */
-export function layPaper(cells: LookCell[], staff: number, measure: number, many: number, mine: Mine, edge = Infinity): Paper | null {
+/** The strip that starts in this measure of this staff, over at most `many` measures; null when it has no room to write.
+ *  With `open`, it is one measure with no end, that goes at least to that place */
+export function layPaper(cells: LookCell[], staff: number, measure: number, many: number, mine: Mine, edge = Infinity, open = 0): Paper | null {
   const row = cells.filter((c) => c.staff === staff).sort((a, b) => a.measure - b.measure);
   const at = row.findIndex((c) => c.measure === measure);
   if (at < 0) return null;
@@ -63,8 +68,9 @@ export function layPaper(cells: LookCell[], staff: number, measure: number, many
     x = x1;
   }
   const only = out[0];
-  if (out.length === 1 && only.x1 > limit) only.x1 = Math.max(limit, Math.min(only.x1, only.x0 + TIGHT_SPACES * sp, hard));
-  return { staff, page: first.page, y: first.y, sp, cells: out, x0: out[0].x0, x1: out[out.length - 1].x1, flap: !!next && out[out.length - 1].x1 > next.x0 + 0.1 * sp };
+  if (open) only.x1 = Math.max(only.x1, only.x0 + OPEN_SPACES * sp, open);
+  if (out.length === 1 && only.x1 > limit) only.x1 = Math.max(limit, Math.min(only.x1, Math.max(open, only.x0 + TIGHT_SPACES * sp), hard));
+  return { staff, page: first.page, y: first.y, sp, cells: out, x0: out[0].x0, x1: out[out.length - 1].x1, flap: !!next && out[out.length - 1].x1 > next.x0 + 0.1 * sp, open: open > 0 };
 }
 
 /** The measures of a staff as places to write: the ones of the strips where they put them, the others where they are.
@@ -112,7 +118,7 @@ export function drawPaper(paper: Paper, active: boolean, size: { width: number; 
   let staff = '';
   for (let i = 0; i < 5; i += 1) staff += `M${left} ${y + i * sp}H${x1}`;
   let bars = '';
-  for (const c of cells) bars += `M${c.x1 - 0.09 * sp} ${y - line / 2}V${y + 4 * sp + line / 2}`;
+  if (!paper.open) for (const c of cells) bars += `M${c.x1 - 0.09 * sp} ${y - line / 2}V${y + 4 * sp + line / 2}`;
   const out: SVGElement[] = [];
   // Past the page's end, the page goes on
   if (x1 > size.width - 2 * sp) out.push(svg('rect', { class: 'ink-sheet', x: size.width - 1, y: 0, width: x1 + 3 * sp - size.width, height: size.height, fill }));

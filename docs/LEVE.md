@@ -71,6 +71,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
+- [ ] **L53c. O Desenhar com as correções do 2º vídeo, "Por compasso" e a Borracha**: no `main`; falta publicar (`docs/CANETA.md`).
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L51c. As ligaduras que o app perde ao abrir [Opus, high]**: no concerto grosso, 629 das 1323 que o homr leu (registro, L51).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
@@ -99,9 +100,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus, high]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
 - [ ] **L46. As novidades de cada versão [Opus, high]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
-- [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com a janela das novidades (L46) e o conserto da dica do Desenhar (registro, L40g).
+- [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com a janela das novidades (L46). O Desenhar já foi antes, no L53c (registro, L40g).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
-- [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA (registro, L48).
+- [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: visto no site, no Chromium e no WebKit: o aviso (L39d) e a recuperação sozinha (L40c). Falta o iPhone.
 - [ ] **T1. As Paletas também em lista, com ícone e nome (com o usuário: só quando ele pedir) [Opus]**: **só no branch `teste/ideias`, nunca no `main`**, para um usuário testar (registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim (com o usuário: só quando ele pedir) [Opus, high]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
@@ -120,6 +121,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-26 (usuário): quando todos os itens de um relato estiverem no ar, apagar os arquivos que a pessoa mandou, e as cópias (também em `.cache/` e as do "Ruim").
 - Exceções a "não entra se piorar algum", aceitas pelo usuário, e só estas: o L41, o L23k6 e o L23k7 (ligado desde o L40g; registro, L23k7).
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g (feita em 2026-12-29) e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
+- 2026-12-29 (usuário): exceção à linha de cima, uma publicação a mais, já, com o Desenhar novo (L53c). O L40h continua na fila.
 
 ## Onde estamos
 

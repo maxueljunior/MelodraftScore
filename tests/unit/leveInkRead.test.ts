@@ -1,6 +1,9 @@
 // The pen's reader (leve/src/ink/inkRead.ts): what each drawing is, in the hands tests/ink/hands.ts makes by code.
 import { describe, expect, it } from 'vitest';
 import { isLasso, isScratch, readInk, type Printed, type Pt, type ReadNote, type ReadRest } from '../../leve/src/ink/inkRead';
+import { barsOf, meterOf } from '../../leve/src/ink/inkFrame';
+import { settleRests } from '../../leve/src/ink/inkPlace';
+import type { LookCell } from '../../leve/src/ink/inkWrite';
 import { hand, measure, write, type Hand, type TNote, type Truth } from '../ink/hands';
 import { scene } from '../ink/people';
 import { check } from '../ink/score';
@@ -269,5 +272,69 @@ describe('the pen: people who only want the notes in the score', () => {
     }
     expect(right / (right + wrong)).toBeGreaterThan(0.95);
     expect(asked / (right + wrong + asked)).toBeLessThan(0.13);
+  });
+});
+
+// What a tester's video showed (2026-12-29); the shapes are made here, not theirs
+describe('the pen: what a tester drew and was not understood', () => {
+  const line = (...p: [number, number][]): Pt[] => p.slice(1).flatMap(([x1, y1], i) => Array.from({ length: 14 }, (_v, k) => ({ x: p[i][0] + ((x1 - p[i][0]) * k) / 13 + 0.02 * Math.sin(k), y: p[i][1] + ((y1 - p[i][1]) * k) / 13 })).slice(i ? 1 : 0));
+  const sure = (strokes: Pt[][], printed: Printed[] = []): ReturnType<typeof readInk> => readInk(strokes.map((points, id) => ({ id, points })), printed, true);
+  const heads = (strokes: Pt[][]): string => sure(strokes).items.flatMap((i) => (i.type === 'note' ? [`${i.base}:${i.heads.map((h) => h.y).join('+')}`] : [])).join(' ');
+  it('a half rest is a box, with three sides, or four, or on a line', () => {
+    expect(said(sure([line([4, 2], [4, 1.35], [5.3, 1.4], [5.3, 2])]).items)).toBe('r2');
+    expect(said(sure([line([4, 2], [4, 1.35], [5.3, 1.35], [5.3, 2], [4, 2])]).items)).toBe('r2');
+  });
+  it('a dash across a line under the staff is the head of a note there: its height goes by the lines drawn', () => {
+    // Middle C, and the A two lines under the staff
+    expect(heads([line([3.3, 5], [4.8, 5]), line([3.7, 5.25], [4.4, 4.75]), line([4.4, 4.8], [4.4, 1.6])])).toBe('4:5');
+    expect(heads([line([3.3, 5], [4.8, 5]), line([3.3, 6.1], [4.8, 6.1]), line([3.7, 6.35], [4.4, 5.85]), line([4.4, 5.9], [4.4, 2.6])])).toBe('4:6');
+  });
+  it('a slur over notes just written under a beam is no rest', () => {
+    const printed: Printed[] = [0, 1, 2, 3].map((i) => ({ id: i, x: 4 + 2.2 * i, heads: [3], up: true, stem: { x: 4.55 + 2.2 * i, tip: -0.4 }, base: 8, dots: 0 }));
+    const arc = Array.from({ length: 24 }, (_v, i) => ({ x: 4 + (6.6 * i) / 23, y: 4.1 + 1.2 * Math.sin((Math.PI * i) / 23) }));
+    expect(sure([arc], printed).items.map((i) => i.type)).toEqual(['slur']);
+  });
+  it('a whole rest in a measure that has something else is a half rest', () => {
+    const cell = { staff: 0, measure: 0, tick: 0, ticks: 1920, beats: 480, x0: 0, x1: 100, y: 0, sp: 10, els: [], no: '' } as unknown as LookCell;
+    const whole = (): ReadRest => ({ type: 'rest', base: 1, dots: 0, x: 12, strokes: [9] }) as unknown as ReadRest;
+    const note = { type: 'note', base: 4, dots: 0, x: 4, heads: [{ y: 2 }], strokes: [1] } as unknown as ReadNote;
+    const slot = { cell, x0: 0, x1: 300, open: 0 };
+    const two = { items: [note, whole()], doubts: [], waiting: [] } as unknown as ReturnType<typeof readInk>;
+    settleRests(two, [slot], { x: 0, y: 0, sp: 10 }, () => false);
+    expect((two.items[1] as ReadRest).base).toBe(2);
+    const alone = { items: [whole()], doubts: [], waiting: [] } as unknown as ReturnType<typeof readInk>;
+    settleRests(alone, [slot], { x: 0, y: 0, sp: 10 }, () => false);
+    expect((alone.items[0] as ReadRest).base).toBe(1);
+  });
+});
+
+describe('the pen: the measure drawn by hand (inkFrame.ts)', () => {
+  const line = (...p: [number, number][]): Pt[] => p.slice(1).flatMap(([x1, y1], i) => Array.from({ length: 14 }, (_v, k) => ({ x: p[i][0] + ((x1 - p[i][0]) * k) / 13 + 0.02 * Math.sin(k), y: p[i][1] + ((y1 - p[i][1]) * k) / 13 })).slice(i ? 1 : 0));
+  const ids = (strokes: Pt[][]): { id: number; points: Pt[] }[] => strokes.map((points, id) => ({ id, points }));
+  const bar = (x: number, top = -0.3, foot = 4.3): Pt[] => line([x + 0.2, top], [x, foot]);
+  it('a line down the staff is a barline, with some of it left out or too long; a stem is not', () => {
+    const notes = write(steady(), [n(3, 3, 4), n(7, 1, 4), n(11, 3.5, 2)]);
+    expect(barsOf(ids(notes))).toEqual([]);
+    for (const [top, foot] of [[-0.3, 4.3], [0.3, 3.8], [-1.2, 5]]) expect(barsOf(ids([...notes, bar(15, top, foot)])).map((b) => b.id), `${top} ${foot}`).toEqual([notes.length]);
+  });
+  const figures: Record<string, [number, number][][]> = {
+    2: [[[0, 0.4], [0.5, 0], [0.9, 0.4], [0, 1.8], [1.2, 1.8]]],
+    3: [[[0, 0.2], [0.7, 0], [1, 0.4], [0.4, 0.8], [1.1, 1.3], [0.7, 1.85], [0, 1.8]]],
+    4: [[[0.7, 0], [0, 1.1], [1.3, 1.1]], [[0.9, 0.6], [0.85, 1.9]]],
+    6: [[[0.9, 0], [0.2, 0.7], [0, 1.4], [0.4, 1.9], [0.9, 1.6], [0.8, 1.1], [0.1, 1.3]]],
+    8: [[[0.9, 0.2], [0.5, 0], [0.1, 0.4], [0.5, 0.85], [1, 1.4], [0.5, 1.9], [0.05, 1.45], [0.5, 0.9], [0.9, 0.25]]],
+  };
+  const put = (figure: string, y: number): Pt[][] => figures[figure].map((s) => line(...s.map(([x, v]): [number, number] => [x + 1, v + y])));
+  for (const meter of ['2/4', '3/4', '4/4', '6/8']) {
+    it(`the time signature ${meter}, with the notes after it`, () => {
+      const [num, den] = meter.split('/');
+      const strokes = [...put(num, 0), ...put(den, 2.1), ...write(steady(), [n(8, 3, 4), n(12, 2, 4)])];
+      const seen = meterOf(ids(strokes));
+      expect([seen?.num, seen?.den].join('/')).toBe(meter);
+      expect(seen!.strokes.length).toBe(strokes.length - write(steady(), [n(8, 3, 4), n(12, 2, 4)]).length);
+    });
+  }
+  it('notes at the start of a measure are no time signature', () => {
+    for (let seed = 0; seed < 60; seed += 1) expect(meterOf(ids(write(hand(seed), measure(seed)))), String(seed)).toBeNull();
   });
 });

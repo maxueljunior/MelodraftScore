@@ -245,7 +245,15 @@ def page(path):
                 for h in hs:
                     y = height(s, h.cx, h.cy)
                     on = [height(s, h.cx, nodes[i].cy) for i in h.out if i in nodes and nodes[i].name in ('staffLine', 'staffSpace')]
-                    y = round(2 * y) / 2 if not on else round(2 * min(on, key=lambda v: abs(v - y))) / 2
+                    # (out of the staff the note is told by its ledger lines, that whoever marked the page joined to it, and
+                    # not by how far it is: people draw them closer together than the staff's)
+                    leger = sorted((abs(height(s, h.cx, n.cy) - 2) for n in of(h, ('legerLine',))), reverse=True)
+                    if on: y = round(2 * min(on, key=lambda v: abs(v - y))) / 2
+                    elif leger:
+                        gap = (leger[0] - leger[-1]) / (len(leger) - 1) if len(leger) > 1 else min(1, max(0.6, leger[0] - 2))
+                        n = len(leger) + (0.5 if (abs(y - 2) - leger[0]) / gap > 0.25 else 0)
+                        y = -n if y < 2 else 4 + n
+                    else: y = round(2 * y) / 2
                     ys.append(y)
                     signs = of(h, SIGN); d = of(h, ('augmentationDot',))
                     if len(signs) > 1 or len(d) > 1: bad = True
@@ -277,8 +285,9 @@ def page(path):
                 return [[round((x - a) / space, 3), round(float(height(s, x, y)), 3)] for x, y in p]
             strokes = [{'of': n.name, 'id': n.id, 'box': sum(to([(n.left, n.top), (n.left + n.w, n.top + n.h)]), []), 'pts': to(p)} for n in sorted(use.values(), key=lambda n: (n.left, n.id)) for p in lines(n)]
             two = any(abs(p['x'] - q['x']) < 0.8 * space for i, p in enumerate(truth) for q in truth[i + 1:])
-            for t in truth: t['x'] = round((t['x'] - a) / space, 3); del t['ids']
-            out.append({'who': who, 'page': number, 'staff': s['id'], 'at': int(a), 'voices': 2 if two else 1, 'truth': truth, 'arcs': arcs, 'strokes': strokes})
+            links = [[n.id, o] for n in use.values() for o in n.out if o in use]
+            for t in truth: t['x'] = round((t['x'] - a) / space, 3)
+            out.append({'who': who, 'page': number, 'staff': s['id'], 'at': int(a), 'voices': 2 if two else 1, 'truth': truth, 'arcs': arcs, 'links': links, 'strokes': strokes})
     return out
 
 

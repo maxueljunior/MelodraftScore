@@ -115,6 +115,24 @@
         ],
         "createdAt": "2026-12-09T15:40:22.387Z",
         "reason": "Agent (L10g4): false positive: the range selection's outline on the score, drawn as MuseScore's addRoundedRect(rect, 4, 4) in the score's units (NotationViewInputController/ScoreView), scaled by the zoom; it is the score's drawing, not an app surface"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "tests/ink/ia/pagina/molde.html"
+        ],
+        "createdAt": "2026-12-29T23:20:12.152Z",
+        "reason": "Agent (L53c): false positive: the flagged div is the drawing surface, whose lines reach its edges on purpose; its only text, 'Desenhe aqui', measured in the render at 390x844, 820x1180 and 844x390, is 14 px or more from every edge"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "tests/ink/ia/pagina/molde.html"
+        ],
+        "createdAt": "2026-12-29T23:20:12.419Z",
+        "reason": "Agent (L53c): #eeeae0 is the paper colour of DESIGN.md, the same ground as the app and the landing"
       }
     ]
   }

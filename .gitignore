@@ -6,3 +6,6 @@ playwright-report
 .vitest
 dist-leve
 .wrangler
+
+# What Python makes by itself
+__pycache__/

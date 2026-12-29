@@ -13,6 +13,9 @@
 .desk[data-ink='scroll'] {
   touch-action: pan-x pan-y;
 }
+.desk[data-ink][data-rubber] {
+  cursor: cell;
+}
 
 .ink-layer {
   --ink-pen: #1f3e9e;
@@ -178,24 +181,28 @@ html[data-invert] .ink-svg {
   box-shadow: var(--shadow);
   touch-action: manipulation;
 }
-/* Two positions, and the block that goes from one to the other */
+/* Three positions, and the block that goes from one to the other */
 .ink-how {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   isolation: isolate;
   border: 1px solid var(--ink);
 }
 .ink-how::before {
   content: '';
   position: absolute;
-  inset: 0 50% 0 0;
+  inset: 0 auto 0 0;
+  width: calc(100% / 3);
   z-index: -1;
   background: var(--jacket);
   transition: transform 0.28s var(--ease);
 }
-.ink-how:has(.b:last-child[aria-pressed='true'])::before {
+.ink-dock[data-how='bar'] .ink-how::before {
   transform: translateX(100%);
+}
+.ink-dock[data-how='hand'] .ink-how::before {
+  transform: translateX(200%);
 }
 .ink-how .b {
   height: calc(var(--hit) - 2px);
@@ -210,8 +217,21 @@ html[data-invert] .ink-svg {
   background: var(--paper);
   color: var(--ink);
 }
+/* The same three in a menu, where there is no room for them */
+.ink-way {
+  display: none;
+  gap: 6px;
+  height: var(--hit);
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--ink);
+  font-weight: 700;
+}
 .ink-tools {
   display: flex;
+}
+.ink-rubber[aria-pressed='true'] {
+  background: var(--jacket);
+  color: var(--on-jacket);
 }
 .ink-dock .b[aria-disabled='true'],
 .ink-convert[aria-disabled='true'] {
@@ -360,6 +380,25 @@ html[data-invert] .ink-svg {
   width: 24px;
   height: 32px;
 }
+/* What can be done, in words */
+.ink-acts {
+  flex-direction: column;
+}
+.ink-act,
+.ink-acts .ink-drop {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  margin: 0;
+  padding: 9px 14px;
+  text-align: start;
+  white-space: normal;
+}
+.ink-act {
+  border-bottom: 1px solid var(--rule);
+  font-weight: 700;
+}
 .ink-drop {
   min-width: 44px;
   min-height: 44px;
@@ -418,13 +457,17 @@ html[data-invert] .ink-svg {
   .ink-redo {
     display: none;
   }
+  .ink-how {
+    display: none;
+  }
   /* (a long name takes two lines, and the button that converts keeps its place) */
-  .ink-how .b {
-    padding: 0 7px;
+  .ink-way {
+    display: inline-flex;
     line-height: 1.1;
     white-space: normal;
+    text-align: start;
   }
-  .ink-how .b,
+  .ink-way,
   .ink-convert {
     font-size: calc(13.5px * var(--ui-scale, 1));
   }

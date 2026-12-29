@@ -7,9 +7,10 @@
 // The next cheapest says how sure it is: when they are close, the strokes are not turned into anything, and the choices are
 // given to the person instead. Dots, accidentals and ties then go to the notes near them.
 import { glyphDistances, type Glyph } from './inkGlyphs';
-import { bow, gapOf, headLook, humps, isArc, isDot, isStem, sharpest, squared, type HeadLook } from './inkLook';
+import { bow, gapOf, headLook, humps, isArc, isDot, isStem, sharpest, spans, squared, type HeadLook } from './inkLook';
 import { readPage, type PageItem, type PagePart } from './inkPage';
 import { singles, type Around, type Single } from './inkSingle';
+import { tidy, type Ledgered } from './inkTidy';
 import { corners, near, reversals, shape, shapeOf, splitAtStems, xAt, yAt, type Pt, type Shape } from './inkShapes';
 
 export type { Pt } from './inkShapes';
@@ -478,7 +479,8 @@ function signOf(shapes: Shape[], heads: Pt[] | null = null): { glyph: Glyph; cos
   if (box.h < 1.1) {
     // The two rests that are a box: under the second line, or over the third
     if (shapes.length > 1 || box.w < 0.75 || shapes[0].straight > 0.8) return out;
-    const flat = under(box.w / Math.max(box.h, 0.1), 1.85, 0.3);
+    // (with four corners it may be as tall as it comes)
+    const flat = squared(shapes[0]) ? under(box.w / box.h, 1.15, 0.3) : under(box.w / Math.max(box.h, 0.1), 1.85, 0.3);
     // (drawn once round, with no corners: a whole note)
     const oval = shapes[0].rounds < 1.35 && shapes[0].gap < 0.3 && shapes[0].fill < 0.85 && !squared(shapes[0]) ? 0.9 * clamp((box.h - 0.6) / 0.2) : 0;
     for (const [glyph, y] of [['rest1', 1.26], ['rest2', 1.74]] as const) {
@@ -862,7 +864,56 @@ export function isLasso(points: Pt[]): boolean {
 /** Reads the strokes drawn on one staff, over what is printed there. `done`: the person draws no more for now, and a sharp
  *  that lacks one of its lines is a sharp. */
 export function readInk(strokes: InkStroke[], printed: Printed[] = [], done = false): Reading {
-  const shapes = strokes.filter((s) => s.points.length).map((s) => shape(s.id, s.points));
+  const { shapes, ledgered } = tidy(strokes.filter((s) => s.points.length).map((s) => shape(s.id, s.points)));
+  return onLedgers(readAll(shapes, printed, done), ledgered, printed);
+}
+/** The notes out of the staff at the height their ledger lines give them, with these lines among their strokes; and the
+ *  rests that are a box on a line, with this line */
+function onLedgers(reading: Reading, ledgered: Ledgered[], printed: Printed[]): Reading {
+  if (!ledgered.length) return reading;
+  const { items, doubts, waits } = reading;
+  const placed = new Set<number>();
+  const done = new Set<ReadHead>();
+  const add = (to: number[], of: Ledgered): void => {
+    for (const id of of.lines) {
+      placed.add(id);
+      if (!to.includes(id)) to.push(id);
+    }
+  };
+  const put = (item: ReadNote | ReadRest, strokes = item.strokes): void => {
+    for (const of of ledgered) {
+      if (!strokes.includes(of.stroke) || Math.abs(item.x - of.x) > 1) continue;
+      add(item.strokes, of);
+      if (item.type !== 'note' || of.y === null) continue;
+      const head = item.heads.filter((h) => Math.abs(h.y - of.at) < 0.4 && !done.has(h)).sort((a, b) => Math.abs(a.y - of.at) - Math.abs(b.y - of.at))[0];
+      if (!head) continue;
+      done.add(head);
+      head.y = of.y;
+    }
+  };
+  for (const item of items) if (item.type === 'note' || item.type === 'rest') put(item);
+  for (const d of doubts) {
+    for (const c of [...d.choices, ...d.mates]) put(c, [...c.strokes, ...d.strokes]);
+    for (const of of ledgered) if (d.strokes.includes(of.stroke)) add(d.strokes, of);
+  }
+  for (const w of waits) for (const of of ledgered) if (w.strokes.includes(of.stroke)) {
+    add(w.strokes, of);
+    add(reading.waiting, of);
+  }
+  for (const of of ledgered) if (!of.lines.every((id) => placed.has(id))) add(reading.waiting, of);
+  // An arc between two notes of the same height is a tie, and only then
+  const notes = [...items.flatMap((n, item) => (n.type === 'note' && n.printed === undefined ? [{ x: n.x, ys: n.heads.map((h) => snap(h.y)), item, printed: -1 }] : [])), ...printed.map((p) => ({ x: p.x, ys: p.heads.map(snap), item: -1, printed: p.id }))].sort((a, b) => a.x - b.x);
+  for (const arc of items) {
+    if (arc.type !== 'tie' && arc.type !== 'slur') continue;
+    const [from, to] = [arc.from, arc.to].map((r) => notes.findIndex((n) => (r.item !== undefined ? n.item === r.item : n.printed === r.printed)));
+    if (from < 0 || to < 0) continue;
+    const same = to === from + 1 ? notes[from].ys.filter((y) => notes[to].ys.includes(y)) : [];
+    const y = same.includes(arc.y) ? arc.y : same[0];
+    Object.assign(arc, { type: y === undefined ? 'slur' : 'tie', y: y ?? notes[from].ys[0] });
+  }
+  return reading;
+}
+function readAll(shapes: Shape[], printed: Printed[], done: boolean): Reading {
   const first = readShapes(shapes, printed, done, []);
   const whole = wholes(shapes, printed, done, first);
   const near_ = whole.length ? readShapes(shapes, printed, done, whole) : first;
@@ -1204,6 +1255,7 @@ function readShapes(shapes: Shape[], printed: Printed[], done: boolean, known: W
     const [a, b] = [at(s.pts[0]), at(s.pts[s.pts.length - 1])];
     return !!a && !!b && a !== b;
   };
+  const drawnHeads = shapes.filter((s) => !isStem(s) && !isDot(s) && s.h < 1.5 && (headLook(s)?.cost ?? 9) < 0.7);
   const held = new Set<Shape>();
   /** What was read with all the others at once */
   const lines: number[] = [];
@@ -1237,7 +1289,7 @@ function readShapes(shapes: Shape[], printed: Printed[], done: boolean, known: W
     else dots.push(...of);
     if (item && (or || ask)) margins.set(item, { margin: 0, choices: [item, ...(or ? [or] : ask!.map((o) => itemOf(o, of)!))] });
   }
-  arcs.push(...shapes.filter((s) => !held.has(s) && (isArc(s) || joins(s))));
+  arcs.push(...shapes.filter((s) => !held.has(s) && (isArc(s) || joins(s) || spans(s, drawnHeads))));
   arcs.forEach((s) => held.add(s));
   const takeFlats = (found: ReturnType<typeof flats>): void => {
     for (const f of found) {

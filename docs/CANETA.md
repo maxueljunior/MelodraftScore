@@ -336,10 +336,74 @@ Eram os que mais puxavam para baixo a medida dos compassos inteiros. Corrigido s
 - O endereço de teste não foi publicado de novo: lá falta só isto.
 - **A busca:** os modelos foram ensinados a achar o Desenhar, nas sete línguas (`docs/LEVE-REGISTRO.md`, L53). A explicação já dizia "Está em teste e pode errar alguma nota", nas sete línguas.
 
+**A prova da IA (2026-12-29): vale a pena, e ainda não está no app**
+
+Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa tem de corrigir? Feita fora do app, só neste branch (`tests/ink/ia/`, com o passo a passo em `LEIA.md`).
+
+- **O que é:** uma rede de 631 mil pesos (0,67 MB, JavaScript puro) que diz o que é cada traço e quais andam juntos; as notas são montadas com isso. Se ela e o leitor concordam, ou se é provável que um dos dois esteja certo, escreve; se não, pergunta.
+- **Treino:** 50 músicos do HOMUS e 25 do MUSCIMA++ (os ímpares), mais pessoas simuladas. Só com papel ela ia muito mal na tela (9% dos compassos limpos nas pessoas apressadas).
+- **Prova, uma vez só, com o ajuste congelado antes:** os 25 músicos pares do MUSCIMA++, com símbolos dos 50 pares do HOMUS; cada modelo só lê páginas de música que não viu; 1.950 compassos.
+
+| | Leitor | Leitor + IA | Meta |
+|---|---|---|---|
+| Compassos sem nada para corrigir | 63,0% | **76,9%** | 75%: passou |
+| Do que converte, certo | 93,2% | **95,6%** | 95%: passou |
+| Erro silencioso | 6,3% | **4,3%** | 4%: **não passou, por 0,3** |
+| Pergunta | 6,8% | 2,3% | - |
+
+- Melhorou nos 25 músicos, um por um. Acidentes, nas notas lidas: 86,9% → 94,6%. Pausa de semicolcheia: 76,5% → 79,5%, a que menos ganhou. Acordes com barra: 87,5% → 90,6%; de semínima: 73,6% → 85,6%; com bandeirola: 54,2% → 79,7%.
+- **Pior que o leitor:** semibreve (90,0% → 85,7%, n=70) e acorde de mínimas (65,2% → 60,9%, n=23).
+- **Símbolos desenhados na tela por gente de verdade** (HOMUS, músicos pares, postos lado a lado em 400 compassos): limpos, 41,5% → 57,0%; erro silencioso, 11,4% → 8,3%, ainda alto.
+- **Letra simulada que não entrou no treino** (`handsApart.ts`): compassos limpos, 86,5% → 85,3%; erro, 0,7% → 2,2%. **Piorou.** Os erros dela foram vistos uma vez no ajuste, então ela já não conta como separada.
+- **Perguntando um pouco mais** (`--t=0.6`): 75,2% limpos e 3,8% de erro, dentro de todas as metas. Mas isso foi visto **depois** da prova: é uma pista, não um resultado.
+- **Velocidade**, no Chromium com o processador 4 vezes mais lento: 0,2 s no compasso do meio, 0,9 s nos 5% maiores, 2,1 s no maior. Precisa rodar fora da linha da tela (worker). Não foi medida em celular de verdade.
+- **O que falta para ir ao app:** corrigir a piora na letra simulada; ler nota nova ao lado de nota já escrita e desenho pela metade (a prova é de compasso inteiro, terminado); o worker; e uma prova nova, com traços de pessoas na tela, porque os músicos guardados já foram usados.
+- **Licença:** o usuário disse em 2026-12-29 que os autores do MUSCIMA++ e do HOMUS autorizaram o uso. O texto das autorizações não foi visto aqui: guardar por escrito, e conferir que cobre distribuir o modelo treinado. Se for ao app, dar o crédito aos dois. Os desenhos e os modelos continuam fora do repositório.
+- **A busca:** conferida; nada muda, porque nada mudou no app.
+
+**A última rodada (2026-12-29), refeita por erro no material de treino.** Na primeira tentativa, a IA perdia os acidentes nos compassos montados com traços de tela (certos: 47%, contra 88% do leitor). Causa: em `homusMeasures.ts`, um símbolo posto depois de notas sob barra recebia o número do último símbolo delas, e 61% dos sustenidos e bequadros e 75% dos bemóis eram ensinados como barra, haste ou outra coisa. Corrigido, com uma trava que para o gerador se dois símbolos dividirem um número. O conjunto de medida não mudou. A outra queda, na letra simulada separada (86,5% → 81,0%), é real: a cabeça feita com uma volta só é lida como mínima. Não ajustar olhando para ela, ou a medida deixa de valer.
+
+**A página das pessoas (2026-12-29):** https://teste.notavia.pages.dev/desenhar/, dez compassos para copiar (`tests/ink/ia/pagina/`), prévia `teste`. Uma nova publicação no endereço de teste tem de levar os quatro arquivos de `/desenhar/` junto, ou a página sai do ar.
+
 **Tela preta num tablet Android (relato e vídeo de 2026-12-29, corrigido no teste).** No Chrome de um tablet, no endereço de teste, a área da partitura ficava preta assim que a caneta tocava para desenhar, e a barra continuava visível por cima. Recarregar limpava até o próximo traço. Não era o zoom nem versão antiga: era o canvas do traço (`inkLayer.ts`), do tamanho da área toda, criado com `desynchronized: true`, um modo de baixa espera que o Chrome pede para não ter nada por cima. Aquele aparelho o pinta opaco. No iPhone 14 com Safari não acontecia, e no Chromium daqui não se reproduz. Correção: canvas comum, que só existe na tela enquanto se desenha. **Não voltar a usar `desynchronized` aqui.** Publicada só no endereço de teste (`71bd7acb`). Falta confirmar no tablet de quem relatou. Na `main` desde 2026-12-29, para a próxima publicação. A busca foi conferida: nada muda, porque nada mudou de nome, lugar ou uso.
+
+**A última rodada da IA: parada (2026-12-29).** Meta combinada antes: 75% dos compassos limpos e no máximo 4% de erro silencioso; se não passasse, parar. Nas páginas dos músicos do ajuste, a IA com o leitor deu 70,1% e 4,1% (o leitor de então, sozinho: 54,8% e 8,3%, na mesma régua). Não passou. **Não entra no app, e não se treina de novo** sem traços novos, de pessoas na tela. Muito do que ela ganhava era a altura das notas fora da pauta, que a régua contava errado e o leitor agora lê (abaixo).
+
+**O segundo vídeo do testador (2026-12-29).** O que ele fez e o app não entendia, e a causa:
+
+| O que ele fez | Causa | Correção |
+|---|---|---|
+| Nota abaixo da pauta, com cabeça em tracinho cruzando a linha | A altura saía da posição no papel, não das linhas desenhadas | `inkTidy.ts`: a altura segue as linhas suplementares |
+| Pausa de mínima em caixinha | A caixa era lida como semibreve ou haste | `squared` em `inkRead.ts` e `inkSingle.ts`; `settleRests`: pausa inteira num compasso com mais coisas é a de mínima |
+| Segunda ligadura lida como pausa de colcheia | O arco sobre notas sob barra não era visto como arco | `spans` em `inkLook.ts` |
+| Colcheia com bandeirola na linha suplementar | A bandeirola era tomada por linha | `inkTidy.ts` |
+| "Tá difícil de apagar", a lixeira não respondia | Logo depois da caneta, o toque nos botões era tomado por palma | `inkInput.ts`: o toque num botão da caneta sempre vale |
+
+- **Os casos dele**, em 60 versões tremidas de cada um: ligaduras 55% → 95%; caixas 58%, 3% e 75% → 100%, 97% e 83%; pausa em caixa aberta 0% → 95%; linhas suplementares 0% → 82% (13% ainda erradas: a cabeça que passa da última linha); colcheias ali 0% → 98%.
+- **A régua dos compassos de músicos de verdade estava errada:** a altura das notas fora da pauta era tirada da posição no papel. Agora sai das linhas suplementares ligadas a cada nota (`muscima.py`), e os próprios músicos concordam com ela em 96,6%. **Os números de antes (63% a 94%) não se comparam com estes.** Na régua certa, nos 25 músicos nunca usados no ajuste (um quarto dos compassos): certo 75,5% → 85,9%; errado sem avisar 17,6% → 6,7%; compassos limpos 47% → 64%. Nos do ajuste: 77,6% → 85,6%, 15,2% → 7,5% e 47% → 60%.
+- Pequena perda nas pessoas simuladas: 97,1% → 96,9%.
+
+**O compasso desenhado (2026-12-29), a pedido do usuário.** Terceiro jeito de converter, **"Por compasso"**: a pessoa escreve quanto quiser, desenha a barra, e só então vira partitura.
+
+- **O compasso fica do tamanho escrito.** Se não bate com a fórmula, o app pergunta, sem decidir: mudar a fórmula daqui em diante, só este compasso, ou completar com pausas. Com música depois, ou no primeiro compasso (anacruse), "Só este compasso" vem antes. 3/4 ou 6/8: pelas barras de ligação de três.
+- **Vale nos três jeitos:** a barra desenhada num compasso cheio some; num incompleto, pergunta quando a mão para. O que está à direita da barra passa para o compasso seguinte. No último compasso, nasce mais um.
+- **A fórmula à mão** no começo de um compasso vazio (número sobre número, C e C cortado). Se há dúvida, pergunta qual é.
+- **Onde:** `inkFrame.ts` (barra e fórmula nos traços), `digits` em `inkGlyphs.ts`, `frame`/`close`/`goOn` em `inkMode.ts`, ordens `size`, `meter` e `next` em `inkWrite.ts`, `open` e `cap` no papel e no lugar.
+- **Medido** (`node tests/ink/run.mjs frame <HOMUS> --apart`, 50 músicos nunca usados no ajuste): barra vista em 93,9% e nenhuma falsa em 800 compassos; fórmula certa em 92,3%, trocada por outra em 0,5%, nenhuma falsa. O pior é o C cortado (82,5%, o resto não é visto).
+- **Cuidado no motor:** depois de mudar a fórmula ou o tamanho, o layout é refeito inteiro (`doLayout(0, -1)`). De um trecho só, o motor trava: os compassos são outros.
+- **De fora:** clave e armadura à mão, ritornelo e barra dupla.
+
+**Publicado no endereço de teste em 2026-12-29** (`c9f6a008`, com os quatro arquivos de `/desenhar/`): as correções do segundo vídeo, o compasso desenhado e a borracha.
+
+**No `main` para a próxima publicação (2026-12-29),** a pedido do usuário, antes da resposta do testador e sem publicar (`[skip ci]`). No ar em app.melodraft.com está o Desenhar de antes: sem estas correções, sem "Por compasso" e sem a Borracha. Na junção com a versão leve, o `follow` de `inkMode.ts` ficou com os dois lados: o compasso aberto tem a largura de quem escreve, e numa partitura cheia a primeira pauta vem para cima da barra. O endereço de teste ainda não tem o ajuste do celular que veio da versão leve. Conferido antes no `ci/caneta` (rodada 52628733764): tudo passou, nos três navegadores.
+
+**A Borracha (2026-12-29):** botão na barra da caneta. Ligada, todo traço apaga: a tinta na hora, a nota escrita ao soltar. No celular, os três jeitos de converter viraram um botão com menu, para ela caber.
+
+**A busca:** conferida. A explicação do Desenhar conta a barra desenhada e a borracha, nas sete línguas, com frases novas no dicionário e nas listas de ensino. O modelo não foi ensinado de novo. Medida antes e depois em cada língua: nada piorou na lista mostrada. Menus, paletas e lugares não mudaram.
 
 **Falta**
 
+- Confirmar com o testador, no tablet dele, as correções do segundo vídeo e a tela preta (no vídeo de 12:21 ele amplia até 405% sem ela aparecer).
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
 
 **Os testes:** `tests/e2e/leveInk.spec.ts` (`INK_URL=<endereço>` testa um site publicado; `INK_VIDEO=<pasta>` grava as imagens do teste de referência), `tests/unit/leveInk.test.ts` e `tests/ink/`.

@@ -1445,7 +1445,7 @@ test.describe('light version, Convert file with the service', () => {
         await expect(dock.locator('.ink-bar'), at).toBeVisible();
         await apart('numbered');
         // (the pen's Undo takes the numbers back too)
-        await dock.locator('.ink-tools .b').first().click();
+        await dock.getByRole('button', { name: 'Desfazer' }).click();
         await expect(box, at).not.toBeChecked();
         await expect.poll(async () => (await numbered(page)).numbers, at).toEqual(before);
       }

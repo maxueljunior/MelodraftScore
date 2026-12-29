@@ -3,11 +3,15 @@
 //
 //  - "auto": each stroke starts the wait again; the pen on the screen holds it. At its end what is finished is converted;
 //    what is not (heads with no stem yet) stays, and the wait does not start again until there is a new stroke.
+//  - "bar": the measure waits for its barline: once it is drawn and the hand is still for a moment, the measure is converted.
 //  - "hand": nothing happens until `now` is called (the button, or a tap outside the measure).
 
-export type How = 'auto' | 'hand';
+export type How = 'auto' | 'bar' | 'hand';
 export type Wait = 'short' | 'normal' | 'long';
 export const WAITS: Record<Wait, number> = { short: 650, normal: 1000, long: 1800 };
+
+/** After a barline: long enough for a head at the end of what was a stem */
+export const BAR_WAIT = 500;
 
 export interface Clock {
   set(run: () => void, ms: number): number;
@@ -20,6 +24,8 @@ export class InkWhen {
   private down = false;
   /** There is ink the last conversion has not seen */
   private fresh = false;
+  /** Among the ink there is a barline */
+  private closed = false;
 
   private readonly convert: (why: 'wait' | 'asked') => void;
   /** The wait started (its length in ms) or stopped (null): for the button's outline */
@@ -46,16 +52,18 @@ export class InkWhen {
     this.stop();
   }
 
-  /** The pen left the screen; `drew` when it left a stroke that waits */
-  penUp(drew: boolean): void {
+  /** The pen left the screen; `drew` when it left a stroke that waits, `closed` when the ink has a barline */
+  penUp(drew: boolean, closed = false): void {
     this.down = false;
     if (drew) this.fresh = true;
+    if (drew) this.closed = closed;
     this.start();
   }
 
   /** The ink changed without the pen: a stroke undone or taken out, with `left` strokes waiting */
-  changed(left: number): void {
+  changed(left: number, closed = false): void {
     if (!left) this.fresh = false;
+    this.closed = closed;
     this.stop();
     this.start();
   }
@@ -91,8 +99,8 @@ export class InkWhen {
   }
 
   private start(): void {
-    if (this.how !== 'auto' || this.down || !this.fresh || this.timer !== null) return;
-    const ms = WAITS[this.wait];
+    if (this.how === 'hand' || (this.how === 'bar' && !this.closed) || this.down || !this.fresh || this.timer !== null) return;
+    const ms = this.how === 'bar' ? BAR_WAIT : WAITS[this.wait];
     this.timer = this.clock.set(() => {
       this.timer = null;
       this.fresh = false;
