@@ -400,7 +400,9 @@ test.describe('light version, the pen mode', () => {
       send('pointercancel', 48, 0);
     }, { x: now.x + 60, y: now.y + 10 });
     expect((await pen.quiet()).ink).toBe(0);
+    // The canvas of the stroke is over the score only while one is drawn (it left a tablet's score black)
     await expect(page.locator('.ink-live')).toHaveCount(1);
+    await expect(page.locator('.ink-live')).toBeHidden();
     // The zigzag over a printed note takes it out; Undo brings it back
     const [note] = await pen.notes();
     await pen.stroke(Array.from({ length: 25 }, (_v, i) => ({ x: note.x - 1.3 * note.sp + (i % 6 < 3 ? i % 6 : 6 - (i % 6)) * 0.9 * note.sp, y: note.y - note.sp + i * 0.08 * note.sp })));

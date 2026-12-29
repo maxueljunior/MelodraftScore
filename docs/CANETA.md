@@ -363,7 +363,7 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 
 **A página das pessoas (2026-12-29):** https://teste.notavia.pages.dev/desenhar/, dez compassos para copiar (`tests/ink/ia/pagina/`), prévia `teste`, publicação `368569dd`, que mantém o app de teste como estava. Uma nova publicação no endereço de teste tem de levar os quatro arquivos de `/desenhar/` junto, ou a página sai do ar.
 
-**Relato em aberto (2026-12-29): tela preta ao dar zoom num tablet.** Não reproduzido no Chromium simulando tablet (pinça de 100% a 1600% e de volta, no app publicado e no de teste, com e sem o Desenhar). Faltam o aparelho, o navegador e o endereço. Dois suspeitos: a pinça estica as páginas já desenhadas até 12 vezes ou mais antes de redesenhar (`main.ts`), pesado para a memória de vídeo do tablet; e, só com o Desenhar, o canvas `desynchronized` com a barra por cima (`inkLayer.ts`), que a documentação do Chrome diz para não fazer.
+**Tela preta num tablet Android (relato e vídeo de 2026-12-29, corrigido no teste).** No Chrome de um tablet, no endereço de teste, a área da partitura ficava preta assim que a caneta tocava para desenhar, e a barra continuava visível por cima. Recarregar limpava até o próximo traço. Não era o zoom nem versão antiga: era o canvas do traço (`inkLayer.ts`), do tamanho da área toda, criado com `desynchronized: true`, um modo de baixa espera que o Chrome pede para não ter nada por cima. Aquele aparelho o pinta opaco. No iPhone 14 com Safari não acontecia, e no Chromium daqui não se reproduz. Correção: canvas comum, que só existe na tela enquanto se desenha. **Não voltar a usar `desynchronized` aqui.** Falta confirmar no tablet de quem relatou.
 
 **Falta**
 
