@@ -8519,3 +8519,35 @@ was written "D♭." in every version until now (`TITLE_DETECTION_L51`).
 
 The service stopped a conversion at three times its estimate (23 s a page: some 12 minutes for 10 pages). With another heavy program beside it, the first piece was stopped there. Now, while homr has said
 something in the last quarter of that limit, it goes on, to three times the limit (`TIMEOUT_MOVING`); a silent one stops as before. Audio is as it was.
+
+### L50c: a staccato on every chord of the concerto (2026-12-29)
+
+A user's PDF of the concerto, exported by the published app at 13:39:35 (UTC-3) on 2026-12-28, has 5216 staccatos, one for each chord, and "Moderato" where the original has "Allegro".
+
+**Our service's log of that day (read only)** has the conversion: the piece of 10 pages done at 16:31:12 UTC and the one of 5 at 16:33:46, 5 min 49 s before the PDF. So it went by the service (the log has no file names: it is the only 10 and 5 pages before that time).
+The three pieces of the other score (10, 10 and 9 pages) were done from 16:18 to 16:31, the last at the same time as the concerto's first.
+
+**The app and the service's package of that day (`f631b7e9`), run again:**
+
+| run | chords | staccatos | tempo | "dolce" | first part |
+|---|---|---|---|---|---|
+| the user's PDF | 5216 | 5216 | Moderato | 1 | Voice |
+| iPad (WebKit, 1194x834, touch), the service, pieces of 10 and 5 pages, 669 s | 5216 | 0 | Allegro | 1 | Voice |
+| Android tablet (Chromium, touch) and desktop, the service's reading given back | 5216 | 0 | Allegro | 1 | Voice |
+| Android tablet, homr in the browser (forced: not "mobile", a fine pointer, no quota left), 1477 s | 5218 | 0 | Allegro | 1 | Voice |
+| iPad, the other score converted at the same time in a second tab, or opened before in the same app | 5216 | 0 | Allegro | 1 | Voice |
+| today's code (L50, L51): iPad, Android tablet, desktop, the reading given back | 5217 | 0 | Allegro, Grave, Allegro | 0 | Violin Solo |
+
+The iPad's reading and the recorded one of L50 have the same 7368 notes, each equal.
+
+**The PDF, glyph by glyph** (positions rounded to 0.1 pt, 17099 glyphs, 43 pages). Our conversion with everything selected and Shift+S, "Allegro" deleted and the Tempo palette's "Moderato"
+put on the first note: 17095 in place, the other 4 at 0.1 pt; 4050 staccatos above and 1166 below in both. The same with the marks written in the MusicXML the service gives (17095), so the PDF
+alone does not tell the two apart. What does: homr gives a note one articulation, of a closed list; "dolce" is one of them, and none of the list joins it to a staccato. The PDF has both on
+the same note (measure 248). With "Moderato" put over a selected "Allegro", or with everything selected, "Allegro" stays.
+
+**At random:** 75 taps and 40 drags on the iPad's screen with the concerto open: 4 selections of a range, none wider than a measure.
+
+**The share of the chords with the same mark,** in the 1170 readings kept of the earlier sets: 0 files at 70% or more, 7 at 60%, 10 at 50%, 14 at 40%; the most is 184 of 279 (66%). The question is asked from 90%, and from 30 chords.
+
+**Cost:** the band is 3.4 KB with Brotli, downloaded with a converted score; the main script goes from 66,880 to 66,975 bytes. The count with 5216 chords: 89 ms at opening, 54 to 139 ms after an edit, 913 ms when all have the mark. A first version counted them all at
+opening, twice, 1.7 and 2.1 s (with another conversion running): the number of chords now comes from the file, and the count ends once too many have no mark.

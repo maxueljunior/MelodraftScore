@@ -2909,10 +2909,13 @@ body.mnemonics .menubar u {
     border-top: 2px solid var(--ink);
     overflow: visible;
   }
+  /* (by their names: seven of the same width, with a converted score's two, cut "Propriedades") */
   .rb {
     height: 60px;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 44px;
+    padding: 0 2px;
     font-size: calc(11.5px * var(--ui-scale, 1));
   }
   .pages {

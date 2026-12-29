@@ -1122,6 +1122,81 @@ test.describe('light version, Convert file with the service', () => {
     await phone.done();
   });
 
+  test('a staccato on almost every note is asked about, as it comes and after a command given to all of them, and stays when it is right (item L50c)', async () => {
+    serve();
+    const dots = async (page: Page) => {
+      const { mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump());
+      const files = unzipSync(Buffer.from(mscz, 'base64'));
+      const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!]);
+      return mscx.match(/<subtype>articStaccato(Above|Below)<\/subtype>/g)?.length ?? 0;
+    };
+    const [tempo, slip] = ['#tempo-ask', '#cv-rate'];
+    // An exercise that has them on all: asked about, first of all, and nothing is taken out by itself
+    const lesson = await open();
+    await choose(lesson, png('dotted=40 notempo'));
+    await convert(lesson);
+    const asks = lesson.page.getByRole('region', { name: 'O mesmo sinal nas notas' });
+    await expect(asks).toContainText('Todas as notas têm staccato. No original é assim?', { timeout: 40_000 });
+    await expect(lesson.page.locator(tempo)).toBeHidden();
+    await expect(lesson.page.locator(slip)).toBeHidden();
+    expect(await dots(lesson.page)).toBe(40);
+    await asks.getByRole('button', { name: 'Está certo' }).click();
+    await expect(asks).toBeHidden();
+    await expect(lesson.page.locator(tempo)).toBeVisible();
+    expect(await dots(lesson.page)).toBe(40);
+    // (not asked again of what was said right)
+    const add = lesson.page.locator(tempo).getByRole('button', { name: 'Pôr andamento' });
+    await add.click();
+    await expect(lesson.page.locator(slip)).toBeVisible();
+    await expect(asks).toBeHidden();
+    await lesson.done();
+
+    // On many notes and not almost all, nothing is asked; a command given to the whole score is told at once
+    const on = await open();
+    const { page } = on;
+    await choose(on, png('dotted=35'));
+    await convert(on);
+    await expect(page.locator(slip)).toBeVisible({ timeout: 40_000 });
+    const told = page.getByRole('region', { name: 'O mesmo sinal nas notas' });
+    await expect(told).toBeHidden();
+    expect(await dots(page)).toBe(35);
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Shift+N');
+    await expect(told).toContainText('Todas as notas têm tenuto.');
+    await told.getByRole('button', { name: 'Tirar de todas' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(told).toBeHidden();
+    await expect(page.locator('#score')).toBeFocused();
+    // (only what was asked about, in one step to undo)
+    expect(await dots(page)).toBe(35);
+    await page.keyboard.press('Control+z');
+    await expect(told).toContainText('tenuto');
+    await page.keyboard.press('Control+z');
+    await expect(told).toBeHidden();
+    await on.done();
+
+    // On a phone and on a tablet, by touch, within the screen
+    const phone = await open(true);
+    await choose(phone, png('dotted=37'));
+    await convert(phone);
+    const there = phone.page.locator('#same-mark');
+    await expect(there).toContainText('Quase todas as notas têm staccato.', { timeout: 40_000 });
+    for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
+      await phone.page.setViewportSize({ width, height });
+      for (const button of await there.locator('button').all()) {
+        const box = (await button.boundingBox())!;
+        expect(box.x + box.width, `${width}x${height}`).toBeLessThanOrEqual(width);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await phone.page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await there.getByRole('button', { name: 'Tirar de todas' }).tap();
+    await expect(there).toBeHidden();
+    expect(await dots(phone.page)).toBe(0);
+    await phone.done();
+  });
+
   test('the measures that don’t add up: gone to in the score and in the photo, doubled in one step, said right, and one band at a time (item L42b)', async () => {
     test.setTimeout(150_000);
     serve();
