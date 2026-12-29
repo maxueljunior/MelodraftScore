@@ -6,17 +6,21 @@
 # measures which do not fill their time, read again; L43c's, the time signature a score goes on in; L44's, the
 # measures left blank in one staff, and the two hands of a piano whose brace can't be seen; L44b's, the rests of many
 # measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
-# L35b's, the texts of the staffs and the fingerings):
+# L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
 # systems as parts (staff_parsing._assign_parts), but only if each smaller system fits into the largest one in one way.
 # A lead sheet whose bass staff is hidden after the intro (the "All Dudes" demo: systems of 2, 2, 1, 1... single
 # staffs) fits both ways, so homr read every staff as a system of its own, one after the other: the bass of the intro
-# came after the melody, and the piano had 48 measures instead of 37 (16% of the notes by measure). The change: when
-# the fit is not unique, the staffs of a smaller system take the slots whose staffs in the largest systems start with
-# the same clef (each staff is read once; the reading is kept for the parts). If the clefs don't decide either, homr
-# goes on as before.
+# came after the melody, and the piano had 48 measures instead of 37 (16% of the notes by measure). The change: the
+# staffs of a smaller system took the ones of the largest which start with the same clef, if that was unique.
+#
+# Why L32b (docs/LEVE-REGISTRO.md, L32b): with two parts of the same clef it was not unique, and the page was read staff
+# by staff, all one after the other in the first part: a concerto of 240 measures had 528. Now HIDDEN_STAFFS says which
+# part every staff is, by the name printed beside it, its clef and the order of the parts, which are kept from page to
+# page. The staffs of a system always play together, also when nothing tells which parts they are, and the parts which a
+# system or a page does not show rest there.
 #
 # Why L23d3 (docs/LEVE-REGISTRO.md, L23d3): a thin bar line right next to a note, as the one before the pickup of the
 # "Vamp" on page 1 of "Mister Gallagher" (sheet-music-photos), is lost by both models: the transformer reads the two
@@ -35,56 +39,10 @@ import sys
 
 MARK_L23D3 = '# Melodraft L23d3'
 
-HELPERS_AFTER = '''def _leading_signs(symbols: list[EncodedSymbol], prefixes: tuple[str, ...]) -> list[EncodedSymbol]:'''
-
-HELPERS = '''def _leading_clefs(symbols: list[EncodedSymbol]) -> tuple[str, ...]:  # Melodraft L23d
-    return tuple(s.rhythm for s in _leading_signs(symbols, ("clef",)) if s.rhythm != "chord")
-
-
-def _assign_parts_by_clef(  # Melodraft L23d
-    staffs: list[MultiStaff], read: Callable[[Staff], list[EncodedSymbol]]
-) -> list[tuple[int, ...]] | None:
-    """
-    Like _assign_parts, for systems which fit into the largest system in more than one
-    way, e.g. a lead sheet whose bass staff is hidden after the intro: their staffs take
-    the slots whose staffs in the largest systems start with the same clef. None if that
-    isn't unique either.
-    """
-    layouts = {_layout(row) for row in staffs}
-    largest = max(layouts, key=len)
-    if any(len(layout) == len(largest) and layout != largest for layout in layouts):
-        return None
-    slot_clefs: list[set[tuple[str, ...]]] = [set() for _ in largest]
-    for row in staffs:
-        if _layout(row) == largest:
-            for slot, staff in enumerate(row.staffs):
-                slot_clefs[slot].add(_leading_clefs(read(staff)))
-    result = []
-    for row in staffs:
-        layout = _layout(row)
-        if layout == largest:
-            result.append(tuple(range(len(largest))))
-            continue
-        clefs = [_leading_clefs(read(staff)) for staff in row.staffs]
-        matches = [
-            slots
-            for slots in itertools.combinations(range(len(largest)), len(layout))
-            if all(largest[slot] == grand for slot, grand in zip(slots, layout, strict=True))
-            and all(clef in slot_clefs[slot] for slot, clef in zip(slots, clefs, strict=True))
-        ]
-        if len(matches) != 1:
-            return None
-        result.append(matches[0])
-    return result
-
-
-'''
-
 REPLACEMENTS = [
     # Callable for the type of read()
     ('import itertools\nimport math\n', 'import itertools\nimport math\nfrom collections.abc import Callable  # Melodraft L23d\n'),
-    (HELPERS_AFTER, HELPERS + HELPERS_AFTER),
-    # Each staff is read once, also when the clefs are needed to assign the parts
+    # Each staff is read once, also when its clef is needed first, to tell which part it is (L32b)
     ('''    parts = [tuple(range(len(row.staffs))) for row in staffs]
     if len({len(staff.staffs) for staff in staffs}) > 1:
         # The voices are read across systems, a system with fewer staffs hides some
@@ -104,10 +62,6 @@ REPLACEMENTS = [
     if len({len(staff.staffs) for staff in staffs}) > 1:
         # The voices are read across systems, a system with fewer staffs hides some
         assigned = _assign_parts(staffs)
-        if assigned is None and selected_staff < 0:  # Melodraft L23d
-            assigned = _assign_parts_by_clef(staffs, read)
-            if assigned is not None:
-                eprint("Staffs are hidden in some systems, told apart by their clefs:", assigned)
         if assigned is None:
 '''),
     ('''    results: dict[tuple[int, int], list[EncodedSymbol]] = {}
@@ -1845,14 +1799,68 @@ def bars_apart(upper: Staff, lower: Staff, slope: float) -> bool:
     return bool((near.any(0).sum() + near.any(1).sum()) / (len(a) + len(b)) < BARS_APART)
 
 
+def left_edge(staffs: list[Staff]) -> tuple[float, float]:
+    """How the left side of the staffs of a page leans, and where it is."""
+    ends = [(staff.min_x, float(np.mean(staff.grid[0].y))) for staff in staffs]
+    slopes = [(a[0] - b[0]) / (a[1] - b[1]) for i, a in enumerate(ends) for b in ends[:i] if abs(a[1] - b[1]) > 1]
+    slope = float(np.median(slopes)) if slopes else 0.0
+    return slope, float(np.median([x - slope * y for x, y in ends]))
+
+
+def without_a_line(systems: "list[MultiStaff]", gray: NDArray, doubts: list[float]) -> set[tuple[int, int]]:  # (L32b)
+    """The last staff of a system and the first of the next (by id), where the line that begins every system of the page is
+    not seen between them: they are not to be made one system because together they have as many staffs as the others.
+    doubts: how far down the page the model was not sure that two staffs are of two systems: there, their bar lines have to
+    stand in different places too (the left side of a system may be out of the photo), and three pairs to show the line."""
+    inside = [pair for row in systems for pair in zip(row.staffs, row.staffs[1:], strict=False)]
+    edge = left_edge([staff for row in systems for staff in row.staffs])
+    if not inside or any(ink_between(upper, lower, gray, edge) < LINE_SEEN for upper, lower in inside):
+        return set()
+    ends = [(upper.staffs[-1], lower.staffs[0]) for upper, lower in zip(systems, systems[1:], strict=False)]
+    ends = [
+        (a, b) for a, b in ends
+        if not any(a.grid[0].y[-1] < y < b.grid[0].y[0] for y in doubts) or (len(inside) > 2 and bars_apart(a, b, edge[0]))
+    ]
+    return {(id(upper), id(lower)) for upper, lower in ends if ink_between(upper, lower, gray, edge) < LINE_MISSING}
+
+
+def not_joined(  # (L32b)
+    staffs: list[Staff], pairs: list[tuple[int, int]], same: list[bool], gray: NDArray, braced: tuple[int, ...] | list[int] = ()
+) -> list[int]:
+    """The pairs taken for staffs of one system on a page where most staffs stand alone, when the line that begins a system
+    does not join them, or, where no staffs are a piano's, one begins further to the right than the other: they would play
+    together, as two parts. braced: those of the pairs which are the two staffs of a piano."""
+    system = list(range(len(staffs)))
+    for k, (i, j) in enumerate(pairs):
+        if same[k]:
+            system = [system[i] if one == system[j] else one for one in system]
+    hands = {pairs[k][1] for k in braced}
+    one_each = [one for i, one in enumerate(system) if i not in hands]
+    sizes = [one_each.count(one) for one in set(one_each)]
+    if 2 * sizes.count(1) <= len(sizes):
+        return []
+    slope, _ = edge = left_edge(staffs)
+    cut = []
+    for k, (i, j) in enumerate(pairs):
+        if same[k] and k not in braced:
+            upper, lower = sorted((staffs[i], staffs[j]), key=lambda staff: float(staff.grid[0].y[0]))
+            aside = lower.min_x - upper.min_x - slope * float(lower.grid[0].y[0] - upper.grid[0].y[0])
+            if (not braced and abs(aside) > 4 * upper.average_unit_size) or ink_between(upper, lower, gray, edge) < LINE_SEEN:
+                cut.append(k)
+    # (nor are two of them a piano's, among many which are not)
+    joined = {i for k, pair in enumerate(pairs) if same[k] and k not in cut for i in pair}
+    if 2 * (len(staffs) - len(joined)) > len(staffs) - len(braced):
+        cut += [k for k in braced if ink_between(staffs[pairs[k][0]], staffs[pairs[k][1]], gray, edge) < 0.5]  # noqa: PLR2004
+    if cut:
+        eprint("Most staffs stand alone, and nothing joins these:", [pairs[k] for k in cut])
+    return cut
+
+
 def between_systems(staffs: list[Staff], pairs: list[tuple[int, int]], same: list[bool], gray: NDArray) -> list[int]:
     """Which of the pairs taken for staffs of one system are the last staff of one and the first of the next."""
     if sum(same) < 2:  # noqa: PLR2004
         return []
-    ends = [(staff.min_x, float(np.mean(staff.grid[0].y))) for staff in staffs]
-    slopes = [(a[0] - b[0]) / (a[1] - b[1]) for i, a in enumerate(ends) for b in ends[:i] if abs(a[1] - b[1]) > 1]
-    slope = float(np.median(slopes)) if slopes else 0.0
-    edge = (slope, float(np.median([x - slope * y for x, y in ends])))
+    slope, _ = edge = left_edge(staffs)
     seen = {k: ink_between(staffs[i], staffs[j], gray, edge) for k, (i, j) in enumerate(pairs) if same[k]}
     cut = [k for k, ink in seen.items() if ink < LINE_MISSING]
     if not cut or any(LINE_MISSING <= ink < LINE_SEEN for ink in seen.values()):
@@ -1878,6 +1886,9 @@ MAIN_L32 = [
     ('    return staff_relations.group_staffs(staffs, pairs, probabilities)\n', '''    # Melodraft L32
     gray = cv2.cvtColor(predictions.original, cv2.COLOR_BGR2GRAY)
     for k in between_systems(staffs, pairs, [bool(p[staff_relations.SEPARATE] < 0.5) for p in probabilities], gray):  # noqa: PLR2004
+        probabilities[k] = [1, 0, 0]
+    same = [bool(p[staff_relations.SEPARATE] < 0.5) for p in probabilities]  # noqa: PLR2004
+    for k in not_joined(staffs, pairs, same, gray, staff_relations._select_grand_staffs(pairs, probabilities)):
         probabilities[k] = [1, 0, 0]
     return staff_relations.group_staffs(staffs, pairs, probabilities)
 '''),
@@ -5835,10 +5846,769 @@ WRITER_L35B = [
 """),
 ]
 
+HIDDEN_STAFFS = r'''# Melodraft L32b: the part of each staff, when a page does not show all of them (docs/LEVE-REGISTRO.md, L32b)
+"""
+Which part of the score each staff is, on a page which hides the staffs with nothing to play: by the name printed beside it,
+by its clef and by the order of the parts, which is always the same. The staffs of a system always play together, also when
+nothing tells which of the parts they are. The parts are kept from a page to the next.
+"""
+
+import copy
+import math
+import re
+import unicodedata
+import xml.etree.ElementTree as ET
+from collections import Counter
+from collections.abc import Callable
+from fractions import Fraction
+
+import numpy as np
+
+from homr.model import MultiStaff, Staff
+from homr.simple_logging import eprint
+from homr.transformer.vocabulary import EncodedSymbol, octaves_of_clef
+
+SURE = 0.8  # how sure the reader of the texts has to be of a name
+SAME, SHORT, NEAR = 10.0, 6.0, 4.0  # the same name; the short form of the long one; one letter apart
+OTHER = -8.0  # the names of two parts
+UNLIKE = -3.0  # a name which is not like the long one the part began with: its short form may be any ("E.H." of "Cor anglais")
+CLEF, OTHER_CLEF = 2.0, -1.5
+SMALL = 0.82  # how tall a small staff is at most, of the others on the page
+NEW = -4.0  # a part which was not seen before
+SIZE = -2.5  # small staffs, as those of the cues, and those of the usual size
+HANDS = -3.0  # a piano shown with one of its staffs, or one whose brace was not seen
+LONGEST_SLUR = 8  # measures: one still open after these has lost its end
+NUMERALS = {"i": 1, "l": 1, "ii": 2, "ll": 2, "il": 2, "li": 2, "iii": 3, "lll": 3, "iv": 4, "lv": 4, "v": 5}
+VOICES = {"s", "a", "t", "b"}
+
+Said = tuple[str, str]  # a name to compare with others: its letters, and its number
+
+
+def _players() -> set[str]:
+    from homr.title_detection import _PLAYERS  # noqa: PLC0415
+
+    return _PLAYERS
+
+
+def said(text: str) -> Said | None:
+    """What is printed beside a staff, when it may be a name: "Vlns. II" is ("vlns", "2"). None for a number alone."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    plain = re.sub(r"(\d)(?:st|nd|rd|th)\b", r"\1 ", plain)
+    plain = re.sub(r"\bv[1|!](?=\.? ?\d|[a-z])", "vl", plain)  # ("V1.2", which is "Vl. 2")
+    letters, number = "", ""
+    for word in re.findall(r"[a-z]+|\d+|[|!]+", plain):
+        if word.isdigit():
+            number += word
+        elif letters and (numeral := NUMERALS.get(re.sub(r"[|!]", "l", word))):
+            number += str(numeral)
+        elif word.isalpha():
+            glued = re.fullmatch(r"([a-z]{2,}?)([il]{1,3})", word)  # ("Violinll")
+            if glued and word not in _players() and glued[1] in _players() and not letters:
+                letters, number = letters + glued[1], number + str(NUMERALS[glued[2]])
+            else:
+                letters += word
+    if len(letters) < 2 and (letters not in VOICES or number):  # noqa: PLR2004
+        return None
+    return letters, number
+
+
+def _folded(letters: str) -> str:
+    """The letters, with those which are read one for the other made one."""
+    return letters.replace("i", "l").replace("j", "l").replace("o", "c").replace("e", "c").replace("rn", "m")
+
+
+def _apart(a: str, b: str) -> int:
+    """How many letters have to be changed, added or left out to go from one word to the other."""
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a):
+        last, row[0] = row[0], i + 1
+        for j, y in enumerate(b):
+            last, row[j + 1] = row[j + 1], min(row[j + 1] + 1, row[j] + 1, last + (x != y))
+    return row[-1]
+
+
+def _is_short(short: str, name: str) -> bool:
+    """Whether it has letters of the name, in their order and from the first on: "vlns" of "violins"."""
+    left = iter(name)
+    return short[0] == name[0] and len(short) < len(name) and all(letter in left for letter in short)
+
+
+def alike(name: Said, other: Said, long: bool) -> float:
+    """How much two names are one (0 when it can't be told). long: the other is the one a score begins with, in full."""
+    if name[1] and other[1] and name[1] != other[1]:
+        return OTHER
+    less = 0.0 if name[1] == other[1] else 3.0
+    if name[0] == other[0]:
+        return SAME - less
+    a, b = _folded(name[0]), _folded(other[0])
+    known = name[0] in _players() and other[0] in _players()
+    if a == b:
+        return (SAME if not known else NEAR) - less
+    if _is_short(name[0], other[0]) or (not long and _is_short(other[0], name[0])):
+        return SHORT - less
+    if long:
+        return UNLIKE
+    if known:
+        return OTHER
+    apart = _apart(a, b)
+    if apart == 1 and min(len(a), len(b)) >= 4:  # noqa: PLR2004
+        return NEAR - less
+    return OTHER if apart > max(1, 0.3 * max(len(a), len(b))) else 0.0
+
+
+class Part:
+    """A part of the score, as the pages read so far have shown it."""
+
+    def __init__(self, grand: bool):
+        self.grand = grand
+        self.names: dict[tuple[Said, bool], tuple[str, float]] = {}  # with whether it was in the first system of the score
+        self.clefs: set[tuple[str, ...]] = set()
+        self.small: bool | None = None
+        self.clef: list[EncodedSymbol] = []  # to begin a system where it is hidden with
+        self.time: tuple[str, str] | None = None  # in force at the end of the page before
+
+    def written(self, long: bool | None = None) -> tuple[str, float]:
+        """Its name as it is printed, and how sure that is."""
+        texts = [(sure, len(text), text) for (_, first), (text, sure) in self.names.items() if long is None or first == long]
+        sure, _, text = max(texts, default=(0.0, 0, ""))
+        return text, sure
+
+
+class Cast:
+    """The parts of a score, in their order, and those which each page read so far has."""
+
+    def __init__(self, goes_on: bool = False, several: bool = False) -> None:
+        self.goes_on = goes_on  # from another conversion, of the pages before
+        self.several = several or goes_on  # whether there are other pages
+        self.parts: list[Part] = []
+        self.pages: list[list[Part]] = []
+        self.first: list[int] = []  # the parts of the first system of the score
+
+    def times(self, given: list[tuple[str, str] | None] | None = None) -> list[tuple[str, str] | None] | None:
+        """The time signature each part of the last page goes on in. given: those of the parts in their order, on the first."""
+        if len(self.pages) <= 1:
+            return given
+        known = {part.time for part in self.parts if part.time}
+        return [part.time or (next(iter(known)) if len(known) == 1 else None) for part in self.pages[-1]]
+
+    def needs_names(self, sizes: list[int]) -> bool:
+        """Whether the names beside the staffs of a page may say something. sizes: how many staffs each of its systems has."""
+        return max([len(self.parts), *sizes]) > 1 and (self.several or len(set(sizes)) > 1)
+
+    def ends_in(self, times: list[tuple[str, str] | None]) -> None:
+        for part, time in zip(self.pages[-1], times, strict=False):
+            part.time = time or part.time
+
+
+class _Shown:
+    """A staff of a system, with what tells which part it is."""
+
+    def __init__(self, staff: Staff, clef: list[EncodedSymbol], beside: tuple[str, float], small: bool = False):
+        self.grand, self.clef, self.small = staff.is_grandstaff, clef, small
+        self.clefs = tuple(s.rhythm for s in clef if s.rhythm != "chord")
+        self.text, self.sure = beside
+        self.said = said(self.text) if self.sure >= SURE else None
+
+
+def text_beside(staff: Staff, boxes: list) -> tuple[str, float]:
+    """The text to the left of a staff, at its height (the lines of text of the page which are beside a staff)."""
+    unit, first, last = float(staff.average_unit_size), staff.grid[0].y[0], staff.grid[0].y[-1]
+    if staff.is_grandstaff:
+        unit = float(staff.grid[0].y[4] - staff.grid[0].y[0]) / 4
+    own = [
+        box
+        for box in boxes
+        if getattr(box, "beside", False) and box.right <= staff.min_x + 2 * unit
+        and first - unit < (box.top + box.bottom) / 2 < last + unit and re.search(r"[^\W\d_]", box.text)
+    ]
+    if not own:
+        return "", 0.0
+    own = [box for box in own if getattr(box, "sure", 0.0) >= SURE] or own  # (not the ends of a brace, taken for a letter)
+    own.sort(key=lambda box: (round((box.top + box.bottom) / 2 / (1.2 * unit)), box.left))
+    return " ".join(box.text.strip() for box in own), float(min(getattr(box, "sure", 0.0) for box in own))
+
+
+def _fits(staff: _Shown, part: Part) -> float:
+    score = 1.0 if staff.grand == part.grand else HANDS
+    if staff.small != (part.small or False):
+        score += SIZE
+    if staff.said and part.names:
+        later = [alike(staff.said, name, False) for name, long in part.names if not long]
+        first = [alike(staff.said, name, True) for name, long in part.names if long]
+        # (a name as it was printed before says more than the long one)
+        score += max(later) if later and max(later) != 0 else max([*later, *first])
+    if staff.clefs and part.clefs and staff.grand == part.grand:
+        score += CLEF if staff.clefs in part.clefs else OTHER_CLEF
+    return score
+
+
+def _align(system: list[_Shown], parts: list[Part]) -> list[int | None]:
+    """The part of each staff, in their order; None for a part which was not there before. Among equals, the upper ones."""
+    n, m = len(system), len(parts)
+    fits = [[_fits(staff, part) for part in parts] for staff in system]
+    best = np.zeros((n + 1, m + 1))
+    for i in range(n - 1, -1, -1):
+        best[i, m] = NEW + best[i + 1, m]
+        for j in range(m - 1, -1, -1):
+            best[i, j] = max(best[i, j + 1], best[i + 1, j] + NEW, best[i + 1, j + 1] + fits[i][j])
+    result: list[int | None] = []
+    i = j = 0
+    while i < n:
+        if j < m and best[i, j] == best[i + 1, j + 1] + fits[i][j]:
+            result.append(j)
+            i, j = i + 1, j + 1
+        elif j < m and best[i, j] == best[i, j + 1]:
+            j += 1
+        else:
+            result.append(None)
+            i += 1
+    return result
+
+
+def _before(new: _Shown, part: Part) -> bool:
+    """Whether a new part goes over one which was not beside it: "Vln. 1" over "Vln. 2", and a higher clef over a lower."""
+    if new.said and part.names:
+        for name, _ in part.names:
+            if name[0] == new.said[0] and name[1] and new.said[1]:
+                return new.said[1] < name[1]
+    order = {"clef_G": 0, "clef_C": 1, "clef_F": 2}
+    mine, its = ([order.get(clef[:6], 1) for clef in clefs] for clefs in (new.clefs, next(iter(part.clefs), ())))
+    return bool(mine and its and mine[0] < its[0])
+
+
+def _learn(part: Part, staff: _Shown, long: bool) -> None:
+    part.small = staff.small if part.small is None else part.small
+    if staff.said:
+        key = (staff.said, long)
+        if staff.sure > part.names.get(key, ("", 0.0))[1]:
+            part.names[key] = (" ".join(staff.text.split()), staff.sure)
+    if staff.clefs:
+        part.clefs.add(staff.clefs)
+        part.clef = part.clef or [EncodedSymbol(s.rhythm, s.pitch, s.lift, s.articulation, s.slur, s.position) for s in staff.clef]
+
+
+def _cast_system(system: list[_Shown], cast: Cast, long: bool) -> list[Part]:
+    """The parts of a system, the new ones put in the cast."""
+    places = _align(system, cast.parts)
+    parts, result, at = cast.parts, [], 0
+    known = list(parts)
+    for i, (staff, place) in enumerate(zip(system, places, strict=True)):
+        if place is not None:
+            part = known[place]
+            at = next(k for k, one in enumerate(parts) if one is part) + 1
+        else:
+            until = next((known[p] for p in places[i + 1 :] if p is not None), None)
+            while at < len(parts) and parts[at] is not until and not _before(staff, parts[at]):
+                at += 1
+            part = Part(staff.grand)
+            parts.insert(at, part)
+            at += 1
+        _learn(part, staff, long)
+        result.append(part)
+    return result
+
+
+def _trust(systems: list[list[_Shown]], cast: Cast, first: bool) -> None:
+    """Leaves out what is beside a staff and is no name of a part, as the number or the title of an exercise."""
+    count = Counter(said for row in systems for said in {staff.said for staff in row if staff.said})
+    names = {one for part in cast.parts for one in part.names}
+    names |= {(staff.said, True) for staff in systems[0] if first and staff.said}
+    for i, row in enumerate(systems):
+        letters = {staff.said for staff in row if staff.said and len(staff.said[0]) == 1}
+        for staff in row:
+            if not staff.said:
+                continue
+            if len(staff.said[0]) == 1:
+                known = len(letters) > 1 or any(alike(staff.said, *name) > 0 for name in names)
+            else:
+                known = count[staff.said] > 1 or staff.said[0] in _players() or (first and i == 0)
+                known = known or any(alike(staff.said, *name) > 0 for name in names)
+            if not known:
+                staff.said = None
+
+
+def cast_page(
+    staffs: list[MultiStaff], leading_clefs: Callable[[Staff], list[EncodedSymbol]], beside: Callable[[], list], cast: Cast
+) -> list[tuple[int, ...]]:
+    """
+    The parts which the staffs of each system are, as places among the parts of the page: those of the cast which it shows.
+    The systems with the most staffs go first, as they say the most about the parts.
+    """
+    if len(cast.parts) < 2 and all(len(row.staffs) == 1 for row in staffs):  # noqa: PLR2004  (one part alone)
+        cast.parts = cast.parts or [Part(staffs[0].staffs[0].is_grandstaff)]
+        _learn(cast.parts[0], _Shown(staffs[0].staffs[0], leading_clefs(staffs[0].staffs[0]), ("", 0.0)), False)
+        cast.first = [0]
+        cast.pages.append(list(cast.parts))
+        return [(0,)] * len(staffs)
+    clefs = [[leading_clefs(staff) for staff in row.staffs] for row in staffs]
+    boxes = beside()  # (after the staffs are read, as it waits for the texts, which are read along with them)
+    tall = {id(staff): float(staff.grid[0].y[4] - staff.grid[0].y[0]) for row in staffs for staff in row.staffs}
+    usually = float(np.median(list(tall.values())))
+    systems = [
+        [
+            _Shown(staff, its, text_beside(staff, boxes), tall[id(staff)] < SMALL * usually)
+            for staff, its in zip(row.staffs, own, strict=True)
+        ]
+        for row, own in zip(staffs, clefs, strict=True)
+    ]
+    first = not cast.pages and not cast.goes_on  # (the first system has the names in full)
+    _trust(systems, cast, first)
+    order = sorted(range(len(systems)), key=lambda i: (-len(systems[i]), i))
+    of: dict[int, list[Part]] = {}
+    for i in order:
+        of[i] = _cast_system(systems[i], cast, first and i == 0)
+    shown = [part for part in cast.parts if any(part is one for row in of.values() for one in row)]
+    cast.pages.append(shown)
+    if first:
+        cast.first = [next(k for k, part in enumerate(shown) if part is one) for one in of[0]]
+    result = [tuple(next(k for k, part in enumerate(shown) if part is one) for one in of[i]) for i in range(len(systems))]
+    if any(len(slots) < len(cast.parts) for slots in result):
+        eprint("The parts of the score:", [part.written() for part in cast.parts], "and of the systems of this page:",
+               [tuple(next(k for k, part in enumerate(cast.parts) if part is one) for one in of[i]) for i in range(len(systems))])
+    return result
+
+
+def usual(shown: list[list[EncodedSymbol]]) -> list[EncodedSymbol]:
+    """The staff of a system whose bar lines most of the others have too, for the rests of those which are hidden."""
+    bars = [sum("barline" in s.rhythm or "repeat" in s.rhythm for s in symbols) for symbols in shown]
+    return shown[bars.index(max(bars, key=lambda count: (bars.count(count), -bars.index(count))))]
+
+
+def close_slurs(root: ET.Element) -> bool:
+    """
+    Drops the slurs which would go on to an end that is not theirs, and says if there were any. One over a measure of
+    rest: when it goes on to the next system, and the part is hidden there, it would go over all of its rests to its next
+    note (and the end of one which began before them). And one whose end was not read, as when a tie is taken for a slur:
+    it would go to the end of the next, 22 measures later in a concerto. An end is the one of the last that began. Two
+    that begin in one measure stay, as nothing tells which is wrong, and the last of a part, which can end in the next
+    pages of a long PDF.
+    """
+    dropped = False
+    for part in root.findall("part"):
+        begun: dict[str, list[tuple[int, ET.Element, ET.Element]]] = {}
+        drop: list[tuple[int, ET.Element, ET.Element]] = []
+        lost: list[tuple[int, ET.Element, ET.Element]] = []
+        latest: dict[str, ET.Element] = {}
+        followed: dict[int, int] = {}  # where the next begins, by the id of a slur
+        rested: set[str] = set()  # the numbers of the slurs which none has begun with since the rests
+        for at, measure in enumerate(part.findall("measure")):
+            notes = measure.findall("note")
+            silent = bool(notes) and all(note.find("rest[@measure='yes']") is not None for note in notes)
+            for open_ones in begun.values():
+                while open_ones and (silent or at - open_ones[0][0] > LONGEST_SLUR):
+                    lost.append(open_ones.pop(0))
+                    if silent:
+                        drop.append(lost.pop())
+            if silent:
+                rested = {"1", "2"}
+            for note in notes:
+                for notations in note.findall("notations"):
+                    for slur in sorted(notations.findall("slur"), key=lambda one: one.get("type") == "start"):
+                        number = slur.get("number", "1")
+                        if slur.get("type") == "start":
+                            if number in latest:
+                                followed[id(latest[number])] = at
+                            latest[number] = slur
+                            begun.setdefault(number, []).append((at, notations, slur))
+                            rested.discard(number)
+                        elif begun.get(number):
+                            begun[number].pop()
+                        elif number in rested:
+                            drop.append((at, notations, slur))
+        lost.extend(one for open_ones in begun.values() for one in open_ones)
+        drop.extend(one for one in lost if followed.get(id(one[2]), -1) > one[0])
+        dropped = dropped or bool(drop)
+        for _, notations, slur in drop:
+            notations.remove(slur)
+        for note in part.iter("note") if drop else ():
+            for notations in note.findall("notations"):
+                if not len(notations):
+                    note.remove(notations)
+    return dropped
+
+
+def names_of(cast: Cast, names: tuple | list) -> list[tuple[str, str]]:
+    """The names of the parts of the first page. names: those read beside its first system, when that has the most staffs."""
+    from homr.title_detection import _part_name  # noqa: PLC0415
+
+    page = cast.pages[0]
+    result = [("", "")] * len(page)
+    if len(names) == len(cast.first):
+        for k, name in zip(cast.first, names, strict=True):
+            result[k] = name
+    for k, part in enumerate(page):
+        if not result[k][0] and (k not in cast.first or (not names and len(cast.first) < len(page))):
+            result[k] = (_part_name(*part.written(True)) or _part_name(*part.written()), "")
+    return result
+
+
+def _length(measure: ET.Element, divisions: int) -> Fraction:
+    at = end = 0
+    for item in measure:
+        long = int(item.findtext("duration") or 0)
+        if item.tag == "backup":
+            at -= long
+        elif item.tag == "forward" or (item.tag == "note" and item.find("chord") is None):
+            at += long
+        end = max(end, at)
+    return Fraction(end, divisions)
+
+
+def _silent(page: list[ET.Element], part: Part) -> ET.Element:
+    """A part with a rest in each measure of a page which does not show it, along the parts of the page."""
+    like = max(page, key=lambda one: len(one.findall("measure")))
+    lengths: list[Fraction] = []
+    for one in page:
+        divisions = 1
+        for i, measure in enumerate(one.findall("measure")):
+            divisions = int(measure.findtext("attributes/divisions") or divisions)
+            long = _length(measure, divisions)
+            lengths[i:] = [max(long, lengths[i]), *lengths[i + 1 :]] if i < len(lengths) else [long]
+    lengths = [long or Fraction(4) for long in lengths]
+    divisions = math.lcm(*(long.denominator for long in lengths))
+    result = ET.Element("part")
+    for number, (measure, long) in enumerate(zip(like.findall("measure"), lengths, strict=False)):
+        new = ET.SubElement(result, "measure", measure.attrib)
+        attributes = None
+        if number == 0:
+            attributes = ET.Element("attributes")
+            ET.SubElement(attributes, "divisions").text = str(divisions)
+        rested = False
+
+        def rest(into: ET.Element = new, long: Fraction = long) -> None:
+            for staff in (1, 2) if part.grand else (1,):
+                if staff == 2:  # noqa: PLR2004
+                    ET.SubElement(ET.SubElement(into, "backup"), "duration").text = str(int(long * divisions))
+                note = ET.SubElement(into, "note")
+                ET.SubElement(note, "rest", measure="yes")
+                ET.SubElement(note, "duration").text = str(int(long * divisions))
+                ET.SubElement(note, "voice").text = str(4 * staff - 3)
+                if part.grand:
+                    ET.SubElement(note, "staff").text = str(staff)
+
+        for item in measure:
+            if item.tag is ET.Comment and str(item.text).strip().startswith("img"):
+                new.append(copy.deepcopy(item))
+            elif item.tag == "print" or (item.tag == "barline" and item.get("location") == "left"):
+                new.append(copy.deepcopy(item))
+            elif item.tag == "attributes":
+                signs = [copy.deepcopy(sign) for sign in item if sign.tag in ("key", "time")]
+                if rested and signs:
+                    ET.SubElement(new, "attributes").extend(signs)
+                elif not rested:
+                    attributes = ET.Element("attributes") if attributes is None and signs else attributes
+                    if attributes is not None:
+                        attributes.extend(signs)
+            elif item.tag in ("note", "backup", "forward") and not rested:
+                rested = True
+                if attributes is not None:
+                    new.append(attributes)
+                if number == 0:
+                    if part.grand:
+                        ET.SubElement(attributes, "staves").text = "2"
+                    for k, clef in enumerate([c for c in part.clef if c.rhythm.startswith("clef")]):
+                        _clef(attributes, clef.rhythm, k + 1 if part.grand else 0)
+                rest()
+            elif item.tag == "barline":
+                new.append(copy.deepcopy(item))
+        if not rested:
+            rest()
+    return result
+
+
+def _clef(attributes: ET.Element, rhythm: str, staff: int) -> None:
+    clef = ET.SubElement(attributes, "clef", **({"number": str(staff)} if staff else {}))
+    ET.SubElement(clef, "sign").text = rhythm.split("_")[1][0]
+    ET.SubElement(clef, "line").text = rhythm.split("_")[1][1]
+    if octaves_of_clef(rhythm):
+        ET.SubElement(clef, "clef-octave-change").text = str(octaves_of_clef(rhythm))
+
+
+def with_every_part(paths: list[str], cast: Cast, told: bool) -> None:
+    """
+    Each page's file with all the parts of the score, in the same order: homr joins the pages by the order of their parts
+    alone. told: say what is printed beside each part too, for the app, which joins the pieces of a long PDF.
+    """
+    from homr.music_xml_generator import build_part_list, name_parts  # noqa: PLC0415
+    from homr.relieur import parse_with_comments  # noqa: PLC0415
+    from homr.title_detection import _part_name  # noqa: PLC0415
+
+    if len(cast.pages) != len(paths):
+        return
+    for number, (path, page) in enumerate(zip(paths, cast.pages, strict=True)):
+        every = len(page) == len(cast.parts)
+        if every and not (told and number == 0 and len(cast.parts) > 1):
+            continue
+        tree = parse_with_comments(path)
+        root = tree.getroot()
+        old = root.findall("part")
+        if len(old) != len(page):
+            continue
+        listed, about = root.find("part-list"), root.findall("part-list/score-part")
+        fresh = build_part_list([part.grand for part in cast.parts])
+        names = [_part_name(*part.written(True)) or _part_name(*part.written()) for part in cast.parts]
+        name_parts(fresh, [("" if any(part is one for one in page) else name, "") for part, name in zip(cast.parts, names, strict=True)])
+        if not every:
+            for one in [*old, *about]:
+                (root if one.tag == "part" else listed).remove(one)
+        for k, (part, new) in enumerate(zip(cast.parts, fresh.findall("score-part"), strict=True)):
+            at = next((i for i, one in enumerate(page) if one is part), None)
+            if not every:
+                body = _silent(old, part) if at is None else old[at]
+                if at is not None:
+                    new = _renumbered(about[at], f"P{k + 1}", k + 1)  # noqa: PLW2901
+                body.set("id", f"P{k + 1}")
+                listed.append(new)
+                root.append(body)
+            else:
+                new = about[k]  # noqa: PLW2901
+            texts = sorted({text for (_, long), (text, _) in part.names.items() if not long})
+            if told and number == 0 and len(cast.parts) > 1 and texts:
+                new.insert(0, ET.Comment(" beside: " + " | ".join(re.sub(r"[-|<>&]+", " ", text) for text in texts) + " "))
+        tree.write(path, encoding="UTF-8", xml_declaration=True)
+
+
+def _renumbered(about: ET.Element, name: str, channel: int) -> ET.Element:
+    about.set("id", name)
+    for one in about.iter():
+        if one.tag in ("score-instrument", "midi-instrument"):
+            one.set("id", name + "-I1")
+        elif one.tag == "midi-channel":
+            one.text = str(channel)
+    return about
+'''
+
+MARK_L32B = '# Melodraft L32b'
+
+STAFF_PARSING_L32B = [
+    ('import math\n', 'import math\nimport re  # Melodraft L32b\n'),
+    ('from homr.long_rests import count_long_rests, with_thick_bars  # Melodraft L44b\n',
+     'from homr.hidden_staffs import Cast, cast_page, usual  # Melodraft L32b\n'
+     'from homr.long_rests import count_long_rests, long_rest, with_thick_bars  # Melodraft L44b\n'),
+    ("""    read_texts: Callable[[], tuple[list, str]] | None = None,  # Melodraft L35b
+) -> list[list[EncodedSymbol]]:
+""", """    read_texts: Callable[[], tuple[list, str]] | None = None,  # Melodraft L35b
+    cast: Cast | None = None,  # Melodraft L32b: the parts of the pages before
+) -> list[list[EncodedSymbol]]:
+"""),
+    ("""    if len({len(staff.staffs) for staff in staffs}) > 1:
+        # The voices are read across systems, a system with fewer staffs hides some
+        assigned = _assign_parts(staffs)
+        if assigned is None:
+            eprint("The layout changes on the page, reading every staff on its own")
+            staffs = [single for staff in staffs for single in staff.break_apart()]
+            parts = [(0,)] * len(staffs)
+        else:
+            eprint("Staffs are hidden in some systems, parts of the systems:", assigned)
+            parts = assigned
+    # For simplicity we call every staff in a multi staff a voice,
+    # even if it's part of a grand staff.
+    number_of_voices = max(len(staff.staffs) for staff in staffs)
+    layout = next(_layout(row) for row in staffs if len(row.staffs) == number_of_voices)
+""", """    lines: list[tuple[list, str]] = []  # Melodraft L32b: the lines of text of the page, once they are read
+
+    def texts_beside() -> list:
+        if read_texts is not None:
+            try:
+                lines.append(read_texts())
+            except Exception as e:  # noqa: BLE001
+                eprint("The names beside the staffs could not be read:", repr(e))
+        return lines[0][0] if lines else []
+
+    cast = cast or Cast()
+    parts = cast_page(staffs, lambda staff: _leading_signs(read(staff), ("clef",)), texts_beside, cast)
+    inherited_times = cast.times(inherited_times)
+    # For simplicity we call every staff in a multi staff a voice,
+    # even if it's part of a grand staff.
+    layout = [part.grand for part in cast.pages[-1]]
+    number_of_voices = len(layout)
+"""),
+    ("""            boxes, known = read_texts()
+""", """            boxes, known = lines[0] if lines else read_texts()  # Melodraft L32b
+            boxes = [box for box in boxes if not getattr(box, "beside", False)]
+"""),
+    ("""                symbols = _measure_rests_like(shown[0], layout[voice], clefs)
+""", """                symbols = _measure_rests_like(usual(shown), layout[voice], clefs)  # Melodraft L32b
+"""),
+    ("""            for i, position in enumerate(positions):
+                if i > 0:
+                    result.append(EncodedSymbol("chord"))
+                result.append(EncodedSymbol("measureRest", position=position))
+            in_measure = True
+""", """            many = re.fullmatch(r"rest_(\\d+)m", symbol.rhythm)  # Melodraft L32b
+            result.extend(long_rest(int(many[1]) if many else 1, is_grandstaff))
+            in_measure = True
+"""),
+    ("""    positions = ["upper", "lower"] if is_grandstaff else ["upper"]
+    result: list[EncodedSymbol] = list(clefs or [])
+""", """    result: list[EncodedSymbol] = list(clefs or [])
+"""),
+]
+
+PRINTED_TEXTS_L32B = [
+    ("""    if not lines:
+        return []
+    read = reader.recognize_txt(reader.crop_text_regions(image, np.stack([corners for _, corners in lines])))
+    for (one, _), text, sure in zip(lines, read.txts or (), read.scores or (), strict=False):
+        one.text, one.sure = text, float(sure)  # type: ignore[attr-defined]
+    return [one for one, _ in lines if one.text.strip()]
+""", """    return _read(lines, image, reader) + (read_names(image, reader, staffs) if names else [])  # Melodraft L32b
+"""),
+    ("""def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff]) -> list[TextBox]:
+""", """def _is_beside(box: TextBox, staffs: list[Staff]) -> bool:  # Melodraft L32b
+    \"\"\"Whether it is to the left of a staff, at its height: the name of a part.\"\"\"
+    y = float(box.top + box.bottom) / 2
+    for staff in staffs:
+        rows = staff.grid[0].y
+        unit = float(rows[4] - rows[0]) / 4
+        if box.right <= staff.min_x + 2 * unit and rows[0] - unit < y < rows[-1] + unit:
+            return True
+    return False
+
+
+def read_names(image: NDArray, reader: RapidOCR, staffs: list[Staff]) -> list[TextBox]:  # Melodraft L32b
+    \"\"\"The lines of text to the left of the staffs. On the whole page some of them are not found; on a strip of their own,
+    without the music past the beginning of each staff (in a photo they begin one further than the other), they are.\"\"\"
+    staffs = sorted(staffs, key=lambda staff: float(staff.grid[0].y[0]))
+    edges = [float(staff.min_x) for staff in staffs]
+    if not edges or max(edges) < 2 * float(np.median([staff.average_unit_size for staff in staffs])):
+        return []
+    strip = image[:, : int(max(edges))].copy()
+    rows = [float(staff.grid[0].y[0] + staff.grid[0].y[-1]) / 2 for staff in staffs]
+    past = np.arange(strip.shape[1])[None, :] > np.interp(np.arange(len(strip)), rows, edges)[:, None]
+    paper = np.median(strip.reshape(-1, strip.shape[2]), axis=0)
+    strip[past] = paper
+    # (a strip narrower than the least the reader takes would be made larger)
+    room = max(0, title_detection.OCR_PARAMS["Det.limit_side_len"] - strip.shape[1])
+    strip = cv2.copyMakeBorder(strip, 0, 0, 0, room, cv2.BORDER_CONSTANT, value=[float(v) for v in paper])
+    try:
+        found = reader(strip, use_cls=False, use_rec=False).boxes
+    finally:
+        reader.update_params(use_det=True, use_cls=True, use_rec=True)
+    lines = []
+    for corners in [] if found is None else np.asarray(found, dtype=np.float32):
+        one = TextBox("", corners)
+        one.beside = True  # type: ignore[attr-defined]
+        if _is_beside(one, staffs):
+            lines.append((one, corners))
+    return _read(lines, strip, reader)
+
+
+def _read(lines: list, image: NDArray, reader: RapidOCR) -> list[TextBox]:  # Melodraft L32b
+    if not lines:
+        return []
+    read = reader.recognize_txt(reader.crop_text_regions(image, np.stack([corners for _, corners in lines])))
+    for (one, _), text, sure in zip(lines, read.txts or (), read.scores or (), strict=False):
+        one.text, one.sure = text, float(sure)  # type: ignore[attr-defined]
+    return [one for one, _ in lines if one.text.strip()]
+
+
+def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff], names: bool = False) -> list[TextBox]:
+"""),
+    ("""def read_in_background(image: NDArray, staffs: list[Staff]) -> Future:
+""", """def read_in_background(image: NDArray, staffs: list[Staff], names: bool = False) -> Future:
+"""),
+    ("title_detection._reader, staffs)  # noqa: PLR2004", "title_detection._reader, staffs, names)  # noqa: PLR2004"),
+]
+
+SYSTEM_REPAIR_L32B = [
+    ("""def _flatten_staffs(""", """_apart: set[tuple[int, int]] = set()  # Melodraft L32b: the last staff of a system and the first of the next (by id), with no line
+
+
+def _flatten_staffs("""),
+    ("""        group = _flatten_staffs(staffs[start:end])
+""", """        if end > start + 1 and (id(staffs[end - 2].staffs[-1]), id(staffs[end - 1].staffs[0])) in _apart:  # Melodraft L32b
+            return None
+        group = _flatten_staffs(staffs[start:end])
+"""),
+    ("""def repair_systems(debug: Debug, staffs: list[MultiStaff]) -> list[MultiStaff]:
+    \"\"\"Repairs the grouping of staffs into systems, see _ensure_same_number_of_staffs.\"\"\"
+""", """def repair_systems(
+    debug: Debug, staffs: list[MultiStaff], apart: set[tuple[int, int]] | None = None
+) -> list[MultiStaff]:
+    \"\"\"Repairs the grouping of staffs into systems, see _ensure_same_number_of_staffs.\"\"\"
+    _apart.clear()  # Melodraft L32b
+    _apart.update(apart or ())
+"""),
+]
+
+MAIN_L32B = [
+    ("""def group_staffs(predictions: InputPredictions, staffs: list[Staff]) -> list[MultiStaff]:
+""", """def group_staffs(  # Melodraft L32b: doubts
+    predictions: InputPredictions, staffs: list[Staff], doubts: list[float] | None = None
+) -> list[MultiStaff]:
+"""),
+    ("""    # Melodraft L23o6: one pair taken for a system, with doubt, on a page of staffs which all stand alone
+""", """    if doubts is not None:  # Melodraft L32b
+        doubts.extend(
+            float(staffs[i].grid[0].y[-1] + staffs[j].grid[0].y[0]) / 2
+            for (i, j), p in zip(pairs, probabilities, strict=True) if p[staff_relations.SEPARATE] < 0.99  # noqa: PLR2004
+        )
+    # Melodraft L23o6: one pair taken for a system, with doubt, on a page of staffs which all stand alone
+"""),
+    ('from homr.relieur import mark_page, process_concat  # Melodraft L23n\n',
+     'from homr.relieur import mark_page, parse_with_comments, process_concat  # Melodraft L23n\n'),
+    ('from homr.printed_texts import read_in_background  # Melodraft L35b\n',
+     'from homr.hidden_staffs import Cast, close_slurs, names_of, with_every_part  # Melodraft L32b\n'
+     'from homr.printed_texts import read_in_background  # Melodraft L35b\n'),
+    ("""    inherited_times: list[TimeSignature | None] | None = None,
+) -> str:
+    eprint("Processing " + image_path)
+""", """    inherited_times: list[TimeSignature | None] | None = None,
+    cast: Cast | None = None,  # Melodraft L32b
+) -> str:
+    cast = cast or Cast()
+    eprint("Processing " + image_path)
+"""),
+    ("read_in_background(image, [staff for row in multi_staffs for staff in row.staffs])  # Melodraft L35b",
+     "read_in_background(  # Melodraft L35b\n"
+     "            image, [staff for row in multi_staffs for staff in row.staffs],\n"
+     "            names=cast.needs_names([len(row.staffs) for row in multi_staffs]),  # Melodraft L32b\n"
+     "        )"),
+    ("""            read_texts=read_texts if words is not None else None,  # Melodraft L35b
+""", """            read_texts=read_texts if words is not None else None,  # Melodraft L35b
+            cast=cast,  # Melodraft L32b
+"""),
+    ("""        eprint("Found title:", title)
+""", """        eprint("Found title:", title)
+        inherited_times = cast.times(inherited_times)  # Melodraft L32b
+        if len(cast.pages) == 1 and hasattr(title, "names"):
+            title.names = names_of(cast, title.names)
+"""),
+    ("""    multi_staffs = join_piano_hands(  # Melodraft L44
+        repair_systems(debug, group_staffs(single.predictions, staffs)),  # Melodraft L23x: before the title
+""", """    doubts: list[float] = []  # Melodraft L32b
+    systems = group_staffs(single.predictions, staffs, doubts)
+    apart = without_a_line(systems, cv2.cvtColor(single.predictions.original, cv2.COLOR_BGR2GRAY), doubts)
+    multi_staffs = join_piano_hands(  # Melodraft L44
+        repair_systems(debug, systems, apart),  # Melodraft L23x: before the title
+"""),
+    ("""    times = times_before()  # Melodraft L43c
+""", """    times = times_before()  # Melodraft L43c
+    cast = Cast(goes_on=times is not None, several=len(images) > 1)  # Melodraft L32b
+"""),
+    ("process_image(image_file, config, xml_generator_args, times)\n            xml_paths",
+     "process_image(image_file, config, xml_generator_args, times, cast)\n            xml_paths"),
+    ("""            times = last_time_signatures(ET.parse(xml_path).getroot())  # noqa: S314
+""", """            times = last_time_signatures(ET.parse(xml_path).getroot())  # noqa: S314
+            cast.ends_in(times)  # Melodraft L32b
+"""),
+    ("""    output_path = replace_extension(images[0], ".musicxml")
+""", """    with_every_part(xml_paths, cast, told=len(xml_paths) > 1 or cast.goes_on)  # Melodraft L32b
+    output_path = replace_extension(images[0], ".musicxml")
+"""),
+    ("""        eprint(f"Saved the generated musicxml at {output_path}")
+""", """        eprint(f"Saved the generated musicxml at {output_path}")
+    tree = parse_with_comments(output_path)  # Melodraft L32b
+    if close_slurs(tree.getroot()):
+        tree.write(output_path, encoding="UTF-8", xml_declaration=True)
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
-    ('staff_parsing.py', 'def _assign_parts_by_clef(', REPLACEMENTS),
+    ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
     ('main.py', MARK_L23D3, MAIN_L23D3),
     ('autocrop.py', MARK_L23M, AUTOCROP_L23M),
@@ -5910,6 +6680,11 @@ STEPS = [
     ('music_xml/model.py', 'Melodraft L35b', MODEL_L35B),
     ('music_xml/builder.py', MARK_L35B, BUILDER_L35B),
     ('music_xml/writer.py', MARK_L35B, WRITER_L35B),
+    ('hidden_staffs.py', MARK_L32B, HIDDEN_STAFFS),
+    ('printed_texts.py', MARK_L32B, PRINTED_TEXTS_L32B),
+    ('staff_parsing.py', MARK_L32B, STAFF_PARSING_L32B),
+    ('system_repair.py', MARK_L32B, SYSTEM_REPAIR_L32B),
+    ('main.py', MARK_L32B, MAIN_L32B),
 ]
 
 

@@ -8307,3 +8307,50 @@ The network of the digits (12,215 weights, int8): 97.9% of the digits right, 86.
 `homr.zip`: 298,846 to 331,560 bytes. In the app's own converter (Chrome, `homr-app-measure.mjs`, one run each, the first visit with the
 97 MB of models), this version against the one before on the same build: a PDF of two pages 128.8 s and 2372 MB at the peak (116.1 s, 2100 MB); a
 photo 89.1 s and 2200 MB (73.2 s, 1820 MB). The notes are the same, and the texts and the fingerings of the second page come out too.
+
+### L32b: whose each staff is, when some are hidden (2026-12-28)
+
+Our own pages (`escondidas_make.py`, drawn by `textos_draw.mjs` with the empty staves hidden; choir, choir and piano, quartet, trio, duo and piano, song,
+flutes, small orchestra, concerto; `-bare`: nothing printed beside the staves; `-late`: a part that enters after page 1; `-first`: the names only at
+the first system), 14 scores in each set, as PDFs and 6 of them as a photo and a scan too. `esc_dev`: tuned on. `esc_hold`: read whole once, with the
+rule finished. "Right": the note is in its part, its measure, its step and octave.
+
+| set | files | version | measures right | parts right | notes in their part |
+|---|---|---|---|---|---|
+| esc_dev | 26 | before | 7 | 12 | 3421 of 8140 |
+| esc_dev | 26 | final | 26 | 26 | 7908 |
+| esc_hold | 26 | before | 4 | 9 | 1770 of 7746 |
+| esc_hold | 26 | **read once** | 25 | 26 | 7317 |
+| L32's hidden pages (new, hold, third) | 52 | before | 18 | 26 | 3540 of 8512 |
+| L32's hidden pages | 52 | final | 42 | 47 | 7155 |
+
+Of the 429 notes `esc_hold` lacks, 228 are of `song-bare` (homr loses a bar, the same before), 129 are in another part (nothing printed, same clef: also
+the last page of `concerto-first`), and the rest are misread by homr. None of the 52 pages of L32 is worse. Still wrong there: `hold/hidden6`,
+`hold/hidden10`, `third/hidden4`, `third/hidden5_scan`, `third/hidden10`, `new/hidden5_scan`, where the systems or the bars are taken wrong.
+
+The user's concerto (15 pages, by the app's pieces of 10 and 5 pages and its join): 528 measures before, 240 now; 53 of 53 systems begin at their measure
+and have each staff in its part; 5219 note heads in the original, 5223 ours, 5213 the same in part, system and order. By page, original/ours/same: 3 398/398/396;
+4 318/321/317; 5 370/371/370; 6 333/334/332; 7 356/355/354; all the others the same. Lengths were not compared.
+
+The sets that were there already, against L35b's results, from the recorded readings of the network (notes, rests, lengths, clefs, keys, bars; not slurs):
+
+| set | files | same music | what is not the same |
+|---|---|---|---|
+| L42's 423 pages | 423 | 411 | see below |
+| L44's scores and the long PDFs | 137 | 132 | 2 scans keep a staff that was dropped; `cordas`, `cordas2`, `dawn` |
+| L44b's new parts | 87 | 87 | |
+| L42c's three sets | 224 | 224 | |
+| L35b's dev / proof | 36 / 90 | 36 / 90 | |
+
+The replay takes the systems as they were recorded, so the 12 pages and the long PDFs were read whole by both versions. Seven of the 12 are then the same. The
+five others, looked at: `after-sunset p24_angle` (a bass part of 12 lines: 3 parts at once before, one now), `aint-we-got-fun p23` (one part: 92 measures
+with staves played together before, 105 now), `american-festival p67` (the cue staff no longer plays in a row: 42 measures, 36 now), `anything-your-heart p8`
+(57 to 51: its two-staff systems play together), `hold/38_piano1` (29 to 25, with an empty second part). `cordas`: 171 measures (217 before; 171 right),
+notes in their part 85.7 to 99.8%; `cordas2` 95.6 to 99.8%; `dawn`, by staff, 1440 to 1869 of 1911; `graca` the same.
+
+Slurs whose end was not read, measured apart on the saved files: on 434 files of our own, 496 of 549 slurs right before and after; on the 423 pages, 34
+change, 24 slurs of three measures or more become 10, and the number of slurs is the same (3460). In the concerto, one from measure 53 to 75 is gone.
+
+Time and memory, the service's image, 8 threads, nothing kept, twice each, a concerto of 3 pages: 83.2 and 76.6 s before, 78.3 and 76.6 s now; a song of one page 25.3 and 25.7 s,
+25.0 and 24.4 s; peak 2.12 and 2.18 GB, 2.11 and 2.07 GB. In the app's own converter (Chrome, first visit): the concerto 197.9 s and 2621 MB before, 204.9 s and 2634 MB now,
+with 366 of 366 notes in their part. `homr.zip`: 331,560 to 341,991 bytes.

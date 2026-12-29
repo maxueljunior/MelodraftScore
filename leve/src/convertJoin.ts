@@ -2,8 +2,9 @@
 // its pieces, a few pages each, made into one. homr joins the pages of one conversion by their order alone; here the score
 // is put together page by page, so that nothing drifts apart along a book:
 // - what is in force (key, meter, clefs) is written again only when it changes, and the measures count on;
-// - a part is found again on each page by its staves and its clef. One that a page does not have rests there, and one that
-//   appears only later rests before: no music is left out, and no part runs ahead of the others;
+// - a part is found again on each page by its staves, by the name printed beside it (which homr writes in its score-part:
+//   homr_patch.py, L32b) and by its clef. One that a page does not have rests there, and one that appears only later rests
+//   before: no music is left out, and no part runs ahead of the others;
 // - the title, the names and the tempo are the first piece's.
 // The converter's marks (which page, where each note is, how sure) stay, with the pages counted along all the pieces.
 // Plain text in and out, with no page: tests/unit/leveConvertJoin.test.ts.
@@ -49,6 +50,8 @@ interface Bar {
 }
 interface Joined {
   about: string;
+  /** the names seen beside it, to compare */
+  names: Set<string>;
   staves: number;
   force: Force;
   measures: string[];
@@ -147,23 +150,44 @@ function pagesOf(piece: Piece, meters: string[] | null): Page[] {
   return pages;
 }
 
+const NAMES = /<!--\s*beside:([\s\S]*?)-->/;
+/** What homr read beside a part's staves, without what is read one way or the other ("Vln. I", "VIn. 1"). */
+const namesOf = (about: string): string[] =>
+  (NAMES.exec(about)?.[1] ?? '')
+    .split('|')
+    .map((name) => name.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace(/[ij1]/g, 'l').replace(/0/g, 'o'))
+    .filter((name) => name);
+/** Whether two parts are the same one by those names: null when they do not tell, also for a letter read as another. */
+function sameName(own: string[], known: Set<string>): boolean | null {
+  if (!own.length || !known.size) return null;
+  if (own.some((name) => known.has(name))) return true;
+  const near = (a: string, b: string) => {
+    const other = a.length === b.length && a.length > 3 ? [...a].flatMap((letter, i) => (letter === b[i] ? [] : [letter + b[i]])) : [];
+    return other.length === 1 && !/\d/.test(other[0]);
+  };
+  return own.some((name) => [...known].some((one) => near(name, one))) ? null : false;
+}
+
 /** Which part of the score each part of a page is, by its place, or null for a new one: in order when the page has them
- *  all; otherwise the ones with as many staves that keep the order, as many as can be, and of those the ones with the clefs. */
-function matched(page: PagePart[], score: Joined[]): (number | null)[] {
-  if (page.length === score.length && page.every((part, i) => part.staves === score[i].staves)) return page.map((_, i) => i);
+ *  all; otherwise the ones with as many staves that keep the order, as many as can be, and of those the ones with the
+ *  names, and then with the clefs. A part with another name printed beside it is another one. */
+function matched(page: PagePart[], names: string[][], score: Joined[]): (number | null)[] {
+  const same = page.map((_, i) => score.map((own) => sameName(names[i], own.names)));
+  if (page.length === score.length && page.every((part, i) => part.staves === score[i].staves && same[i][i] !== false)) return page.map((_, i) => i);
   const clefs = (force: Force) => [...force.clefs].sort().join();
-  const like = (part: PagePart, own: Joined) => (part.staves !== own.staves ? 0 : clefs(part.start) === clefs(own.force) ? 101 : 100);
+  const like = (i: number, j: number) =>
+    page[i].staves !== score[j].staves || same[i][j] === false ? 0 : 1000 + (same[i][j] ? 10 : 0) + (clefs(page[i].start) === clefs(score[j].force) ? 1 : 0);
   // (best[i][j]: of the page's parts from i on with the score's from j on)
   const best = Array.from({ length: page.length + 1 }, () => new Array<number>(score.length + 1).fill(0));
   for (let i = page.length - 1; i >= 0; i -= 1) {
     for (let j = score.length - 1; j >= 0; j -= 1) {
-      const both = like(page[i], score[j]);
+      const both = like(i, j);
       best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], both && both + best[i + 1][j + 1]);
     }
   }
   const out: (number | null)[] = page.map(() => null);
   for (let i = 0, j = 0; i < page.length && j < score.length; ) {
-    const both = like(page[i], score[j]);
+    const both = like(i, j);
     if (both && best[i][j] === both + best[i + 1][j + 1]) out[i++] = j++;
     else if (best[i][j] === best[i][j + 1]) j += 1;
     else i += 1;
@@ -245,7 +269,8 @@ export function joinPieces(pieces: Piece[]): string | null {
       const places = [...page.parts.keys()].sort((a, b) => a - b);
       const parts = places.map((place) => page.parts.get(place)!);
       if (!parts.length) continue;
-      const own = matched(parts, score);
+      const named = places.map((place) => namesOf(page.about[place]));
+      const own = matched(parts, named, score);
       // The new ones, each after the one above it on the page
       const next: Joined[] = [];
       const now: Joined[] = [];
@@ -255,11 +280,12 @@ export function joinPieces(pieces: Piece[]): string | null {
         if (j !== null) {
           for (; from <= j; from += 1) next.push(score[from]);
           now.push(score[j]);
+          named[i].forEach((name) => score[j].names.add(name));
           return;
         }
         names += 1;
-        const about = page.about[places[i]].replace(/(\bid=")[^"-]*/g, `$1P${names}`).replace(/<midi-channel>\d+/, `<midi-channel>${((names - 1) % 16) + 1}`);
-        const added: Joined = { about, staves: part.staves, force: { ...copy(part.start), time: '' }, measures: [] };
+        const about = page.about[places[i]].replace(NAMES, '').replace(/(\bid=")[^"-]*/g, `$1P${names}`).replace(/<midi-channel>\d+/, `<midi-channel>${((names - 1) % 16) + 1}`);
+        const added: Joined = { about, names: new Set(named[i]), staves: part.staves, force: { ...copy(part.start), time: '' }, measures: [] };
         for (const bar of bars) added.measures.push(silent(added, bar));
         next.push(added);
         now.push(added);

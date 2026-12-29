@@ -137,6 +137,21 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     for (const part of parts) expect(part.measures.slice(1).join('')).not.toContain('<clef');
   });
 
+  it('finds each part again by the name printed beside it, before its clef (L32b)', () => {
+    const all = key(0) + time('4/4') + G;
+    const named = (names: string[]) =>
+      names.reduce((xml, name, i) => xml.replace(`<score-part id="P${i + 1}">`, `$&<!-- beside: ${name} -->`), homr(names.map(() => ({ pages: [[full]], attributes: all }))));
+    const sounds = (...pieces: string[][]) => partsOf(joinPieces(pieces.map((names) => piece(named(names))))!).map((p) => p.measures.map((m) => (has(m, 'pitch') ? 'x' : '-')).join(''));
+    // (one alone, two of three, and as many as the score has, but one of them new)
+    expect(sounds(['Vln. 1', 'Vln. 2', 'Vln. 3'], ['Vln. 3'], ['Vln. 1', 'Vln. 3'], ['Vln. 2'])).toEqual(['x-x-', 'x--x', 'xxx-']);
+    expect(sounds(['Vln. I', 'Vln. II'], ['VIn. l', 'VIn. ll'], ['Fl.', 'Vln. II'])).toEqual(['--x', 'xx-', 'xxx']);
+    // A letter read as another, a part without its name, and one with two of them
+    expect(sounds(['Oboe', 'Viola'], ['Obce', 'Viola'])).toEqual(['xx', 'xx']);
+    expect(sounds(['Oboe', 'Viola'], ['', 'Viola'], ['Viola'])).toEqual(['xx-', 'xxx']);
+    expect(sounds(['Oboe', 'Viola | Vla.'], ['Vla.'])).toEqual(['x-', 'xx']);
+    expect(joinPieces([piece(named(['Oboe'])), piece(named(['Oboe']))])).not.toContain('beside');
+  });
+
   it('counts the pages of a piece without music', () => {
     const xml = homr([{ pages: [[full]], attributes: key(0) + time('4/4') + G }]);
     expect(pagesIn(partsOf(joinPieces([piece(null, 2), piece(xml), piece(null, 3), piece(xml)])!)[0].measures)).toBe('1:2 2:6');

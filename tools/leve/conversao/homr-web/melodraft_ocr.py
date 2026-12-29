@@ -160,9 +160,9 @@ def read_titles(models: str) -> None:
         read = True
         return _with_reader(models, 'The title', lambda: td._detect_title_and_names(debug, top_staff, systems), '')
 
-    def read_in_background(image: np.ndarray, staffs: list) -> Future:
+    def read_in_background(image: np.ndarray, staffs: list, names: bool = False) -> Future:
         color = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if image.ndim == 2 else image
-        return _with_reader(models, 'The texts of the staffs', lambda: pt.read_page(color, td._reader, staffs), [])
+        return _with_reader(models, 'The texts of the staffs', lambda: pt.read_page(color, td._reader, staffs, names), [])
 
     hm.detect_title = detect_title
     hm.read_in_background = read_in_background
