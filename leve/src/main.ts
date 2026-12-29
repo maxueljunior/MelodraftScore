@@ -374,6 +374,8 @@ interface OpenScore {
   tempo?: import('./tempoBar').TempoAsk;
   /** Item L50c: it was converted: asked about a mark that is on almost all its notes (sameMarkBar.ts). */
   sameMark?: import('./sameMarkBar').SameMarkAsk;
+  /** Item L49: it was converted: "Number every measure" under it (numberBar.ts). */
+  numbers?: import('./numberBar').NumberAsk;
   /** Item L42b: it came from a photo or a PDF, and its measures that don't add up are to be checked (measureBar.ts). */
   odd?: import('./measureBar').MeasureReview;
 }
@@ -594,6 +596,7 @@ async function openFile(
   tempo?: import('./tempoBar').TempoAsk,
   odd?: import('./measureBar').MeasureReview,
   sameMark?: import('./sameMarkBar').SameMarkAsk,
+  numbers?: import('./numberBar').NumberAsk,
 ): Promise<void> {
   let suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -748,6 +751,7 @@ async function openFile(
       odd,
       tempo,
       sameMark,
+      numbers,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -3272,7 +3276,10 @@ document.addEventListener('drop', (event) => {
  *  rules to know a dropped file is one. */
 const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac)$/i;
 const convertHost: import('./convertFile').ConvertHost = {
-  open: async (file, from) => {
+  open: async (given, from, numbered) => {
+    // Item L49: its measures counted on, a pickup out of the count (what was heard has it so already, from the MIDI's importer)
+    const { countMeasures } = await import('./numberMeasures');
+    const file = /\.musicxml$/i.test(given.name) ? new File([countMeasures(await given.text())], given.name, { type: given.type }) : given;
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
     // Item L23n: what it was converted from, next to it (without it when the pane does not come)
     // (item L23x: its places from the file as it came, whose breaks are the original's systems; openFile may take them out)
@@ -3285,7 +3292,10 @@ const convertHost: import('./convertFile').ConvertHost = {
     const odd = from && (await loadMeasures(file).catch(() => undefined));
     // Item L50c: and whether one mark is on almost all its notes
     const sameMark = await loadSameMark(file).catch(() => undefined);
-    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd, sameMark);
+    // Item L49: and the option to number all its measures
+    const numbers = await loadNumbers().catch(() => undefined);
+    await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd, sameMark, numbers);
+    if (numbered() && numbers && current?.numbers === numbers) await numberBar?.set(true);
     return scores.some((s) => s.id === id);
   },
   tell,
@@ -3518,7 +3528,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el, sameMarkBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el, sameMarkBar?.el, numberBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   document.documentElement.style.setProperty('--dock', `${height}px`);
@@ -3782,12 +3792,24 @@ async function loadSameMark(file: File): Promise<import('./sameMarkBar').SameMar
   }
   return module.makeSameMark(await file.text());
 }
-/** The mark on almost all the notes, the tempo to choose, the measures and the notes to check of the score shown, when it
+// Item L49: "Number every measure" of a converted score (numberBar.ts), in a row of its own over those bands.
+let numberBar: import('./numberBar').NumberBar | null = null;
+async function loadNumbers(): Promise<import('./numberBar').NumberAsk> {
+  const { NumberBar } = await import('./numberBar');
+  if (!numberBar) {
+    numberBar = new NumberBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
+    app.append(numberBar.el);
+    dockWatch.observe(numberBar.el);
+  }
+  return { closed: false };
+}
+/** The option to number the measures, the mark on almost all the notes, the tempo to choose, the measures and the notes to check of the score shown, when it
  *  has any and they are not closed; its parts have none. */
 function showReview(): void {
   const whole = current && current.parts.view < 0 ? current : undefined;
   const review = whole?.review;
   const odd = whole?.odd;
+  numberBar?.show(whole?.numbers && !whole.numbers.closed ? whole.numbers : null);
   sameMarkBar?.show(whole?.sameMark ?? null);
   measureBar?.show(odd?.open ? odd : null);
   tempoBar?.show(current?.tempo && !current.tempo.closed && current.parts.view < 0 ? current.tempo : null);

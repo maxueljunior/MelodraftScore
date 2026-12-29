@@ -8551,3 +8551,14 @@ the same note (measure 248). With "Moderato" put over a selected "Allegro", or w
 
 **Cost:** the band is 3.4 KB with Brotli, downloaded with a converted score; the main script goes from 66,880 to 66,975 bytes. The count with 5216 chords: 89 ms at opening, 54 to 139 ms after an edit, 913 ms when all have the mark. A first version counted them all at
 opening, twice, 1.7 and 2.1 s (with another conversion running): the number of chords now comes from the file, and the count ends once too many have no mark.
+
+### L49: every measure numbered (2026-12-29)
+
+**The count,** read from the pages the engine draws with the option on: the concerto with a pickup and hidden staves has 1 to 239 (240 measures), the concerto grosso 1 to 472 (473), with none missing. The boxes of the numbers were compared with those of the other
+texts and glyphs of their pages (also two pages of exercises, with fingerings and voltas): none overlaps.
+
+**The pickup:** in the 708 stored readings with a truth whose first measure can be compared, 17 begin with a short one, 16 of them rightly; no pickup is missed. Of the 4999 readings kept (many are runs of the same page), 515 have their first measure out of the count.
+
+**The search:** `mede.mjs` gives the same figures before and after in its six sets; 19 new questions in the seven languages find the function first, 17 of them surely.
+
+**Cost:** 2.4 KB with Brotli, downloaded with a conversion; the main script goes from 66,975 to 67,188 bytes. A press takes 0.3 to 0.5 s in the concerto and 0.8 to 1.0 s in the concerto grosso (33 pages), until the engine has the new style.

@@ -9,7 +9,7 @@ import { createServer, get, type Server } from 'node:https';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8, unzipSync, unzlibSync } from 'fflate';
 import { chromium, expect, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
@@ -17,6 +17,7 @@ import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
 import { createService } from '../../tools/leve/conversao/servico/server.mjs';
 import { INSTRUMENTS } from '../../tools/leve/conversao/servico/instruments.mjs';
 import { CONVERT_TEXTS, INSTRUMENT_NAMES } from '../../leve/src/convertTexts';
+import { NUMBER_TEXTS } from '../../leve/src/numberTexts';
 import { headerComplaint, test } from './leveCsp';
 import { localCert } from './localCert';
 import { manyPages, numbersIn } from '../manyPages.mjs';
@@ -1197,6 +1198,168 @@ test.describe('light version, Convert file with the service', () => {
     await phone.done();
   });
 
+  /** The texts of an exported PDF, in the order they are drawn: each font's glyphs by its ToUnicode. */
+  const textsOf = (bytes: Buffer): string[] => {
+    const all = bytes.toString('latin1');
+    const object = (id: string): string => new RegExp(`(?:^|\\n)${id} 0 obj([\\s\\S]*?)endobj`).exec(all)![1];
+    const stream = (id: string): string => Buffer.from(unzlibSync(Buffer.from(/stream\r?\n([\s\S]*?)\r?\nendstream/.exec(object(id))![1], 'latin1'))).toString('latin1');
+    const fonts = new Map<string, Map<string, string>>();
+    for (const [, name, id] of all.matchAll(/\/(F\d+) (\d+) 0 R/g)) {
+      const unicode = /\/ToUnicode (\d+) 0 R/.exec(object(id));
+      if (unicode) fonts.set(name, new Map([...stream(unicode[1]).matchAll(/<(\w{4})><(\w{4})>/g)].map(([, glyph, char]) => [glyph, String.fromCharCode(parseInt(char, 16))])));
+    }
+    const texts: string[] = [];
+    for (const [, id] of all.matchAll(/\/Contents (\d+) 0 R/g)) {
+      let font: Map<string, string> | undefined;
+      for (const [, name, run] of stream(id).matchAll(/\/(\w+) [\d.]+ Tf|(\[[^\]]*\] TJ|<\w+> Tj)/g)) {
+        if (name) font = fonts.get(name);
+        else texts.push([...run.matchAll(/<(\w+)>/g)].flatMap(([, hex]) => hex.match(/\w{4}/g)!).map((glyph) => font?.get(glyph) ?? '').join(''));
+      }
+    }
+    return texts;
+  };
+  /** The measure numbers drawn (the scores here have no other number in italics), and the score as it would be saved */
+  const numbered = async (page: Page) => {
+    const { main, mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ main: string[]; mscz: string }> }).leveDump());
+    type Drawn = { texts?: { text: string }[]; state: number };
+    const drawn = main.flatMap((json) => {
+      const { item, states } = JSON.parse(json) as { item: { children: { datas: Drawn[] }[] }; states: Record<number, { font: { italic: boolean } }> };
+      return item.children.flatMap(({ datas }) => datas.filter(({ state, texts }) => texts && states[state].font.italic).flatMap(({ texts }) => texts!.map(({ text }) => text)));
+    });
+    return { numbers: drawn.filter((text) => /^\d+$/.test(text)).map(Number).sort((a, b) => a - b), mscz: Buffer.from(mscz, 'base64') };
+  };
+  const NUMBER = NUMBER_TEXTS.pt.number;
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+  test('every measure numbered with one touch, while it is converted and with the score open: a pickup out of the count, one step to undo, and in what is saved and exported (item L49)', async () => {
+    test.setTimeout(150_000);
+    serve();
+    const on = await open();
+    const { page, dialog } = on;
+    const box = page.locator('#number-all').getByRole('checkbox', { name: NUMBER });
+    const downloaded = async (click: () => Promise<void>) => {
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), click()]);
+      return readFileSync(await file.path());
+    };
+    const exported = async (format: string) => {
+      await page.evaluate(() => void delete (window as unknown as Record<string, unknown>).showSaveFilePicker);
+      await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+      const go = page.getByRole('dialog', { name: 'Exportar' });
+      await go.getByLabel('Formato:').selectOption(format);
+      if (format === 'musicxml') await go.getByLabel('Tipo de arquivo:').selectOption(format);
+      return downloaded(() => go.getByRole('button', { name: 'Exportar…' }).click());
+    };
+
+    // Asked for while it is converted, with a pickup: number 1 is the first whole measure. The score opens so
+    await choose(on, png('dotted=0 pickup sleep=3000'));
+    await convert(on);
+    await expect(dialog).toHaveAttribute('data-page', 'progress');
+    const early = dialog.getByRole('checkbox', { name: NUMBER });
+    await expect(early).not.toBeChecked();
+    await early.check();
+    // (kept with the window closed)
+    await dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+    await expect(page.locator('.cvp-slip')).toContainText(T.readyShort, { timeout: 20_000 });
+    await command(page);
+    await dialog.getByRole('button', { name: T.openScore }).click();
+    await expect(page.locator('#number-all')).toBeVisible({ timeout: 60_000 });
+    await expect(box).toBeChecked();
+    await expect.poll(async () => (await numbered(page)).numbers).toEqual(range(1, 10));
+
+    // One step to undo, and the box says what the score has
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(box).not.toBeChecked();
+    await expect(page.getByRole('button', { name: /^Desfazer/ }).first()).toBeDisabled();
+    expect((await numbered(page)).numbers.length).toBeLessThan(4);
+    await page.keyboard.press('Control+Shift+z');
+    await expect(box).toBeChecked();
+
+    // Exported, with the pickup as MusicXML says it
+    const pdfTexts = textsOf(await exported('pdf'));
+    for (const n of range(1, 10)) expect(pdfTexts).toContain(String(n));
+    const xml = (await exported('musicxml')).toString('utf8');
+    expect([...xml.matchAll(/<measure number="(\w+)"( implicit="yes")?/g)].map(([, n, out]) => n + (out ? '*' : ''))).toEqual(['0*', ...range(1, 10).map(String)]);
+    // Saved and opened again: numbered, as any score; the option is of what was just converted
+    const { mscz } = await numbered(page);
+    await page.locator('#file').setInputFiles({ name: 'salva.mscz', mimeType: 'application/octet-stream', buffer: mscz });
+    await expect(page).toHaveTitle(/salva/);
+    await expect(page.locator('#number-all')).toBeHidden();
+    await expect.poll(async () => (await numbered(page)).numbers).toEqual(range(1, 10));
+    await on.done();
+
+    // Without a pickup; pressed with the score open, by the keyboard, on and off, and changed in Format > Style too
+    const bare = await open();
+    const open2 = bare.page.locator('#number-all').getByRole('checkbox', { name: NUMBER });
+    await choose(bare, png('dotted=0'));
+    await convert(bare);
+    await expect(open2).toBeVisible({ timeout: 60_000 });
+    await expect(open2).not.toBeChecked();
+    const first = (await numbered(bare.page)).numbers;
+    await open2.focus();
+    await bare.page.keyboard.press('Space');
+    await expect(open2).toBeChecked();
+    await expect.poll(async () => (await numbered(bare.page)).numbers).toEqual(range(1, 10));
+    await bare.page.keyboard.press('Space');
+    await expect(open2).not.toBeChecked();
+    await expect.poll(async () => (await numbered(bare.page)).numbers).toEqual(first);
+    // (pressed twice at once, the last one holds)
+    await open2.evaluate((input: HTMLInputElement) => (input.click(), input.click(), input.click()));
+    await expect.poll(async () => (await numbered(bare.page)).numbers).toEqual(range(1, 10));
+    await expect(open2).toBeChecked();
+    await bare.page.evaluate(() => (window as unknown as { leveAsk(source: string): Promise<unknown> }).leveAsk("curScore.startCmd('x'); curScore.style.setValue('measureNumberInterval', 2); curScore.endCmd();"));
+    await expect(open2).not.toBeChecked();
+    await bare.page.locator('#number-all').getByRole('button', { name: 'Fechar' }).click();
+    await expect(bare.page.locator('#number-all')).toBeHidden();
+    await expect(bare.page.locator('#score')).toBeFocused();
+    await bare.done();
+  });
+
+  test('every measure of an audio numbered, and on a phone the option beside each of the bands there may be (item L49)', async () => {
+    test.setTimeout(150_000);
+    serve();
+    const heard = await open();
+    await choose(heard, wav('music sleep=2500'));
+    await heard.dialog.getByRole('radio', { name: T.sourcePiano }).check();
+    await convert(heard);
+    await heard.dialog.getByRole('checkbox', { name: NUMBER }).check();
+    const box = heard.page.locator('#number-all').getByRole('checkbox', { name: NUMBER });
+    await expect(heard.page.locator('#number-all')).toBeVisible({ timeout: 60_000 });
+    await expect(box).toBeChecked();
+    const measures = await heard.page.evaluate(() => (window as unknown as { leveAsk(source: string): Promise<number> }).leveAsk('out.value = curScore.nmeasures;'));
+    expect((await numbered(heard.page)).numbers).toEqual(range(1, measures));
+    await box.uncheck();
+    await expect.poll(async () => (await numbered(heard.page)).numbers).toEqual([]);
+    await heard.done();
+
+    // On a phone: the row and the band under it are both whole, one over the other, and neither is over the score
+    const phone = await open(true);
+    const { page } = phone;
+    await choose(phone, png('dotted=40 notempo'));
+    await convert(phone);
+    const row = page.locator('#number-all');
+    for (const band of ['#same-mark', '#tempo-ask']) {
+      await expect(page.locator(band)).toBeVisible({ timeout: 60_000 });
+      for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        const at = `${band} ${width}x${height}`;
+        const [score, over, under] = await Promise.all(['#score', '#number-all', band].map(async (one) => (await page.locator(one).boundingBox())!));
+        expect(score.y + score.height, at).toBeLessThanOrEqual(over.y + 1);
+        expect(over.y + over.height, at).toBeLessThanOrEqual(under.y + 1);
+        expect(score.height, at).toBeGreaterThan(60);
+        expect(over.height, at).toBeGreaterThanOrEqual(44);
+        expect(over.x + over.width, at).toBeLessThanOrEqual(width);
+        expect((await row.locator('label').boundingBox())!.height, at).toBeGreaterThanOrEqual(44);
+        expect(await row.locator('label span').evaluate((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 1), at).toBe(true);
+      }
+      if (band === '#same-mark') await page.locator(band).getByRole('button', { name: 'Está certo' }).tap();
+    }
+    await row.locator('label').tap();
+    await expect(row.getByRole('checkbox')).toBeChecked();
+    await expect.poll(async () => (await numbered(page)).numbers).toEqual(range(1, 10));
+    await phone.done();
+  });
+
   test('the measures that don’t add up: gone to in the score and in the photo, doubled in one step, said right, and one band at a time (item L42b)', async () => {
     test.setTimeout(150_000);
     serve();
@@ -1547,7 +1710,6 @@ test.describe('light version, Convert file with the service', () => {
     const pdfs = readdirSync(join(work, 'jobs'), { recursive: true }).map(String).filter((f) => f.endsWith('.pdf'));
     return pdfs.length ? numbersIn(readFileSync(join(work, 'jobs', pdfs[0]))) : [];
   };
-  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
   test('a PDF of 14 pages on a phone: the pages chosen by their pictures or written, a score of those, and then the others (item L43)', async () => {
     test.skip(!PDFIUM, 'homr/ is not in dist-leve');
@@ -1625,6 +1787,27 @@ test.describe('light version, Convert file with the service', () => {
     await expect(dialog).toHaveAttribute('data-page', 'select');
     await expect(dialog.getByRole('button', { name: T.pagesGo })).toHaveCount(0);
     await expect(question).toBeHidden();
+    await on.done();
+  });
+
+  test('every page of a long PDF, in two pieces, is one count: the measures numbered from 1 to the last (item L49)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page, dialog } = on;
+    await choose(on, book(13, 'music_sleep=2500'));
+    await convert(on);
+    const box = dialog.getByRole('checkbox', { name: NUMBER });
+    await expect.poll(atService, { timeout: 15_000 }).toEqual(range(1, 10));
+    await box.check();
+    // (the next piece has its own view, and what was chosen, with the keyboard where it was)
+    await expect.poll(atService, { timeout: 30_000 }).toEqual(range(11, 13));
+    await expect(box).toBeChecked();
+    await expect(box).toBeFocused();
+    await expect(page.locator('#number-all')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#number-all').getByRole('checkbox')).toBeChecked();
+    expect((await numbered(page)).numbers).toEqual(range(1, 13));
     await on.done();
   });
 

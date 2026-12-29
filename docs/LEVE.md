@@ -71,8 +71,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L49. Numerar todos os compassos, com um toque [Opus]**: no Converter, uma opção enquanto converte e quando a partitura abre, de 1 até o último (pedido do usuário; registro, L49).
-- [ ] **L40g. A 1ª das duas publicações [Opus]**: antes, juntar o `origin/main` (de outra sessão: o Desenhar, Beta, e a busca que o acha; lá ele também se chama L49: dar outro número). o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L51 (com o L32b, o L35b, o L42c e o L50c), e a busca (L48d: conferir no site e contar no L46). Como no L40f.
+- [ ] **L40g. A 1ª das duas publicações [Opus]**: antes, juntar o `origin/main` (de outra sessão: o Desenhar, Beta, e a busca que o acha; lá ele também se chama L49: dar outro número). o L23k7 (imagem nova e `PIANO_BARS=1`), do L44 ao L51 (com L32b, L35b, L42c, L49 e L50c), e a busca (L48d: conferir no site e contar no L46). Como no L40f.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, xhigh]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
@@ -85,6 +84,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L44c. As pautas de um sistema que ainda não batem [Opus, high]**: uma barra que o homr perdeu ou inventou; 8 de 554 sistemas (registro, L44).
 - [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus, high]**: 3 de 87 arquivos (registro, L44b).
 - [ ] **L42d. Os números de exercício que ainda escapam [Opus, high]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
+- [ ] **L49b. A conta quando o compasso é partido [Opus]**: o que uma barra de repetição corta em dois, e a anacruse no meio da peça, contam cada um (registro, L49).
 - [ ] **L35c. O resto dos textos e da digitação [Opus, high]**: p, i, m, a, cordas em círculo e pestana; dedos que faltam na foto; textos fora do vocabulário; D.C., Fine e Coda que toquem (registro, L35b).
 - [ ] **L50b. O que sobrou do concerto [Opus, high]**: 3 ligaduras; no baixo de duas vozes, 5 de valor e um uníssono; o subtítulo ao lado do andamento (registro, L50).
 - [ ] **L51b. O que sobrou do concerto grosso [Opus, high]**: a clave errada no meio da linha (8 trechos), a linha de 8ª, a armadura falsa, os garfos e os números de ensaio (registro, L51).

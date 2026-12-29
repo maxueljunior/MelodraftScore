@@ -273,6 +273,7 @@ input {
     'tool tool tool' auto
     'note note note' auto
     'rail panel desk' minmax(0, 1fr)
+    'rail panel numb' auto
     'rail panel find' auto
     'rail panel time' auto
     'rail panel drum' auto
@@ -289,7 +290,7 @@ input {
     'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr);
 }
 .app.no-note {
-  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto auto;
+  grid-template-rows: auto auto 0 minmax(0, 1fr) auto auto auto auto auto auto;
 }
 .app.no-note .note,
 .app.no-tp .tp,
@@ -2834,6 +2835,7 @@ body.mnemonics .menubar u {
       'head' auto
       'tool' auto
       'desk' minmax(0, 1fr)
+      'numb' auto
       'find' auto
       'time' auto
       'drum' auto
@@ -2980,6 +2982,7 @@ body.mnemonics .menubar u {
       'head head head' auto
       'tool tool tool' auto
       'rail panel desk' minmax(0, 1fr)
+      'rail panel numb' auto
       'rail panel find' auto
       'rail panel time' auto
       'rail panel drum' auto

@@ -182,7 +182,7 @@ d-kit@Choisit la ligne, la tête et la touche de chaque élément de la percussi
 d-cordas@Change l'accord des cordes de la guitare ou de la basse.@accord des cordes;accordage;accordage de la guitare;accord ouvert;open tuning;modifier les cordes
 s-pautas-vazias@Masque les portées des instruments qui ne jouent pas dans ce système. Apparaît sans rien de sélectionné.@masquer les portées vides;cacher les portées vides;portées sans notes;cacher l'instrument qui ne joue pas
 s-espera@Réunit plusieurs mesures de silence en une seule, avec le nombre au-dessus.@pauses multimesures;mesures à compter;silences de plusieurs mesures;réunir les silences;mesures de silence
-s-numeros@Montre le numéro des mesures et choisit où il apparaît.@numéros de mesure;numéro de mesure;numéroter les mesures;numérotation des mesures
+s-numeros@Montre le numéro des mesures, sur toutes ou seulement au début des lignes, et choisit où il apparaît. Dans une partition convertie, « Numéroter toutes les mesures » est en dessous.@numéros de mesure;numéro de mesure;numéroter les mesures;numérotation des mesures;numéroter toutes les mesures;numéro sur toutes les mesures;un numéro sur chaque mesure;compter les mesures
 s-cabecalho@Écrit en haut et en bas de toutes les pages : numéro de page, titre, droits.@en-tête;pied de page;numéro de page;texte sur toutes les pages;droits d'auteur en bas
 s-swing@Fait sonner les croches avec du swing.@swing;croches swing;swing jazz;jazz;ternaire
 s-fonte@Change le dessin des notes et des lettres de la partition.@police musicale;police de la partition;police de caractères;typographie;dessin des notes;changer la police
