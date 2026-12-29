@@ -1,21 +1,25 @@
-import sys; from net import *
+import gc, sys; from net import *
 ap=dict(a.split('=') for a in sys.argv[1:]); out=ap['out']; minutes=float(ap.get('min',10)); seed=int(ap.get('seed',0)); D=int(ap.get('d',128)); 
 torch.set_num_threads(int(ap.get('threads',1))); random.seed(seed); np.random.seed(seed); torch.manual_seed(seed); R=random.Random(seed)
 heldw=[int(v) for v in ap.get('who','').split(',') if v]; heldp=[int(v) for v in ap.get('page','').split(',') if v]
-raw=[m for m in json.load(open(W+'mus/odd.json')) if m['who'] not in heldw and m['page'] not in heldp and m['strokes']]
+def slim(m):
+    # small arrays in place of lists of lists: four of these train at once
+    for q in m['strokes']: q['pts']=np.array(q['pts'],np.float32)
+    return m
+raw=[slim(m) for m in json.load(open(W+'mus/odd.json')) if m['who'] not in heldw and m['page'] not in heldp and m['strokes']]; gc.collect()
 pens={k:[[np.array(s,np.float32) for s in d] for d in v] for k,v in json.load(open(W+'dump/'+ap.get('pens','teach')+'.json.pens')).items()}
 more={k:[[[np.array(s,np.float32) for s in dr] for dr in v] for v in q.values()] for k,q in json.load(open(W+'teach/'+ap.get('pens','teach')+'.pens.json')).items()}
 print(len(raw),'measures',flush=True)
 for m in raw: m['high']={i:y for t in m['truth'] if t['type']=='note' for i,y in zip(t['ids'],t['heads'])}; m['kind']='mus'
 for k in ('people','hands','homus'):
     q=json.load(open(W+'teach/'+k+(ap.get('set','') if k=='homus' else '')+'.json'))
-    for m in q: m['kind']=k; m['high']={}
-    raw+=q
+    for m in q: slim(m); m['kind']=k; m['high']={}
+    raw+=q; del q; gc.collect()
 # Each measure as symbols, cut where nothing goes across
 chunks=[]
 for m in raw:
     sym={}
-    for s in m['strokes']: sym.setdefault(s['id'],dict(of=s['of'],box=s['box'],st=[]))['st'].append(np.array(s['pts'],np.float32))
+    for s in m['strokes']: sym.setdefault(s['id'],dict(of=s['of'],box=s['box'],st=[]))['st'].append(s['pts'])
     ids=list(sym); root={i:i for i in ids}
     def top(i):
         while root[i]!=i: i=root[i]
@@ -30,6 +34,7 @@ for m in raw:
         if parts and a<parts[-1][1]: parts[-1][1]=max(b,parts[-1][1]); parts[-1][2]+=g
         else: parts.append([a,b,list(g)])
     chunks.append(dict(who=m['who'],kind=m['kind'],high=m['high'],sym=sym,links=m['links'],parts=parts))
+del raw; gc.collect()
 bywho={}; kinds={}
 for i,c in enumerate(chunks): bywho.setdefault(c['who'],[]).append(i); kinds.setdefault(c['kind'],[]).append(i)
 FRESH={'noteheadFull','noteheadHalf','noteheadWhole','restWhole','restHalf'}

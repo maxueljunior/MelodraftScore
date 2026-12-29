@@ -1,6 +1,6 @@
 // Today's reader and the AI on the same strokes: when they agree it is written; when they do not, only what is likely right
 import { snap } from '../../../leve/src/ink/inkRead';
-export interface Opts { how: string; truth: any[]; arcs: any[]; w?: any; t: number; ta: number; rows?: any[] }
+export interface Opts { how: string; truth: any[]; arcs: any[]; w?: any; t: number; ta: number; rows?: any[]; open?: Set<number> }
 const say = (t: string, base: number, dots: number, heads: [number, string][]): string => `${t}${base}.${dots}${heads.sort((a, b) => a[0] - b[0]).map((h) => h.join('')).join()}`;
 export const sayA = (e: any): string => say(e.type, e.base, e.dots, e.type === 'note' ? e.heads.map((y: number, k: number) => [y, e.acc[k] ?? '']) : []);
 export const sayR = (i: any): string => say(i.type, i.base, i.dots, i.type === 'note' ? i.heads.map((h: any) => [snap(h.y), h.sign ?? '']) : []);
@@ -39,14 +39,15 @@ export function mix(was: any, a: any, o: Opts): any {
   const items: any[] = [];
   const at = new Map<number, number>();
   if (o.rows) {
+    const judged = (i: any): boolean => !o.open?.size || !i.strokes.some((q: number) => o.open!.has(q));
     const pairs = o.truth.flatMap((t, k) => a.items.map((i: any) => ({ k, i, d: Math.abs(i.x - t.x) }))).filter((p) => p.d < 0.95).sort((p, q) => p.d - q.d);
     const got = new Map<any, number>(); const taken = new Set<number>();
     for (const p of pairs) if (!got.has(p.i) && !taken.has(p.k)) { got.set(p.i, p.k); taken.add(p.k); }
     const near = o.truth.flatMap((t, k) => was.items.filter(isItem).map((i: any) => ({ k, i, d: Math.abs(i.x - t.x) }))).filter((p) => p.d < 0.95).sort((p, q) => p.d - q.d);
     const gotW = new Map<any, number>(); const takenW = new Set<number>();
     for (const p of near) if (!gotW.has(p.i) && !takenW.has(p.k)) { gotW.set(p.i, p.k); takenW.add(p.k); }
-    for (const i of was.items.filter(isItem)) { if (a.items.some((e: any) => sayA(e) === sayR(i) && e.strokes.some((q: number) => i.strokes.includes(q)))) continue; const t = gotW.has(i) ? o.truth[gotW.get(i)!] : null; const f = (s: string): string => (t?.free ? free(s) : s); o.rows.push({ k: 'was', f: toldWas(i, was, a), y: t && f(sayT(t)) === f(sayR(i)) ? 1 : 0 }); }
-    for (const e of a.items) { const t = got.has(e) ? o.truth[got.get(e)!] : null; const f = (s: string): string => (t?.free ? free(s) : s); o.rows.push({ k: 'item', f: told(e, was), y: t && f(sayT(t)) === f(sayA(e)) ? 1 : 0 }); }
+    for (const i of was.items.filter(isItem).filter(judged)) { if (a.items.some((e: any) => sayA(e) === sayR(i) && e.strokes.some((q: number) => i.strokes.includes(q)))) continue; const t = gotW.has(i) ? o.truth[gotW.get(i)!] : null; const f = (s: string): string => (t?.free ? free(s) : s); o.rows.push({ k: 'was', f: toldWas(i, was, a), y: t && f(sayT(t)) === f(sayR(i)) ? 1 : 0 }); }
+    for (const e of a.items.filter(judged)) { const t = got.has(e) ? o.truth[got.get(e)!] : null; const f = (s: string): string => (t?.free ? free(s) : s); o.rows.push({ k: 'item', f: told(e, was), y: t && f(sayT(t)) === f(sayA(e)) ? 1 : 0 }); }
     for (const e of a.arcs) if (e.from >= 0) o.rows.push({ k: 'arc', f: toldArc(e, a, was), y: o.arcs.some((q) => got.get(a.items[e.from]) === q.from && got.get(a.items[e.to]) === q.to) ? 1 : 0 });
   }
   // Where today's reader is the likelier one

@@ -64,7 +64,7 @@ export function penned(m: Measure): Measure['strokes'] {
     // As big as the one on the page, in the shape that hand gave it
     const [c0, d0, c1, d1] = s.box;
     const k = Math.hypot(c1 - c0, d1 - d0) / Math.max(1, Math.hypot(a1 - a0, b1 - b0));
-    for (const q of by) out.push({ of: s.of, id: s.id, box: s.box, pts: q.map(([x, y]) => [(c0 + c1) / 2 + (x - (a0 + a1) / 2) * k, (d0 + d1) / 2 + (y - (b0 + b1) / 2) * k]) });
+    for (const q of by) out.push({ ...((s as any).skip ? { skip: true } : {}), of: s.of, id: s.id, box: s.box, pts: q.map(([x, y]) => [(c0 + c1) / 2 + (x - (a0 + a1) / 2) * k, (d0 + d1) / 2 + (y - (b0 + b1) / 2) * k]) });
   }
   return out;
 }
@@ -112,12 +112,14 @@ if (value('dump')) {
 for (const m of all) {
   const start = performance.now();
   const ink = penned(m);
+  // (what is not finished is not judged)
+  const open = new Set(ink.flatMap((s, i) => ((s as any).skip ? [i] : [])));
   const key = `${(m as any).n}`;
-  let out: any = saved?.[key] ?? readInk(ink.map((s, id) => ({ id, points: s.pts.map(([x, y]) => ({ x, y })) })), [], true);
+  let out: any = saved?.[key] ?? readInk(ink.map((s, id) => ({ id, points: s.pts.map(([x, y]) => ({ x, y })) })), (m as any).printed ?? [], !has('going'));
   save[key] = out;
-  if (ai) out = ai[key] ? mix(out, ai[key], { how: 'mix', truth: m.truth, arcs: m.arcs, w: weights, t: Number(value('t') ?? 0), ta: Number(value('ta') ?? value('t') ?? 0), rows }) : { items: [], doubts: [], waiting: [], waits: [] };
+  if (ai) out = ai[key] ? mix(out, ai[key], { how: 'mix', truth: m.truth, arcs: m.arcs, w: weights, t: Number(value('t') ?? 0), ta: Number(value('ta') ?? value('t') ?? 0), rows, open }) : { items: [], doubts: [], waiting: [], waits: [] };
   took = Math.max(took, performance.now() - start);
-  const items = out.items.filter((i): i is ReadNote | ReadRest => i.type === 'note' || i.type === 'rest');
+  const items = out.items.filter((i): i is ReadNote | ReadRest => (i.type === 'note' || i.type === 'rest') && !(open.size && i.strokes.some((q) => open.has(q))));
   const at = new Map<ReadNote | ReadRest, number>();
   let clean = true;
   // Each read is of the nearest one written
@@ -166,7 +168,7 @@ for (const m of all) {
     if (value('list') && e.includes(value('list')!)) list.push(`${id} at ${i.x.toFixed(1)}: ${e}`);
   }
   // The arcs, by the notes they join
-  const read = out.items.flatMap((i) => (i.type === 'tie' || i.type === 'slur' ? [[i.from, i.to].map((r) => at.get(out.items[r.item!] as ReadNote))] : []));
+  const read = out.items.flatMap((i) => (i.type === 'tie' || i.type === 'slur' ? [[i.from, i.to].map((r) => (r.item === undefined ? undefined : at.get(out.items[r.item] as ReadNote)))] : []));
   const left = [...m.arcs];
   for (const [f, t] of read) {
     const k = left.findIndex((a) => a.from === f && a.to === t);
