@@ -9788,5 +9788,16 @@ Pedido do usuário em 2026-12-28. O plano, os números, as decisões e o que fal
 - **Publicar no teste sem o Wrangler, o que se aprendeu:** a API devolve os arquivos de cada publicação (`files`, em `GET .../deployments/{id}`). Dá para montar a lista nova a partir da anterior e das diferenças, e só criar se o SHA-256 da lista bater com o daqui. O `upsert-hashes` responde só `{"success":true}`. Nos primeiros segundos alguns arquivos dão 404: conferir depois.
 - **Os cabeçalhos do teste** foram sem os comentários de `leve/public/_headers`; as regras são as mesmas.
 - **WebKit na nuvem:** `apt-get install webkit2gtk-driver xvfb` traz um WebKit com WebDriver. Serve para achar um erro do motor; não substitui um iPad.
-- **A busca, conferida:** função nova `b-desenhar` nas sete línguas, com o lugar e "Usar agora" (`askData*.ts`, `askPlaces.ts`), testada no computador, no tablet e no celular. Os modelos não foram ensinados de novo: segue pendente (L49).
+- **A busca, conferida:** função nova `b-desenhar` nas sete línguas, com o lugar e "Usar agora" (`askData*.ts`, `askPlaces.ts`), testada no computador, no tablet e no celular. Os modelos foram ensinados em 2026-12-29 (abaixo).
+- **Os modelos da busca, ensinados a achar o Desenhar (2026-12-29),** nas sete línguas. O modelo original não se baixa daqui (`huggingface.co` está fechado nesta rede), então o ensino começou do que já está no app: `acrescenta.mjs` (es, fr, ja, zh) e `acrescenta.py` (português com inglês, de), em `tools/leve/busca/`. Medido com o código do app, em frases que não entraram no ensino:
+
+| | Antes | Depois |
+|---|---|---|
+| Desenhar, 58 frases novas: aparece | 32 | **55** |
+| Desenhar: em primeiro lugar | 0 | **48** |
+| As outras funções, 2.814 frases: aparece | 2.678 | 2.680 |
+| As outras: em primeiro lugar | 2.140 | 2.139 |
+| Assunto de fora, 240 frases: recusado | 179 | 177 |
+
+  As 58 frases foram escritas por IA, e a variação do português e a do alemão foram escolhidas por essas mesmas medidas: os números são um pouco otimistas. Ainda erra: "rufar a nota da caixa" e "falta o desenho pra aprender" mostram o Desenhar entre as opções, sem a função certa (antes também não mostravam). O MIDI segue sem aparecer em "write by playing", o que vem do dicionário, de antes.
 - **Tocar numa nota no Desenhar a seleciona (2026-12-28):** os botões e as Paletas agem nela sem sair do modo. Na busca, conferidas a explicação de `b-desenhar` (uma frase nova nas sete línguas) e o "Usar agora" de um acidente com o Desenhar ligado, nos quatro tamanhos de tela.

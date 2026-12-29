@@ -1,4 +1,4 @@
-// Mede a busca "O que você quer fazer?" (item L48) nas frases de prova: node tools/leve/busca/mede.mjs [es|fr|de|ja|zh] [erros] [so-dicionario]
+// Mede a busca "O que você quer fazer?" (item L48) nas frases de prova: node tools/leve/busca/mede.mjs [es|fr|de|ja|zh] [erros] [so-dicionario] [modelo=<outro .bin>]
 // Usa o código e o modelo do app (leve/src/ask/, leve/src/models/ask-small.bin; com uma delas, o modelo e as provas dessa língua). provas.json: [frase, funções aceitas
 // ("-" é assunto de fora), prova, língua]; tambem.json: outras respostas que também servem.
 import { readFileSync } from 'node:fs';
@@ -24,7 +24,8 @@ const walk = (list) => {
 };
 walk(MENUS);
 const words = new AskWords(buildCatalog(MENUS, undefined, other, other && ((entry) => titleOf.get(entry))), other?.words);
-const model = process.argv.includes('so-dicionario') ? null : await AskModel.from(new Blob([readFileSync(join(root, `leve/src/models/ask-small${own ? `-${own}` : ''}.bin`))]));
+const file = process.argv.find((a) => a.startsWith('modelo='))?.slice(7) ?? join(root, `leve/src/models/ask-small${own ? `-${own}` : ''}.bin`);
+const model = process.argv.includes('so-dicionario') ? null : await AskModel.from(new Blob([readFileSync(file)]));
 const also = own ? {} : here('tambem.json');
 const groups = {};
 const wrong = [];

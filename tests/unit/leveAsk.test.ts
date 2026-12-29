@@ -15,9 +15,6 @@ import { OTHERS, titlesIn } from './askTitles';
 
 const missing: string[] = [];
 const catalog = buildCatalog(MENUS, (id) => missing.push(id));
-/** The functions that came after the models' last training: the dictionary alone finds them until the next (tools/leve/busca/LEIA.md).
- *  Draw's is due before it goes to main (docs/CANETA.md) */
-const NOT_TAUGHT = ['b-desenhar'];
 const words = new AskWords(catalog);
 const ids = new Set(catalog.map((entry) => entry.id));
 
@@ -65,7 +62,7 @@ describe('the dictionary alone', () => {
   });
 });
 
-describe('Draw with the pen, which the models were not taught', () => {
+describe('Draw with the pen, taught to the models after the rest (tools/leve/busca/acrescenta.mjs)', () => {
   const WANTED: Record<string, string[]> = {
     pt: ['desenhar as notas', 'escrever à mão', 'quero escrever com a caneta', 'apple pencil', 'caneta do tablet'],
     en: ['draw the notes', 'handwriting', 'write with the pen', 'stylus'],
@@ -132,7 +129,7 @@ describe('the small model', async () => {
   });
   it('knows every function of the catalog', () => {
     const sums = (model as unknown as { meta: { kinds: string[] } }).meta.kinds;
-    expect([...ids].filter((id) => !sums.includes(id))).toEqual(NOT_TAUGHT);
+    expect([...ids].filter((id) => !sums.includes(id))).toEqual([]);
   });
 });
 
@@ -244,7 +241,7 @@ describe.each(Object.entries(IN_OTHERS) as [keyof typeof IN_OTHERS, (typeof IN_O
   });
   it('its model knows every function of the catalog', () => {
     const { kinds } = (model as unknown as { meta: { kinds: string[] } }).meta;
-    expect([...ids].filter((id) => !kinds.includes(id))).toEqual(NOT_TAUGHT);
+    expect([...ids].filter((id) => !kinds.includes(id))).toEqual([]);
   });
 });
 
