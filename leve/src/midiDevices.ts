@@ -305,6 +305,17 @@ export class MidiDevices {
     if (this.access) this.refresh();
   }
 
+  /** Item L71: with no input connected (one unplugged and plugged in again, or the first one plugged in after the start,
+   *  which the desktop leaves for Preferences), the first there is. */
+  takeAnInput(): void {
+    if (!this.inputName() && this.inputs.length) this.connectInput(this.inputs[0].id);
+  }
+
+  /** Item L71: "No device" chosen in Preferences is so again. */
+  leaveInput(): void {
+    if (this.hooks.preferred().input === NONE_DEVICE && this.inputDevice() !== NONE_DEVICE) this.connectInput(NONE_DEVICE);
+  }
+
   /** The browser's lists read again (a device plugged in or out, or the first list after the permission), and each port
    *  checked as MidiInputOutputController does when its port's devices change. */
   private refresh(first = false): void {

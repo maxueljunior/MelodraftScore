@@ -164,6 +164,8 @@ export class LiveMode {
     this.devices();
     if (this.host.blocked()) this.panel.say(lt('part'), true);
     else await this.first();
+    // (the pointer may be over a measure already)
+    void this.hovered();
     await this.connect();
   }
 
@@ -176,6 +178,7 @@ export class LiveMode {
     this.host.app.removeAttribute('data-live');
     await stopping;
     this.state = 'off';
+    this.host.midi.leaveInput();
     this.click.close();
     this.layer.remove();
     this.host.over();
@@ -184,10 +187,12 @@ export class LiveMode {
   private async connect(): Promise<void> {
     const { midi } = this.host;
     if (midi.state !== 'granted') await midi.request();
+    midi.look();
     this.devices();
   }
 
   private devices(): void {
+    this.host.midi.takeAnInput();
     const name = this.host.midi.inputName();
     this.panel.device(this.host.midi.state, name);
     if (!name && (this.state === 'count' || this.state === 'play' || this.state === 'getting')) void this.stop('unplugged');
@@ -638,6 +643,7 @@ export class LiveMode {
     await this.writing;
     await this.together();
     this.layer.clear();
+    for (const name of ['start', 'tick', 'written', 'took']) delete this.layer.el.dataset[name];
     this.going = [];
     this.pool = [];
     this.pages.clear();
@@ -648,8 +654,8 @@ export class LiveMode {
       (failed.length ? lt('failed', failed.join(', ')) : written.length ? (written.length === 1 ? lt('done1') : lt('done', written.length)) : why === 'click' && state !== 'play' ? '' : lt('nothing'));
     this.panel.idle();
     if (said.trim()) {
-      if (!quiet) this.panel.say(said.trim(), !!failed.length || why === 'unplugged');
-      this.host.tell(said.trim());
+      if (quiet) this.host.tell(said.trim());
+      else this.panel.say(said.trim(), !!failed.length || why === 'unplugged');
     }
     if (last || this.next) {
       const at = readBars(await this.host.run(AHEAD(Math.max(0, last?.tick ?? this.next!.bar.tick), 1, null)))?.[0];

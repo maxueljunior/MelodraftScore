@@ -3888,8 +3888,12 @@ let liveOn = false;
 let liveScore: OpenScore | null = null;
 let liveTurning: Promise<void> = Promise.resolve();
 const liveButton = $<HTMLButtonElement>('#live-mode');
-const liveCan = (): boolean => midi.supported() && matchMedia('(any-pointer: fine) and (min-width: 900px)').matches;
-liveButton.hidden = !midi.supported();
+const liveRoom = matchMedia('(any-pointer: fine) and (min-width: 900px)');
+const liveCan = (): boolean => midi.supported() && liveRoom.matches;
+// (a window made small keeps the button that turns it off)
+const showLive = (): void => void (liveButton.hidden = !liveCan() && !liveOn);
+liveRoom.addEventListener('change', showLive);
+showLive();
 liveButton.addEventListener('click', () => setLive(!liveOn));
 function setLive(on: boolean): void {
   if (on === liveOn || (on && (!current || !liveCan()))) return;
@@ -3897,6 +3901,7 @@ function setLive(on: boolean): void {
   liveOn = on;
   liveScore = on ? current : null;
   showDrawing();
+  showLive();
   liveTurning = liveTurning.then(turnLive).catch((error: unknown) => {
     console.error('live:', error);
     live = null;
@@ -3950,8 +3955,10 @@ async function turnLive(): Promise<void> {
   // The keys are heard from the first one: the audio engine is there while the mode is on
   if (live.settings.hear) void holdingAudio(async () => {
     if (!audio) await startAudio();
+    await currentInEngine();
+    if (audio && !lastPlay.loaded) await audio.ensureSounds();
     await until;
-  });
+  }).catch(() => {});
   const panel = document.querySelector('.live-panel');
   if (panel) dockWatch.observe(panel);
   await live.begin();

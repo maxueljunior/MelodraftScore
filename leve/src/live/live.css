@@ -37,6 +37,9 @@ html[data-invert] .live-svg {
 }
 .live-count {
   fill: var(--live-pen);
+  stroke: #fff;
+  stroke-width: 0.25em;
+  paint-order: stroke;
   font-family: inherit;
   font-weight: 800;
 }
@@ -76,6 +79,7 @@ html[data-invert] .live-svg {
   padding: 9px 14px;
   background: var(--ink);
   color: var(--card);
+  border: 1px solid var(--card);
   box-shadow: var(--shadow);
   line-height: 1.35;
   text-wrap: pretty;
@@ -166,7 +170,6 @@ html[data-invert] .live-svg {
   line-height: 1.4;
 }
 .live-open {
-  margin-left: auto;
   font-weight: 700;
 }
 .live-end {
@@ -208,7 +211,6 @@ html[data-invert] .live-svg {
 }
 .live-beats i[data-on] {
   background: var(--jacket);
-  border-color: var(--jacket);
 }
 @media (forced-colors: active) {
   .live-beats i[data-on] {

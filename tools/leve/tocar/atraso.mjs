@@ -50,21 +50,21 @@ for (const [name, buffer] of files) {
     if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
     await page.evaluate(() => {
       const send = window.keyboard.send;
-      let waiting = [];
+      let waiting = null;
+      let peakNow = 0;
       window.keyboard.send = (bytes, time) => {
         const on = bytes[0] === 0x90;
         const now = performance.now();
         send(bytes, time);
         if (on) requestAnimationFrame(() => setTimeout(() => window.seen.painted.push(performance.now() - now)));
-        if (on) waiting.push(now);
+        if (on) waiting = { now, base: peakNow };
       };
-      // The sound out of the audio engine: silence, then sound
-      let quiet = true;
+      // The sound out of the audio engine: louder than what was left of the key before
       setInterval(async () => {
         const peak = await window.leveAudioPeak();
         const now = performance.now();
-        if (peak > 0.004 && waiting.length) { if (quiet) window.seen.sounded.push(now - waiting[0]); waiting = []; }
-        quiet = peak < 0.002;
+        if (waiting && peak > waiting.base * 1.25 + 0.002) { window.seen.sounded.push(now - waiting.now); waiting = null; }
+        peakNow = peak;
       }, 4);
     });
     await page.locator('.live-start').click();

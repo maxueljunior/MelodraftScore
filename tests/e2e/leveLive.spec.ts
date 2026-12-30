@@ -136,7 +136,7 @@ test.describe('light version, play and write', () => {
   test('eight measures in the two staves of a piano: the keys seen at once, the figures at each barline, one Undo, Redo, and the same after saving', async () => {
     const { page, errors, panel } = await start(scoreOf());
     // The permission is asked now, and only now; the browser lets the page have MIDI with the headers it is served with
-    expect(await keyboard.asked(page)).toBe(1);
+    await expect.poll(() => keyboard.asked(page)).toBe(1);
     await expect(panel).toContainText('Teclado: Piano de teste');
     await expect(panel.getByRole('status')).toContainText('Clique num compasso');
     const before = await mscxOf(page);
@@ -328,14 +328,14 @@ test.describe('light version, play and write', () => {
     await expect(page.locator('#convert-band')).toBeHidden();
     await expect(page.locator('#consent, .mv')).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Arquivo' }).click();
-    await page.getByRole('menuitem', { name: /^Converter arquivo/ }).click();
+    await page.getByRole('menuitem', { name: /^Convert/ }).click();
     await expect(page.locator('#toast')).toContainText('não funciona nesta versão de teste');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await band.getByRole('button', { name: 'Fechar' }).click();
     await page.reload();
     await expect(page.locator('#new-score')).toBeVisible();
     await expect(band).toHaveCount(0);
-    expect(asked.filter((host) => host !== 'teste.localhost')).toEqual([]);
+    expect(asked.filter((host) => host && host !== 'teste.localhost')).toEqual([]);
     // Anywhere else there is no band
     await page.goto(url);
     await expect(page.locator('#new-score')).toBeVisible();

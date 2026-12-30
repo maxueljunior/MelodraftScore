@@ -126,6 +126,26 @@ describe('MidiDevices', () => {
     expect(devices.outputDevice()).toBe('s1');
   });
 
+  it('Play and write (L71) takes a keyboard plugged in again, and leaves "No device" as it was chosen', async () => {
+    const b = fakeNavigator('granted');
+    let input = '';
+    const devices = new MidiDevices(b.nav, { preferred: () => ({ input, output: NONE_DEVICE }), onInput() {}, onOutputOpen() {} });
+    await devices.start();
+    b.inputs.delete('k1');
+    devices.look(); // (no statechange, as in Firefox)
+    expect(devices.inputName()).toBe('');
+    b.inputs.set('k2', b.port('k2', 'Other keyboard'));
+    devices.look();
+    expect(devices.inputName()).toBe('');
+    devices.takeAnInput();
+    expect(devices.inputName()).toBe('Other keyboard');
+    devices.leaveInput();
+    expect(devices.inputDevice()).toBe('k2');
+    input = NONE_DEVICE;
+    devices.leaveInput();
+    expect(devices.inputDevice()).toBe(NONE_DEVICE);
+  });
+
   it('says when the browser has no Web MIDI, or refuses it', async () => {
     const none = new MidiDevices({ permissions: { query: () => Promise.resolve({ state: 'granted' }) } } as unknown as Navigator, {
       preferred: () => ({ input: '', output: NONE_DEVICE }),

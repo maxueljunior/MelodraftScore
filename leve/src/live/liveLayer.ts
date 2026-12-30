@@ -99,13 +99,13 @@ export class LiveLayer {
     for (const [name, value] of Object.entries(box)) rects.setAttribute(name, String(value));
     rects.setAttribute('stroke-width', String(staves[0].sp * 0.18));
     said.setAttribute('x', String(box.x + box.width / 2));
-    said.setAttribute('y', String(staves[0].y + 3.6 * staves[0].sp));
+    said.setAttribute('y', String(box.y - 1.2 * staves[0].sp));
     said.setAttribute('font-size', String(staves[0].sp * 5));
     el.setAttribute('data-how', how);
     if (how !== 'count') said.textContent = '';
   }
 
-  /** The count, big on the measure; 0 takes it away */
+  /** The count, big over the measure; 0 takes it away */
   beat(n: number): void {
     if (this.framed) this.framed.said.textContent = n && this.framed.el.dataset.how === 'count' ? String(n) : '';
   }
@@ -141,7 +141,10 @@ export class LiveLayer {
         }
       }
     }
-    this.sheet(bar.page).append(el);
+    const sheet = this.sheet(bar.page);
+    sheet.append(el);
+    // (the frame stays in sight over the white under the keys)
+    if (this.framed?.page === bar.page) sheet.append(this.framed.el);
     this.bars.set(bar.tick, { page: bar.page, el });
   }
 

@@ -39,7 +39,7 @@ export const fakeKeyboard = ({ plugged, permission }: { plugged: boolean; permis
       for (const { time, bytes } of events) {
         const wait = time - performance.now();
         if (wait > 0) await new Promise((done) => setTimeout(done, wait));
-        send(bytes, time);
+        keyboard.send(bytes, time);
       }
     },
   };

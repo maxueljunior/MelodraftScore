@@ -131,9 +131,9 @@ export class LivePanel {
     this.more.append(split, this.check('triplets'), this.check('click'), this.check('hear'), delay, hint);
     this.more.hidden = true;
     const row = el('div', 'live-row');
-    row.append(speed, this.field('count', this.count), this.field('staves', this.staves), this.field('least', this.least), more);
+    row.append(speed, this.field('count', this.count), this.field('staves', this.staves), this.field('least', this.least));
     const end = el('div', 'live-row live-end');
-    end.append(this.keyboard, this.look, this.start, close);
+    end.append(this.keyboard, more, this.look, this.start, close);
     this.setup.append(this.more, row, end);
 
     // While playing
@@ -215,7 +215,9 @@ export class LivePanel {
     const was = this.usual;
     this.usual = usual;
     // (what is being said for another reason stays)
-    if (kept === was || !kept) this.note('');
+    if (kept !== was && kept) return;
+    this.sticky = false;
+    this.note('');
   }
   /** A key goes down: the keyboard's name says it was heard */
   heard(): void {
@@ -227,7 +229,8 @@ export class LivePanel {
   ready(measure: number, bpm: number): void {
     this.scoreBpm = Math.min(BPM[1], Math.max(BPM[0], bpm));
     this.start.textContent = lt('start', measure);
-    this.show(this.settings);
+    // (only this: what is being typed in the others stays)
+    if (this.settings.bpm === null) this.bpm.value = String(this.scoreBpm);
   }
 
   /** Something to be known, which stays until what comes next */
