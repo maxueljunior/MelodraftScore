@@ -21,7 +21,7 @@ const module = async (file) => {
 };
 const { runPlugin } = await module('pluginRuntime.ts');
 const { figures, readBeat } = await module('live/liveFigures.ts');
-const { AT, PAGE, placeOf, readBars, SOUNDS, transposeOf, WHERE, WRITE_LIVE } = await module('live/liveWrite.ts');
+const { AHEAD, PAGE, placeOf, readBars, SOUNDS, transposeOf, WHERE, WRITE_LIVE } = await module('live/liveWrite.ts');
 const { LOOK, readLook } = await module('ink/inkWrite.ts');
 
 let failures = 0;
@@ -152,7 +152,7 @@ for (const filled of [false, true]) {
 for (const [name, transpose, fifths] of [['no transposition', '', 0], ['B flat part', '<transpose><diatonic>-1</diatonic><chromatic>-2</chromatic></transpose>', 2], ['four flats', '', -4], ['horn in F', '<transpose><diatonic>-4</diatonic><chromatic>-7</chromatic></transpose>', 1]]) {
   open({ staves: 1, fifths, transpose, measures: 3 });
   const was = mscx();
-  const [bar] = readBars(ask(AT([0], null)));
+  const [bar] = readBars(ask(AHEAD(0, 1, null)));
   const semis = transposeOf(ask(SOUNDS([0], 0))[0], bar.staves[0].clef);
   check(`${name}: the look changes nothing`, mscx() === was);
   const wrong = [];

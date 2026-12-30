@@ -86,12 +86,11 @@ for (let m = curScore.firstMeasureMM; m; m = m.nextMeasureMM) {
   if (p === ${page}) bars.push(bar_(m));
 }
 out.value = bars;`;
-/** The measures at these ticks, with these staves (all of them without `staves`) */
-export const AT = (ticks: number[], staves: number[] | null): string => `${BARS}
-for (const tick of ${JSON.stringify(ticks)}) {
-  const m = curScore.tick2measure(fraction(tick, 1920));
-  if (m && tick < m.tick.ticks + m.ticks.ticks) bars.push(bar_(m.mmRest || m, ${JSON.stringify(staves)}));
-}
+/** The measure at a tick and the ones after it, `count` in all or as many as there are */
+export const AHEAD = (tick: number, count: number, staves: number[] | null): string => `${BARS}
+let m = curScore.tick2measure(fraction(${tick}, 1920));
+if (m && ${tick} >= m.tick.ticks + m.ticks.ticks) m = null;
+for (let n = 0; m && n < ${count}; n += 1, m = m.nextMeasure) bars.push(bar_(m.mmRest || m, ${JSON.stringify(staves)}));
 out.value = bars;`;
 /** Where the selection is, as [tick, staff], or the first measure */
 export const WHERE = `

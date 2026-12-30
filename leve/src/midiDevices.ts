@@ -136,6 +136,8 @@ export interface MidiHooks {
   /** Item L5r3: MidiInputOutputController::onMidiEventReceived asks MidiRemote first, at once, for each message: true
    *  when a MIDI mapping took it (its action run), and then it goes no further. */
   remote?(packed: number): boolean;
+  /** Item L71: a message that "Play and write" takes, with the time it came (the page's clock): it goes no further then. */
+  take?(packed: number, time: number): boolean;
   /** Item L5r4: a system exclusive message (from 0xF0), for MidiRemote (MMC); only with the "sysex" permission. */
   sysex?(bytes: number[]): void;
   /** An output was opened (true) or closed: the audio engine sends what it plays only while one is open. */
@@ -298,6 +300,11 @@ export class MidiDevices {
     for (const listener of [...this.listeners]) listener();
   }
 
+  /** Item L71: the devices looked at again: Firefox does not tell of one unplugged (it has no statechange event). */
+  look(): void {
+    if (this.access) this.refresh();
+  }
+
   /** The browser's lists read again (a device plugged in or out, or the first list after the permission), and each port
    *  checked as MidiInputOutputController does when its port's devices change. */
   private refresh(first = false): void {
@@ -369,7 +376,7 @@ export class MidiDevices {
       return false;
     }
     this.input = port;
-    port.onmidimessage = (event) => this.received(event.data);
+    port.onmidimessage = (event) => this.received(event.data, event.timeStamp);
     void Promise.resolve()
       .then(() => port.open())
       .catch(() => {});
@@ -445,12 +452,12 @@ export class MidiDevices {
 
   /** A message from the keyboard listened to: given to MidiRemote first (item L5r3), else kept for the next batch
    *  (NotationMidiInput's queue). */
-  private received(data: Uint8Array | null): void {
+  private received(data: Uint8Array | null, time: number): void {
     // (item L5r4: a system exclusive message goes to MidiRemote, and never to the note input)
     if (this.hooks.sysex && data?.includes(0xf0)) for (const bytes of sysexMessages(data)) this.hooks.sysex(bytes);
     for (const packed of packChannelMessages(data)) {
       for (const listener of [...this.messageListeners]) listener(packed);
-      if (!acceptedByInput(packed) || this.hooks.remote?.(packed)) continue;
+      if (!acceptedByInput(packed) || this.hooks.remote?.(packed) || this.hooks.take?.(packed, time)) continue;
       this.queue.push(packed);
     }
     if (!this.queue.length || this.timer !== null) return;

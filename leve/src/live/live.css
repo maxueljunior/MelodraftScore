@@ -1,0 +1,223 @@
+/* "Play and write" (item L71), downloaded with it: the panel over the score's foot, and what is drawn over the pages,
+   which are white in every theme. The tokens are style.css's. */
+.app[data-live] .desk {
+  cursor: pointer;
+}
+.live-layer {
+  --live-pen: #1f3e9e;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.live-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  transform-origin: 0 0;
+}
+html[data-invert] .live-svg {
+  filter: invert(1) hue-rotate(180deg);
+}
+.live-frame rect {
+  fill: var(--live-pen);
+  fill-opacity: 0.05;
+  stroke: var(--live-pen);
+}
+.live-frame[data-how='next'] rect {
+  fill-opacity: 0;
+  stroke-opacity: 0.45;
+}
+.live-frame[data-how='aim'] rect {
+  fill-opacity: 0.1;
+}
+.live-frame[data-how='count'] rect {
+  stroke-dasharray: 14 9;
+}
+.live-count {
+  fill: var(--live-pen);
+  font-family: inherit;
+  font-weight: 800;
+}
+.live-paper {
+  fill: #fff;
+}
+.live-line {
+  stroke: #000;
+  fill: none;
+}
+.live-head {
+  fill: var(--live-pen);
+}
+.live-sign {
+  stroke: var(--live-pen);
+  fill: none;
+}
+
+.live-panel {
+  grid-area: desk;
+  align-self: end;
+  justify-self: center;
+  z-index: 4;
+  container: live-panel / inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 12px 14px;
+  pointer-events: none;
+}
+.live-say {
+  max-width: min(64ch, 100%);
+  margin: 0;
+  padding: 9px 14px;
+  background: var(--ink);
+  color: var(--card);
+  box-shadow: var(--shadow);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.live-say[data-alert] {
+  outline: 2px solid var(--sticker);
+  outline-offset: -2px;
+}
+.live-say:empty,
+.live-panel [hidden] {
+  display: none;
+}
+.live-setup,
+.live-now {
+  pointer-events: auto;
+  max-width: 100%;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow);
+}
+.live-row,
+.live-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 8px 10px;
+}
+.live-row + .live-row,
+.live-more + .live-row {
+  border-top: 1px solid var(--rule);
+}
+.live-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.live-field label {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.live-field :is(select, input) {
+  height: var(--hit);
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+}
+.live-field select {
+  padding: 0 32px 0 10px;
+  background: var(--field) var(--chevron) no-repeat right 8px center / 18px;
+  appearance: none;
+  cursor: pointer;
+}
+.live-field input {
+  width: 4.8em;
+  padding: 0 4px 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.live-field :is(select, input):hover {
+  background-color: var(--paper);
+}
+.live-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.live-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hit);
+  cursor: pointer;
+}
+.live-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+.live-hint {
+  flex-basis: 100%;
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+.live-open {
+  margin-left: auto;
+  font-weight: 700;
+}
+.live-end {
+  justify-content: flex-end;
+}
+.live-keyboard {
+  flex: 1 1 0;
+  min-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+.live-keyboard[data-heard] {
+  color: var(--ink);
+}
+.live-now {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 8px 8px 16px;
+}
+.live-measure {
+  min-width: 7.5em;
+  font-size: calc(17px * var(--ui-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+.live-how {
+  color: var(--ink-soft);
+}
+.live-beats {
+  display: flex;
+  gap: 6px;
+}
+.live-beats i {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ink);
+}
+.live-beats i[data-on] {
+  background: var(--jacket);
+  border-color: var(--jacket);
+}
+@media (forced-colors: active) {
+  .live-beats i[data-on] {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+@container live-panel (max-width: 700px) {
+  .live-how {
+    display: none;
+  }
+}

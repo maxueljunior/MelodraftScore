@@ -11,7 +11,7 @@ import { startConvertBand, type ConvertBand } from './convertBand';
 import { tabRecording } from './tabRecording';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
-import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
+import { isTestSite, KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
 import { appEvent, formatOf, pluginName } from './appEvents';
 import { startSupport, stripClosed, type SupportFrom } from './support';
 import { PLUGINS } from './pluginCatalog';
@@ -74,7 +74,7 @@ import type { PreferencesHost } from './preferencesDialog';
 import type { ShortcutRow } from './shortcutStore';
 import { AudioOutputs, canChooseOutput, keepOutput, keptOutput, setContextSink, sinkOf, type OutputDevice } from './audioOutputs';
 import { MidiDevices } from './midiDevices';
-import { MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
+import { MIDI_PLAY_NOTES, MIDI_PLAY_WRITTEN_PITCH, MidiNoteInput, type MidiActionResult, type NoteInputMethodCode } from './midiInput';
 import { MIDI_MAPPINGS_STORE, MidiRemote, type MmcAction } from './midiRemote';
 import {
   PLUGINS_FOLDER_STORE,
@@ -1449,6 +1449,8 @@ function undoName(name: string): string {
   // The pen's own names (leve/src/ink/inkWrite.ts), which the desktop does not have
   if (name === 'Draw with the pen') return t('undoPenDraw');
   if (name === 'Move note') return t('undoPenMove');
+  // (item L71: live/liveWrite.ts)
+  if (name === 'Play and write') return t('livePlay');
   // A name with a number put in ("Hide voice 2", item L5l4) is translated as its message ("Hide voice %1")
   // Item L10g: "Apply palette element: %1" puts in the element's type ("Clef(s)", its form for one: "Clef"); item L10g4:
   // and "Drop element: %1"
@@ -1680,6 +1682,7 @@ const midi = new MidiDevices(navigator, {
   preferred: () => ({ input: midiChosen.input ?? appPrefs.midiInputDevice, output: midiChosen.output ?? appPrefs.midiOutputDevice }),
   onInput: (messages) => void midiNoteInput.keys(messages),
   remote: (packed) => appPrefs.midiInputEnabled && midiRemote.process(packed, appPrefs.advanceOnRelease, runRemoteAction),
+  take: (packed, time) => !!live?.take(packed, time),
   sysex: (bytes) => appPrefs.midiInputEnabled && midiRemote.processSysex(bytes, runMmc),
   onOutputOpen: (open) => audio?.setMidiOutputOpen(open),
   log: LOG ? (text) => console.log(text) : undefined,
@@ -3344,10 +3347,14 @@ const convertHost: import('./convertFile').ConvertHost = {
   leave: () => desk.focus({ preventScroll: true }),
   support: () => openSupport('boa'),
 };
+/** Item L71: on a test site the conversion service does not answer */
+const noConvert = (): void => void import('./testSite').then(({ noConvertHere }) => tell(noConvertHere()));
 function openConvert(files: File[] = []): void {
+  if (isTestSite()) return noConvert();
   void import('./convertFile').then(({ showConvert }) => showConvert(convertHost, files));
 }
 function offerConversion(files: File[]): void {
+  if (isTestSite()) return noConvert();
   void import('./convertFile').then(({ offerConversion: offer }) => offer(convertHost, files));
 }
 
@@ -3771,17 +3778,20 @@ const kept = (key: string, value?: string): string | null => {
   return null;
 };
 let drawing = kept(DRAW_KEPT) === '1';
-const drawButtons = $$<HTMLButtonElement>('#draw-mode button');
+const drawButtons = $$<HTMLButtonElement>('#draw-mode button:not(#live-mode)');
 drawButtons.forEach((button, i) => button.addEventListener('click', () => setDrawing(i === 1)));
 function setDrawing(on: boolean): void {
   drawing = on;
   kept(DRAW_KEPT, on ? '1' : '0');
   // (who has used it needs no word that it is there)
   if (on) kept('leve-draw-hint', '1');
+  setLive(false);
   showDrawing();
 }
 function showDrawing(): void {
-  drawButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(drawing === (i === 1))));
+  drawButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(!liveOn && drawing === (i === 1))));
+  liveButton.setAttribute('aria-pressed', String(liveOn));
+  if (liveOn && (current !== liveScore || app.dataset.area !== 'score')) setLive(false);
   app.toggleAttribute('data-draw', drawing);
   if (drawing || ink) inkTurning = inkTurning.then(turnInk).catch(drawFailed);
 }
@@ -3871,6 +3881,82 @@ async function turnInk(): Promise<void> {
     tell(why);
   }
 }
+// Item L71: "Play and write", the third way in the same switch: a MIDI keyboard played with the metronome, and the notes go in
+// the score by themselves (live/liveMode.ts, downloaded when chosen). Only where the browser has Web MIDI, on a computer.
+let live: import('./live/liveMode').LiveMode | null = null;
+let liveOn = false;
+let liveScore: OpenScore | null = null;
+let liveTurning: Promise<void> = Promise.resolve();
+const liveButton = $<HTMLButtonElement>('#live-mode');
+const liveCan = (): boolean => midi.supported() && matchMedia('(any-pointer: fine) and (min-width: 900px)').matches;
+liveButton.hidden = !midi.supported();
+liveButton.addEventListener('click', () => setLive(!liveOn));
+function setLive(on: boolean): void {
+  if (on === liveOn || (on && (!current || !liveCan()))) return;
+  if (on && drawing) setDrawing(false);
+  liveOn = on;
+  liveScore = on ? current : null;
+  showDrawing();
+  liveTurning = liveTurning.then(turnLive).catch((error: unknown) => {
+    console.error('live:', error);
+    live = null;
+    setLive(false);
+    tell(t('liveFailed'));
+  });
+}
+async function turnLive(): Promise<void> {
+  if (live && !liveOn) {
+    const was = live;
+    await was.end();
+    if (live === was) live = null;
+    return;
+  }
+  const score = liveScore;
+  if (!liveOn || live || !score) return;
+  const { LiveMode } = await import('./live/liveMode');
+  await inkTurning;
+  if (inNoteInput()) await noteAction('action://notation/cancel');
+  if (!liveOn || current !== score) return;
+  let over = (): void => {};
+  const until = new Promise<void>((done) => (over = done));
+  live = new LiveMode({
+    view,
+    desk,
+    app,
+    midi,
+    run: (source) => askScore(source, false, '__leveLive'),
+    steps: async () => {
+      await selectionQueue;
+      await currentInEngine();
+      return (await engine.request('undoHistory', {})).index;
+    },
+    undoTo: (index) => {
+      const run = selectionQueue.then(() => partsAction(score, ['undoTo', index]).then(() => {}));
+      selectionQueue = run.catch(() => {});
+      return run;
+    },
+    undo: () => undoRedo(false),
+    sound: (messages) => midiSound(messages, MIDI_PLAY_NOTES + (appPrefs.midiUseWrittenPitch ? MIDI_PLAY_WRITTEN_PITCH : 0)),
+    quiet: () => {
+      if (lastPlay.status === 'running') void sendPlay('stop');
+    },
+    written: () => appPrefs.midiUseWrittenPitch,
+    sink: () => sinkOf(outputDevice),
+    blocked: () => !!current && current.parts.view >= 0,
+    tell,
+    close: () => setLive(false),
+    over,
+  });
+  // The keys are heard from the first one: the audio engine is there while the mode is on
+  if (live.settings.hear) void holdingAudio(async () => {
+    if (!audio) await startAudio();
+    await until;
+  });
+  const panel = document.querySelector('.live-panel');
+  if (panel) dockWatch.observe(panel);
+  await live.begin();
+}
+
 /** What waits as ink becomes notes, where it is sure, before the score is played, saved, exported or printed */
 async function settleInk(): Promise<void> {
   if (ink?.pending && (await ink.settle())) ink?.note(t('drawKept', ink.pending));
@@ -7101,6 +7187,9 @@ const COMMANDS: Record<string, Command> = {
   // (the search's "Use now": on, also when it is on already)
   'draw-on': { ...needsScore, run: () => setDrawing(true) },
   'draw-mode': { ...needsScore, run: () => setDrawing(!drawing), checked: () => drawing },
+  // Item L71: Play and write
+  'live-on': { enabled: () => !!current && liveCan(), why: () => (current ? t('liveWhere') : t('noScoreOpen')), run: () => setLive(true) },
+  'live-mode': { enabled: () => !!current && liveCan(), why: () => (current ? t('liveWhere') : t('noScoreOpen')), run: () => setLive(!liveOn), checked: () => liveOn },
   'load-style': { ...needsScore, run: () => void loadStyle() },
   'save-style': { ...needsScore, run: () => void saveStyle() },
   // Item L10k: Format > Page settings (the engine answers with its dialog)
@@ -7516,8 +7605,9 @@ function toNode(entry: MenuEntry): MenuItem {
   if (entry.c === 'menu-workspaces') return { label, sub: workspaceItems };
   if (Array.isArray(entry.sub)) {
     const items = entry.sub;
-    // docs/CANETA.md: Draw, after Note input in Add > Notes: an item of this app's own, for the phone too
-    const own = (nodes: MenuNode[]): MenuNode[] => (entry.c === 'menu-notes' ? nodes.toSpliced(1, 0, { code: 'draw-mode', ...itemFor('draw-mode', t('drawNotes')) }) : nodes);
+    // docs/CANETA.md: Draw, after Note input in Add > Notes: an item of this app's own, for the phone too; and item L71's Play
+    // and write
+    const own = (nodes: MenuNode[]): MenuNode[] => (entry.c === 'menu-notes' ? nodes.toSpliced(1, 0, { code: 'draw-mode', ...itemFor('draw-mode', t('drawNotes')) }, { code: 'live-mode', ...itemFor('live-mode', t('livePlay')) }) : nodes);
     return { code: entry.c, label, disabled: items.length === 0, hint: t('notYet'), sub: () => own(toNodes(items)) };
   }
   return { code: entry.c, ...itemFor(entry.c, label, entry.k, entry.check === 1) };
@@ -8288,7 +8378,7 @@ async function nameConvertPlace(): Promise<void> {
 }
 // (item L23j: the way from YouTube, by what this device can do: record a tab, or only a file)
 $('#cvb-yt').textContent = t(tabRecording() === 'no' ? 'cvbYtPhone' : 'cvbYt');
-convertBand.hidden = !!guideStore().convertHidden;
+convertBand.hidden = !!guideStore().convertHidden || isTestSite();
 $('#cvb-go').addEventListener('click', () => openConvert());
 $('#cvb-hide').addEventListener('click', () => {
   keepGuideStore({ convertHidden: 1 });
@@ -8358,6 +8448,8 @@ function startGuide(): void {
 }
 // Item L17 of docs/LEVE.md: the question about Google Analytics, at app.melodraft.com alone
 startConsent({ heading: $('#home [data-home="scores"] .hd'), links: $('#home [data-home="scores"] .fine-links'), next: $('#new-score') });
+// Item L71: a test site says that it is one
+if (isTestSite()) void import('./testSite').then(({ showTestBand }) => showTestBand($('#home [data-home="scores"] .hd')));
 // Item L16 of docs/LEVE.md: at the old address, the notice that the app moved, with what this browser keeps to take along
 if (location.origin === OLD_ADDRESS) {
   void import('./moving').then(({ showMoveNotice }) =>
@@ -8390,6 +8482,8 @@ Object.assign(window, {
   leveAudioPeak: () => audio?.peak() ?? 0,
   // Item L5v: lets the audio engine go now, as a minute without playing does; true when it went.
   leveReleaseAudio: () => releaseAudio(),
+  // Item L71: the measures of a page, where they are on the screen
+  leveLiveBars: (page = 0) => live?.where(page),
   // Item L7e: the tab shown as the engine has it: each page's draw commands, of the notation shown and of the score
   // itself, and the .mscz Save writes (base64), to compare a tab that comes back with itself before.
   leveDump: async () => {

@@ -2,14 +2,10 @@
 // the pen, and the strokes that wait, as shapes laid over the page, which follow its scroll and its zoom by themselves.
 // Every length kept is in the page's units, as the engine's drawing.
 import type { ScoreView } from '../scoreView';
+import { SVG, svg } from '../svgElement';
 import type { InkPoint } from './inkInput';
 
-export const SVG = 'http://www.w3.org/2000/svg';
-export const svg = <K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number> = {}): SVGElementTagNameMap[K] => {
-  const el = document.createElementNS(SVG, name);
-  for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, String(value));
-  return el;
-};
+export { SVG, svg };
 const round = (v: number): number => Math.round(v * 100) / 100;
 
 export interface Nib {

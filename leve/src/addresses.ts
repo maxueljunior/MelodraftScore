@@ -6,6 +6,8 @@ export const NEW_ADDRESS = 'https://app.melodraft.com';
  *  Content-Security-Policy's connect-src (public/_headers). Item L28: the one on the larger server; the one before,
  *  https://converter.melodraft.com, stays up in reserve, and docs/CONVERSOR.md says how to go back to it. */
 export const CONVERTER_ADDRESS = 'https://convert.melodraft.com';
+/** Item L71: a test site, where something not in the app yet is tried (testSite.ts). */
+export const isTestSite = (): boolean => location.hostname.startsWith('teste.');
 /** The end of the new address's URL that receives instead of starting the app. */
 export const BRING = '#bring';
 /** A page that is to receive, not to start the app. */
