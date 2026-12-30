@@ -9,7 +9,7 @@ Tudo é feito pelo MCP `hostinger` (o Claude faz; o número da máquina vem de `
 | `melodraft-converter` | o serviço | `compose.yml` |
 | `melodraft-tunel` | o Cloudflare Tunnel, a única entrada; nenhuma porta aberta na máquina | `compose-tunel.yml` |
 
-Mudar ou reiniciar o serviço perde as conversões em andamento e as da fila: confira antes que https://convert.melodraft.com/health diz `"running":0,"queued":0`.
+Mudar ou reiniciar o serviço perde as conversões em andamento e as da fila (o app manda cada uma de novo sozinho, uma vez: L63): confira antes que https://convert.melodraft.com/health diz `"running":0,"queued":0`.
 
 - **Atualizar o serviço:**
   1. `npm run check:exposed` e depois `node tools/leve/conversao/servico/image.mjs`: manda só os arquivos do serviço para o branch `wip/converter-image`, onde o GitHub monta a imagem (de 4 a 8 minutos), e diz o nome dela no fim. Não toca no `main`.

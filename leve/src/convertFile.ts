@@ -29,6 +29,7 @@ import {
   ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
+import { FULL, KEPT_MS, againIn, noAnswer, unknownThere } from './convertAgain';
 import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { joinPieces, timesAfter, type Piece } from './convertJoin';
 import { pagesPicker, takePages, type PagesPicker } from './convertPages';
@@ -146,6 +147,10 @@ interface Conversion {
   again?: boolean;
   /** it came broken the first time, and goes again by itself: said */
   resent?: boolean;
+  /** item L63: when the service was found to have restarted and lost it: its files go again by themselves, once; and why
+   *  that sending waits to be tried again (`misses` counts how often) */
+  restarted?: number;
+  waiting?: 'offline' | 'busy';
   job?: Job;
   /** it was in the line for a while (its step stays in the list, item L27) */
   waited?: boolean;
@@ -1425,22 +1430,23 @@ function progressNow(c: Conversion): ProgressNow {
     key,
     state,
     text: key === 'pages' ? cn('stepPages', pages) : ct(STEP_TEXT[key]),
-    note: key === 'staffs' && state === 'done' && staff ? cn('staffsFound', staff.staffs) : undefined,
+    note: state !== 'done' ? undefined : key === 'staffs' && staff ? cn('staffsFound', staff.staffs) : key === 'send' && c.restarted ? ct('sentAgain') : undefined,
   }));
   const now: ProgressNow = { steps, doing: '', detail: [], share: null, sent: null, working: false, told, place: all && whole?.page ? { page: whole.page, pages: all } : undefined };
   // (what the pages after this piece still take, at the pace of a page)
   const after = all ? Math.max(0, all - before - (c.pages ?? 0)) : 0;
   const more = after && Math.ceil(after / limits.pdf.maxPages) * (c.here ? 0 : serviceStartS) + after * (c.here ? HERE_TIMES.pageS : servicePageS);
   const details: string[] = [];
+  const waiting = c.long?.waiting ?? c.waiting;
   if (at === 'open') now.doing = ct('opening');
-  else if (c.long?.waiting) {
-    now.doing = ct(c.long.waiting === 'offline' ? 'reconnecting' : 'longBusy');
+  else if (waiting) {
+    now.doing = ct(waiting === 'offline' ? 'reconnecting' : 'longBusy');
   } else if (later && (at === 'prepare' || at === 'send')) {
     now.doing = ct('longSending', pagesText(c.from!.pages.slice(before, before + (c.pages ?? 0))));
     now.sent = c.sent;
   } else if (at === 'prepare') now.doing = ct('preparing');
   else if (at === 'send') {
-    now.doing = ct(c.resent ? 'sendingAgain' : 'sending');
+    now.doing = ct(c.resent ? 'sendingAgain' : c.restarted ? 'sendingLost' : 'sending');
     now.sent = now.share = c.sent;
     details.push(ct('percent', Math.round(c.sent * 100)));
   } else if (at === 'get') {
@@ -1724,7 +1730,23 @@ async function send(c: Conversion): Promise<void> {
   }
   if (conversion !== c) return;
   const { slow } = answer;
-  const lost = answer.status === 0 || slow;
+  // (the service is not there: the connection broke, or what is in front of it answered in its place, item L63)
+  const silent = !slow && noAnswer(answer.status, answer.body?.error);
+  const lost = silent || slow;
+  if (c.restarted && (silent || FULL.has(String(answer.body?.error))) && Date.now() - c.restarted < GIVE_UP_MS) {
+    // (it may have come all the same: the service then gives the job it has, and does not make another)
+    if (silent) c.again = true;
+    c.resent = false;
+    c.sent = 0;
+    c.misses += 1;
+    c.waiting = silent ? 'offline' : 'busy';
+    c.timer = window.setTimeout(() => {
+      c.waiting = undefined;
+      if (conversion === c) void send(c);
+    }, againIn(c.misses));
+    showProgress();
+    return;
+  }
   const why: Warning = lost ? { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') } : serviceWarning(broke ? { error: 'bad_request' } : (answer.body ?? {}));
   if (c.long?.at) {
     // (less left today than a piece: as many pages as there are)
@@ -1740,7 +1762,7 @@ async function send(c: Conversion): Promise<void> {
   // Refused or not sent: back to the files chosen, with the reason
   backToChosen(c);
   unsure = lost;
-  countFailed(c, slow ? 'lento' : answer.status === 0 ? 'sem_conexao' : broke ? 'envio' : refusalReason(answer.body?.error));
+  countFailed(c, slow ? 'lento' : silent ? 'sem_conexao' : broke ? 'envio' : refusalReason(answer.body?.error));
   await endWithout(c, why, lost || broke ? 'retry' : 'see');
 }
 
@@ -1916,15 +1938,12 @@ function schedulePoll(c: Conversion, after = POLL_MS): void {
 /** Asks the service how the job goes (the service drops a waiting job nobody asks about for 3 minutes). */
 async function poll(c: Conversion): Promise<void> {
   if (conversion !== c || !c.job) return;
-  let job: Job;
+  let job: Job | null;
   try {
     const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job.id}`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(POLL_TIMEOUT_MS) });
-    if (r.status === 404) {
-      await failed(c, 'lost');
-      return;
-    }
-    if (!r.ok) throw new Error(String(r.status));
-    job = (await r.json()) as Job;
+    if (await unknownThere(r)) job = null;
+    else if (r.ok) job = (await r.json()) as Job;
+    else throw new Error(String(r.status));
   } catch {
     if (conversion !== c) return;
     c.misses += 1;
@@ -1934,10 +1953,14 @@ async function poll(c: Conversion): Promise<void> {
       return;
     }
     showProgress();
-    schedulePoll(c);
+    schedulePoll(c, againIn(c.misses));
     return;
   }
   if (conversion !== c) return;
+  if (!job) {
+    await lostThere(c);
+    return;
+  }
   c.misses = 0;
   c.answered = Date.now();
   c.job = job;
@@ -1958,18 +1981,39 @@ async function poll(c: Conversion): Promise<void> {
   schedulePoll(c, job.progress ? POLL_TOLD_MS : POLL_MS);
 }
 
+/** Item L63: the service does not know a conversion that had not ended, or whose score was still there, when it was last asked:
+ *  it restarted, and its line, its files and its counts of the day are only in its memory. The same files go again by
+ *  themselves, with the same choices, once. Not when it may have ended and been forgotten since (a device that slept for an
+ *  hour); and a piece of a long PDF after the first has its own way to go again (pieceWithout). */
+async function lostThere(c: Conversion): Promise<void> {
+  if (c.restarted || c.long?.at || Date.now() - c.answered >= KEPT_MS) {
+    await failed(c, 'lost');
+    return;
+  }
+  clearTimeout(c.timer);
+  Object.assign(c, begun(), { restarted: Date.now(), job: undefined, told: undefined, waited: false, again: false, resent: false });
+  await send(c);
+}
+
 /** The score: downloaded (the service deletes it then). */
 async function fetchResult(c: Conversion): Promise<void> {
   let blob: Blob;
   let gone = false;
+  let unknown = false;
   try {
     const r = await fetch(`${CONVERTER_ADDRESS}/jobs/${c.job!.id}/result`, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(RESULT_TIMEOUT_MS) });
     // (given once and deleted, though the connection broke before it all came; or kept too long: item L23u)
-    gone = r.status === 410 || r.status === 404;
-    if (!r.ok) throw new Error(String(r.status));
+    gone = r.status === 410;
+    unknown = await unknownThere(r);
+    // (a page of what is in front of the service is no score)
+    if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(String(r.status));
     blob = await r.blob();
   } catch {
     if (conversion !== c) return;
+    if (unknown) {
+      await lostThere(c);
+      return;
+    }
     c.lostDownloads += 1;
     if (gone || c.lostDownloads >= 5) await failed(c, gone ? 'lost' : 'broke');
     else schedulePoll(c);
