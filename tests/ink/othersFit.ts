@@ -24,7 +24,8 @@ const wanted = (u: ReturnType<typeof read>[0], truth: { type: string; x: number;
   u.items.every((i) => truth.some((t) => Math.abs(t.x - i.x) < 0.95 && t.type === i.type && t.base === i.base));
 const chord = (id: number, x: number, y: number, r: () => number): Printed => ({ id, x, heads: [y], up: y > 2, stem: y > 2 ? { x: x + 0.55, tip: y - 3.5 } : { x: x - 0.55, tip: y + 3.5 }, base: one(r, [4, 4, 8, 2] as const), dots: 0 });
 
-for (const s of strangers(folder, apart)) for (const u of read(s.strokes, s.printed)) rows.push({ good: 0, from: s.group, who: s.who, x: round(u.looks) });
+// (an "o" by itself is a whole note, whoever looks at it)
+for (const s of strangers(folder, apart)) if (s.name !== 'o') for (const u of read(s.strokes, s.printed)) rows.push({ good: 0, from: s.group, who: s.who, x: round(u.looks) });
 
 // Notes and rests of musicians, one by one, some of them with written notes beside
 const WANT: Record<string, [string, number]> = { 'Whole-Note': ['note', 1], 'Half-Note': ['note', 2], 'Quarter-Note': ['note', 4], 'Eighth-Note': ['note', 8], 'Sixteenth-Note': ['note', 16], 'Thirty-Two-Note': ['note', 32], 'Whole-Half-Rest': ['rest', 0], 'Quarter-Rest': ['rest', 4], 'Eighth-Rest': ['rest', 8], 'Sixteenth-Rest': ['rest', 16], 'Thirty-Two-Rest': ['rest', 32] };

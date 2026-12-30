@@ -233,6 +233,9 @@ export function strangeness(told: number[]): number {
     return sum + at;
   }, START);
 }
+/** An accidental in its place, a dot, or a beam with all of its notes are hardly there by chance */
+const music = (items: Unit['items']): number =>
+  (items.length > 1 ? 1 : 0) + (items.some((i) => i.type === 'note' && i.heads.some((h) => h.sign)) ? 1.5 : 0) + (items.some((i) => i.dots) ? 0.5 : 0);
 const gap = (a: Shape[], b: Shape[]): number => {
   let least = Infinity;
   for (const p of a) for (const q of b) least = Math.min(least, Math.hypot(Math.max(0, p.x0 - q.x1, q.x0 - p.x1), Math.max(0, p.y0 - q.y1, q.y0 - p.y1)));
@@ -240,7 +243,7 @@ const gap = (a: Shape[], b: Shape[]): number => {
 };
 /** What was read as notes and is likelier something else, put together when it is one beside the other: a word, a clef */
 export function othersIn(items: ReadItem[], shapes: Shape[], printed: Printed[]): Unit[][] {
-  const units = unitsOf(items, shapes, printed).map((u) => ({ u, by: strangeness(u.looks) }));
+  const units = unitsOf(items, shapes, printed).map((u) => ({ u, by: strangeness(u.looks) - music(u.items) }));
   const odd = units.filter(({ by }) => by > ASKED);
   for (const o of odd) for (const n of units) if (!odd.includes(n) && n.by > BESIDE && gap(o.u.shapes, n.u.shapes) < 0.8) odd.push(n);
   const out: Unit[][] = [];

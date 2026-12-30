@@ -13,7 +13,7 @@ src = np.array([r['from'] for r in rows]); who = np.array([r['who'] for r in row
 # Each kind counts the same, more or less, however many there are of it
 w = np.zeros(len(rows))
 # (what is most like something else, and real pages, count more)
-MORE = {'homus Quarter-Rest': 2.5, 'homus Whole-Note': 2, 'pages': 2, 'pages alone': 1.5, 'homus one more head': 1.3}
+MORE = {'homus Quarter-Rest': 2.5, 'homus Whole-Note': 3, 'homus Half-Note': 1.5, 'pages': 2, 'pages alone': 1.5, 'homus one more head': 1.3}
 for s in set(src):
     m = src == s
     w[m] = min(3.0, 120 / m.sum()) if y[m][0] else min(3.0, 250 / m.sum())
