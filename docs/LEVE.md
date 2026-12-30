@@ -72,10 +72,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L55. Os acordes tocam sempre como piano [Opus, high]**: trocar o instrumento (Layout) não muda o som das cifras. Refazer o caso; conferir pelo áudio se o "Timbre" do Mixer muda; e deixar escolher o som dos acordes onde se procura, ouvido na hora e salvo (registro, "Pedidos de 2026-12-29").
+- [ ] **L54. O servidor do Converter que reiniciou sozinho [Opus, high]**: duas vezes em 2026-12-29, e duas conversões se perderam; achar a causa, só lendo (registro, L53c).
 - [ ] **L57. No Desenhar, ir para os lados sem dar zoom, no tablet e no celular [Opus, high]**: hoje os dois dedos movem e dão zoom no mesmo gesto. Dois dedos que andam juntos só movem, e para o lado, reto; o zoom só com a pinça clara; e um jeito de travar o zoom. Com a impeccable (registro, idem).
 - [ ] **L58. Um espaço nas letras sem ir à próxima nota [Opus]**: no MuseScore é Ctrl+Espaço (Alt no Mac), e Shift+Espaço volta à sílaba anterior. Provar que o Ctrl+Espaço funciona aqui, dizê-lo onde se escreve a letra, e um botão no tablet e no celular (registro, "Pedidos de 2026-12-29").
 - [ ] **L56. Auditoria do Desenhar [Opus, high]**: com a impeccable (audit e critique), em computador, tablet e celular, com caneta, dedo e mouse; a lista por gravidade, e cada problema corrigido ou como item (registro, idem).
-- [ ] **L54. O servidor do Converter que reiniciou sozinho [Opus, high]**: duas vezes em 2026-12-29, e duas conversões se perderam; achar a causa, só lendo (registro, L53c).
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L51c. As ligaduras que o app perde ao abrir [Opus, high]**: no concerto grosso, 629 das 1323 que o homr leu (registro, L51).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
