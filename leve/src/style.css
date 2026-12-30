@@ -3022,6 +3022,15 @@ body.mnemonics .menubar u {
   }
 }
 
+/* 320px, a phone with its screen enlarged (item L57): the same, or the pencil that opens note input falls out of the screen */
+@media (max-width: 345px) {
+  .tp > .b {
+    width: 36px;
+    min-width: 36px;
+    padding: 0;
+  }
+}
+
 /* Phone on its side (item L23z): the height goes to the score. As on a phone held upright, no status bar, and the note
    input bar comes up at the bottom while there is a selection or note input; here on one row, the durations beside the
    keys, each half scrolling by itself. */

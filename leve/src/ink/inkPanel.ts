@@ -69,9 +69,9 @@ const tool = (className: string, name: InkText, d: string, run: () => void): HTM
   return made;
 };
 /** The glass of the zoom with a padlock, open or closed */
-const GLASS = 'M10.6 5.2a4.6 4.6 0 1 0-3.4 7.5M10.5 14h7v4.5h-7z';
-const OPEN = `${GLASS}M12 14v-2.4a2 2 0 0 1 3.9-.6`;
-const SHUT = `${GLASS}M12 14v-1.9a2 2 0 0 1 4 0V14`;
+const GLASS = 'M8.2 2.5a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 0 0 0-9.4M4.9 10.5 2.2 13.2M11.5 13.5H18V18h-6.5z';
+const OPEN = `${GLASS}M12.9 13.5v-2.2a1.85 1.85 0 0 1 3.6-.6`;
+const SHUT = `${GLASS}M12.9 13.5v-1.4a1.85 1.85 0 0 1 3.7 0v1.4`;
 const touches = (): boolean => matchMedia('(any-pointer: coarse)').matches;
 const WAYS: [How, InkText][] = [['auto', 'auto'], ['bar', 'bybar'], ['hand', 'hand']];
 const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -310,7 +310,9 @@ export class InkPanel {
   /** The first time: what to do, and that this is still in testing, until the first stroke */
   teach(pen: boolean): void {
     const text = it(this.settings.how === 'bar' ? 'teachBar' : pen || !touches() ? 'teachPen' : 'teachFinger');
-    this.say([text, ...(touches() ? [this.moves()] : []), it('beta')].join('\n'));
+    // (a phone on its side, or the narrowest, has no room for more under the staff)
+    const room = this.settings.how !== 'bar' || !matchMedia('(max-height: 500px), (max-width: 345px)').matches;
+    this.say([text, ...(touches() && room ? [this.moves()] : []), it('beta')].join('\n'));
     clearTimeout(this.sayTimer);
   }
 

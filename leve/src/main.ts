@@ -4638,6 +4638,8 @@ desk.addEventListener(
 const touches = new Set<number>();
 let pinch: {
   fingers: TwoFingers;
+  /** The browser cannot scroll the desk here (Draw on Windows, or with a finger that draws) */
+  alone: boolean;
   zoom: number;
   ratio: number;
   /** Where the score should be: the desk keeps whole pixels, and a hand moves by less */
@@ -4660,7 +4662,7 @@ desk.addEventListener(
     if (event.cancelable) event.preventDefault();
     // (item L10g7: not while a finger drags a cell of a palette, whose drag rolls the score near its edges)
     if (event.touches.length === 2 && current && !pinch && !document.documentElement.classList.contains('cell-dragging')) {
-      pinch = { fingers: new TwoFingers(...fingersOf(event.touches), () => !ink?.holdsZoom()), zoom: view.zoom, ratio: 1, at: { x: desk.scrollLeft, y: desk.scrollTop }, from: null, moved: { x: 0, y: 0 } };
+      pinch = { fingers: new TwoFingers(...fingersOf(event.touches), () => !ink?.holdsZoom()), alone: getComputedStyle(desk).touchAction === 'none', zoom: view.zoom, ratio: 1, at: { x: desk.scrollLeft, y: desk.scrollTop }, from: null, moved: { x: 0, y: 0 } };
     }
   },
   { passive: false },
@@ -4672,8 +4674,9 @@ desk.addEventListener(
     if (event.cancelable) event.preventDefault();
     if (!pinch || event.touches.length !== 2) return;
     const { dx, dy, ratio } = pinch.fingers.move(...fingersOf(event.touches), event.timeStamp);
-    // (the browser already scrolls with the first finger, which came alone, and goes on with both: it does the moving)
-    const ours = event.cancelable;
+    // (the browser may already scroll with the first finger, which came alone, and go on with both: it does the moving.
+    // Where it cannot scroll, Chromium says the same of the event once the first finger has moved)
+    const ours = event.cancelable || pinch.alone;
     if (ratio === null) {
       if (!ours) return;
       const want = { x: pinch.at.x - dx, y: pinch.at.y - dy };

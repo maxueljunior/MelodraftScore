@@ -67,8 +67,8 @@ test.describe('light version, the pen mode', () => {
       if (message.type() === 'error' && /^(pen|draw):/.test(message.text())) errors.push(message.text());
     });
     await page.goto(url);
-    // (over the internet the page is there before its scripts, and a file given then is given to no one)
-    if (process.env.INK_URL) await page.waitForLoadState('networkidle');
+    // (over the internet, and in WebKit, the page is there before its scripts, and a file given then is given to no one)
+    if (process.env.INK_URL || from !== browser) await page.waitForLoadState('networkidle');
     await page.locator('#file').setInputFiles({ name: 'estudo.musicxml', mimeType: 'application/octet-stream', buffer: score });
     await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
     await expect(page.locator('#play')).toBeEnabled();
@@ -1295,15 +1295,15 @@ test.describe('light version, the pen mode', () => {
     }
   });
 
-  test('a finger that draws keeps the page still under it when another one comes, and with a pen the fingers only move it', async () => {
-    const { page, pen, errors } = await start(blank(8), { viewport: { width: 820, height: 1180 } });
+  test('a finger that draws keeps the page still under it when another one comes, and one that rests leaves no dot', async () => {
+    const { page, pen, errors } = await start(blank(24), { viewport: { width: 820, height: 1180 } });
     const cdp = await page.context().newCDPSession(page);
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { id: number; x: number; y: number }[]): Promise<unknown> => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     const at = await pen.paper();
     const [zoom, was] = [await zoomOf(page), await scrollOf(page)];
     // A stem, slowly, and the side of the hand comes down in the middle of it
     const stem = (i: number): { id: number; x: number; y: number } => ({ id: 1, x: at.x + 6 * at.sp, y: at.y + (3 - i * 0.12) * at.sp });
-    await page.locator('.ink-way, .ink-how .b').last().click();
+    await page.locator('.ink-how .b').nth(2).click();
     await send('touchStart', stem(0));
     for (let i = 1; i < 13; i += 1) {
       await send('touchMove', stem(i));
@@ -1329,13 +1329,27 @@ test.describe('light version, the pen mode', () => {
     await send('touchEnd');
     expect((await pen.quiet()).ink).toBe(0);
     expect((await scrollOf(page)).x).toBeGreaterThan(was.x + 100);
-    // With a pen, one finger moves it by the browser's own scroll; the second one joins, and the score goes with the hand
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  // With a pen the first finger already moves the score: by the browser's own scroll, but on Windows, where it is the
+  // app's. The second one joins, and the score goes on with the hand
+  for (const [where, userAgent, scroll] of [
+    ['a tablet', 'Mozilla/5.0 (Linux; Android 15; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'scroll'],
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'own'],
+  ] as const) test(`with a pen, a second finger that joins the first goes on moving the score, on ${where}`, async () => {
+    const { page, pen, errors } = await start(blank(24), { viewport: { width: 820, height: 1180 }, userAgent });
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { id: number; x: number; y: number }[]): Promise<unknown> => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const pair = (i: number): { id: number; x: number; y: number }[] => [1, 2].map((id) => ({ id, x: 300 + 90 * id - 8 * i, y: 640 }));
     const now = await pen.paper();
     await pen.stroke([{ x: now.x + 40, y: now.y + 10 }, { x: now.x + 60, y: now.y + 12 }]);
     await pen.quiet();
     await undo(page, pen);
+    await expect(page.locator('#score')).toHaveAttribute('data-ink', scroll);
     await page.waitForTimeout(700);
-    const mid = await scrollOf(page);
+    const [zoom, mid] = [await zoomOf(page), await scrollOf(page)];
     await send('touchStart', pair(0)[0]);
     for (let i = 1; i < 11; i += 1) {
       await send('touchMove', pair(i)[0]);
