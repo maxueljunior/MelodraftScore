@@ -82,6 +82,11 @@ export function showNews({ all, interrupted }: { all(): void; interrupted(): voi
     el.remove();
   });
 
+  // (a finger opened the app: the ring waits for a key)
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches) {
+    el.classList.add('by-touch');
+    el.addEventListener('keydown', () => el.classList.remove('by-touch'), { once: true });
+  }
   document.body.append(el);
   el.showModal();
   close.focus();

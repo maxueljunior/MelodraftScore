@@ -92,6 +92,24 @@ export const NEWS: Release[] = [
     ],
     more: [
       {
+        pt: 'No celular, sair da partitura com o Desenhar ligado não divide mais a tela ao meio.',
+        en: 'On a phone, leaving the score with Draw on no longer splits the screen in two.',
+        es: 'En el móvil, salir de la partitura con Dibujar activado ya no parte la pantalla en dos.',
+        fr: 'Sur téléphone, quitter la partition avec Dessiner activé ne coupe plus l’écran en deux.',
+        de: 'Auf dem Handy teilt sich der Bildschirm nicht mehr, wenn Sie die Partitur mit eingeschaltetem Zeichnen verlassen.',
+        ja: 'スマートフォンで「手書き」をオンにしたまま楽譜を離れても、画面が二つに分かれなくなりました。',
+        zh: '在手机上，开着“手写”离开乐谱时，屏幕不再被分成两半。',
+      },
+      {
+        pt: 'No celular, o aviso de novidades ficou menor e não cobre mais a tela toda.',
+        en: 'On a phone, the notice about what’s new is smaller and no longer covers the whole screen.',
+        es: 'En el móvil, el aviso de novedades es más pequeño y ya no cubre toda la pantalla.',
+        fr: 'Sur téléphone, l’annonce des nouveautés est plus petite et ne couvre plus tout l’écran.',
+        de: 'Auf dem Handy ist der Hinweis auf Neuerungen kleiner und verdeckt nicht mehr den ganzen Bildschirm.',
+        ja: 'スマートフォンで、新機能のお知らせが小さくなり、画面全体を覆わなくなりました。',
+        zh: '在手机上，新功能提示变小了，不再遮住整个屏幕。',
+      },
+      {
         pt: 'Uma partitura em MusicXML, ou convertida, com uma respiração numa apojatura agora abre. Antes, dava erro.',
         en: 'A MusicXML or converted score with a breath mark on a grace note now opens. Before, it gave an error.',
         es: 'Una partitura en MusicXML, o convertida, con una respiración en una nota de adorno ahora se abre. Antes daba error.',

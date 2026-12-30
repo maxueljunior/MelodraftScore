@@ -228,29 +228,49 @@
     gap: 18px;
   }
 }
-/* A phone: the jacket on top, the disc at its right */
+/* A phone, upright or on its side: a note over the app, not a page. Each item is its title, all of them seen at once; what
+   they say in full is one press away, in the page of "See all". */
+@media (max-width: 600px), (max-height: 500px) {
+  .news .news-item {
+    align-items: center;
+    padding: 11px 0;
+  }
+  .news .news-item p {
+    display: none;
+  }
+  .news .news-item h3 {
+    margin: 0;
+    font-size: calc(16px * var(--ui-scale, 1));
+  }
+}
+/* (it opens by itself: with no key pressed yet, the ring of the button in focus says nothing to a finger) */
+.news.by-touch :focus-visible {
+  outline: none;
+}
+/* Upright: the jacket on top, the disc at its right */
 @media (max-width: 600px) and (min-height: 501px) {
   .news[open] {
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }
   .news {
-    max-height: calc(100dvh - 32px);
+    width: min(360px, calc(100vw - 40px));
+    max-height: calc(100dvh - 40px);
   }
   .news-jacket {
     min-height: 0;
-    padding: 22px 150px 22px 18px;
+    padding: 18px 136px 18px 18px;
   }
   .news-jacket h2,
   .news-jacket h2:is(:lang(de), :lang(fr), :lang(ja)) {
-    font-size: calc(34px * var(--ui-scale, 1));
+    font-size: calc(30px * var(--ui-scale, 1));
     overflow-wrap: normal;
   }
   .news-disc {
-    top: -30px;
-    right: -52px;
+    top: -32px;
+    right: -50px;
     bottom: auto;
     left: auto;
-    width: 196px;
+    width: 176px;
   }
   .news-label {
     gap: 14px;
@@ -278,6 +298,9 @@
 }
 /* A phone on its side */
 @media (max-height: 500px) {
+  .news {
+    width: min(600px, calc(100vw - 32px));
+  }
   .news[open] {
     grid-template-columns: 200px minmax(0, 1fr);
   }
