@@ -27,6 +27,27 @@ export const NEWS: Release[] = [
     month: '2026-12',
     main: [
       {
+        icon: 'i-page',
+        title: {
+          pt: 'A letra da música vem junto',
+          en: 'The lyrics come along',
+          es: 'La letra viene incluida',
+          fr: 'Les paroles suivent la musique',
+          de: 'Der Liedtext kommt mit',
+          ja: '歌詞も一緒に',
+          zh: '歌词也一起转换',
+        },
+        text: {
+          pt: 'Converta a foto ou o PDF de um hinário, coro ou canção: a letra sai embaixo das notas, com as estrofes. Só no alfabeto latino. Confira: alguma sílaba pode faltar ou sair trocada.',
+          en: 'Convert a photo or PDF of a hymn, choir piece or song: the lyrics go under the notes, verse by verse. Latin alphabet only. Check them: a syllable may be missing or wrong.',
+          es: 'Convierte la foto o el PDF de un himno, un coro o una canción: la letra sale bajo las notas, con sus estrofas. Solo alfabeto latino. Revísala: puede faltar o cambiar alguna sílaba.',
+          fr: 'Convertissez la photo ou le PDF d’un cantique, d’un chœur ou d’une chanson\u00a0: les paroles vont sous les notes, par couplet. Alphabet latin seulement. Vérifiez\u00a0: une syllabe peut manquer.',
+          de: 'Wandeln Sie Foto oder PDF eines Kirchenlieds, Chorsatzes oder Lieds um: Der Text steht unter den Noten, mit Strophen. Nur lateinische Schrift. Bitte prüfen, einzelne Silben können fehlen.',
+          ja: '賛美歌、合唱曲、歌の写真やPDFを変換すると、歌詞も番ごとに音符の下に入ります。今はラテン文字の歌詞だけです。抜けや間違いがないか確認してください。',
+          zh: '转换赞美诗、合唱或歌曲的照片或 PDF 时，歌词会按段落写在音符下方。目前只支持拉丁字母。请检查：个别音节可能缺失或有误。',
+        },
+      },
+      {
         icon: 'i-pencil',
         title: {
           pt: 'Escreva com a mão apoiada',
