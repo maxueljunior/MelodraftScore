@@ -1576,6 +1576,44 @@ test.describe('light version', () => {
     await expect(dialog).toBeHidden();
   });
 
+  // Item L51c: a slur read without its other end made MuseScore's importer lose all of those after it in the staff. The score
+  // that opens has each slur with both ends, from the first measures of a converted concerto grosso where they were lost.
+  test('a converted score opens with all of its slurs, after one that was read without its end', async ({ page }) => {
+    const note = (step: string, slur = '') => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type>${slur && `<notations><slur type="${slur}" number="1" /></notations>`}</note>`;
+    const bar = `${note('G', 'start')}${note('A', 'stop')}${note('B', 'start')}${note('A', 'stop')}`;
+    const measures = [`<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${note('G', 'start')}${note('A', 'stop')}${note('B', 'stop')}${note('A')}`, bar, bar];
+    const music = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>Violino</part-name></score-part></part-list><part id="P1">${measures.map((m, i) => `<measure number="${i + 1}">${m}</measure>`).join('')}</part></score-partwise>`;
+    await page.route('https://convert.melodraft.com/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      const headers = { 'Access-Control-Allow-Origin': '*' };
+      const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', headers, body: JSON.stringify(body) });
+      if (pathname === '/health') return json(200, { ok: true, queued: 0, running: 0 });
+      if (pathname === '/jobs') return json(202, { id: 'j', state: 'queued', kind: 'image', units: 1, estimate_s: 1, ahead: 0, wait_s: 1 });
+      if (pathname === '/jobs/j') return json(200, { id: 'j', state: 'done', engine: 'homr' });
+      if (pathname === '/jobs/j/result') return route.fulfill({ status: 200, headers, body: withTempo(music) });
+      return json(404, { error: 'not_found' });
+    });
+    await withFileInput(page);
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    await start(page);
+    const dialog = page.locator('#convert-dlg');
+    await page.getByRole('menuitem', { name: 'Arquivo' }).click();
+    await page.getByRole('menuitem', { name: 'Convert file…' }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
+    await (await chooser).setFiles('tests/fixtures/conversao/adeste.png');
+    await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await page.locator('#score').focus();
+    const download = page.waitForEvent('download');
+    await page.keyboard.press('Control+s');
+    const files = unzipSync(readFileSync(await (await download).path()));
+    const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx'))!]);
+    expect(mscx.match(/<Spanner type="Slur">\s*<Slur>/g)).toHaveLength(5);
+  });
+
   // Item L23h2: audio that is not piano goes to the service's MT3 (from L23e to L23h2 it was converted on the device by
   // Basic Pitch, now unused: nothing of it is downloaded); the dialog asks what plays in the audio first, says that the
   // audio goes to the service and how long it should take, and the MIDI MT3 gives, a track for each instrument, opens with

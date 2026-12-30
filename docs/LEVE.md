@@ -78,7 +78,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L46. As novidades de cada versão [Opus]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, high]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
-- [ ] **L51c. As ligaduras que o app perde ao abrir [Opus]**: no concerto grosso, 629 das 1323 que o homr leu (registro, L51).
+- [ ] **L51d. A partitura convertida que quebra o motor ao abrir [Opus]**: uma de 171 páginas, "memory access out of bounds"; ver se o MuseScore também quebra (registro, L51c).
 - [ ] **L23k8. A barra da voz [Opus, high]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, high]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.

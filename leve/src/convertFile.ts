@@ -33,6 +33,7 @@ import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { joinPieces, timesAfter, type Piece } from './convertJoin';
 import { pagesPicker, takePages, type PagesPicker } from './convertPages';
 import { readToSend, stillThere } from './convertRead';
+import { withSlursPaired } from './convertSlurs';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct, sentences } from './convertTexts';
 import { nt } from './numberTexts';
@@ -1990,7 +1991,9 @@ async function finish(c: Conversion, file: File): Promise<void> {
 }
 
 async function give(c: Conversion, file: File): Promise<void> {
-  c.result = file;
+  const score = await withSlursPaired(file);
+  if (conversion !== c) return;
+  c.result = score;
   appEvent('score_convert', { tipo: eventKind(c), onde: c.where! });
   if (dialog?.el.open) {
     showProgress();

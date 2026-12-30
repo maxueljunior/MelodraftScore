@@ -10604,3 +10604,36 @@ Os quadros longos aparecem também na partitura curta: não vêm do tamanho. O q
 **O que a publicação precisa:** imagem nova do Converter e o app. A ordem não importa: o serviço de antes não olha o campo novo, e o app novo com ele faz como antes. Não há variável nova.
 
 **A busca:** conferido `file-convert-to-score` em `leve/src/ask/askData.ts`. A função, o lugar e a explicação ("escreve a partitura"; "dá para escolher as páginas do PDF") continuam certos, e nenhuma função é nova. Nada mudou nela.
+
+## L51c. As ligaduras que se perdiam ao abrir (2026-12-30)
+
+**A causa.** Está no MusicXML que nós escrevemos; quem descarta as ligaduras é o leitor do MuseScore. O homr numera a ligadura só pela pauta (1 na de cima, 3 na de baixo), sem contar as que se cruzam nem as que ele leu com uma ponta só. O leitor (`importmusicxmlpass2.cpp`, `addSlur`) guarda uma ligadura aberta por número, na ordem do arquivo. Um segundo começo é ignorado; o fim dele sobra e fica à espera de um começo; e dali em diante cada ligadura daquele número é lida do fim para o começo seguinte, ao contrário, e jogada fora. No concerto grosso isso começa na pauta de baixo da parte 1 (compasso 62, um fim sem começo) e na de cima (compasso 73, um começo sem fim). O menor arquivo tem três compassos: um fim a mais no 1º, e das 5 ligaduras só 1 aparece. O código do leitor é o do MuseScore Studio 4.7.6, sem patch nosso nessa função, então ele perde as mesmas: lido no código, não testado no app real.
+
+**O conserto.** `leve/src/convertSlurs.ts`, chamado num lugar só (`give`, em `convertFile.ts`), sobre a partitura inteira, depois de juntar os pedaços. Vale para o serviço e para o homr no navegador, sem mexer no serviço nem na leitura de arquivos de outros programas:
+- cada fim fica com o último começo da mesma voz ou, sem ele, da mesma pauta (as vozes trocam de lugar de um compasso para o outro);
+- a ponta sem par sai, e nada é inventado para ela;
+- as que ficam abertas ao mesmo tempo ganham números diferentes.
+
+**Medido, com o motor de verdade**
+
+| | Ligaduras com as duas pontas | Abertas antes | Abertas agora |
+|---|---|---|---|
+| Concerto grosso | 1321 | 717 | 1321 |
+| Concerto do L50 | 222 | 222 (1 com outro começo) | 222 |
+| 171 páginas do L23d3 | 1721 | 441 perdidas ou trocadas | nenhuma perdida |
+
+- No concerto grosso, e nas 8 páginas em que a posição saía diferente (apojaturas e compassos que não fecham a conta), conferido também pelas notas dos acordes das duas pontas: todas iguais, nenhuma a mais.
+- As 1323 do pedido viraram 1321: o leitor escreveu 1333 começos e 1333 fins, e 12 de cada não têm par. A conta de antes juntava alguns deles (um ia do compasso 75 ao 301).
+- **Não era só o concerto grosso.** Em todas as leituras do homr guardadas em `.cache/conversao/` (1138 diferentes com ligadura, muitas da mesma música em versões diferentes do leitor), com a regra do leitor imitada num script: 428 perdiam alguma, 12795 de 61914 ligaduras. Com o conserto, nenhuma.
+- O conserto leva 0,35 s no concerto grosso (3,9 MB). A parte do Converter, baixada só quando ele é usado, cresce 1,2 KB com Brotli; a memória de `triumph.mscz` não foi medida, porque nada muda fora dele.
+- Uma das 171 páginas (`scan_ia-chaminade22179silver-p3`) quebra o motor ao abrir, com e sem o conserto: virou o L51d.
+
+**Testes.** `tests/unit/leveConvertSlurs.test.ts` (9), que imita a regra do leitor do MuseScore, e um teste de tela que converte o menor arquivo e conta as ligaduras do `.mscz` salvo: 5, e sem o conserto o motor abre 1. `npm test`: 1913 passaram (9 pulados). Os 41 testes de tela do Converter passaram, com as mudanças do L59, ainda sem commit, na mesma pasta.
+
+**Decisões**
+- No arquivo aberto, e não no serviço: vale também para os pedaços juntados e para o homr no navegador, e chega sem publicar o serviço.
+- Um começo sem fim sai, em vez de ficar aberto até o fim da peça. Uma ligadura aberta há mais de 8 compassos, com outra começada depois, perdeu o fim (a mesma medida do `LONGEST_SLUR` do serviço).
+
+**A busca:** sem impacto. Nenhuma função, nome ou lugar mudou; o Converter faz o mesmo.
+
+**O que a publicação precisa:** só a página. Para o texto das novidades: "O Converter não perde mais ligaduras ao abrir a partitura."
