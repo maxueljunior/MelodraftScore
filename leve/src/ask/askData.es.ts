@@ -192,6 +192,7 @@ t-formatar@Cambia la letra del texto que estás escribiendo: negrita, cursiva, t
 t-especiais@Pone símbolos de música dentro de un texto.@caracteres especiales;símbolo en el texto;nota dentro del texto;sostenido en el texto
 t-estrofe@Empieza la segunda estrofa de la letra, debajo de la primera.@segunda estrofa;segundo verso;varias estrofas;añadir estrofa;tercera estrofa
 t-melisma@Separa sílabas con guion y estira una sílaba sobre varias notas con la línea.@melisma;guion en la letra;separar sílabas;línea de extensión;sílaba en varias notas
+t-espaco@Pone un espacio dentro de la sílaba, sin pasar a la nota siguiente: Ctrl+Espacio, u Option+Espacio en Mac. El espacio solo pasa a la nota siguiente; Mayús+Espacio vuelve a la anterior.@espacio en la letra;espacio en la sílaba;espacio sin avanzar;dos palabras en la misma nota;dos sílabas en la misma nota;sinalefa
 pr-cor@Cambia el color de lo que está seleccionado.@color;colorear;cambiar el color;nota de color;pintar;color de la nota
 pr-pequena@Deja la nota más pequeña, como en las notas guía.@nota pequeña;notas guía;nota más chica;cabeza de nota pequeña;tamaño menor
 f-idioma@Cambia el idioma de Melodraft.@idioma;lengua;cambiar el idioma;poner en español;language
@@ -472,6 +473,7 @@ Enter=Enter
 Second verse=Segunda estrofa
 Hyphen or underscore=Guion o guion bajo
 Lyrics hyphen and line=Guion y línea de la letra
+Space in syllable=Espacio en la sílaba
 Appearance=Apariencia
 Color=Color
 Cue size=Nota guía

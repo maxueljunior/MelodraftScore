@@ -191,6 +191,7 @@
         <!-- Item L10c2: while a text is edited, its formatting (the Properties panel's text section in MuseScore: the font,
              the size, text-b to text-s, text-sub and text-sup) takes the note input toolbar's place -->
         <div class="textbar" role="toolbar" data-t-label="textBar" id="text-bar" hidden>
+          <span class="tb-row">
           <input class="tb-font" id="text-font" list="text-fonts" autocomplete="off" spellcheck="false" data-t-label="textFont" data-t-title="textFont" />
           <datalist id="text-fonts">
             <option value="Edwin"></option>
@@ -216,6 +217,9 @@
           <span class="tb-size">
             <input id="text-size" type="number" min="1" max="99" step="0.5" inputmode="decimal" data-t-label="textSize" data-t-title="textSize" />
             <span aria-hidden="true">pt</span>
+          </span>
+          <!-- Item L58: in a lyric, a space that does not move to the next note; its key is said beside it -->
+          <button class="b tb-space" type="button" id="lyric-space" hidden><span data-t="lyricSpace"></span><small id="lyric-space-key"></small></button>
           </span>
           <span class="tb-group">
             <button class="b ic" type="button" data-a="text-b" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-bold" /></svg></button>

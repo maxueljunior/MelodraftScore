@@ -68,6 +68,7 @@ exports[`the search's places > are made of names the app shows 1`] = `
   "t-melisma: Ao escrever a letra = While writing lyrics",
   "t-melisma: Hífen = Hyphen",
   "t-melisma: sublinhado = underscore",
+  "t-espaco: Ao escrever a letra = While writing lyrics",
   "a-instalar: Menu do navegador = Browser menu",
   "a-instalar: Instalar Melodraft = Install Melodraft",
 ]

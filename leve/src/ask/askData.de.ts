@@ -192,6 +192,7 @@ t-formatar@Ändert die Schrift des Textes, den Sie gerade schreiben: fett, kursi
 t-especiais@Setzt Musiksymbole in einen Text.@Sonderzeichen;Spezialzeichen;Symbol im Text;Note im Text;Kreuz im Text
 t-estrofe@Beginnt die zweite Strophe des Liedtexts, unter der ersten.@zweite Strophe;mehrere Strophen;Strophe hinzufügen;dritte Strophe;noch eine Strophe;zweiter Vers
 t-melisma@Trennt Silben mit einem Bindestrich und zieht eine Silbe mit der Linie über mehrere Noten.@Melisma;Bindestrich im Liedtext;Silben trennen;Haltelinie;eine Silbe auf mehrere Noten
+t-espaco@Setzt ein Leerzeichen in die Silbe, ohne zur nächsten Note zu springen: Strg+Leertaste, oder Option+Leertaste auf dem Mac. Die Leertaste allein geht zur nächsten Note; Umschalt+Leertaste geht zurück.@Leerzeichen im Liedtext;Leerzeichen in der Silbe;Leerzeichen ohne weiterzuspringen;zwei Wörter auf einer Note;zwei Silben auf einer Note;Elision
 pr-cor@Ändert die Farbe dessen, was ausgewählt ist.@Farbe;einfärben;Farbe ändern;farbige Note;anmalen;Farbe der Note
 pr-pequena@Macht die Note kleiner, etwa für Stichnoten.@kleine Note;kleine Größe;kleinere Note;kleiner Notenkopf;Stichnoten
 f-idioma@Ändert die Sprache von Melodraft.@Sprache;Sprache ändern;auf Deutsch;language
@@ -472,6 +473,7 @@ Enter=Eingabetaste
 Second verse=Zweite Strophe
 Hyphen or underscore=Bindestrich oder Unterstrich
 Lyrics hyphen and line=Bindestrich und Linie im Liedtext
+Space in syllable=Leerzeichen in Silbe
 Appearance=Aussehen
 Color=Farbe
 Cue size=Klein

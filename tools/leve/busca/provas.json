@@ -770,5 +770,15 @@
 ["draw a note and have it recognized", "b-desenhar", "L53", "en"],
 ["my pen does nothing on the page", "b-desenhar", "L53", "en"],
 ["write on the screen like on paper", "b-desenhar", "L53", "en"],
-["sketching music", "b-desenhar", "L53", "en"]
+["sketching music", "b-desenhar", "L53", "en"],
+["tem como dar espaço na letra e continuar na mesma nota?", "t-espaco", "L58", "pt"],
+["preciso de dois vocábulos embaixo de uma nota só", "t-espaco", "L58", "pt"],
+["quando dou espaço ele vai pra outra nota, não quero", "t-espaco", "L58", "pt"],
+["como deixo duas sílabas juntas numa nota", "t-espaco", "L58", "pt"],
+["espaço nas letras sem avançar", "t-espaco", "L58", "pt"],
+["colocar espaço dentro da sílaba da música", "t-espaco", "L58", "pt"],
+["how do i add a space without going to the next note", "t-espaco", "L58", "en"],
+["two syllables sung on the same note", "t-espaco", "L58", "en"],
+["pressing space skips to the next note, i just want a space", "t-espaco", "L58", "en"],
+["a blank between two words of the same syllable", "t-espaco", "L58", "en"]
 ]

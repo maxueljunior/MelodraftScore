@@ -2572,5 +2572,19 @@
 ["画渐弱的线", "add-hairpin", "meu"],
 ["画开口越来越大的线", "add-hairpin", "meu"],
 ["画延音记号", "p-fermata", "meu"],
-["画跳音的点", "p-artic", "meu"]
+["画跳音的点", "p-artic", "meu"],
+["歌词里加空格", "t-espaco", "meu"],
+["歌词空格", "t-espaco", "meu"],
+["音节内空格", "t-espaco", "meu"],
+["空格不跳到下一个音符", "t-espaco", "meu"],
+["一个音符两个词", "t-espaco", "meu"],
+["一个音符两个字", "t-espaco", "meu"],
+["在歌词里打空格但不去下一个音符", "t-espaco", "meu"],
+["按空格歌词就跳走了", "t-espaco", "meu"],
+["一个音唱两个字", "t-espaco", "meu"],
+["同一个音符下分开两个词", "t-espaco", "meu"],
+["音节中间的空格", "t-espaco", "meu"],
+["歌词 ctrl 空格", "t-espaco", "meu"],
+["把两个字放在一个音符下", "t-espaco", "meu"],
+["歌词的字之间空开", "t-espaco", "meu"]
 ]

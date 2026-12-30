@@ -743,6 +743,9 @@ input {
   outline: 2px solid var(--accent-ink);
   outline-offset: 1px;
 }
+.tb-row {
+  display: contents;
+}
 .tb-font {
   width: 13em;
   flex: 0 1 auto;
@@ -758,13 +761,34 @@ input {
   width: 4.5em;
   font-variant-numeric: tabular-nums;
 }
+/* Item L58: a space inside the lyric's syllable, with its key where there is a keyboard */
+.textbar .b {
+  -webkit-tap-highlight-color: transparent;
+}
+.tb-space {
+  padding: 0 11px;
+  border: 1px solid var(--ink);
+  font-weight: 700;
+}
+.tb-space[hidden] {
+  display: none;
+}
+.tb-space small {
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 400;
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .tb-space small {
+    display: none;
+  }
+}
 .tb-group {
   display: inline-flex;
   flex: none;
   padding-left: 8px;
   border-left: 1px solid var(--rule);
 }
-/* (on a phone, two rows: the font and the size, then the buttons, Insert special characters at the end) */
+/* (on a phone, two rows: the font, the size and a lyric's space, then the buttons, Insert special characters at the end) */
 @media (max-width: 600px) {
   .textbar {
     display: grid;
@@ -772,8 +796,14 @@ input {
     gap: 4px 8px;
     padding: 6px 4px 0 8px;
   }
+  .tb-row {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
   .tb-font {
-    grid-column: 1 / 3;
+    flex: 1 1 0;
     width: auto;
   }
   .tb-group {
@@ -869,12 +899,14 @@ input {
     display: inline;
   }
 }
-/* A finger leaves no hover behind: the keys show the press itself instead */
+/* A finger leaves no hover behind: the keys, and the text bar's buttons, show the press itself instead */
 @media (hover: none) {
+  .textbar .b:hover:not([aria-pressed='true']),
   .keys .b:hover:not([aria-pressed='true']) {
     background: none;
     color: inherit;
   }
+  .textbar .b:active:not([aria-disabled='true']),
   .keys .b:active:not([aria-disabled='true']) {
     background: var(--rule);
   }

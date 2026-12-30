@@ -15,6 +15,8 @@
 const ua = navigator.userAgent;
 // (an iPad's Safari says MacIntel too, and has touch points; Cmd+Q quits nothing there)
 const MAC = /Mac/.test(navigator.platform) && (navigator.maxTouchPoints ?? 0) <= 1;
+/** Item L58: a Mac's or an iPad's keyboard, whose Option is the other keyboards' Ctrl for a space inside a text */
+export const APPLE_KEYBOARD = /Mac|iPhone|iPad/.test(navigator.platform);
 const LINUX = /Linux|CrOS/.test(ua) && !/Android/.test(ua);
 
 export const BROWSER_KEYS = new RegExp(`^Ctrl\\+((Shift\\+)?(N|T|W|Tab|PgUp|PgDown)|F4${MAC ? '|Q' : ''}${LINUX ? '|Shift\\+Q' : ''})$`);

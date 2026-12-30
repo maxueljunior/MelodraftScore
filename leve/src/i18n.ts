@@ -579,6 +579,10 @@ const en = {
   textBar: 'Text',
   textFont: 'Font',
   textSize: 'Size',
+  lyricSpace: 'Space in syllable',
+  lyricSpaceTitle: 'A space inside the syllable, without moving to the next note (%1)',
+  lyricSpaceKey: '%1+Space',
+  lyricSpaceCtrl: 'Ctrl',
   browserKeyAlt: 'In a browser tab the browser keeps %1 for itself: here it is %2. %1 works in full screen (%3, F11) or with Melodraft installed as an app (the browser’s Install button, in the address bar).',
   browserKey: 'In a browser tab the browser keeps %1 for itself. It works here in full screen (%2, F11) or with Melodraft installed as an app (the browser’s Install button, in the address bar).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)
@@ -1164,6 +1168,10 @@ const pt: Record<Key, string> = {
   textBar: 'Texto',
   textFont: 'Fonte',
   textSize: 'Tamanho',
+  lyricSpace: 'Espaço na sílaba',
+  lyricSpaceTitle: 'Um espaço dentro da sílaba, sem ir à próxima nota (%1)',
+  lyricSpaceKey: '%1+Espaço',
+  lyricSpaceCtrl: 'Ctrl',
   browserKeyAlt: 'Numa aba, o navegador fica com %1 para ele: aqui o atalho é %2. O %1 funciona em tela cheia (%3, F11) ou com o Melodraft instalado como app (o botão Instalar do navegador, na barra de endereço).',
   browserKey: 'Numa aba, o navegador fica com %1 para ele. Aqui o atalho funciona em tela cheia (%2, F11) ou com o Melodraft instalado como app (o botão Instalar do navegador, na barra de endereço).',
   // The Percussion panel (percussion.ts, item L9r10): MuseScore's texts (appshell and notation/percussion)

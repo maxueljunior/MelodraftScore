@@ -466,5 +466,10 @@
 ["auf dem Handybildschirm zeichnen", "b-desenhar", "L53"],
 ["wandelt es um, was ich kritzele", "b-desenhar", "L53"],
 ["ich zeichne eine Note und das Programm erkennt sie", "b-desenhar", "L53"],
-["zeichnend komponieren", "b-desenhar", "L53"]
+["zeichnend komponieren", "b-desenhar", "L53"],
+["wie schreibe ich ein Leerzeichen und bleibe auf derselben Note", "t-espaco", "L58"],
+["ich brauche zwei Silben zusammen unter einer Note", "t-espaco", "L58"],
+["bei Leertaste geht es zur anderen Note", "t-espaco", "L58"],
+["Leerzeichen im Gesangstext ohne Weitergehen", "t-espaco", "L58"],
+["zwei Wörter auf einem einzigen Ton gesungen", "t-espaco", "L58"]
 ]

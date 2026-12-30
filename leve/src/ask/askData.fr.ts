@@ -192,6 +192,7 @@ t-formatar@Change l'écriture du texte que vous êtes en train d'écrire : gras,
 t-especiais@Met des symboles de musique dans un texte.@caractères spéciaux;symbole dans le texte;note dans le texte;dièse dans le texte
 t-estrofe@Commence le deuxième couplet des paroles, sous le premier.@deuxième couplet;deuxième strophe;plusieurs couplets;ajouter un couplet;troisième couplet
 t-melisma@Sépare les syllabes par un tiret et étire une syllabe sur plusieurs notes avec la ligne.@mélisme;tiret dans les paroles;séparer les syllabes;ligne d'extension;syllabe sur plusieurs notes
+t-espaco@Met une espace dans la syllabe, sans passer à la note suivante : Ctrl+Espace, ou Option+Espace sur Mac. L'espace seule passe à la note suivante ; Maj+Espace revient à la précédente.@espace dans les paroles;espace dans la syllabe;espace sans avancer;deux mots sur la même note;deux syllabes sur la même note;élision
 pr-cor@Change la couleur de ce qui est sélectionné.@couleur;colorier;changer la couleur;note en couleur;colorer;couleur de la note
 pr-pequena@Rend la note plus petite, comme pour les notes repères.@petite note;petite taille;note plus petite;petite tête de note;réplique
 f-idioma@Change la langue de Melodraft.@langue;changer la langue;mettre en français;language
@@ -473,6 +474,7 @@ Enter=Entrée
 Second verse=Deuxième couplet
 Hyphen or underscore=Tiret ou tiret bas
 Lyrics hyphen and line=Tiret et ligne des paroles
+Space in syllable=Espace dans la syllabe
 Appearance=Apparence
 Color=Couleur
 Cue size=Petite taille

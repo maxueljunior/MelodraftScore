@@ -3,7 +3,7 @@
 // the engine as the text's keys, also with Ctrl, which there moves to the next or previous one at the text's edges (in
 // the order the keys were typed: tools/leve/check-chords.mjs, near-steps.json).
 import { describe, expect, it } from 'vitest';
-import { isEditAllowed } from '../../leve/src/textEdit';
+import { isEditAllowed, setupTextEdit } from '../../leve/src/textEdit';
 
 const SPACE = 0x20;
 const LEFT = 0x01000012;
@@ -59,5 +59,42 @@ describe('a lyric edited', () => {
   it('leaves the other texts their "-" and Enter', () => {
     expect(isEditAllowed(MINUS, 0, '-', 'near')).toBe(true);
     expect(isEditAllowed(RETURN, 0, '\r', null)).toBe(true);
+  });
+});
+
+// Item L58: a space that stays in the text: Ctrl+Space, a Mac's Option+Space (a no-break space, or a plain one on some
+// keyboards), and the text bar's button; Space and Shift+Space of a lyric are the shortcuts'.
+describe('a space inside a lyric', () => {
+  const sent: string[] = [];
+  const listeners = new Map<string, (event: unknown) => void>();
+  const input = {
+    setAttribute: () => {},
+    addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
+    blur: () => listeners.get('compositionend')!({ data: 'vi' }),
+    focus: () => {},
+  } as unknown as HTMLTextAreaElement;
+  (globalThis as { KeyboardEvent?: unknown }).KeyboardEvent ??= { DOM_KEY_LOCATION_NUMPAD: 3 };
+  const box = setupTextEdit({ input, send: (code, args) => sent.push(`${code}:${args}`), moving: () => 'lyrics', next: () => {}, cancel: () => {} });
+  const press = (key: string, mods: Record<string, boolean> = {}) => {
+    sent.length = 0;
+    let taken = false;
+    listeners.get('keydown')!({ key, code: 'Space', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, location: 0, ...mods, preventDefault: () => (taken = true), stopPropagation: () => {} });
+    return [taken, ...sent];
+  };
+  it('by Ctrl+Space and by Option+Space, whichever space the keyboard gives', () => {
+    expect(press(' ', { ctrlKey: true })).toEqual([true, 'text-key:32 2  ']);
+    expect(press('\u00a0', { altKey: true })).toEqual([true, 'text-key:32 2  ']);
+    expect(press(' ', { altKey: true })).toEqual([true, 'text-key:32 2  ']);
+  });
+  it('not by Space or Shift+Space, which move', () => {
+    expect(press(' ')).toEqual([false]);
+    expect(press(' ', { shiftKey: true })).toEqual([false]);
+  });
+  it('by the button, after what an input method was composing', () => {
+    sent.length = 0;
+    box.space();
+    listeners.get('compositionstart')!({});
+    box.space();
+    expect(sent).toEqual(['text-key:32 2  ', 'text-input:vi', 'text-key:32 2  ']);
   });
 });
