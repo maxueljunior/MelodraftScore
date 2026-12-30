@@ -2963,7 +2963,7 @@ test.describe('light version', () => {
     // A score plays; the filter turned off while it plays is kept, and the sound goes on
     await page.locator('#file').setInputFiles(SECOND);
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
     dialog = await openPrefs();
     // The buffer size is now the browser's block, as the prototype shows it
@@ -3084,7 +3084,7 @@ test.describe('light version', () => {
     await expect(value('Blocos de áudio')).toHaveText('nenhum ainda: toque a partitura');
 
     // Playing: the worklet's probe counts the blocks
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
     await expect(value('Blocos de áudio')).toContainText('de som)', { timeout: 20_000 });
     await expect(value('Atrasos')).toContainText(' ms atrás');
@@ -3126,7 +3126,7 @@ test.describe('light version', () => {
     await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     // The audio engine linked to the engine that is going to break
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
     await page.getByRole('button', { name: 'Pausar' }).click();
     await expect(page.locator('body')).not.toHaveAttribute('data-play', 'running');
@@ -3148,7 +3148,7 @@ test.describe('light version', () => {
     // A new engine: what the broken one had allocated went with it
     expect(await heap()).toBeLessThanOrEqual(heapBefore);
     // It plays again, with a new audio engine linked to the new engine
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
     await page.getByRole('button', { name: 'Pausar' }).click();
@@ -6089,7 +6089,7 @@ test.describe('light version', () => {
     expect(await soundFiles()).toEqual([]);
     expect((await engineStats(page)).engineParts).toEqual([]);
 
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
     // The audio engine's three scripts, the sound font's index, and only the pieces of the font this piano needs
     // (item L5d): never the whole font.
@@ -6162,7 +6162,7 @@ test.describe('light version', () => {
     // A score with other instruments (flute and cello): their sounds are downloaded before it plays, and it sounds.
     await page.locator('#file').setInputFiles('tests/fixtures/playback/mixer.mscz');
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
     expect((await soundFiles()).filter((path) => path.endsWith('.bin')).length).toBeGreaterThan(pieces);
     await expect.poll(() => page.evaluate(() => (window as unknown as { leveAudioPeak(): number }).leveAudioPeak()), { timeout: 20_000 }).toBeGreaterThan(0.005);
@@ -6183,7 +6183,7 @@ test.describe('light version', () => {
     const play = async (name: string, buffer: Buffer) => {
       await page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
       await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
-      await page.getByRole('button', { name: 'Tocar' }).click();
+      await page.getByRole('button', { name: 'Tocar', exact: true }).click();
       await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
       return loudest();
     };
@@ -6224,7 +6224,7 @@ test.describe('light version', () => {
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(pages, { timeout: 60_000 });
   };
   const playAndWait = async (page: Page) => {
-    await page.getByRole('button', { name: 'Tocar' }).click();
+    await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.locator('body')).toHaveAttribute('data-play', 'running', { timeout: 90_000 });
   };
   /** A checkbox item of the playback toolbar's "Playback settings" menu. */

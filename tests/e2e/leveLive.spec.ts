@@ -323,6 +323,8 @@ test.describe('light version, play and write', () => {
     await page.getByRole('button', { name: 'Tocar e escrever' }).click();
     await expect(panel).toBeVisible();
     await expect(page.getByRole('button', { name: /^Desenhar/ })).toHaveAttribute('aria-pressed', 'false');
+    // The app's messages stay over the panel
+    await expect.poll(async () => parseFloat(await page.evaluate(() => document.documentElement.style.getPropertyValue('--dock')))).toBeGreaterThan((await panel.boundingBox())!.height - 2);
     // From the menu too
     await page.getByRole('menuitem', { name: 'Adicionar' }).click();
     await page.getByRole('menuitem', { name: /^Notas/ }).click();

@@ -737,8 +737,8 @@ body:has(
     display: none;
   }
 }
-/* (with Draw on, the pen's bar is there: it waits for Click) */
-body:has(.app[data-draw][data-area='score']) .cv-rate:not(.cv-feedback) {
+/* (with Draw on, the pen's bar is there, and with Play and write, its panel: it waits for Click) */
+body:has(.app:is([data-draw], [data-live])[data-area='score']) .cv-rate:not(.cv-feedback) {
   display: none;
 }
 @media (max-width: 1100px) {

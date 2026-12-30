@@ -3584,6 +3584,8 @@ const dockWatch = new ResizeObserver(() => {
   // (docs/CANETA.md: and the pen's bar, over the foot of the score)
   const penBar = document.querySelector<HTMLElement>('.ink-bar');
   if (penBar && !penBar.closest('[data-side="top"]')) height += penBar.offsetHeight + 14;
+  // (item L71: and the panel of Play and write)
+  height += document.querySelector<HTMLElement>('.live-panel')?.offsetHeight ?? 0;
   document.documentElement.style.setProperty('--dock', `${height}px`);
 });
 let pianoOpen = false;
