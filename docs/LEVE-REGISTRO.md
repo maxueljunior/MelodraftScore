@@ -10836,12 +10836,3 @@ O `publish.yml` para no primeiro job, em segundos, se o app mudou e `MELODRAFT_V
 5. A explicação da busca em japonês e chinês, `npm test`, `docs/EVIDENCE.md`, a fila e "Feitos". Item novo: a letra em japonês e chinês, que hoje fica de fora porque não foi provada.
 
 Na publicação: imagem nova do serviço e o app (com o `homr.zip`); e as páginas do site que dizem que a letra ainda não é lida (`landing/src/i18n/`) têm de mudar.
-
-## Pedido de 2026-12-30: gravar o teclado MIDI em tempo real (L71)
-
-Um usuário quer que, ao tocar o teclado MIDI dele, o app grave aquilo em tempo real.
-
-- **O que já existe (L5r2, L9r2).** Com "Habilitar entrada MIDI", as teclas escrevem notas, uma por vez, com a duração escolhida na barra. Há também os dois modos em tempo real do MuseScore, pelo metrônomo e pelo pedal, escondidos em "Personalizar barra": as notas andam num passo fixo ("Atraso entre notas"). Nenhum dos dois é tocar e gravar, e nada disto foi testado com um teclado de verdade.
-- **O que falta.** Um botão de gravar: contagem, metrônomo (ou sem ele), as notas aparecendo enquanto se toca, parar, e a partitura pronta, com duas mãos no piano, compasso, quiálteras e pedal. O caminho provável: guardar as teclas com a hora de cada uma (Web MIDI), fazer um arquivo MIDI no aparelho e abri-lo com o leitor de MIDI do motor, que já acerta o ritmo, separa as mãos e segue o andamento de quem toca livre. Nada sai do aparelho.
-- **Decidir no item:** onde gravar (partitura nova, ou a partir da nota escolhida na que está aberta); guardar também o que foi tocado, para tentar de novo com outra precisão sem tocar outra vez; e o que dizer onde o navegador não tem Web MIDI (o Safari do iPhone e do iPad: conferir na fonte).
-- **Provas:** toques simulados com as imperfeições de uma pessoa, sobre partituras conhecidas, contando notas e ritmos certos, com metrônomo e livre; o atraso entre a tecla e o som; e um teclado de verdade, com o usuário que pediu. A busca (`x-gravar`, `b-midi`) e as Novidades mudam junto.
