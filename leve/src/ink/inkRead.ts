@@ -8,6 +8,7 @@
 // given to the person instead. Dots, accidentals and ties then go to the notes near them.
 import { glyphDistances, type Glyph } from './inkGlyphs';
 import { bow, gapOf, headLook, humps, isArc, isDot, isStem, sharpest, spans, squared, type HeadLook } from './inkLook';
+import { othersIn, unitsOf, type Unit } from './inkOthers';
 import { readPage, type PageItem, type PagePart } from './inkPage';
 import { singles, type Around, type Single } from './inkSingle';
 import { tidy, type Ledgered } from './inkTidy';
@@ -70,8 +71,9 @@ export type ReadTie = (ReadArc & { type: 'tie' }) | (ReadArc & { type: 'slur' })
 export type ReadItem = ReadNote | ReadRest | ReadTie;
 
 /** What of the ink was not understood, for the person to be told exactly: a head with no stem, a stem with no head, a beam or
- *  a flag with no notes, an accidental, a dot or an arc with no note near, or a stroke that is like nothing it knows */
-export type Miss = 'head' | 'stem' | 'beam' | 'sign' | 'dot' | 'arc' | 'stroke';
+ *  a flag with no notes, an accidental, a dot or an arc with no note near, a stroke that is like nothing it knows, or what is
+ *  likelier a letter, a clef or a scribble than the note it was read as */
+export type Miss = 'head' | 'stem' | 'beam' | 'sign' | 'dot' | 'arc' | 'stroke' | 'other';
 
 /** Strokes it is not sure of: what they may be, the likeliest first (none: it has no idea) */
 export interface Doubt {
@@ -864,8 +866,60 @@ export function isLasso(points: Pt[]): boolean {
 /** Reads the strokes drawn on one staff, over what is printed there. `done`: the person draws no more for now, and a sharp
  *  that lacks one of its lines is a sharp. */
 export function readInk(strokes: InkStroke[], printed: Printed[] = [], done = false): Reading {
+  const { reading, shapes } = readFirst(strokes, printed, done);
+  return withoutOthers(reading, shapes, othersIn(reading.items, shapes, printed));
+}
+/** What is likelier no note (inkOthers.ts) leaves the reading and is asked, with what it was read as */
+function withoutOthers(reading: Reading, shapes: Shape[], others: Unit[][]): Reading {
+  if (!others.length) return reading;
+  const asked = new Set<ReadItem>(others.flat().flatMap((u) => u.items));
+  let { doubts, waits } = reading;
+  const said = new Set<number>();
+  for (const group of others) {
+    const mine = group.flatMap((u) => u.shapes);
+    const strokes = new Set(group.flatMap((u) => u.items.flatMap((i) => i.strokes)));
+    // (what is left of the same drawing goes with it: one question, not three)
+    const by = (ids: number[]): boolean => ids.every((id) => shapes.some((s) => s.stroke === id && mine.some((o) => near(o, s) < 0.6)));
+    for (const w of waits) if (!w.sign && by(w.strokes)) w.strokes.forEach((id) => { strokes.add(id); said.add(id); });
+    for (const d of doubts) if (!d.choices.length && by(d.strokes)) d.strokes.forEach((id) => strokes.add(id));
+    waits = waits.filter((w) => !w.strokes.every((id) => strokes.has(id)));
+    doubts = doubts.filter((d) => d.choices.length || !d.strokes.every((id) => strokes.has(id)));
+    const [x0, x1, y0, y1] = [Math.min(...mine.map((s) => s.x0)), Math.max(...mine.map((s) => s.x1)), Math.min(...mine.map((s) => s.y0)), Math.max(...mine.map((s) => s.y1))];
+    const [first, ...mates] = group.length === 1 ? group[0].items : [];
+    doubts = [...doubts, { strokes: [...strokes], odd: [...strokes], why: first ? 'other' : 'stroke', x: (x0 + x1) / 2, y: (y0 + y1) / 2, choices: first ? [first] : [], mates: mates as ReadNote[] }];
+  }
+  const { items, later } = without(reading.items, asked);
+  return { items, doubts, waiting: [...new Set([...reading.waiting.filter((id) => !said.has(id)), ...later])], waits };
+}
+/** The items but for the ones asked, and the arcs to those, which wait for the answer */
+function without(items: ReadItem[], asked: Set<ReadItem>): { items: ReadItem[]; later: number[] } {
+  const place = new Map<number, number>();
+  const kept: ReadItem[] = [];
+  const later: number[] = [];
+  items.forEach((item, i) => {
+    if (asked.has(item)) return;
+    if ((item.type === 'tie' || item.type === 'slur') && [item.from.item, item.to.item].some((n) => n !== undefined && asked.has(items[n]))) {
+      later.push(...item.strokes);
+      return;
+    }
+    place.set(i, kept.length);
+    kept.push(item);
+  });
+  for (const item of kept) {
+    if (item.type !== 'tie' && item.type !== 'slur') continue;
+    if (item.from.item !== undefined) item.from = { item: place.get(item.from.item) };
+    if (item.to.item !== undefined) item.to = { item: place.get(item.to.item) };
+  }
+  return { items: kept, later };
+}
+/** As they were read, before asking whether they are notes at all, with what is told of each */
+export function unitsRead(strokes: InkStroke[], printed: Printed[] = [], done = false): Unit[] {
+  const { reading, shapes } = readFirst(strokes, printed, done);
+  return unitsOf(reading.items, shapes, printed);
+}
+function readFirst(strokes: InkStroke[], printed: Printed[], done: boolean): { reading: Reading; shapes: Shape[] } {
   const { shapes, ledgered } = tidy(strokes.filter((s) => s.points.length).map((s) => shape(s.id, s.points)));
-  return onLedgers(readAll(shapes, printed, done), ledgered, printed);
+  return { reading: onLedgers(readAll(shapes, printed, done), ledgered, printed), shapes };
 }
 /** The notes out of the staff at the height their ledger lines give them, with these lines among their strokes; and the
  *  rests that are a box on a line, with this line */
@@ -1609,23 +1663,9 @@ function readShapes(shapes: Shape[], printed: Printed[], done: boolean, known: W
   if (!done) hold();
   if (asked.size) {
     // (a tie to a note that is asked waits for the answer)
-    const place = new Map<number, number>();
-    const kept: ReadItem[] = [];
-    items.forEach((item, i) => {
-      if (asked.has(item)) return;
-      if ((item.type === 'tie' || item.type === 'slur') && [item.from.item, item.to.item].some((n) => n !== undefined && asked.has(items[n]))) {
-        waiting.push(...item.strokes);
-        item.strokes.forEach((id) => later.add(id));
-        return;
-      }
-      place.set(i, kept.length);
-      kept.push(item);
-    });
-    for (const item of kept) {
-      if (item.type !== 'tie' && item.type !== 'slur') continue;
-      if (item.from.item !== undefined) item.from = { item: place.get(item.from.item) };
-      if (item.to.item !== undefined) item.to = { item: place.get(item.to.item) };
-    }
+    const { items: kept, later: arcs } = without(items, asked);
+    waiting.push(...arcs);
+    arcs.forEach((id) => later.add(id));
     return { items: kept, doubts, waiting: [...new Set(waiting)], waits: waits() };
   }
   return { items, doubts, waiting: [...new Set(waiting)], waits: waits() };

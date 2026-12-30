@@ -1055,6 +1055,8 @@ export class InkMode {
     switch (d.why) {
       case 'unsure':
         return it('whichOne');
+      case 'other':
+        return it('isThis');
       case 'bar':
         return it('askBar', ...(d.about ?? []));
       case 'meter':

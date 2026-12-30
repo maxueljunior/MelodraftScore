@@ -511,6 +511,32 @@ test.describe('light version, the pen mode', () => {
     await page.context().close();
   });
 
+  test('a p and a clef are asked, not written: one answer makes it the note, the other rubs it out', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    const before = music(await mscxOf(page));
+    const p = [line({ x: 3, y: 1.1 }, { x: 3, y: 4 }), line({ x: 3, y: 1.6 }, { x: 3.3, y: 1.1 }, { x: 3.7, y: 1 }, { x: 4.2, y: 1.2 }, { x: 4.35, y: 1.7 }, { x: 4.1, y: 2.3 }, { x: 3.6, y: 2.5 }, { x: 3, y: 2.2 })];
+    const ask = page.locator('.ink-ask');
+    // By itself: the hand is still, and nothing was written
+    await pen.write(await pen.paper(), p);
+    await expect(ask).toContainText('Foi isto que você desenhou?', { timeout: 15000 });
+    await expect(ask.locator('.ink-choice')).toHaveCount(1);
+    await expect(ask).toContainText('ficam nas Paletas');
+    expect(music(await mscxOf(page))).toEqual(before);
+    await ask.locator('.ink-drop').click();
+    await pen.quiet();
+    await expect(ask).toBeHidden();
+    expect((await pen.state())!.doubts).toEqual([]);
+    // Who did mean a note has it in one tap
+    await pen.write(await pen.paper(), p);
+    await expect(ask).toBeVisible({ timeout: 15000 });
+    await ask.locator('.ink-choice').click();
+    await pen.quiet();
+    await expect(ask).toBeHidden();
+    expect(music(await mscxOf(page))[0]).toMatch(/^[248]:\d+ /);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('slurs and ties on the notes already written, from the head itself, high or over many notes: the notes stay where they are', async () => {
     const { page, pen, errors } = await start(blank(6, undefined, { 1: ['G', 'A', 'A', 'C'].map((step, i) => quarter(step, i === 3 ? 5 : 4)).join('') }));
     const before = music(await mscxOf(page))[0];

@@ -32,6 +32,29 @@ describe('the pen: what a drawing is', () => {
   it('dots and accidentals', () => {
     expect(said(read([n(3, 3, 4, { dots: 1 }), n(9, 2.5, 4, { acc: ['sharp'] }), n(14, 2.5, 2, { acc: ['flat'] }), n(20, 1.5, 4, { acc: ['natural'] })]).items)).toBe('n4. n4sharp n2flat n4natural');
   });
+  describe('what is no note is asked, and is not written', () => {
+    const way = (dx: number, dy: number, k: number, ...p: [number, number][]): Pt[] => p.slice(1).flatMap(([x, y], i) => Array.from({ length: 13 }, (_v, j) => ({ x: dx + k * (p[i][0] + ((x - p[i][0]) * j) / 12), y: dy + k * (p[i][1] + ((y - p[i][1]) * j) / 12) })).slice(i ? 1 : 0));
+    const belly: [number, number][] = [[0, 0.4], [0.2, 0.1], [0.5, 0], [0.85, 0.15], [0.95, 0.5], [0.8, 0.9], [0.45, 1.1], [0, 0.9]];
+    const clef: [number, number][] = [[1, 4.6], [0.7, 4.1], [1, 3.7], [1.5, 4], [1.6, 4.8], [1, 5.4], [0.3, 5.1], [0, 4.3], [0.4, 3.2], [1.2, 2.2], [1.5, 1.1], [1.2, 0], [0.8, 0.8], [0.85, 2], [1.2, 6.2], [1, 7], [0.5, 7], [0.4, 6.5]];
+    const written: Printed = { id: 1, x: 5.4, heads: [2.5], up: true, stem: { x: 6, tip: -1 }, base: 4, dots: 0 };
+    const cases: [string, Pt[][], Printed[]][] = [
+      ['a p under a note', [way(5, 6, 1.4, [0, 0.1], [0, 2.1]), way(5, 6, 1.4, ...belly)], [written]],
+      ['a p on the staff', [way(5, 1, 1.4, [0, 0.1], [0, 2.1]), way(5, 1, 1.4, ...belly)], []],
+      ['an f under a note', [way(5, 6, 1.3, [1.3, 0.2], [1.1, 0], [0.8, 0.3], [0.5, 1.6], [0.3, 2.2], [0, 2.3]), way(5, 6, 1.3, [0.3, 0.9], [1.1, 0.9])], [written]],
+      ['a treble clef', [way(5, -1.2, 1, ...clef)], []],
+      ['a bass clef', [way(5, 0, 1, [0.2, 1], [0.5, 1.2], [0.6, 0.8], [0.2, 0.6], [0.3, 0.2], [0.9, 0], [1.5, 0.5], [1.4, 1.6], [0.8, 2.6], [0, 3.2]), way(5, 0, 1, [2, 0.5], [2.08, 0.55]), way(5, 0, 1, [2, 1.4], [2.08, 1.45])], []],
+    ];
+    for (const [name, strokes, on] of cases) {
+      it(name, () => {
+        for (const done of [false, true]) expect(readInk(strokes.map((points, id) => ({ id, points })), on, done).items).toEqual([]);
+      });
+    }
+    it('with what it was read as for the answer, and its strokes in one question', () => {
+      const [, strokes, on] = cases[0];
+      const { doubts } = readInk(strokes.map((points, id) => ({ id, points })), on, true);
+      expect(doubts.map((d) => [d.why, [...d.strokes].sort(), d.choices.length])).toEqual([['other', [0, 1], 1]]);
+    });
+  });
   describe('a sharp is two lines crossed by two, however it is drawn, on a written note', () => {
     const at = (x: number, y: number): Printed => ({ id: 7, x, heads: [y], up: false, stem: { x: x - 0.55, tip: y + 3.5 }, base: 4, dots: 0 });
     const way = (...p: [number, number][]): Pt[] => p.slice(1).flatMap(([x1, y1], i) => Array.from({ length: 13 }, (_v, k) => ({ x: p[i][0] + ((x1 - p[i][0]) * k) / 12, y: p[i][1] + ((y1 - p[i][1]) * k) / 12 })).slice(i ? 1 : 0));

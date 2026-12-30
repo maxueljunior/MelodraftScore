@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.9.1',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-pencil',
+        title: {
+          pt: 'Desenhar pergunta antes de errar',
+          en: 'Draw asks before getting it wrong',
+          es: 'Dibujar pregunta antes de equivocarse',
+          fr: 'Dessiner demande avant de se tromper',
+          de: 'Zeichnen fragt lieber nach',
+          ja: '「手書き」が確認するように',
+          zh: '“手写”会先问您',
+        },
+        text: {
+          pt: 'Um “p”, uma clave ou uma letra desenhados quase nunca viram mais uma nota por engano: o app pergunta. Claves, dinâmicas e textos continuam nas Paletas.',
+          en: 'A “p”, a clef or a letter you draw hardly ever turns into a note by mistake now: the app asks. Clefs, dynamics and text are still in the Palettes.',
+          es: 'Una “p”, una clave o una letra dibujadas ya casi nunca se convierten en una nota por error: la app pregunta. Claves, matices y textos siguen en las Paletas.',
+          fr: 'Un «\u00a0p\u00a0», une clé ou une lettre dessinés ne deviennent presque plus jamais une note par erreur\u00a0: l’app demande. Clés, nuances et textes restent dans les Palettes.',
+          de: 'Ein gezeichnetes „p“, ein Schlüssel oder ein Buchstabe wird kaum noch versehentlich zur Note: Die App fragt nach. Schlüssel, Dynamik und Text bleiben in den Paletten.',
+          ja: '「p」や音部記号、文字を描いても、誤って音符になることはほとんどなくなり、アプリが確認します。音部記号、強弱記号、テキストは引き続きパレットにあります。',
+          zh: '手绘的“p”、谱号或字母几乎不会再被误认成音符：应用会先询问。谱号、力度和文字仍在“符号面板”中。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.9.0',
     month: '2026-12',
     main: [
