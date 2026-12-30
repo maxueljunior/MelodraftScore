@@ -199,6 +199,8 @@ const en = {
   pluginsInstalled: 'Installed: %1.',
   scAction: 'Action:',
   guideMenu: 'Guide: your first score',
+  // Item L46: Help > What's new (news/)
+  newsMenu: 'What’s new',
   guideTitle: 'Your first score',
   guideStrip: 'A guide of about five minutes: create, write notes, play, save and export, on the real screen.',
   guideOpen: 'Open the guide',
@@ -807,6 +809,7 @@ const pt: Record<Key, string> = {
   pluginsInstalled: 'Instalado: %1.',
   scAction: 'Ação:',
   guideMenu: 'Guia: sua primeira partitura',
+  newsMenu: 'Novidades',
   guideTitle: 'Sua primeira partitura',
   guideStrip: 'Um guia de uns cinco minutos: criar, escrever notas, tocar, salvar e exportar, na tela de verdade.',
   guideOpen: 'Abrir o guia',

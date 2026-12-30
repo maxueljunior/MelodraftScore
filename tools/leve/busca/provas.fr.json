@@ -466,5 +466,9 @@
 ["dessiner sur l'écran du téléphone", "b-desenhar", "L53"],
 ["il convertit ce que je gribouille", "b-desenhar", "L53"],
 ["je dessine une note et le programme la reconnaît", "b-desenhar", "L53"],
-["composer en dessinant", "b-desenhar", "L53"]
+["composer en dessinant", "b-desenhar", "L53"],
+["nouveautés de l’application", "a-novidades", "L46"],
+["qu’est-ce qui a changé dans melodraft", "a-novidades", "L46"],
+["quoi de neuf dans melodraft", "a-novidades", "L46"],
+["qu’apporte cette nouvelle version", "a-novidades", "L46"]
 ]

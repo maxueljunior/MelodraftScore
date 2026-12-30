@@ -83,6 +83,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: 'Installiert: %1.',
   scAction: 'Aktion:',
   guideMenu: 'Leitfaden: Ihre erste Partitur',
+  newsMenu: 'Neuigkeiten',
   guideTitle: 'Ihre erste Partitur',
   guideStrip: 'Ein Leitfaden von etwa fünf Minuten: erstellen, Noten schreiben, abspielen, speichern und exportieren, auf dem echten Bildschirm.',
   guideOpen: 'Leitfaden öffnen',

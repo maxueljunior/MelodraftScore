@@ -466,5 +466,9 @@
 ["auf dem Handybildschirm zeichnen", "b-desenhar", "L53"],
 ["wandelt es um, was ich kritzele", "b-desenhar", "L53"],
 ["ich zeichne eine Note und das Programm erkennt sie", "b-desenhar", "L53"],
-["zeichnend komponieren", "b-desenhar", "L53"]
+["zeichnend komponieren", "b-desenhar", "L53"],
+["Neuigkeiten in der App", "a-novidades", "L46"],
+["was hat sich in Melodraft geändert", "a-novidades", "L46"],
+["was ist neu in Melodraft", "a-novidades", "L46"],
+["was bringt diese neue Version", "a-novidades", "L46"]
 ]

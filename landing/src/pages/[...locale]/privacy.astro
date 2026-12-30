@@ -10,6 +10,7 @@ import '../../styles/insert.css';
 import { APP_URL, GA_ID } from '../../config';
 import { PRIVACY_UPDATED } from '../../cookies';
 import { LANG_TAGS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+import { CATALOG_NUMBER } from '../../version';
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -37,7 +38,7 @@ const KOFI_PRIVACY = 'https://more.ko-fi.com/privacy';
   <div class="sheet">
     <article class="insert" aria-labelledby="pv-heading">
       <p class="insert__spine" aria-hidden="true">
-        <span>Melodraft</span><span>{pv.heading}</span><span>MLD 4.7.6</span>
+        <span>Melodraft</span><span>{pv.heading}</span><span>{CATALOG_NUMBER}</span>
       </p>
 
       <div class="insert__card">

@@ -466,5 +466,9 @@
 ["スマホの画面に描く", "b-desenhar", "L53"],
 ["なぐり書きを変換してくれる", "b-desenhar", "L53"],
 ["音符を描くとソフトが認識する", "b-desenhar", "L53"],
-["描きながら作曲する", "b-desenhar", "L53"]
+["描きながら作曲する", "b-desenhar", "L53"],
+["アプリの新着情報", "a-novidades", "L46"],
+["Melodraftで何が変わった", "a-novidades", "L46"],
+["Melodraftの新機能は", "a-novidades", "L46"],
+["この新しいバージョンには何が入った", "a-novidades", "L46"]
 ]

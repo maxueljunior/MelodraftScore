@@ -1,4 +1,5 @@
 import type { Dict } from './en';
+import { CATALOG_NUMBER } from '../version.ts';
 
 // Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 // A Latin word (or a number) and the particle after it are joined by a no-break space, and a word joiner (U+2060) sits
@@ -217,7 +218,7 @@ export default {
         ],
       },
     },
-    obi: ['MLD 4.7.6', '無料', '登録不要', 'インストール不要', 'パソコン・タブレット・スマホ', 'GPL-3.0'],
+    obi: [CATALOG_NUMBER, '無料', '登録不要', 'インストール不要', 'パソコン・タブレット・スマホ', 'GPL-3.0'],
     faq: {
       side: 'C面',
       title: 'よくある質問',

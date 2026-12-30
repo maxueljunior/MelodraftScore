@@ -26,6 +26,16 @@ Se a publicação da landing falha, a página da rodada mostra a etapa e o motiv
 - Os comandos à mão continuam valendo: `npm run deploy:leve` e `node landing/deploy-pages.mjs`.
 - **Reserva da landing:** o Coolify (`node landing/deploy-coolify.mjs`, com o DNS de `melodraft.com` de volta ao servidor; `docs/COOLIFY.md`).
 
+## As novidades
+
+Toda publicação que muda algo que a pessoa percebe leva um número novo e o texto dele (L46). O popup abre uma vez em cada aparelho, e tudo fica em Ajuda > Novidades.
+
+1. **O número**, em `landing/src/version.ts` (o único lugar; o app e a landing o leem): função nova sobe o do meio (4.9.0), conserto pequeno sobe o último (4.8.1). Publicação só com ajuste interno: não mexa em nada disto, e o popup não abre.
+2. **O texto**, em `leve/src/news/news.ts`, no alto da lista: a versão, o mês em que vai ao ar, em `main` de 2 a 4 novidades (num conserto pequeno, basta 1) e em `more` o resto, sempre nas sete línguas. Só o que já funciona, em frases para músicos, sem nome de ninguém nem o nome MuseScore. `icon` é um desenho de `leve/index.html` (`<symbol id="i-...">`).
+3. **Conferir:** `npx vitest run tests/unit/leveNews.test.ts`. Ele falha se o número mudar sem texto, se faltar uma língua ou se o texto for longo demais. Para ver nas telas: `npm run test:leve -- leveNews` (com `NEWS_SHOTS=<pasta>`, guarda as capturas).
+
+O 4.7.6 gravado dentro dos arquivos é outro número (`leve/src/engineVersion.ts`, a versão do motor) e não muda nunca por causa disto.
+
 ## Varredura de dados expostos
 
 `npm run check:exposed` procura chaves, tokens e senhas nos arquivos do Git, nos commits que ainda não foram ao GitHub e nos builds que estiverem na pasta (`landing/dist`, `landing/dist-pages`, `dist-leve`). Nos builds, procura também caminhos do computador, `localhost`, mapas de código e arquivos do projeto. No computador do usuário, compara ainda com os valores reais de `~/.config/notavia/*.env`, só na memória. Diz o arquivo, a linha e a regra; **nunca o valor**. Leva uns 10 segundos e só precisa do Node.

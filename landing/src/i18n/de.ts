@@ -1,4 +1,5 @@
 import type { Dict } from './en';
+import { CATALOG_NUMBER } from '../version.ts';
 
 // Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 export default {
@@ -215,7 +216,7 @@ export default {
         ],
       },
     },
-    obi: ['MLD 4.7.6', 'Kostenlos', 'Ohne Anmeldung', 'Nichts zu installieren', 'Desktop, Tablet und Handy', 'GPL-3.0'],
+    obi: [CATALOG_NUMBER, 'Kostenlos', 'Ohne Anmeldung', 'Nichts zu installieren', 'Desktop, Tablet und Handy', 'GPL-3.0'],
     faq: {
       side: 'Seite C',
       title: 'Fragen',

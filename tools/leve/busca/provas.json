@@ -770,5 +770,14 @@
 ["draw a note and have it recognized", "b-desenhar", "L53", "en"],
 ["my pen does nothing on the page", "b-desenhar", "L53", "en"],
 ["write on the screen like on paper", "b-desenhar", "L53", "en"],
-["sketching music", "b-desenhar", "L53", "en"]
+["sketching music", "b-desenhar", "L53", "en"],
+["novidades do app", "a-novidades", "L46", "pt"],
+["o que mudou no melodraft", "a-novidades", "L46", "pt"],
+["o que há de novo no melodraft", "a-novidades", "L46", "pt"],
+["o que veio nessa versão nova", "a-novidades", "L46", "pt"],
+["quais foram as últimas atualizações", "a-novidades", "L46", "pt"],
+["what's new in melodraft", "a-novidades", "L46", "en"],
+["what changed in the app", "a-novidades", "L46", "en"],
+["what came with this new version", "a-novidades", "L46", "en"],
+["list of recent updates", "a-novidades", "L46", "en"]
 ]

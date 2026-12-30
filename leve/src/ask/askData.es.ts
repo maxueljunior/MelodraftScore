@@ -199,6 +199,7 @@ f-atalhos@Muestra y cambia las teclas de cada función.@atajos;atajos de teclado
 f-aparencia@Cambia el tema claro u oscuro, los colores y el tamaño de las letras de la aplicación.@tema;tema oscuro;modo oscuro;modo noche;alto contraste;apariencia de la aplicación
 f-autosave@Guarda la partitura solo cada cierto número de minutos.@guardado automático;guardar automáticamente;guardar solo;autoguardado
 a-guia@Enseña, en unos cinco minutos, a crear, escribir, tocar y guardar.@guía;tutorial;clase;cómo empezar;tu primera partitura;aprender a usar
+a-novidades@Cuenta qué cambió en Melodraft en cada versión.@novedades;qué cambió;qué hay de nuevo;nueva versión;versión de la aplicación;historial de versiones;actualizaciones
 a-apoiar@Ayuda a mantener Melodraft en línea, con cualquier valor.@apoyar;donar;donación;contribuir
 a-original@Muestra la foto o el PDF convertido al lado de la partitura.@original;ver la foto original;comparar con el pdf;foto al lado
 a-conferir@Lista los compases que la conversión pudo haber leído mal.@revisar;errores de la conversión;compases dudosos;notas dudosas
@@ -484,6 +485,7 @@ Auto save=Guardado automático
 Help=Ayuda
 Guide: your first score=Guía: tu primera partitura
 Home=Inicio
+What’s new=Novedades
 Support us=Apoyar
 Support Melodraft=Apoya a Melodraft
 Side bar (at the bottom on a phone)=Barra lateral (abajo, en el teléfono)

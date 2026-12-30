@@ -198,6 +198,7 @@ f-atalhos@显示并修改每个功能的按键。@快捷键;键盘快捷键;组�
 f-aparencia@改变浅色或深色主题、颜色和应用文字的大小。@主题;深色主题;深色模式;夜间模式;暗黑模式;高对比度;应用外观
 f-autosave@每隔几分钟自动保存乐谱。@自动保存;自动存盘;自己保存
 a-guia@用大约五分钟学会创建、写谱、播放和保存。@向导;教程;入门;怎么开始;你的第一份乐谱;学习使用;使用方法
+a-novidades@告诉您 Melodraft 每个版本有哪些变化。@更新内容;有什么变化;有什么新功能;新版本;应用版本;更新记录;更新
 a-apoiar@按您愿意的金额，帮助 Melodraft 继续在线。@支持;捐款;捐助;赞助
 a-original@在乐谱旁边显示转换过的照片或 PDF。@原件;看原来的照片;和 pdf 对照;照片放旁边
 a-conferir@列出转换时可能读错的小节。@检查;转换的错误;可疑的小节;可疑的音符
@@ -483,6 +484,7 @@ Auto save=自动保存
 Help=帮助
 Guide: your first score=向导：你的第一份乐谱
 Home=主页
+What’s new=更新内容
 Support us=支持我们
 Support Melodraft=支持 Melodraft
 Side bar (at the bottom on a phone)=侧边栏(手机上在底部)

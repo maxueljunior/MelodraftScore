@@ -82,6 +82,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: 'インストールしました: %1。',
   scAction: 'アクション:',
   guideMenu: 'ガイド：はじめての楽譜',
+  newsMenu: '新着情報',
   guideTitle: 'はじめての楽譜',
   guideStrip: '約 5 分のガイド：実際の画面で、作成、音符の入力、再生、保存、書き出しを行います。',
   guideOpen: 'ガイドを開く',
