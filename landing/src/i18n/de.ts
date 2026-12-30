@@ -404,7 +404,7 @@ export default {
           {
             heading: 'Was sie liest',
             body: [
-              'Gedruckte Noten: Noten und Pausen, Schlüssel, Vorzeichen und Taktart, den Titel und ein gedrucktes Tempo. Liedtext liest sie noch nicht, den tippen Sie selbst ein.',
+              'Gedruckte Noten: Noten und Pausen, Schlüssel, Vorzeichen und Taktart, den Titel und ein gedrucktes Tempo. Auch den Liedtext liest sie und setzt jede Silbe unter ihre Note. Nur in lateinischer Schrift, und einzelne Silben müssen Sie vielleicht korrigieren.',
               'Für ein gutes Foto: die ganze Seite, gerade von oben, bei gutem Licht. Das Foto eines Bildschirms gelingt schlechter als das eines Blatts.',
             ],
           },

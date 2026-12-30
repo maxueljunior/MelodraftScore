@@ -8556,7 +8556,14 @@ HYPHENS = "-\u2010\u2011\u2012\u2013\u2014\u2212\u4e00\uff0d"
 AT, NEAR = 1.3, 2.4  # staff spaces from a note: a syllable of it; one which can be of it, if no other note is as near
 SAME, SMALL = set("cosvwxz"), set("acemnorsuvwxz")  # the letters drawn the same large and small; those with nothing over nor under
 CHORD = re.compile(r"(\(?[A-H][#b\u266f\u266d]?(m|maj|min|dim|aug|sus|add|M|\u00b0|\u00f8|\+|\d|\(|\)|[#b\u266f\u266d]|/[A-G][#b\u266f\u266d]?|-)*\)?)+")
-LOUD = {"p", "pp", "ppp", "f", "ff", "fff", "mf", "mp", "sf", "sfz", "fp", "fz", "rfz"}
+# how loud, also read as one ("sfppfp>") or not well ("JP"): a syllable has a vowel, or is one of a few letters by itself
+LOUD = re.compile(r"[^\w]*[pmfjPMFJ][^\w]*|[^\w]*[pmfszrjPMFSZRJ][^\w]*([pmfszrjPMFSZRJ][^\w]*)+")
+
+PEDAL = re.compile(r"[PLDRFT]?[eao]{1,2}[dc]?s?[.,][\W\d]*")
+# two words on one note, with a tie: a vowel at the end of one, and at the beginning of the other
+ENDS = re.compile(r"[aeiouyh\u00e0-\u00f6\u00f8-\u00ff][,.;:!?]*$", re.IGNORECASE)
+BEGINS = re.compile(r"\W*h?[aeiouy\u00e0-\u00f6\u00f8-\u00ff]", re.IGNORECASE)
+RIGHTS = re.compile(r"copyright|rights reserved|\u00a9", re.IGNORECASE)
 
 
 class Syllable:
@@ -8582,6 +8589,7 @@ class Row:
     def __init__(self, y: float, tall: float, syllables: list[Syllable]):
         self.y, self.tall, self.syllables = y, tall, syllables
         self.goes_on = False  # a hyphen is before its first syllable
+        self.loud = 0  # and how many signs of how loud were among them
 
 
 class Page(list):
@@ -8675,8 +8683,11 @@ def _is_latin(row: list[Syllable]) -> bool:
 
 
 def _is_told(row: list[Syllable], is_direction: "callable") -> bool:  # type: ignore[valid-type]
-    """Whether a line is of what a score says to the players: a third of its words, or more, for sure."""
+    """Whether a line is of what a score says to the players: a third of its words, or more, for sure; of signs of the pedal,
+    which are read in many ways; or of whose the music is."""
     words = [re.sub(r"^[\W\d_]+", "", one.text) for one in row]
+    if sum(bool(PEDAL.fullmatch(word)) for word in words) >= max(2, len(words) / 3) or RIGHTS.search(" ".join(words)):
+        return True
     return 3 * sum(bool(is_direction(word)) for word in words) >= len(words)
 
 
@@ -8692,7 +8703,7 @@ def _is_words(boxes: list, is_direction: "callable") -> int:  # type: ignore[val
     for box in boxes:
         if getattr(box, "sure", 1.0) < 0.7 or is_direction(box.text):  # noqa: PLR2004
             continue
-        words = [w for w in re.split(r"[\s\-]+", box.text) if _letters(w)]
+        words = [w for w in re.split(r"[\s\-]+", box.text) if _letters(w) and not LOUD.fullmatch(w)]
         count += len(words)
         every += words
     return 0 if every and _is_chords(every) else count
@@ -8732,6 +8743,7 @@ def read_rows(image: NDArray, reader: RapidOCR, staffs: list[Staff], boxes: list
         marks, maps = strips_of[which]
         one_row.syllables.sort(key=lambda one: one.left)
         _put_signs(one_row.syllables, marks, usual)
+        one_row.loud = marks.loud
         first = one_row.syllables[0].left if one_row.syllables else 0
         one_row.goes_on = any((a + b) / 2 < first for a, b in (*marks.dashes, *marks.read_dashes))
         for one in one_row.syllables:
@@ -8739,7 +8751,9 @@ def read_rows(image: NDArray, reader: RapidOCR, staffs: list[Staff], boxes: list
             one.y = float(maps[1][maps[1].shape[0] // 2, middle])
             for every in (one, *one.parts):
                 every.left, every.right, every.start, every.line = (float(maps[0][0, 0]) + v if v else 0.0 for v in (every.left, every.right, every.start, every.line))
-    rows_read = [row for row in result.values() if row.syllables and not _is_chords([one.text for one in row.syllables]) and not _is_plain(row.syllables, row.tall) and _is_latin(row.syllables) and not _is_told(row.syllables, is_direction)]
+    rows_read = [row for row in result.values() if row.syllables and not _is_chords([one.text for one in row.syllables]) and not _is_plain(row.syllables, row.tall) and _is_latin(row.syllables) and not _is_told(row.syllables, is_direction) and row.loud < max(2, len(row.syllables))]
+    for row in rows_read:
+        row.syllables = [one for one in row.syllables if _is_latin([one])]
     _tell_sizes(rows_read)
     for row in rows_read:
         row.y = float(np.median([one.y for one in row.syllables]))
@@ -8790,6 +8804,7 @@ class _Marks:
                 letters = not (h >= high - 1 and w < 0.4 * tall) and not (y == 0 and y + h < 0.3 * high) and not (y + h >= high and y > 0.72 * high)  # noqa: PLR2004
             (self.ink if letters else self.other)[y : y + h, x : x + w] |= part
         self.lines = _joined(self.lines, 0.6 * tall)
+        self.loud = 0  # how many signs of how loud were read on it, and left out
         self.read_dashes: list[tuple[int, int]] = []  # the hyphens which the reader saw
 
 
@@ -8891,7 +8906,7 @@ def _syllables(letters: list, marks: _Marks, left: int, right: int, tall: float)
                 after.gap = gaps[k][0] / max(1.0, usual)
         result.append(one)
     marks.read_dashes += dashes[len(marks.dashes) :]
-    return _with_numbers(result, tall)
+    return _with_numbers(result, tall, marks)
 
 
 def _tell_sizes(rows: list[Row]) -> None:
@@ -8928,7 +8943,7 @@ def _put_signs(row: list[Syllable], marks: _Marks, tall: float) -> None:
         after = row[k + 1].left if k + 1 < len(row) else float(marks.ink.shape[1])
         one.joined = any(one.right - 2 <= (a + b) / 2 <= after + 2 for a, b in (*marks.dashes, *marks.read_dashes))
         one.line = next((float(b) for a, b in marks.lines if one.right - 2 <= a <= min(after, one.right + 1.5 * tall)), 0.0)
-        one.tied = k + 1 < len(row) and not one.joined and after - one.right < 1.3 * tall and any(one.right - 0.4 * tall <= (a + b) / 2 <= after + 0.4 * tall for a, b in marks.ties)
+        one.tied = k + 1 < len(row) and bool(ENDS.search(one.text) and BEGINS.match(row[k + 1].text)) and not one.joined and after - one.right < 1.3 * tall and any(one.right - 0.4 * tall <= (a + b) / 2 <= after + 0.4 * tall for a, b in marks.ties)
         if one.parts:
             one.parts[-1].joined, one.parts[-1].line, one.parts[-1].tied = one.joined, one.line, one.tied
 
@@ -8948,7 +8963,7 @@ def _as_written(text: str, highs: list[float]) -> str:
     return "".join(result)
 
 
-def _with_numbers(syllables: list[Syllable], tall: float) -> list[Syllable]:
+def _with_numbers(syllables: list[Syllable], tall: float, marks: _Marks) -> list[Syllable]:
     """The number of a verse goes with the syllable after it ("1. A"); what has no letters is dropped."""
     result: list[Syllable] = []
     number = None
@@ -8963,7 +8978,10 @@ def _with_numbers(syllables: list[Syllable], tall: float) -> list[Syllable]:
             n = len(one.text) - len(glued[2])
             one.start = max(one.left, one.xs[n] - 0.3 * tall)  # type: ignore[attr-defined]
             one.text, number = glued[2], (one, glued[1])
-        if not _letters(one.text) or one.text in LOUD:
+        if LOUD.fullmatch(one.text):
+            marks.loud += 1
+            continue
+        if not _letters(one.text):
             continue
         if one.text in ("l", "I"):
             one.text = "Il" if one.right - one.left > 0.4 * tall else "I"  # (two strokes)
@@ -9147,9 +9165,31 @@ class Sung:
         self.lane, self.row, self.above, self.put, self.usual, self.ones, self.notes = lane, row, above, put, usual, ones, notes
         at = sum(d < AT for _, _, d in put)
         self.count, self.share = at, at / max(1, len(ones))
+        self.cover, self.chance = self._looks()
         self.verse = 1
         self.goes_on = row.goes_on  # its first syllable goes on from the system before
         self.symbols = list(lane.row.symbols)  # type: ignore[attr-defined]  (as they were read)
+
+
+    def _looks(self) -> tuple[float, float]:
+        """How many of the notes along the words are sung or held by them, and how far a word is from a note against how far it
+        would be by chance: a sentence printed over the notes leaves many out, and its words are anywhere between them."""
+        if not self.put:
+            return 0.0, 9.0
+        xs, unit, ones = np.array([note.x for note in self.notes]), self.lane.unit, self.ones  # type: ignore[attr-defined]
+        held: set[int] = set()
+        for k, (one, j, _) in enumerate(self.put):
+            after = self.put[k + 1][1] if k + 1 < len(self.put) else len(xs)
+            held |= {i for i in range(j, max(after, j + 1)) if i == j or one.joined or one.line and xs[i] < one.line + 1.5 * unit}
+        along = [i for i, x in enumerate(xs) if ones[0].left - unit < x < ones[-1].right + unit]
+        apart = np.unique(xs)
+        space = float(np.median(np.diff(apart))) / unit if len(apart) > 2 else 9.0  # noqa: PLR2004
+        return sum(i in held for i in along) / max(1, len(along)), self.usual / max(0.2, space / 4)
+
+    @property
+    def fits(self) -> bool:
+        """Whether it may be a line of words that are sung at all."""
+        return self.cover >= 0.4 and (self.chance <= 0.85 or self.cover >= 0.95 and len(self.ones) >= 4)  # noqa: PLR2004
 
 
 def find_sung(lanes: list, rows: list[Row]) -> list[Sung]:
@@ -9172,10 +9212,14 @@ def find_sung(lanes: list, rows: list[Row]) -> list[Sung]:
             best = ways[0] if len(ways) == 1 or ways[0].share > ways[1].share - 0.25 else ways[1]
             found.append(best)
     sure = [one for one in found if one.count >= 4 and one.share >= 0.6 and one.usual < 0.9]  # noqa: PLR2004
-    if not sure:
-        return []
     hands = {(_hand(one.lane, lanes), one.above) for one in sure}
     kept = [one for one in found if one in sure or ((_hand(one.lane, lanes), one.above) in hands and one.count and one.share >= 0.5 and (one.count > 1 or not any(two is not one and two.lane is one.lane for two in found)))]  # noqa: PLR2004
+    # (all the lines of the page together: a book of exercises has its sentences over the notes too)
+    every = max(1, sum(len(one.ones) for one in kept))
+    cover, chance = sum(one.cover * len(one.ones) for one in kept) / every, sum(one.chance * len(one.ones) for one in kept) / every
+    if cover < 0.65 or chance > 0.8 and cover < 0.85:  # noqa: PLR2004
+        return []
+    kept = [one for one in kept if one.fits]
     _count_verses(kept)
     _go_on(kept, lanes)
     return kept

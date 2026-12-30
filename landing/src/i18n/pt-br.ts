@@ -404,7 +404,7 @@ export default {
           {
             heading: 'O que ela lê',
             body: [
-              'Partituras impressas: as notas e as pausas, as claves, a armadura, a fórmula de compasso, o título e o andamento impresso. A letra da música ela ainda não lê: essa você digita.',
+              'Partituras impressas: as notas e as pausas, as claves, a armadura, a fórmula de compasso, o título e o andamento impresso. Lê também a letra da música, com cada sílaba embaixo da sua nota. Só no alfabeto latino, e uma ou outra sílaba pode precisar de correção.',
               'Para uma boa foto, enquadre a página inteira, bem de cima e com boa luz. A foto de uma tela sai pior que a de um papel.',
             ],
           },

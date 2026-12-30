@@ -405,7 +405,7 @@ export default {
           {
             heading: 'Ce qu’elle lit',
             body: [
-              'Les partitions imprimées : les notes et les silences, les clés, l’armure, le chiffrage de mesure, le titre et le tempo imprimé. Elle ne lit pas encore les paroles : c’est à vous de les saisir.',
+              'Les partitions imprimées : les notes et les silences, les clés, l’armure, le chiffrage de mesure, le titre et le tempo imprimé. Elle lit aussi les paroles et place chaque syllabe sous sa note. Alphabet latin seulement, et quelques syllabes peuvent être à corriger.',
               'Pour une bonne photo, cadrez la page entière, bien d’en haut, avec un bon éclairage. La photo d’un écran donne un moins bon résultat que celle d’une feuille.',
             ],
           },

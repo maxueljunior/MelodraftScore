@@ -108,6 +108,9 @@ print(json.dumps({
     'chords': page([[line('Am', 'G7', 'C', 'Dm', 'F', 'G')], []]),
     'foot': page([[line('uma', 'linha', 'de', 'texto')], [[(word, 0, 55 + 83 * k) for k, word in enumerate(('texto', 'que', 'ao', 'pe', 'da', 'folha', 'diz'))]]]),
     'doubt': page([[line('meu', 'bem', 'que') + [('vem', 3, 44), ('do', 4, 0), ('mar', 5, 0, 0.2)]], []]),
+    'loud': page([[line('sfpp', 'f', 'mfp', 'sfpp', 'fpp', 'JP')], []]),
+    'pedal': page([[line('Ped.', 'Led.', 'Ped.', 'Led.2', 'Red.', 'ed.')], []]),
+    'sentence': page([[line('uma', '', '', 'frase', '', '', 'sobre', '', '', 'as', '', '', 'notas', 'dela')], []], count=14),
     'players': page([[line('dolce', '', 'cresc.', '', 'rit.')], []]),
 }))
 `;
@@ -167,7 +170,7 @@ describe.skipIf(!python)('the words that are sung', () => {
     expect(got.doubt[0].map((one: unknown[]) => one[2])).toEqual(['meu', 'bem', 'que', 'do']);
   });
 
-  it.each(['chords', 'players'])('takes nothing else for words: %s', (page) => {
+  it.each(['chords', 'loud', 'pedal', 'players', 'sentence'])('takes nothing else for words: %s', (page) => {
     expect(got[page]).toEqual([[], []]);
   });
 

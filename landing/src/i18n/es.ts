@@ -403,7 +403,7 @@ export default {
           {
             heading: 'Qué lee',
             body: [
-              'Partituras impresas: las notas y los silencios, las claves, la armadura, el compás, el título y el tempo impreso. Todavía no lee la letra: esa la escribes tú.',
+              'Partituras impresas: las notas y los silencios, las claves, la armadura, el compás, el título y el tempo impreso. También lee la letra y pone cada sílaba bajo su nota. Solo en alfabeto latino, y puede que tengas que corregir alguna sílaba.',
               'Para una buena foto, encuadra la página entera, desde arriba y con buena luz. La foto de una pantalla sale peor que la de un papel.',
             ],
           },

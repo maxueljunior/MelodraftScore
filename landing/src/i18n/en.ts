@@ -420,7 +420,7 @@ const en = {
           {
             heading: 'What it reads',
             body: [
-              'Printed scores: the notes and rests, the clefs, the key and time signatures, the title and a printed tempo. It does not read lyrics yet, so you type those in.',
+              'Printed scores: the notes and rests, the clefs, the key and time signatures, the title and a printed tempo. It also reads the lyrics and puts each syllable under its note. Latin alphabet only, and a few syllables may need correcting.',
               'For a good photo, get the whole page in, from right above, in good light. A photo of a screen comes out worse than one of paper.',
             ],
           },
