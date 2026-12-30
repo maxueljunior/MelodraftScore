@@ -76,7 +76,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L56b. O que o Desenhar não lê vira nota [Opus]**: um “p” e uma clave de sol desenhados viram nota, sem pergunta. Perguntar, sem perder os acertos (`docs/CANETA.md`; registro, L56).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, high]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
-- [ ] **L51d. A partitura convertida que quebra o motor ao abrir [Opus]**: uma de 171 páginas, "memory access out of bounds"; ver se o MuseScore também quebra (registro, L51c).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L48c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L48).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
@@ -99,7 +98,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **T1. As Paletas também em lista, com ícone e nome (com o usuário: só quando ele pedir) [Opus]**: **só no branch `teste/ideias`, nunca no `main`**, para um usuário testar (registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim (com o usuário: só quando ele pedir) [Opus]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
 
-*Ignorados (usuário, 2026-12-30): 14 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
+*Ignorados (usuário, 2026-12-30): 15 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
 
 *Adiados pelo usuário em 2026-12-15: 25 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
 

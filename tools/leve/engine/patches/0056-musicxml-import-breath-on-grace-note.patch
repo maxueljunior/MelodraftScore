@@ -1,0 +1,90 @@
+Light version (item L51d): a MusicXML file with a breath mark or a caesura on a grace note opens. The reader puts the
+breath in the measure of its note, and a grace note is in none until its main note is read: MuseScore Studio 4.7.6
+crashes on the file, and the light engine broke. The breath now goes where the note before the grace note ends. How a
+breath of any other note is read does not change.
+
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass2.cpp
+@@ -9443,12 +9443,35 @@
+ //   addBreath
+ //---------------------------------------------------------
+ 
+-static void addBreath(const Notation& notation, ChordRest* cr)
++static void addBreath(const Notation& notation, ChordRest* cr, const Fraction& noteTick)
+ {
+     const SymId breath = notation.symId();
+     const String placement = notation.attribute(u"placement");
+ 
+-    Segment* const seg = cr->measure()->getSegment(SegmentType::Breath, cr->tick() + cr->ticks());
++    // leve: a grace note waits for its main note, so it is in no measure yet, and has no time of its own: its breath goes
++    // where the note before it ends, which at the start of a measure is the end of the measure before
++    Measure* measure = nullptr;
++    Fraction tick = noteTick;
++    if (cr->isGrace()) {
++        measure = cr->score()->tick2measure(tick);
++        if (!measure) {
++            measure = cr->score()->lastMeasure();
++        }
++        if (measure && tick == measure->tick()) {
++            measure = measure->prevMeasure();
++        }
++        if (!measure) {
++            return;     // before the first note there is nothing to breathe after
++        }
++    } else {
++        measure = cr->measure();
++        tick = cr->tick() + cr->ticks();
++    }
++
++    Segment* const seg = measure->getSegment(SegmentType::Breath, tick);
++    if (cr->isGrace() && seg->element(cr->track())) {
++        return;         // the note before has one there already
++    }
+     Breath* const b = Factory::createBreath(seg);
+     // b->setTrack(trk + voice); TODO check next line
+     b->setTrack(cr->track());
+@@ -9658,11 +9681,11 @@
+ //   addNotation
+ //---------------------------------------------------------
+ 
+-void MusicXmlParserNotations::addNotation(const Notation& notation, ChordRest* const cr, Note* const note)
++void MusicXmlParserNotations::addNotation(const Notation& notation, ChordRest* const cr, Note* const note, const Fraction& tick)
+ {
+     if (notation.symId() != SymId::noSym) {
+         if (notation.name() == u"breath") {
+-            addBreath(notation, cr);
++            addBreath(notation, cr, tick);
+         } else if (notation.name() == u"fermata") {
+             addFermataToChord(notation, cr);
+ 
+@@ -9711,7 +9734,7 @@
+ 
+     for (const Notation& notation : m_notations) {
+         if (notation.symId() != SymId::noSym) {
+-            addNotation(notation, cr, note);
++            addNotation(notation, cr, note, tick);
+         } else if (notation.name() == "slur" || notation.name() == "hammer-on" || notation.name() == "pull-off") {
+             addSlur(notation, slurs, cr, note, tick, m_logger, &m_e);
+         } else if (note && (notation.name() == "glissando" || notation.name() == "slide")) {
+@@ -9721,7 +9744,7 @@
+         } else if (note && notation.parent() == "technical") {
+             addTechnical(notation, note);
+         } else {
+-            addNotation(notation, cr, note);
++            addNotation(notation, cr, note, tick);
+         }
+     }
+ 
+diff --git a/src/importexport/musicxml/internal/import/importmusicxmlpass2.h b/src/importexport/musicxml/internal/import/importmusicxmlpass2.h
+--- a/src/importexport/musicxml/internal/import/importmusicxmlpass2.h
++++ b/src/importexport/musicxml/internal/import/importmusicxmlpass2.h
+@@ -359,7 +359,7 @@
+     bool mustStopGraceAfter() const { return (m_slurStop && !m_slurStart) || m_wavyLineStop; }
+ private:
+     void addError(const muse::String& error);      // Add an error to be shown in the GUI
+-    void addNotation(const Notation& notation, engraving::ChordRest* const cr, engraving::Note* const note);
++    void addNotation(const Notation& notation, engraving::ChordRest* const cr, engraving::Note* const note, const engraving::Fraction& tick);
+     void addTechnical(const Notation& notation, engraving::Note* note);
+     void arpeggio();
+     void harmonic();

@@ -56,6 +56,9 @@ const MNX_LOOSE = 'tests/fixtures/import-options/mnx-loose.mnx';
 // A MuseData file of MuseScore's tests where the desktop app crashes (a division by zero in BeamLayout::layout2), and
 // the engine breaks (items L4b and L4k).
 const MUSEDATA_CRASH = 'tests/fixtures/open-formats/teleman.md';
+// Breath marks and a caesura on grace notes, where MuseScore Studio crashes and the engine broke (item L51d): one at the
+// start of the piece, one in the middle of a measure and one at the start of a measure.
+const BREATH_ON_GRACE = 'tests/fixtures/open-formats/breath-on-grace.musicxml';
 // A MusicXML file MuseScore's own importer loops on forever, as the desktop app does (items L4p and L4q).
 const MUSICXML_HANG = 'tests/fixtures/musedata-import/mozart-k581.md.musicxml';
 // Item L2f: a score of MuseScore 2 with its texts in FreeSerif, in Cyrillic, Greek, Hebrew and Devanagari and a Latin
@@ -3157,6 +3160,69 @@ test.describe('light version', () => {
     await expect(page.getByRole('tab')).toHaveCount(3);
     await page.getByRole('tab', { name: 'triumph' }).click();
     await expectTriumph(page);
+  });
+
+  // Item L51d: nothing that was not saved goes with the engine that broke, in the tab shown nor in another; and Undo too.
+  test('a file that breaks the engine: the changes not saved in two tabs are still there, and Undo undoes them', async ({ page }) => {
+    await withFileInput(page);
+    await start(page);
+    const status = page.locator('#status');
+    const tab = (name: string) => page.getByRole('tab', { name: new RegExp(name) });
+    const firstNote = async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      let pitch = '';
+      await expect.poll(async () => (pitch = /Nota; Altura: ([^;]+);/.exec((await status.textContent()) ?? '')?.[1] ?? '')).not.toBe('');
+      return pitch;
+    };
+    const raised: string[] = [];
+    const before: string[] = [];
+    for (const file of ['tests/fixtures/playback/mixer.mscz', 'tests/fixtures/playback/tempo.mscz']) {
+      await openShort(page, file);
+      before.push(await firstNote());
+      await page.keyboard.press('Control+ArrowUp');
+      await expect(status).not.toContainText(`Altura: ${before.at(-1)}`);
+      raised.push(await firstNote());
+    }
+    expect(raised).not.toEqual(before);
+
+    await page.locator('#file').setInputFiles(MUSEDATA_CRASH);
+    const warning = page.getByRole('dialog', { name: 'Não foi possível ler o arquivo teleman.md' });
+    await warning.getByRole('button', { name: 'OK' }).click({ timeout: 60_000 });
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    await expect(tab('tempo')).toHaveAttribute('aria-selected', 'true');
+    for (const [i, name] of [[1, 'tempo'], [0, 'mixer']] as const) {
+      await tab(name).click();
+      await expect(tab(name)).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+      await expect(tab(name)).toContainText('*');
+      // (the note is still selected too)
+      await expect(status).toContainText(`Altura: ${raised[i]};`, { timeout: 60_000 });
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+z');
+      await expect(status).toContainText(`Altura: ${before[i]}`);
+      await expect(tab(name)).not.toContainText('*');
+    }
+  });
+
+  // Item L51d: a grace note is in no measure until its main note is read, and the reader asked it for one.
+  test('a breath mark on a grace note: the file opens, with the breath where the note before ends', async ({ page }) => {
+    await withFileInput(page);
+    await page.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    await start(page);
+    await openShort(page, BREATH_ON_GRACE);
+    await page.locator('#score').focus();
+    const download = page.waitForEvent('download');
+    await page.keyboard.press('Control+s');
+    const files = unzipSync(readFileSync(await (await download).path()));
+    const mscx = strFromU8(files[Object.keys(files).find((name) => name.endsWith('.mscx'))!]);
+    // In the order of the file: C, its breath, the grace note D, E; then the caesura, still in the first measure
+    const [first, second] = [...mscx.matchAll(/<Measure>[\s\S]*?<\/Measure>/g)].map(([measure]) => [...measure.matchAll(/<(Breath|Chord|symbol)>(?:([^<\s]+)<)?/g)].map(([, name, value]) => value ?? name));
+    expect(first).toEqual(['Chord', 'Chord', 'Breath', 'breathMarkComma', 'Chord', 'Chord', 'Breath', 'caesura']);
+    expect(second).toEqual(['Chord', 'Chord']);
   });
 
   test('a download that fails inside the engine: a clean engine, the tab shown opens again, and the file opens once it comes', async ({ page }) => {

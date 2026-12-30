@@ -90,7 +90,17 @@ export const NEWS: Release[] = [
         },
       },
     ],
-    more: [],
+    more: [
+      {
+        pt: 'Uma partitura em MusicXML, ou convertida, com uma respiração numa apojatura agora abre. Antes, dava erro.',
+        en: 'A MusicXML or converted score with a breath mark on a grace note now opens. Before, it gave an error.',
+        es: 'Una partitura en MusicXML, o convertida, con una respiración en una nota de adorno ahora se abre. Antes daba error.',
+        fr: 'Une partition MusicXML, ou convertie, avec une respiration sur une petite note s’ouvre maintenant. Avant, il y avait une erreur.',
+        de: 'Eine MusicXML- oder umgewandelte Partitur mit einem Atemzeichen an einer Vorschlagsnote lässt sich jetzt öffnen. Vorher gab es einen Fehler.',
+        ja: '装飾音符にブレス記号が付いたMusicXMLや変換した楽譜が開けるようになりました。以前はエラーになりました。',
+        zh: '倚音上带有换气记号的 MusicXML 乐谱或转换的乐谱，现在可以打开了。以前会出错。',
+      },
+    ],
   },
   {
     version: '4.8.0',
