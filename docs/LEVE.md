@@ -76,6 +76,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L57. No Desenhar, ir para os lados sem dar zoom, no tablet e no celular [Opus, high]**: hoje os dois dedos movem e dão zoom no mesmo gesto. Dois dedos que andam juntos só movem, e para o lado, reto; o zoom só com a pinça clara; e um jeito de travar o zoom. Com a impeccable (registro, idem).
 - [ ] **L58. Um espaço nas letras sem ir à próxima nota [Opus]**: no MuseScore é Ctrl+Espaço (Alt no Mac), e Shift+Espaço volta à sílaba anterior. Provar que o Ctrl+Espaço funciona aqui, dizê-lo onde se escreve a letra, e um botão no tablet e no celular (registro, "Pedidos de 2026-12-29").
 - [ ] **L56. Auditoria do Desenhar [Opus, high]**: com a impeccable (audit e critique), em computador, tablet e celular, com caneta, dedo e mouse; a lista por gravidade, e cada problema corrigido ou como item (registro, idem).
+- [ ] **L46. As novidades de cada versão [Opus, high]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
+- [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L51c. As ligaduras que o app perde ao abrir [Opus, high]**: no concerto grosso, 629 das 1323 que o homr leu (registro, L51).
 - [ ] **L23k8. A barra da voz [Opus, xhigh]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
@@ -97,13 +99,11 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus, high]**: 3 de 10 pautas da foto das escalas; e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
 - [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
-- [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L23n2. A marca do compasso no original [Opus, high]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, xhigh]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L23o2. Os erros em série do homr [Opus, xhigh]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.
 - [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus, high]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
-- [ ] **L46. As novidades de cada versão [Opus, high]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com a janela das novidades (L46; registro, L40g).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
@@ -118,11 +118,12 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - 2026-12-10 (usuário): o nome MuseScore não aparece no app, fora a frase de que ele foi feito em cima do MuseScore (L14). Vale para todo texto novo. Desde 2026-12-11, saem também as telas que só falam dele (Sobre, partes da Ajuda e do Aprender): não construí-las; a lista, com o usuário.
 
 As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usuário, lá, em "Decisões do usuário movidas de `docs/LEVE.md`". Elas valem: antes de mudar o que um item anterior fez, procure lá (Grep pelo assunto).
-- 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. A ordem é a da fila, e o esforço, o da marca. **Ultracode**: workflow com até 4 agentes juntos, um item por vez, só um escreve na pasta, e um comando pesado por vez (15 GB de memória). Depois do L40h, o orquestrador para.
+- 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. O esforço é o da marca. **Ultracode**: até 4 agentes juntos num item. Depois do L40h, o orquestrador para.
 - Do usuário (inteiras: registro, L53c): o "Ruim" não treina nenhuma IA; relato todo no ar, apagar os arquivos dele e as cópias; "não entra se piorar algum" só tem três exceções (L41, L23k6, L23k7).
 - 2026-12-26 (usuário): publicar não precisa mais do ok dele; nas escolhas, seguir a recomendação. Os casos da regra 3 continuam valendo.
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g (feita em 2026-12-29) e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
 - 2026-12-29 (usuário): exceção à linha de cima: o Desenhar novo publicado já (L53c).
+- 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
 - 2026-12-29 (usuário): antes de publicar, os testes rodam no GitHub; o `test:linux` é reserva (regra 7).
 
 ## Onde estamos
