@@ -72,10 +72,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L55. Os acordes tocam sempre como piano [Opus, high]**: trocar o instrumento (Layout) não muda o som das cifras. Refazer o caso; conferir pelo áudio se o "Timbre" do Mixer muda; e deixar escolher o som dos acordes onde se procura, ouvido na hora e salvo (registro, "Pedidos de 2026-12-29").
-- [ ] **L54. O servidor do Converter que reiniciou sozinho [Opus, high]**: duas vezes em 2026-12-29, e duas conversões se perderam; achar a causa, só lendo (registro, L53c).
 - [ ] **L57. No Desenhar, ir para os lados sem dar zoom, no tablet e no celular [Opus, high]**: hoje os dois dedos movem e dão zoom no mesmo gesto. Dois dedos que andam juntos só movem, e para o lado, reto; o zoom só com a pinça clara; e um jeito de travar o zoom. Com a impeccable (registro, idem).
 - [ ] **L58. Um espaço nas letras sem ir à próxima nota [Opus]**: no MuseScore é Ctrl+Espaço (Alt no Mac), e Shift+Espaço volta à sílaba anterior. Provar que o Ctrl+Espaço funciona aqui, dizê-lo onde se escreve a letra, e um botão no tablet e no celular (registro, "Pedidos de 2026-12-29").
 - [ ] **L56. Auditoria do Desenhar [Opus, high]**: com a impeccable (audit e critique), em computador, tablet e celular, com caneta, dedo e mouse; a lista por gravidade, e cada problema corrigido ou como item (registro, idem).
+- [ ] **L63. A conversão que o reinício perde [Opus]**: mandar de novo sozinho (registro, L54).
 - [ ] **L46. As novidades de cada versão [Opus, high]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
@@ -109,6 +109,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus, high]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com a janela das novidades (L46; registro, L40g).
+- [ ] **L54b. Quem reiniciou o servidor (com o usuário)** (registro, L54).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: visto no site, no Chromium e no WebKit: o aviso (L39d) e a recuperação sozinha (L40c). Falta o iPhone.
