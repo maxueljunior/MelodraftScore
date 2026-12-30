@@ -125,7 +125,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - Do usuário (inteiras: registro, L53c): o "Ruim" não treina nenhuma IA; relato todo no ar, apagar os arquivos dele e as cópias; "não entra se piorar algum" só tem três exceções (L41, L23k6, L23k7).
 - 2026-12-26 (usuário): publicar não precisa mais do ok dele; nas escolhas, seguir a recomendação. Os casos da regra 3 continuam valendo.
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g (feita em 2026-12-29) e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
-- 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
+- 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo; desde 2026-12-30, no máximo dois agentes juntos, para o limite da conta durar. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
 - 2026-12-29 (usuário): antes de publicar, os testes rodam no GitHub; o `test:linux` é reserva (regra 7).
 
 ## Onde estamos
