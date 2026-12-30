@@ -71,6 +71,7 @@ test.describe('light version, play and write', () => {
   }
   async function open(page: Page, score: Buffer, name = 'estudo.musicxml'): Promise<void> {
     await page.locator('#file').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: score });
+    await expect(page.getByRole('tab', { name: new RegExp(name.split('.')[0]), selected: true, includeHidden: true })).toHaveCount(1);
     await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
     await expect(page.locator('#play')).toBeEnabled();
     await expect(page.locator('.page').first()).toBeVisible();
@@ -326,7 +327,7 @@ test.describe('light version, play and write', () => {
           await open(page, scoreOf({ measures: 3, staves: 1 }), 'segunda.musicxml');
         }
         await page.getByRole('button', { name: 'Tocar e escrever' }).click();
-        await expect(panel).toBeVisible();
+        await expect(panel, said).toBeVisible();
         if (when !== 'waits') await click(page, 1);
         if (when === 'counts') await expect(panel).toContainText('Prepare-se');
         if (when === 'plays') await keyboard.play(page, notesOf(played));

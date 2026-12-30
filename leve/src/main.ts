@@ -1159,11 +1159,9 @@ function endTextEditing(): Promise<unknown> {
 let switching: Promise<void> = Promise.resolve();
 let wanted: OpenScore | null = null;
 function activate(score: OpenScore, textEnded = false): Promise<void> {
-  // Item L71: what was being played is written in its own score first
-  if (live?.busy && current !== score) {
-    wanted = score;
-    return live.stop('click').then(() => (wanted === score ? activate(score, textEnded) : undefined));
-  }
+  // Item L71: what was being played is written in its own score first (joining it makes that score the one wanted; of the
+  // ones asked for meanwhile, the last is still the one shown)
+  if (live?.busy && current !== score) return live.stop('click').then(() => activate(score, textEnded));
   // Item L10c3: the text edited ends before another tab is shown, its changes joined into one (as Esc does)
   if (!textEnded && current && current !== score && selectionShown?.text) {
     wanted = score;
@@ -1345,7 +1343,8 @@ function changeParts<R extends ShownNotation>(
       return;
     }
     applyShown(score, result, before, wasShown);
-    setArea('score');
+    // (item L71: Play and write, stopped by going Home, joins its changes there: Home stays)
+    if (op?.[0] !== 'undoTo') setArea('score');
   });
   // A change that failed does not stop the next ones
   switching = run.catch(() => {});

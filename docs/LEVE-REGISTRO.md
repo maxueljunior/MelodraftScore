@@ -10982,7 +10982,7 @@ Com a saída de som dizendo 250 ms de atraso, nada disso muda: o metrônomo sai 
 
 **Provado.** No motor (`confere.mjs`): as 26 peças gravadas compasso a compasso, sobre compassos vazios e sobre música, em instrumentos transpositores, com um Desfazer e um Refazer. No navegador, com um teclado de mentira (`tests/e2e/leveLive.spec.ts`): oito compassos em duas pautas com tercina, semicolcheias, ligadura e pausa saem iguais, somem com um Desfazer, voltam com Refazer e continuam iguais depois de salvar e abrir; o fim da partitura; a mão que não tocou fica como estava; o teclado desligado no meio (também como no Firefox, que não avisa); outra aba no meio; instrumento em si bemol, 6/8 e atraso corrigido; sem teclado, sem permissão, no celular e sem Web MIDI; a busca e o menu.
 
-**Peso.** A página que abre baixa os mesmos 3,78 MB com Brotli (cerca de 1 KB a mais) e usa a mesma memória com `triumph.mscz` (@MEM@). O modo é um pedaço à parte, de 20 KB (19,4 de código e textos, 1,0 de estilo), baixado só ao ligar.
+**Peso.** A página que abre baixa os mesmos 3,78 MB com Brotli (cerca de 1 KB a mais) e usa a mesma memória com `triumph.mscz` (159 MB; eram de 158 a 179). O modo é um pedaço à parte, de 20 KB (19,4 de código e textos, 1,0 de estilo), baixado só ao ligar.
 
 **A busca.** Função nova `b-tocar-escrever` nas sete línguas, e "Teclado MIDI" e "gravar" reescritas para apontar para ela. Os seis modelos foram ensinados (`acrescenta.mjs`; no alemão, `acrescenta.py`). Das frases de prova da função nova, aparecem na tela 6 de 7 em português e inglês, 4 de 4 em espanhol, francês, alemão e japonês e 3 de 4 em chinês (antes, 0 a 2). Nas frases de antes, o que aparece na tela ficou igual; no alemão, uma a mais e uma a menos. No português, o `acrescenta.py` tirava três frases de antes, e por isso ficou o `acrescenta.mjs`.
 
@@ -10996,7 +10996,7 @@ Com a saída de som dizendo 250 ms de atraso, nada disso muda: o metrônomo sai 
 - Um teclado ligado depois, ou religado, é usado na hora (o MuseScore espera que se escolha nas Preferências). "Nenhum dispositivo", escolhido lá, volta ao sair do modo.
 - Compasso que já tem notas: avisa antes, e só troca a pauta em que se tocou. Parando no meio, o resto do compasso fica.
 - Para haver um Desfazer só, ao parar a página desfaz os compassos e grava todos de uma vez.
-- **Sair da partitura** (Início, Novidades, outra partitura, outra aba), esperando, na contagem ou tocando: a ferramenta para, o que foi tocado é gravado na partitura dele antes da troca, e o Início ocupa a tela toda (o cuidado do L46c, com teste). Salvar, exportar, imprimir, fechar e Desfazer também esperam essa gravação.
+- **Sair da partitura** (Início, Novidades, outra partitura, outra aba), esperando, na contagem ou tocando: a ferramenta para, o que foi tocado é gravado na partitura dele antes da troca, e o Início ocupa a tela toda (o cuidado do L46c). O teste (12 casos) achou dois defeitos, corrigidos: sair na contagem trazia a partitura de volta por cima do Início, e outra partitura aberta na contagem não aparecia; os dois vinham de desfazer os compassos acrescentados (`undoTo`, que mostrava a partitura). Salvar, exportar, imprimir, fechar e Desfazer também esperam essa gravação.
 - As repetições são tocadas direto, sem voltar. O andamento é o da partitura em cada compasso, ou o digitado; mudança no meio do compasso e fermata não contam.
 - A nota sustentada sob outras vai ligada, numa voz só.
 - Para continuar, "Começar" fica no compasso em que se parou.
