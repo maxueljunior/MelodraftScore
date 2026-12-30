@@ -352,6 +352,8 @@ const NOT_FROM_WINDOW = new Set([
   'autoplace-enabled', 'interval', 'voice-', 'voice-assignment-all-in-instrument', 'voice-assignment-all-in-staff',
   'rest-TAB', 'standard-bend', 'pre-bend', 'grace-note-bend', 'slight-bend', 'dive', 'pre-dive', 'dip', 'scoop',
 ]);
+/** The page's own scripts (the pen mode, item L71's "Play and write"): no window, every action */
+const OURS = new Set(['__leveInk', '__leveLive']);
 /** Item L10q8: ButtonBoxModel's standard buttons and roles (Muse.UiComponents' buttonboxmodel.h) */
 const BUTTON_BOX = Object.freeze(buttonBoxModel());
 /** The enums of the plugin API (PluginAPI's DECLARE_API_ENUM), as the engine gives them; the same in every run. */
@@ -635,7 +637,7 @@ export function runPlugin(
     return 1;
   }
   if (run.rootNames) return windows ? windows.runWindow(run, { ask, log, show }, done) : 0;
-  const api = pluginApi({ ask, log, show }, { title: run.title, window: run.accept !== undefined && run.func !== '__leveInk', keeps: false });
+  const api = pluginApi({ ask, log, show }, { title: run.title, window: run.accept !== undefined && !OURS.has(run.func), keeps: false });
   const ids: Record<string, unknown> = run.accept ? { ...(run.ids ?? {}), errorDialog: api.messageBox(run.ids?.errorDialog) } : {};
   // Item L10q6: a window's TextArea, and what goes back to the page (its controls as the script left them)
   const states: Record<string, () => unknown> = {};
