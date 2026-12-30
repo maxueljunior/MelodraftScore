@@ -2560,5 +2560,19 @@
 ["aller sur le côté sans zoomer", "b-desenhar", "dic"],
 ["ça zoome sans arrêt", "b-desenhar", "dic"],
 ["déplacer la partition avec deux doigts", "b-desenhar", "dic"],
-["ce que font les doigts", "b-desenhar", "dic"]
+["ce que font les doigts", "b-desenhar", "dic"],
+["espace dans les paroles", "t-espaco", "meu"],
+["espace dans la syllabe", "t-espaco", "meu"],
+["espace sans avancer", "t-espaco", "meu"],
+["deux mots sur la même note", "t-espaco", "meu"],
+["deux syllabes sur la même note", "t-espaco", "meu"],
+["élision", "t-espaco", "meu"],
+["mettre une espace dans les paroles sans aller à la note suivante", "t-espaco", "meu"],
+["les paroles sautent quand j'appuie sur espace", "t-espaco", "meu"],
+["chanter deux mots sur une note", "t-espaco", "meu"],
+["séparer deux mots des paroles sur la même note", "t-espaco", "meu"],
+["une espace à l'intérieur de la syllabe", "t-espaco", "meu"],
+["ctrl espace dans les paroles", "t-espaco", "meu"],
+["réunir des mots sous une note", "t-espaco", "meu"],
+["écrire et il sous une seule note", "t-espaco", "meu"]
 ]

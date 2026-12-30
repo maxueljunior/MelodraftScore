@@ -16,7 +16,7 @@ import { appEvent, formatOf, pluginName } from './appEvents';
 import { startSupport, stripClosed, type SupportFrom } from './support';
 import { PLUGINS } from './pluginCatalog';
 import { startConsent } from './consent';
-import { altShortcut, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
+import { altShortcut, APPLE_KEYBOARD, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { BARS, Workspaces, type Layout } from './workspaces';
 import { errorsState, showActionError, showErrors } from './editErrors';
@@ -470,7 +470,7 @@ view.panelLoad = loadPanel;
 // Item L10m5: the one page of a continuous view is asked for by the part of it near the view
 view.regionWanted = () => !pageView() && current?.parts.viewMode !== 'float';
 // Item L10c: the keyboard of the text edited (textEdit.ts)
-setupTextEdit({
+const textEdit = setupTextEdit({
   input: view.textInput,
   send: (code, args) => void noteAction(code, args),
   moving: () =>
@@ -6240,6 +6240,19 @@ const textBar = $('#text-bar');
 const textFont = $<HTMLInputElement>('#text-font');
 const textSize = $<HTMLInputElement>('#text-size');
 
+// Item L58: a space inside a lyric's syllable (Ctrl+Space, or Option+Space on a Mac), said there and by touch
+const lyricSpace = $<HTMLButtonElement>('#lyric-space');
+{
+  const key = t('lyricSpaceKey', APPLE_KEYBOARD ? 'Option' : t('lyricSpaceCtrl'));
+  $('#lyric-space-key').textContent = key;
+  lyricSpace.title = t('lyricSpaceTitle', key);
+  lyricSpace.addEventListener('mousedown', (event) => event.preventDefault());
+  lyricSpace.addEventListener('click', () => {
+    textEdit.space();
+    view.textInput.focus({ preventScroll: true });
+  });
+}
+
 function showTextBar(): void {
   const text = current && app.dataset.area === 'score' ? selectionShown?.text : undefined;
   app.toggleAttribute('data-texting', !!text);
@@ -6250,6 +6263,7 @@ function showTextBar(): void {
     if (!current || app.dataset.area !== 'score') specialChars?.close();
     return;
   }
+  lyricSpace.hidden = !text.lyrics;
   const format = text.format;
   for (const button of textBar.querySelectorAll<HTMLButtonElement>('button[data-a]')) {
     const pressed = TEXT_FORMATS[button.dataset.a!];

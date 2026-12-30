@@ -475,5 +475,10 @@
 ["die Akkorde sollen nach Gitarre klingen", "d-som-acordes", "L55"],
 ["ich will nur zur Seite und es zoomt jedes Mal", "b-desenhar", "L57"],
 ["den Zoom festhalten, damit er sich nicht ändert", "b-desenhar", "L57"],
-["die Partitur mit den Fingern schieben ohne zu vergrößern", "b-desenhar", "L57"]
+["die Partitur mit den Fingern schieben ohne zu vergrößern", "b-desenhar", "L57"],
+["wie schreibe ich ein Leerzeichen und bleibe auf derselben Note", "t-espaco", "L58"],
+["ich brauche zwei Silben zusammen unter einer Note", "t-espaco", "L58"],
+["bei Leertaste geht es zur anderen Note", "t-espaco", "L58"],
+["Leerzeichen im Gesangstext ohne Weitergehen", "t-espaco", "L58"],
+["zwei Wörter auf einem einzigen Ton gesungen", "t-espaco", "L58"]
 ]

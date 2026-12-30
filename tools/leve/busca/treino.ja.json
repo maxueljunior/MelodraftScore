@@ -2634,5 +2634,19 @@
 ["拡大せずに横に動かす", "b-desenhar", "dic"],
 ["勝手にズームする", "b-desenhar", "dic"],
 ["2本の指で楽譜を動かす", "b-desenhar", "dic"],
-["指の使い方", "b-desenhar", "dic"]
+["指の使い方", "b-desenhar", "dic"],
+["歌詞にスペース", "t-espaco", "meu"],
+["歌詞の空白", "t-espaco", "meu"],
+["音節内にスペース", "t-espaco", "meu"],
+["進まずにスペース", "t-espaco", "meu"],
+["一つの音符に二つの言葉", "t-espaco", "meu"],
+["一つの音符に二つの音節", "t-espaco", "meu"],
+["次の音符に進まずに歌詞にスペースを入れる", "t-espaco", "meu"],
+["スペースを押すと歌詞が次に飛ぶ", "t-espaco", "meu"],
+["一つの音で二つの言葉を歌う", "t-espaco", "meu"],
+["同じ音符で二つの言葉を分ける", "t-espaco", "meu"],
+["音節の途中にスペース", "t-espaco", "meu"],
+["歌詞でCtrlスペース", "t-espaco", "meu"],
+["言葉を一つの音符にまとめる", "t-espaco", "meu"],
+["歌詞の言葉の間を空ける", "t-espaco", "meu"]
 ]

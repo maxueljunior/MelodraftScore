@@ -15248,6 +15248,141 @@ test.describe('light version', () => {
     expect(errors).toEqual([]);
   });
 
+  // Item L58: a space inside a syllable, without moving to the next note: Ctrl+Space (Option+Space on a Mac, which types a
+  // no-break space by itself), as MuseScore's isTextNavigationKey; Shift+Space goes back to the syllable before, as there.
+  // The text is saved with the no-break space and comes back the same from the file.
+  test('Lyrics: Ctrl+Space puts a space in the syllable, saved and read again, and Shift+Space goes back', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await start(page);
+    await openShort(page, 'tests/fixtures/chords/base.mscz');
+    const lyrics = async () => {
+      const { files } = await dumpOf(page);
+      const mscx = Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+      return [...mscx.matchAll(/<Lyrics>[\s\S]*?<text>([^<]*)<\/text>/g)].map(([, text]) => text);
+    };
+    const frame = page.locator('.edit-text .text-frame');
+    await expect(async () => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Home');
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('#status')).toContainText(/Nota;.*Compasso: 1; Batida: 1;/, { timeout: 2000 });
+    }).toPass({ timeout: 15_000 });
+    await page.keyboard.press('Control+l');
+    await expect(frame).toHaveCount(1);
+    await page.keyboard.type('que');
+    await page.keyboard.press('Control+Space');
+    await page.keyboard.type('eu');
+    // The next note, by Space: Option+Space as a Mac's browser gives it
+    await page.keyboard.press('Space');
+    await page.keyboard.type('vi');
+    const option = (key: string) =>
+      page.locator('.text-edit-input').evaluate((input, key) => {
+        const event = new KeyboardEvent('keydown', { key, code: 'Space', altKey: true, bubbles: true, cancelable: true });
+        input.dispatchEvent(event);
+        return event.defaultPrevented;
+      }, key);
+    expect(await option('\u00a0')).toBe(true);
+    await page.keyboard.type('a');
+    // Shift+Space: back to the syllable before, all of it selected; End and one more letter
+    await page.keyboard.press('Shift+Space');
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await page.keyboard.press('Escape');
+    await expect(frame).toHaveCount(0);
+    const typed = ['que\u00a0eu!', 'vi\u00a0a'];
+    await expect.poll(lyrics).toEqual(typed);
+    // Saved, and opened again
+    const mscz = await page.evaluate(async () => (await (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump()).mscz);
+    await openShort(page, { name: 'again.mscz', mimeType: 'application/octet-stream', buffer: Buffer.from(mscz, 'base64') });
+    expect(await lyrics()).toEqual(typed);
+  });
+
+  // Item L58: the same space by a button of the text bar, where the lyric is written: with its key beside it on a computer,
+  // and for a finger on a tablet and a phone (their keyboard's space goes to the next note). Only while a lyric is edited.
+  test('Lyrics: the button of the text bar puts a space in the syllable, by touch too, in the seven languages', async ({ browser }) => {
+    test.setTimeout(300_000);
+    /** A chord symbol (k) or a lyric (l) begun on the first note */
+    const begin = (page: Page, key: 'k' | 'l') =>
+      expect(async () => {
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+Home');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press(`Control+${key}`);
+        await expect(page.locator('.edit-text .text-frame')).toHaveCount(1, { timeout: 3000 });
+      }).toPass({ timeout: 20_000 });
+    for (const [width, height, touch] of [
+      [1600, 1000, false],
+      [820, 1180, true],
+      [390, 844, true],
+    ] as const) {
+      const context = await browser.newContext({ locale: 'pt-BR', viewport: { width, height }, isMobile: touch, hasTouch: touch });
+      const page = await context.newPage();
+      await start(page);
+      await openShort(page, 'tests/fixtures/chords/base.mscz');
+      const lyrics = async () => {
+        const { files } = await dumpOf(page);
+        const mscx = Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+        return [...mscx.matchAll(/<Lyrics>[\s\S]*?<text>([^<]*)<\/text>/g)].map(([, text]) => text);
+      };
+      const input = page.locator('.text-edit-input');
+      const frame = page.locator('.edit-text .text-frame');
+      const space = page.locator('#lyric-space');
+      const press = () => (touch ? space.tap() : space.click());
+      // A chord symbol has no such button
+      await begin(page, 'k');
+      await expect(page.locator('#text-bar')).toBeVisible();
+      await expect(space).toBeHidden();
+      await page.keyboard.press('Escape');
+      await expect(frame).toHaveCount(0);
+      await begin(page, 'l');
+      await page.keyboard.type('que');
+      await expect(space).toBeInViewport({ ratio: 1 });
+      await expect(space).toContainText('Espaço na sílaba');
+      await expect(page.locator('#lyric-space-key')).toBeVisible({ visible: !touch });
+      await expect(space).toHaveAttribute('title', /sem ir à próxima nota \((Ctrl|Option)\+Espaço\)/);
+      if (touch) {
+        const box = (await space.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+      await press();
+      await expect(input).toBeFocused();
+      // (a finger leaves no hover behind: the button does not look pressed)
+      if (touch) await expect(space).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await page.keyboard.type('eu');
+      // What an input method is still composing goes in before the space
+      await page.keyboard.press('Space');
+      await input.evaluate((box) => {
+        box.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+        box.dispatchEvent(new CompositionEvent('compositionupdate', { data: 'vi' }));
+        box.addEventListener('blur', () => box.dispatchEvent(new CompositionEvent('compositionend', { data: 'vi' })), { once: true });
+      });
+      await press();
+      await page.keyboard.type('a');
+      await expect(input).toBeFocused();
+      await page.screenshot({ path: `test-results/lyric-space-${width}.png` });
+      await page.keyboard.press('Escape');
+      await expect(frame).toHaveCount(0);
+      await expect.poll(lyrics).toEqual(['que\u00a0eu', 'vi\u00a0a']);
+      await context.close();
+    }
+    // On a phone, whole in each language, and the font's name still readable beside it
+    for (const locale of ['en-US', 'es-ES', 'fr-FR', 'de-DE', 'ja-JP', 'zh-CN']) {
+      const context = await browser.newContext({ locale, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const page = await context.newPage();
+      await page.goto(url);
+      await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+      await openShort(page, 'tests/fixtures/chords/base.mscz');
+      await begin(page, 'l');
+      await expect(page.locator('#lyric-space')).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('#lyric-space')).not.toContainText('Espaço');
+      expect((await page.locator('#text-font').boundingBox())!.width, locale).toBeGreaterThanOrEqual(80);
+      expect(await page.locator('#text-bar').evaluate((bar) => bar.scrollWidth - bar.clientWidth), locale).toBeLessThanOrEqual(0);
+      await page.locator('#text-bar').screenshot({ path: `test-results/lyric-space-${locale}.png` });
+      await context.close();
+    }
+  });
+
   // Item L10e2: the keys typed right after Ctrl+L, Ctrl+K or Add > Text > Fingering, before the engine answers (the page
   // does not know yet that the text is a lyric, a chord symbol or a fingering, and sends them as the text's keys): the
   // engine gives the text's shortcut keys to the shortcuts, in their order. All of them in one task of the page, so that

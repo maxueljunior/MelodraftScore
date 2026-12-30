@@ -28,6 +28,8 @@ const QT_KEYS: Record<string, number> = {
 };
 const KEY_ENTER = 0x01000005;
 const KEY_SPACE = 0x20;
+/** What Option+Space types on a Mac */
+const NO_BREAK_SPACE = '\u00a0';
 const KEY_MINUS = 0x2d;
 const KEY_UNDERSCORE = 0x5f;
 const KEY_COLON = 0x3a;
@@ -145,8 +147,9 @@ export interface TextEditHost {
   cancel(): void;
 }
 
-/** The box typed in sends the text edited its keys, an input method's text and a phone keyboard's. */
-export function setupTextEdit(host: TextEditHost): void {
+/** The box typed in sends the text edited its keys, an input method's text and a phone keyboard's. Item L58: `space`, as
+ *  Ctrl+Space, puts a space in the text without moving to the next one. */
+export function setupTextEdit(host: TextEditHost): { space(): void } {
   const { input } = host;
   input.setAttribute('aria-hidden', 'true');
   input.tabIndex = -1;
@@ -168,6 +171,14 @@ export function setupTextEdit(host: TextEditHost): void {
     }
     // (Tab is a shortcut, not the browser's move of the focus)
     if (event.key === 'Tab') event.preventDefault();
+    // Item L58: a Mac's Option+Space is MuseScore's Ctrl+Space (TextEditingControlModifier is Alt there): a space in the
+    // text that does not move to the next one, whether the keyboard gives it as a no-break space or as a plain one
+    if (event.code === 'Space' && [' ', NO_BREAK_SPACE].includes(event.key) && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      key(KEY_SPACE, 2, ' ');
+      return;
+    }
     const qt = qtKeyOf(event);
     const mods = modifiersOf(event);
     const typed = event.key === 'Enter' ? '\r' : typedOf(event);
@@ -230,6 +241,16 @@ export function setupTextEdit(host: TextEditHost): void {
   input.addEventListener('input', () => {
     if (!composing) input.value = '';
   });
+  return {
+    space: () => {
+      // (what an input method is composing goes in first: leaving the box ends it)
+      if (composing) {
+        input.blur();
+        input.focus({ preventScroll: true });
+      }
+      key(KEY_SPACE, 2, ' ');
+    },
+  };
 }
 
 /** The box typed in follows the text edited: focused while one is (a phone's keyboard up), let go when none is. */

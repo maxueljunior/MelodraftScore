@@ -790,5 +790,15 @@
 ["como faço pra partitura parar de aumentar quando arrasto com dois dedos", "b-desenhar", "L57", "pt"],
 ["prender o zoom pra ele não mexer", "b-desenhar", "L57", "pt"],
 ["i just want to scroll across and it zooms every time", "b-desenhar", "L57", "en"],
-["keep the zoom fixed while i draw", "b-desenhar", "L57", "en"]
+["keep the zoom fixed while i draw", "b-desenhar", "L57", "en"],
+["tem como dar espaço na letra e continuar na mesma nota?", "t-espaco", "L58", "pt"],
+["preciso de dois vocábulos embaixo de uma nota só", "t-espaco", "L58", "pt"],
+["quando dou espaço ele vai pra outra nota, não quero", "t-espaco", "L58", "pt"],
+["como deixo duas sílabas juntas numa nota", "t-espaco", "L58", "pt"],
+["espaço nas letras sem avançar", "t-espaco", "L58", "pt"],
+["colocar espaço dentro da sílaba da música", "t-espaco", "L58", "pt"],
+["how do i add a space without going to the next note", "t-espaco", "L58", "en"],
+["two syllables sung on the same note", "t-espaco", "L58", "en"],
+["pressing space skips to the next note, i just want a space", "t-espaco", "L58", "en"],
+["a blank between two words of the same syllable", "t-espaco", "L58", "en"]
 ]
