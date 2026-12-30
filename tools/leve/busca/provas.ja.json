@@ -484,5 +484,7 @@
 ["アプリの新着情報", "a-novidades", "L46"],
 ["Melodraftで何が変わった", "a-novidades", "L46"],
 ["Melodraftの新機能は", "a-novidades", "L46"],
-["この新しいバージョンには何が入った", "a-novidades", "L46"]
+["この新しいバージョンには何が入った", "a-novidades", "L46"],
+["一度ペンを使ったら指では楽譜が動くだけになった", "b-desenhar", "L56"],
+["左利きなのでバーが手の下に隠れる", "b-desenhar", "L56"]
 ]

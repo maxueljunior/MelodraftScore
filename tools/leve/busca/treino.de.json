@@ -2547,7 +2547,7 @@
 ["ich habe Hunger", "nada", "meu"],
 ["Englisch lernen", "nada", "meu"],
 ["mein Fahrrad reparieren", "nada", "meu"],
-["Sie zeichnen Noten, Pausen, Vorzeichen und Bögen ins System, mit dem Stift, dem Finger oder der Maus, und Melodraft schreibt sie. Tippen Sie eine geschriebene Note an, um die Schaltflächen und Paletten auf sie anzuwenden. Das ist noch ein Test: Eine Note kann falsch sein.", "b-desenhar", "dic"],
+["Sie zeichnen Noten, Pausen, Vorzeichen und Bögen ins System, mit dem Stift, dem Finger oder der Maus, und Melodraft schreibt sie. Tippen Sie eine geschriebene Note an, um die Schaltflächen und Paletten auf sie anzuwenden. Wenn der Finger nur die Partitur bewegt, schalten Sie in den Optionen der Leiste „Mit dem Finger zeichnen“ ein. Das ist noch ein Test: Eine Note kann falsch sein.", "b-desenhar", "dic"],
 ["Noten zeichnen", "b-desenhar", "dic"],
 ["einen Bogen zeichnen", "b-desenhar", "dic"],
 ["ein Kreuz zeichnen", "b-desenhar", "dic"],
@@ -2697,5 +2697,12 @@
 ["was ist heute in der Welt passiert", "nada", "meu"],
 ["die neuesten Nachrichten aus der Politik", "nada", "meu"],
 ["Neues vom Fußball", "nada", "meu"],
-["Neuigkeiten über Promis", "nada", "meu"]
+["Neuigkeiten über Promis", "nada", "meu"],
+["mit dem Finger zeichnen", "b-desenhar", "dic"],
+["der Finger zeichnet nicht", "b-desenhar", "dic"],
+["wieder mit dem Finger zeichnen", "b-desenhar", "dic"],
+["Hand auf dem Bildschirm ablegen", "b-desenhar", "dic"],
+["Stiftleiste oben", "b-desenhar", "dic"],
+["Linkshänder", "b-desenhar", "dic"],
+["was man zeichnen kann", "b-desenhar", "dic"]
 ]

@@ -12,11 +12,14 @@ import type { How, Wait } from './inkWhen';
 export interface PanelSettings {
   how: How;
   wait: Wait;
-  side: 'left' | 'center' | 'right';
+  side: 'left' | 'center' | 'right' | 'top';
   zoomLock: boolean;
-  /** A pen was used on this device: the fingers draw no more */
+  /** A pen was used on this device: the fingers draw no more, but with `finger` */
   pen: boolean;
+  finger: boolean;
 }
+/** Whether the fingers only move the score */
+export const penOnly = ({ pen, finger }: { pen: boolean; finger: boolean }): boolean => pen && !finger;
 export interface PanelHooks {
   convert(): void;
   undo(): void;
@@ -198,6 +201,16 @@ export class InkPanel {
     this.el.append(this.words, bar, this.heard);
     this.ask.hidden = true;
     this.pick.hidden = true;
+    // (one tool after the other with the arrows too, as toolbars go)
+    bar.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const all = [...bar.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.offsetParent);
+      const at = all.indexOf(document.activeElement as HTMLButtonElement);
+      if (at < 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      all[(at + (event.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].focus();
+    });
     this.ask.setAttribute('role', 'group');
     this.pick.setAttribute('role', 'toolbar');
 
@@ -221,19 +234,24 @@ export class InkPanel {
   private options(): MenuNode[] {
     const { settings, hooks } = this;
     const waits: [Wait, InkText][] = [['short', 'waitShort'], ['normal', 'waitNormal'], ['long', 'waitLong']];
-    const sides: [PanelSettings['side'], InkText][] = [['left', 'left'], ['center', 'center'], ['right', 'right']];
+    // (where the bar is as wide as the screen there is only over or under)
+    const sides: [PanelSettings['side'], InkText][] = this.way.offsetParent ? [['top', 'top'], ['center', 'bottom']] : [['left', 'left'], ['center', 'center'], ['right', 'right'], ['top', 'top']];
+    const side = this.way.offsetParent && settings.side !== 'top' ? 'center' : settings.side;
     const none = !hooks.drawings();
     // (a phone has no room for its button)
     const redo: MenuNode[] = this.redo.offsetParent ? [] : [{ label: it('redo'), disabled: !hooks.canRedo(), run: () => hooks.redo() }, 'sep'];
     const lock: MenuNode[] = this.lock.offsetParent ? [] : [{ label: it('zoomLock'), checked: settings.zoomLock, run: () => hooks.set({ zoomLock: !settings.zoomLock }) }];
-    const fingers: MenuNode[] = touches() ? [{ label: it('fingers'), run: () => this.say(`${it(settings.pen ? 'drawsPen' : 'drawsFinger')}\n${this.moves()}`) }] : [];
+    // (once a pen was seen the fingers draw no more: here they do again)
+    const draws: MenuNode[] = touches() && settings.pen ? [{ label: it('fingerDraws'), checked: settings.finger, run: () => hooks.set({ finger: !settings.finger }) }] : [];
+    const fingers: MenuNode[] = touches() ? [...draws, { label: it('fingers'), run: () => this.tellFingers() }] : [];
     return [
       ...redo,
       ...lock,
       ...fingers,
-      ...(lock.length || fingers.length ? (['sep'] as const) : []),
+      { label: it('knows'), run: () => this.say(it('knowsList')) },
+      'sep',
       { label: it('wait'), sub: () => waits.map(([wait, text]) => ({ label: it(text), checked: settings.wait === wait, run: () => hooks.set({ wait }) })) },
-      { label: it('side'), sub: () => sides.map(([side, text]) => ({ label: it(text), checked: settings.side === side, run: () => hooks.set({ side }) })) },
+      { label: it('side'), sub: () => sides.map(([one, text]) => ({ label: it(text), checked: side === one, run: () => hooks.set({ side: one }) })) },
       'sep',
       { label: it('save'), disabled: none, hint: it('saveHint'), run: () => hooks.save() },
     ];
@@ -264,10 +282,12 @@ export class InkPanel {
     const text = it('zoomHeld', it(this.lock.offsetParent ? 'zoomLock' : 'more'));
     if (this.words.hidden || this.words.textContent !== text) this.say(text);
   }
+  tellFingers(): void {
+    this.say(`${it(penOnly(this.settings) ? 'drawsPen' : 'drawsFinger')}\n${this.moves()}`);
+  }
   /** What the fingers do besides drawing */
   private moves(): string {
-    const { pen, zoomLock } = this.settings;
-    return it(zoomLock ? 'zoomLocked' : pen ? 'movesPen' : 'movesFinger');
+    return it(this.settings.zoomLock ? 'zoomLocked' : penOnly(this.settings) ? 'movesPen' : 'movesFinger');
   }
 
   /** How many strokes wait, on the button */
@@ -309,9 +329,9 @@ export class InkPanel {
 
   /** The first time: what to do, and that this is still in testing, until the first stroke */
   teach(pen: boolean): void {
-    const text = it(this.settings.how === 'bar' ? 'teachBar' : pen || !touches() ? 'teachPen' : 'teachFinger');
+    const text = it(this.settings.how === 'bar' ? 'teachBar' : this.settings.how === 'hand' ? 'teachHand' : pen || !touches() ? 'teachPen' : 'teachFinger');
     // (a phone on its side, or the narrowest, has no room for more under the staff)
-    const room = this.settings.how !== 'bar' || !matchMedia('(max-height: 500px), (max-width: 345px)').matches;
+    const room = !matchMedia(this.settings.how === 'bar' ? '(max-height: 500px), (max-width: 345px)' : '(max-width: 345px)').matches;
     this.say([text, ...(touches() && room ? [this.moves()] : []), it('beta')].join('\n'));
     clearTimeout(this.sayTimer);
   }

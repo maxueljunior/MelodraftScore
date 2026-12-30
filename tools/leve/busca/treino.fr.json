@@ -2471,7 +2471,7 @@
 ["j'ai faim", "nada", "meu"],
 ["apprendre l'anglais", "nada", "meu"],
 ["réparer mon vélo", "nada", "meu"],
-["Vous dessinez notes, silences, altérations et liaisons sur la portée, avec le stylet, le doigt ou la souris, et Melodraft les écrit. Touchez une note écrite pour lui appliquer les boutons et les palettes. C’est un essai : une note peut être fausse.", "b-desenhar", "dic"],
+["Vous dessinez notes, silences, altérations et liaisons sur la portée, avec le stylet, le doigt ou la souris, et Melodraft les écrit. Touchez une note écrite pour lui appliquer les boutons et les palettes. Si le doigt déplace seulement la partition, activez « Dessiner avec le doigt » dans les options de la barre. C’est un essai : une note peut être fausse.", "b-desenhar", "dic"],
 ["dessiner les notes", "b-desenhar", "dic"],
 ["dessiner une liaison", "b-desenhar", "dic"],
 ["dessiner un dièse", "b-desenhar", "dic"],
@@ -2593,5 +2593,12 @@
 ["que s’est-il passé dans le monde aujourd’hui", "nada", "meu"],
 ["les dernières infos politiques", "nada", "meu"],
 ["les nouvelles du football", "nada", "meu"],
-["le journal télévisé", "nada", "meu"]
+["le journal télévisé", "nada", "meu"],
+["dessiner avec le doigt", "b-desenhar", "dic"],
+["le doigt ne dessine pas", "b-desenhar", "dic"],
+["redessiner avec le doigt", "b-desenhar", "dic"],
+["poser la main sur l’écran", "b-desenhar", "dic"],
+["barre du stylet en haut", "b-desenhar", "meu"],
+["gaucher", "b-desenhar", "dic"],
+["ce que l’on peut dessiner", "b-desenhar", "dic"]
 ]

@@ -37,7 +37,7 @@ Outro aplicativo, caneta num notebook Windows, 37 s, dois compassos escritos. Va
   - No modo Clicar, na primeira vez que uma caneta toca a partitura, um aviso discreto conta que dá para desenhar. Aparece uma vez só.
 - Ao ligar Desenhar, a partitura passa para a **vista contínua horizontal**, que o app já tem com a clave fixa à esquerda, e se aproxima até o espaço entre as linhas ter uns 14 px. Ao sair, a vista e o zoom voltam. Quem preferir a página pode trocar.
 - **Compasso aberto:** o compasso em que se escreve fica destacado e ganha espaço vazio à direita, cobrindo as pausas automáticas. É só um desenho por cima: o arquivo não muda.
-- **A caneta desenha; o dedo rola e dá zoom.** Sem caneta, um dedo desenha e dois rolam. Dois dedos que andam juntos só movem, e reto; o zoom pede uma pinça clara, e dá para travá-lo (L57). A palma é ignorada enquanto a caneta toca e logo depois.
+- **A caneta desenha; o dedo rola e dá zoom.** Sem caneta, um dedo desenha e dois rolam. Dois dedos que andam juntos só movem, e reto; o zoom pede uma pinça clara, e dá para travá-lo (L57). A palma é ignorada enquanto a caneta toca ou passa perto da tela, e logo depois; com o dedo, é o toque bem mais largo (L56). Depois de usada uma caneta, o dedo só desenha com “Desenhar com o dedo”, em Mais opções.
 - **Barra da caneta**, flutuante, embaixo da partitura, só no modo Desenhar: `Automático | Eu converto` · **Converter** · Desfazer · mais opções (tempo de espera, lado da barra para canhotos, salvar desenhos).
   - **Automático** (como vem de fábrica): ao levantar a caneta, o contorno do botão Converter vai se completando por cerca de 1 s e a tinta clareia junto; no fim, vira notação. Um traço novo recomeça a contagem. Espera curta, normal ou longa. **O que está pela metade não converte:** tracinhos sem haste ficam esperando.
   - **Eu converto:** nada muda até tocar em Converter. O botão mostra quantos traços esperam ("Converter 6").
@@ -409,8 +409,12 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 - **Mais opções > O que os dedos fazem** repete a explicação dos gestos.
 - **O segundo dedo no meio de um traço** não mexe mais a página: antes, depois de 0,45 s, ela andava e dava zoom por baixo do desenho.
 
+**A mão que se apoia (2026-12-30, L56).** A palma não tira mais o traço do dedo nem aperta os botões da barra enquanto se escreve. A barra pode ficar em cima. Com a pauta menor que 5 px entre linhas, a partitura se aproxima. "O que dá para desenhar" está em Mais opções. A lista inteira da auditoria: registro, L56.
+
 **Falta**
 
+- Na mão de verdade: os limites da palma com o dedo (64 px e 2,2 vezes, em `inkInput.ts`) e se a barra deveria vir em cima no tablet.
+- Um "p" ou uma clave desenhados viram nota, sem pergunta (L56b).
 - Confirmar com o testador, no tablet dele, as correções do segundo vídeo e a tela preta (no vídeo de 12:21 ele amplia até 405% sem ela aparecer).
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
 

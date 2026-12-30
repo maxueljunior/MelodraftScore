@@ -49,6 +49,8 @@ test.describe('light version, the pen mode', () => {
   /** Draw, from its switch; on a phone the pencil brings it */
   async function turnOn(page: Page): Promise<void> {
     const on = page.locator('#draw-mode button').nth(1);
+    // (the score is there a moment before its bars, after a reload)
+    await expect(on.or(page.locator('.tp [data-a="note-input"]').first()).filter({ visible: true }).first()).toBeVisible();
     if (!(await on.isVisible())) await page.locator('.tp [data-a="note-input"]').first().click();
     await on.click();
     await expect(page.locator('.ink-bar')).toBeVisible();
@@ -736,7 +738,7 @@ test.describe('light version, the pen mode', () => {
     await ask.locator('.ink-drop').click();
     await pen.quiet();
     words.push(await ask.locator('.ink-why').textContent());
-    expect(words.sort()).toEqual(['Não achei a nota deste acidente (♯). Desenhe-o à esquerda da nota, na mesma altura.', 'Não reconheci o traço destacado. Apague-o e desenhe de novo só essa parte.']);
+    expect(words.sort()).toEqual(['Não achei a nota deste acidente (♯). Desenhe-o à esquerda da nota, na mesma altura.', 'Não reconheci o traço destacado. Apague-o e desenhe de novo só essa parte. Claves, dinâmicas e textos ficam nas Paletas.']);
     await ask.locator('.ink-drop').click();
     expect((await pen.quiet()).ink).toBe(0);
     // No room: what was read, and what would fit
@@ -1331,6 +1333,185 @@ test.describe('light version, the pen mode', () => {
     expect((await scrollOf(page)).x).toBeGreaterThan(was.x + 100);
     expect(errors).toEqual([]);
     await page.context().close();
+  });
+
+  // --- Item L56: the hand that rests, and what the audit found
+
+  type Down = { id: number; x: number; y: number; radiusX?: number; radiusY?: number };
+  const touching = async (page: Page): Promise<(type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: Down[]) => Promise<unknown>> => {
+    const cdp = await page.context().newCDPSession(page);
+    return (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  };
+  const inkOf = (kept: object): string => JSON.stringify({ taught: true, told: true, ...kept });
+  const keep = (page: Page, kept: object): Promise<void> => page.evaluate((value) => localStorage.setItem('leve-ink', value), inkOf(kept));
+
+  test('the side of the hand rests on the page before or after the finger that draws, and the stroke is whole', async () => {
+    for (const [width, height] of [[820, 1180], [390, 844]] as const) for (const first of ['palm', 'finger'] as const) {
+      const { page, pen, errors } = await start(blank(12), { viewport: { width, height } });
+      const send = await touching(page);
+      await page.locator('.ink-how .b').nth(2).evaluate((b: HTMLElement) => b.click());
+      const at = await pen.paper();
+      const was = await scrollOf(page);
+      const stem = (i: number): Down => ({ id: 1, x: at.x + 6 * at.sp, y: at.y + (3 - i * 0.25) * at.sp, radiusX: 11, radiusY: 11 });
+      const palm = (i: number): Down => ({ id: 9, x: at.x + 11 * at.sp + i * 0.2, y: at.y + 13 * at.sp, radiusX: 42, radiusY: 34 });
+      let i = 0;
+      if (first === 'palm') {
+        await send('touchStart', palm(0));
+        await page.waitForTimeout(180);
+      } else {
+        await send('touchStart', stem(0));
+        for (i = 1; i < 6; i += 1) await send('touchMove', stem(i));
+      }
+      await send('touchStart', palm(0), stem(i));
+      for (; i < 13; i += 1) {
+        await send('touchMove', palm(i), stem(i));
+        await page.waitForTimeout(12);
+      }
+      await send('touchEnd', palm(13));
+      await send('touchEnd');
+      const name = `${width}, ${first} first`;
+      expect((await pen.quiet()).ink, name).toBe(1);
+      expect(await scrollOf(page), name).toEqual(was);
+      expect(errors).toEqual([]);
+      await page.context().close();
+    }
+  });
+
+  test('a hand that rests on the bar while the pen writes presses nothing, and a finger that taps it does', async () => {
+    const { page, pen, errors } = await start(blank(12), { viewport: { width: 820, height: 1180 } });
+    const send = await touching(page);
+    await page.locator('.ink-how .b').nth(2).click();
+    const at = await pen.paper();
+    let ink = 0;
+    for (const name of ['Borracha', 'Desfazer', 'Mais opções', 'Converter']) {
+      const box = (await page.locator('.ink-bar').getByRole('button', { name }).boundingBox())!;
+      await send('touchStart', { id: 5, x: box.x + box.width / 2, y: box.y + box.height / 2, radiusX: 40, radiusY: 30 });
+      await pen.stroke(Array.from({ length: 8 }, (_v, i) => ({ x: at.x + (3 + ink * 3) * at.sp, y: at.y + i * 0.4 * at.sp })));
+      await send('touchEnd');
+      ink += 1;
+      await page.waitForTimeout(200);
+      expect((await pen.quiet()).ink, name).toBe(ink);
+      await expect(page.locator('[role="menu"]')).toHaveCount(0);
+      expect(await page.locator('#score').getAttribute('data-rubber'), name).toBeNull();
+    }
+    const rubber = (await page.locator('.ink-bar').getByRole('button', { name: 'Borracha' }).boundingBox())!;
+    await page.touchscreen.tap(rubber.x + 20, rubber.y + 20);
+    await expect(page.locator('#score')).toHaveAttribute('data-rubber', '');
+    // Escape puts the eraser down
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#score')).not.toHaveAttribute('data-rubber', '');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('where a pen was used, a finger that moves the score is told how to draw, and draws once it is chosen', async () => {
+    const { page, pen, errors } = await start(blank(12), { viewport: { width: 390, height: 844 } }, false);
+    await keep(page, { pen: true });
+    await page.reload();
+    await page.locator('#file').setInputFiles({ name: 'estudo.musicxml', mimeType: 'application/octet-stream', buffer: blank(12) });
+    await expect(page.locator('#play')).toBeEnabled();
+    await turnOn(page);
+    await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);
+    await pen.quiet();
+    const drag = async (): Promise<void> => {
+      const at = await pen.paper();
+      await pen.fingers([Array.from({ length: 14 }, (_v, i) => ({ x: at.x + 90 - i * 5, y: at.y + 20 }))]);
+      await pen.quiet();
+    };
+    await page.locator('.ink-way').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Eu converto' }).click();
+    await drag();
+    expect((await pen.state())!.ink).toBe(0);
+    await expect(page.locator('.ink-say')).toContainText('Para desenhar com o dedo, use “Mais opções”');
+    await page.locator('.ink-more').click();
+    await page.getByRole('menuitemcheckbox', { name: 'Desenhar com o dedo' }).click();
+    await expect(page.locator('.ink-say')).toContainText('Um dedo desenha.');
+    await drag();
+    expect((await pen.state())!.ink).toBe(1);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('the bar on top leaves the foot to the hand, and covers neither the staff nor a question', async () => {
+    for (const [width, height] of SCREENS) {
+      const { page, pen, errors } = await start(blank(12), { viewport: { width, height } }, false);
+      await keep(page, { side: 'top' });
+      await page.reload();
+      await page.locator('#file').setInputFiles({ name: 'estudo.musicxml', mimeType: 'application/octet-stream', buffer: blank(12) });
+      await expect(page.locator('#play')).toBeEnabled();
+      await turnOn(page);
+      await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);
+      await pen.quiet();
+      const at = await pen.paper();
+      const bar = (await page.locator('.ink-bar').boundingBox())!;
+      const desk = (await page.locator('#score').boundingBox())!;
+      const name = `${width}×${height}`;
+      expect(bar.y - desk.y, name).toBeLessThan(20);
+      expect(at.y, name).toBeGreaterThan(bar.y + bar.height);
+      expect(at.y + 4 * at.sp, name).toBeLessThan(desk.y + desk.height);
+      await pen.stroke(Array.from({ length: 8 }, (_v, i) => ({ x: at.x + 4 * at.sp, y: at.y + i * 0.4 * at.sp })));
+      const ask = page.locator('.ink-ask');
+      await expect(ask).toBeVisible({ timeout: 9000 });
+      const box = (await ask.boundingBox())!;
+      expect(box.y >= bar.y + bar.height, name).toBe(true);
+      // Escape puts the question away, and the ink stays
+      await page.keyboard.press('Escape');
+      await expect(ask).toBeHidden();
+      expect((await pen.state())!.ink).toBe(1);
+      // The menu opens on the screen
+      await page.locator('.ink-more').click();
+      const menu = (await page.locator('[role="menu"]').first().boundingBox())!;
+      expect(menu.y, name).toBeGreaterThanOrEqual(0);
+      expect(menu.y + menu.height, name).toBeLessThanOrEqual(height);
+      await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+      expect(errors).toEqual([]);
+      await page.context().close();
+    }
+  });
+
+  test('a score too small to write on comes closer, and a big one starts at its first staff', async () => {
+    const { page, pen, errors } = await start(blank(12));
+    await page.locator('#zoom-level').fill('25');
+    await page.locator('#zoom-level').press('Enter');
+    await pen.quiet();
+    const far = await pen.paper();
+    await pen.stroke(Array.from({ length: 8 }, (_v, i) => ({ x: far.x + 20 + i * 2, y: far.y + 2 })));
+    const now = await pen.quiet();
+    expect(now.ink).toBe(0);
+    await expect(page.locator('.ink-say')).toContainText('ficou mais perto');
+    await page.waitForTimeout(1000);
+    const near = await pen.paper();
+    expect(near.sp).toBeGreaterThan(12);
+    expect(near.y).toBeGreaterThan(140);
+    expect(near.y).toBeLessThan(700);
+    await pen.write(near, write(hand(3), [n(3, 3, 4)]));
+    await expect.poll(async () => (await pen.state())!.ink).toBe(0);
+    await pen.quiet();
+    expect(music(await mscxOf(page))[0]).toBe('4:67 4:r 2:r');
+    // What was written is said to who hears the app
+    await expect(page.locator('.ink-dock [role="status"]')).toHaveText('Semínima');
+    expect(errors).toEqual([]);
+    await page.context().close();
+    const one = blank(12).toString();
+    const part = /<part id="P1">.*<\/part>/.exec(one)![0];
+    const ids = Array.from({ length: 16 }, (_v, i) => `P${i + 1}`);
+    const many = Buffer.from(one.replace(/<score-part .*<\/score-part>/, ids.map((id) => `<score-part id="${id}"><part-name>${id}</part-name></score-part>`).join('')).replace(part, ids.map((id) => part.replace('P1', id)).join('')));
+    const big = await start(many, { viewport: { width: 820, height: 1180 } });
+    const state = (await big.pen.state())!;
+    expect(state.papers.at(-1)!.staff).toBe(0);
+    const at = await big.pen.paper();
+    expect(at.y).toBeGreaterThan(157);
+    expect(at.y).toBeLessThan(1000);
+    // Where the score is shown light on dark, the stroke being drawn is as the ink let go
+    const looks = await big.page.evaluate(() => {
+      document.documentElement.dataset.invert = '';
+      const look = (of: string): string => getComputedStyle(document.querySelector(of)!).filter;
+      return [look('.ink-live'), look('.ink-svg')];
+    });
+    expect(looks[0]).toContain('invert');
+    expect(looks[0]).toBe(looks[1]);
+    expect(big.errors).toEqual([]);
+    await big.page.context().close();
   });
 
   // With a pen the first finger already moves the score: by the browser's own scroll, but on Windows, where it is the

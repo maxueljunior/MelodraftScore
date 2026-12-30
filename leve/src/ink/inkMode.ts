@@ -8,7 +8,7 @@ import { drawPaper, firstOpen, layPaper, slotsOf, type Paper } from './inkBar';
 import { InkInput, type InkPoint, type Stroke } from './inkInput';
 import { InkLayer, NIB, outline, svg, type Nib } from './inkLayer';
 import { headAt, pick, pitchAt, rubbed, span, under, type HeadHit, type Picked } from './inkMove';
-import { InkPanel, roomName, SIGNS } from './inkPanel';
+import { InkPanel, nameOf, penOnly, roomName, SIGNS } from './inkPanel';
 import { barsOf, meterFor, meterOf, type Meter } from './inkFrame';
 import { freeFrom, place, settleRests, printedOf, type Placed, type Why } from './inkPlace';
 import { isLasso, isScratch, readInk, type Miss, type Reading, type ReadNote, type ReadRest, type Sign, type Waiting } from './inkRead';
@@ -92,9 +92,10 @@ interface Origin {
 interface Settings {
   how: How;
   wait: Wait;
-  side: 'left' | 'center' | 'right';
-  /** A pen was used on this device */
+  side: 'left' | 'center' | 'right' | 'top';
+  /** A pen was used on this device; the fingers draw no more, but if the person says so */
   pen: boolean;
+  finger: boolean;
   taught: boolean;
   /** Was told that this is still in testing */
   told: boolean;
@@ -103,7 +104,7 @@ interface Settings {
 }
 const KEPT = 'leve-ink';
 const loadSettings = (): Settings => {
-  const known: Settings = { how: 'auto', wait: 'normal', side: 'center', pen: false, taught: false, told: false, zoomLock: false };
+  const known: Settings = { how: 'auto', wait: 'normal', side: 'center', pen: false, finger: false, taught: false, told: false, zoomLock: false };
   try {
     return { ...known, ...(JSON.parse(localStorage.getItem(KEPT) ?? '{}') as Partial<Settings>) };
   } catch {
@@ -132,6 +133,9 @@ const alongStaff = (points: Nib[], sp: number): boolean => {
 };
 /** What a staff space takes on the screen when the mode starts: room to write by hand */
 const SPACE_PX = 14;
+/** Under this nobody's hand fits in the staff: the score comes closer instead */
+const LEAST_PX = 5;
+const CLOSER_MS = 900;
 /** How long the notes just written stay lit */
 const LIT_MS = 900;
 /** How long a note is just written, for what may still come to it */
@@ -180,6 +184,9 @@ export class InkMode {
   private queue: Promise<void> = Promise.resolve();
   private busy = 0;
   private ended = false;
+  /** A pen touched the score since the mode was turned on; and the word on the fingers was said */
+  private penHere = false;
+  private rolledTold = false;
   private readonly log: unknown[] = [];
 
   constructor(host: InkHost) {
@@ -221,8 +228,15 @@ export class InkMode {
       cancel: () => this.cancel(),
       hold: (point, drawing) => this.hold(point, drawing),
       tap: (point) => this.fingerTap(point),
-      penKnown: () => this.settings.pen,
+      penKnown: () => penOnly(this.settings),
+      rolled: () => {
+        // (one who drew with a pen once and comes with a finger: why it does not draw, and where that is)
+        if (this.penHere || this.rolledTold) return;
+        this.rolledTold = true;
+        this.say('fingerMoves', it('more'));
+      },
       penSeen: () => {
+        this.penHere = true;
         if (this.settings.pen) return;
         this.set({ pen: true });
         this.input.touchAction();
@@ -246,17 +260,20 @@ export class InkMode {
     if (!ready) return this.ended ? null : it('noRoom');
     const no = this.reasonHere();
     if (no) return it(no);
+    // (where to write is chosen in what the person was seeing: closer, a big score shows only some of its staves)
+    this.home();
     const px = this.cells[0].sp * this.layer.scale;
     if (px < SPACE_PX - 1.5 || px > SPACE_PX * 1.6) this.host.zoomBy(SPACE_PX / px);
     this.home();
     this.draw();
-    this.follow(true);
     if (!this.opens.length) this.say('noRoom');
-    else if (!this.settings.taught) this.panel.teach(this.settings.pen);
+    else if (!this.settings.taught) this.panel.teach(penOnly(this.settings));
     else if (!this.settings.told) {
       this.say('beta');
       this.set({ told: true });
     }
+    // (after what it says, which takes its own room)
+    this.follow(true);
     return null;
   }
   /** The first measure with room, from what is seen */
@@ -316,9 +333,15 @@ export class InkMode {
       this.lay();
       this.draw();
       if (change.how === 'bar') this.say('teachBar');
+      else if (change.how === 'hand') this.say('teachHand');
     }
     if (change.wait) this.when.setWait(change.wait);
     this.panel.show(this.settings);
+    if (change.side) this.follow();
+    if (change.finger !== undefined) {
+      this.input.touchAction();
+      this.panel.tellFingers();
+    }
     if (change.zoomLock !== undefined) this.say(change.zoomLock ? 'zoomLocked' : 'zoomFree');
     try {
       localStorage.setItem(KEPT, JSON.stringify(this.settings));
@@ -496,12 +519,15 @@ export class InkMode {
     const high = 4 * place.sp * this.layer.scale;
     const y = at.y - box.top;
     // (a measure as long as one writes it needs the width)
-    const [most, to] = paper?.open ? [0.3, Math.max(90, desk.clientWidth * 0.14)] : [0.68, Math.max(170, desk.clientWidth * 0.36)];
+    // (on a phone what is past the middle holds hardly a note: right after the clef that stays at the left)
+    const [most, to] = desk.clientWidth < 500 ? [0.35, 118] : paper?.open ? [0.3, Math.max(90, desk.clientWidth * 0.14)] : [0.68, Math.max(170, desk.clientWidth * 0.36)];
     const left = near ? 0 : x < Math.min(150, desk.clientWidth * 0.12) || x > desk.clientWidth * most ? x - to : 0;
-    // (over the pen's bar; and at first over what it says too)
-    const roomBelow = desk.clientHeight - (first ? 140 : 96);
-    const least = first ? 16 : 64;
-    const top = y < 56 || y + high > roomBelow - 24 ? y - Math.max(least, (roomBelow - high) / 2) : 0;
+    // (over the pen's bar; and at first over what it says too. With the bar on top, under both)
+    const bar = first ? this.panel.el.offsetHeight + 6 : 96;
+    const over = this.settings.side === 'top' ? bar : 0;
+    const roomBelow = desk.clientHeight - (over ? 24 : bar);
+    const least = first ? Math.max(4, Math.min(16, desk.clientHeight - bar - high - 30)) : 64;
+    const top = y < 56 + over || y + high > roomBelow - 24 ? y - Math.max(over + least, over + (roomBelow - over - high) / 2) : 0;
     if (left || top) desk.scrollBy({ left, top, behavior: calm() ? 'instant' : 'smooth' });
   }
 
@@ -768,6 +794,12 @@ export class InkMode {
   private add(live: NonNullable<typeof this.live>, opened: LookCell | null): boolean {
     const cell = this.assign(live.page, live.points) ?? live.cell;
     if (!cell || cell.no) return false;
+    // (the hand goes on for a moment where the staff was)
+    if (performance.now() - this.closerAt < CLOSER_MS) return false;
+    if (cell.sp * this.layer.scale < LEAST_PX) {
+      this.closer(cell, live.points[0]);
+      return false;
+    }
     this.clearPicked();
     this.unselect();
     if (opened) this.open(opened);
@@ -788,6 +820,19 @@ export class InkMode {
     return true;
   }
   private nextId = 0;
+  /** A score too small to write on comes closer, where the hand was */
+  private closerAt = -Infinity;
+  private closer(cell: LookCell, at: Nib): void {
+    if (freeFrom(cell, this.mine)) this.open(cell);
+    const { view, desk } = this.host;
+    this.host.zoomBy(SPACE_PX / (cell.sp * this.layer.scale));
+    const now = view.clientOf(cell.page, at.x, cell.y + 2 * cell.sp);
+    const box = desk.getBoundingClientRect();
+    if (now) desk.scrollBy({ left: now.x - box.left - desk.clientWidth * 0.4, top: now.y - box.top - desk.clientHeight * 0.45, behavior: 'instant' });
+    this.draw();
+    this.closerAt = performance.now();
+    this.say('closer');
+  }
   private shapeOf(d: Drawn): string {
     return outline(d.points, Math.max(NIB * d.sp, 1.6 / this.layer.scale), this.host.view.pixelUnits);
   }
@@ -887,11 +932,14 @@ export class InkMode {
     });
   }
 
+  /** The names of what was read last, for who hears the app */
+  private names: string[] = [];
   /** Reads strokes, staff by staff, and finds their places; what is in doubt is noted. `done`: the hand is still, or asked for it */
   private read(strokes: Drawn[], done: boolean, wide = -1): { ops: Op[]; made: Placed['made']; waits: Doubt[] } {
     const ops: Op[] = [];
     const made: Placed['made'] = [];
     const waits: Doubt[] = [];
+    this.names = [];
     const lines = new Map<string, Drawn[]>();
     for (const d of strokes) {
       const key = `${d.staff} ${d.page} ${Math.round(d.y)}`;
@@ -939,6 +987,7 @@ export class InkMode {
         } else this.doubts.push({ strokes: new Set(l.strokes), odd: new Set(l.strokes), staff, measure: measureOf(l.strokes), why: l.why, choices: [], read: l.item ? [l.item] : [], room: l.room });
       }
       this.keepReading(reading);
+      this.names.push(...reading.items.flatMap((i) => (i.type === 'note' || i.type === 'rest' ? [nameOf(i)] : [])));
     }
     return { ops, made, waits };
   }
@@ -989,6 +1038,7 @@ export class InkMode {
     this.draw();
     this.light(made.map((m) => ({ staff: m.staff, tick: m.tick, lines: m.rest ? null : m.heads })));
     if (!this.ink.length) this.follow();
+    if (this.names.length && made.length) this.panel.hear(this.names.join(', '));
     this.sayDoubt();
     return true;
   }
@@ -1686,13 +1736,14 @@ export class InkMode {
       const { offsetWidth: w, offsetHeight: h } = el;
       // Under what it is about, or over it when the pen's bar is there; never out of what the desk shows
       const below = at.top + at.height + 14;
-      const foot = desk.scrollTop + desk.clientHeight - 76;
-      let y = below + h + 24 > foot && at.top - h - 14 > desk.scrollTop ? at.top - h - 14 : below;
+      const over = this.settings.side === 'top' ? 76 : 0;
+      const foot = desk.scrollTop + desk.clientHeight - (over ? 8 : 76);
+      let y = below + h + 24 > foot && at.top - h - 14 > desk.scrollTop + over ? at.top - h - 14 : below;
       const [left, right] = [desk.scrollLeft + 12, desk.scrollLeft + desk.clientWidth - w - 12];
       let x = at.left + at.width / 2 - w / 2;
       if (y === below && below + h > foot) {
         // (a phone on its side has room for neither: beside it, on the side with more room)
-        y = Math.max(desk.scrollTop + 8, foot - h);
+        y = Math.max(desk.scrollTop + over + 8, foot - h);
         x = at.left + at.width + 14 <= right ? at.left + at.width + 14 : at.left - w - 14;
       }
       x = Math.max(left, Math.min(right, x));
@@ -1712,9 +1763,16 @@ export class InkMode {
   }
 
   private key(event: KeyboardEvent): void {
-    if (!this.picked || (event.target as HTMLElement).closest?.('input, textarea, [contenteditable]')) return;
-    if (event.key === 'Escape') this.clearPicked();
-    else if (event.key === 'Delete' || event.key === 'Backspace') void this.erasePicked();
+    // (a menu, a dialog or a field open has its own Escape)
+    if ((event.target as HTMLElement).closest?.('input, textarea, [contenteditable], [role="menu"], dialog, [role="dialog"]')) return;
+    if (!this.picked && event.key !== 'Escape') return;
+    if (event.key === 'Escape') {
+      // What is over the score goes first, then what is chosen, then the eraser
+      if (this.asked && !this.panel.ask.hidden) this.dismiss();
+      else if (this.picked) this.clearPicked();
+      else if (this.rubber) this.rubOn(false);
+      else return;
+    } else if (event.key === 'Delete' || event.key === 'Backspace') void this.erasePicked();
     else return;
     event.preventDefault();
     event.stopImmediatePropagation();
