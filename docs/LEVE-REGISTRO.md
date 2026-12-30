@@ -10822,20 +10822,19 @@ O `publish.yml` para no primeiro job, em segundos, se o app mudou e `MELODRAFT_V
 
 **Provado:** `tests/unit/checkVersion.test.ts`, em repositórios feitos na hora (número igual, maior, menor, marca, commit vazio, revert, só landing e automação, primeira rodada), e a conferência contra commits de verdade. O passo novo da instalação ainda não rodou no GitHub.
 
-## L23y. A letra da música na foto e no PDF (em andamento, parado em 2026-12-30 pelo limite da conta)
+## L23y. A letra da música na foto e no PDF (em andamento, 2026-12-30)
 
-**Pronto e gravado:** a letra é lida pelo mesmo leitor de textos que já ia no Converter, sem modelo novo (`lyrics.py`, dentro do `homr_patch.py`), e cada sílaba vai para a sua nota, com estrofe, hífen, extensão e duas palavras na mesma nota. Há o gabarito nosso (`letra_make.py`), a conferência no motor (`letra_open.mjs`), os testes (`homrLyrics.test.ts` e um novo em `leveConvertJoin.test.ts`), a explicação do Converter na busca (pt, en, es, fr, de) e a novidade na 4.9.0.
+**A prova, lida uma vez só, com a regra fechada antes** (35 partituras nossas que a regra nunca viu; 103 páginas, 9.270 sílabas):
 
-**Medido só no conjunto de ajuste, então ainda não são os números finais** (2.010 sílabas em cada forma): na nota certa e lidas certas, perto de 97% no PDF e 95% na foto e na digitalização; texto que virou letra, 6 em 63 arquivos, e para 4 deles entrou depois uma regra que ainda não foi medida. **Nada piorou** nos conjuntos já comparados, o L35b (126 arquivos) e o L44b (87): os 213 saem iguais, fora a letra. Abertas no motor e salvas de novo, 4 partituras (520 sílabas) voltaram iguais.
+| | sílabas | postas | lidas certas | certas e na nota certa | em outra nota | não é letra e virou |
+|---|---|---|---|---|---|---|
+| PDF | 3.176 | 3.123 | 3.090 | 3.067 (96,6%) | 23 | 2 |
+| foto | 2.918 | 2.860 | 2.760 | 2.733 (93,7%) | 27 | 1 |
+| digitalização | 3.176 | 3.125 | 3.063 | 3.004 (94,6%) | 59 | 5 |
 
-**Falta:**
-1. Comparar antes e depois o L44, o L42c e o L42: `bash .cache/conversao/l23y/chainreg.sh b c d e`, depois `cmp.py B_<conjunto> N_<conjunto>`. O `B_l44` ficou pela metade: apagar `o/B_l44` antes.
-2. Ler uma vez o conjunto de prova, já desenhado e ainda não lido (`l23y/proof`, 35 partituras em três formas): `jobs.sh proof`, `two.sh`, `ck.sh`. Os números finais saem só dele.
-3. O tempo e a memória no serviço (`meas.sh`, escrito e nunca rodado) e no navegador (build e `homr-app-measure.mjs`).
-4. Ver a letra na tela do app, depois de converter, salvar e reabrir; e um PDF longo de verdade em pedaços.
-5. A explicação da busca em japonês e chinês, `npm test`, `docs/EVIDENCE.md`, a fila e "Feitos". Item novo: a letra em japonês e chinês, que hoje fica de fora porque não foi provada.
+No conjunto de ajuste davam 97,3%, 95,0% e 95,9%: perto de um ponto a mais, como se espera. As 15 páginas sem letra saíram sem nenhuma. **Nada piorou:** 997 de 997 partituras dos conjuntos antigos (L35b, L44b, L44, L42c e L42) saem iguais às de antes, fora a letra.
 
-Na publicação: imagem nova do serviço e o app (com o `homr.zip`); e as páginas do site que dizem que a letra ainda não é lida (`landing/src/i18n/`) têm de mudar.
+**Falta:** o tempo no navegador, a letra na tela do app e num PDF longo em pedaços, `npm test` e o resto da documentação.
 
 ## L71. Tocar e escrever: o pedido (2026-12-30)
 
