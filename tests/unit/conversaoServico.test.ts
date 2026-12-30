@@ -571,6 +571,37 @@ describe('the service', { timeout: 30_000 }, () => {
     }
   });
 
+  it('tells homr that the app knows of the parts after a score, written only as homr says it (L59)', async () => {
+    const own = process.env.HOMR_SCORE;
+    process.env.HOMR_SCORE = '9:9'; // (a value of the service's own environment is no one's)
+    try {
+      const t = await start({ DAILY_JOBS: '100' });
+      let n = 0;
+      const ask = async (engine: string, ...said: (string | Blob)[]) => {
+        const from = `203.0.113.${++n}`;
+        const form = new FormData();
+        form.append('engine', engine);
+        for (const s of said) typeof s === 'string' ? form.append('score', s) : form.append('score', s, 'a.pdf');
+        form.append('file', new Blob([new Uint8Array(engine === 'homr' ? pdf('env=HOMR_SCORE') : wav(''))]), 'a');
+        const r = await t.call('/jobs', { method: 'POST', body: form, from });
+        const body = await r.json();
+        if (r.status !== 202) return [r.status, body.error];
+        await t.until(body.id, from, ['done']);
+        return /env="([^"]*)"/.exec(await (await t.call(`/jobs/${body.id}/result`, { from })).text())?.[1];
+      };
+      expect(await ask('homr')).toBe(''); // (an app from before: every page is converted, as it was)
+      for (const good of ['0', '0+', '44:20', '44:20:12+']) expect(await ask('homr', good)).toBe(good);
+      const no = [422, 'bad_times'];
+      for (const bad of ['', '+', '44:', '44:20:1:1', '0;rm -rf /', '0\n', ' 0', '123456', '1'.repeat(30)]) expect(await ask('homr', bad)).toEqual(no);
+      expect(await ask('homr', '0', '0')).toEqual(no);
+      expect(await ask('homr', new Blob(['0']))).toEqual(no);
+      expect(await ask('mt3', '0')).toEqual(no);
+    } finally {
+      if (own === undefined) delete process.env.HOMR_SCORE;
+      else process.env.HOMR_SCORE = own;
+    }
+  });
+
   it('reads the instruments chosen each once, in the order of the list, at most fifteen and the drums (L41b)', () => {
     expect(instrumentsIn('')).toEqual([]);
     expect(instrumentsIn('drums,violin,violin')).toEqual(['violin', 'drums']);

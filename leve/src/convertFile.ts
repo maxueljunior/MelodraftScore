@@ -26,7 +26,7 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { instrumentsPicker, type Instrument } from './convertInstruments';
@@ -89,6 +89,10 @@ interface Long {
   /** the pages, by their place in the PDF, read badly, and the ones of pieces with no music */
   bad: number[];
   empty: number[];
+  /** Item L59: the pages of the parts of the instruments, left out, and what the converter goes on from to know them: '' when
+   *  it says nothing of them, or the person wants them all */
+  parts: number[];
+  score: string;
   /** the most pages of a piece, when less than usual is left today */
   most?: number;
   /** why the next piece waits to be sent again, and since when; and whether it was converted once more already */
@@ -101,7 +105,7 @@ interface Long {
   cut?: Warning | null;
 }
 /** What is left of a long PDF, to go on with. */
-type LongLeft = Pick<Conversion, 'name' | 'numbered'> & { from: FromPages; long: Long };
+type LongLeft = Pick<Conversion, 'name' | 'numbered' | 'together'> & { from: FromPages; long: Long };
 
 /** One conversion, from the files chosen to the score given back. */
 interface Conversion {
@@ -111,6 +115,8 @@ interface Conversion {
   /** the meter this piece goes on in, and whether its converter was told */
   times?: string;
   toldTimes?: boolean;
+  /** Item L59: the parts of the instruments after the score of a PDF are converted too, as the person asked */
+  together?: boolean;
   /** the pages of the PDF, once counted here */
   pages?: number;
   category: Category;
@@ -206,7 +212,7 @@ let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.15, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source; instruments?: Instrument[]; recorded?: boolean; seconds?: number | null; from?: FromPages; numbered?: boolean } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; instruments?: Instrument[]; recorded?: boolean; seconds?: number | null; from?: FromPages; numbered?: boolean; together?: boolean } | null = null;
 /** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
  *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
 let picker: PagesPicker | null = null;
@@ -785,7 +791,7 @@ async function pdfToSend(now: NonNullable<typeof chosen>, mine: PagesPicker): Pr
   }
   const chose = { whole: now.files[0], total: mine.total, pages };
   if (first.length === pages.length) return { files: [taken], from: { ...chose, taken }, pages: pages.length };
-  return { files: [taken], from: chose, pages: first.length, long: { done: [], at: 0, bad: [], empty: [] } };
+  return { files: [taken], from: chose, pages: first.length, long: { done: [], at: 0, bad: [], empty: [], parts: [], score: now.together ? '' : '0' } };
 }
 
 // --- The sound of a tab (item L23f), in place of the desktop's link (ConvertFromLinkPanel and LinkEntryPage)
@@ -1589,7 +1595,7 @@ async function start(again = false): Promise<void> {
     if (!going || chosen !== now || conversion) return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, numbered: now.numbered, name, again, choosing: now.category !== 'audio', ...begun() };
+  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, numbered: now.numbered, together: now.together, name, again, choosing: now.category !== 'audio', ...begun() };
   conversion = c;
   chosen = null;
   notice = null;
@@ -1636,6 +1642,15 @@ function retry(): void {
   void start(unsure);
 }
 
+/** Item L59: what tells the converter of a PDF to leave out the parts of the instruments that come after their score: "0" at
+ *  its beginning, and then what it said itself of the pages before, with a "+" when more pages follow. An older service takes
+ *  no notice. */
+function scoreBefore(c: Conversion): string {
+  if (c.category !== 'pdf' || c.together) return '';
+  if (!c.long) return '0';
+  return c.long.score && c.long.score + (c.long.at + c.pages! < c.from!.pages.length ? '+' : '');
+}
+
 /** The service's refusals that say nothing of the file. */
 const NO_ROOM = new Set(['busy', 'queue_full', 'low_disk', 'daily_limit', 'one_at_a_time']);
 /** One sending of the files, read to their end first (convertRead.ts); null when the device does not hand one over. */
@@ -1650,6 +1665,8 @@ async function sendOnce(c: Conversion): Promise<FormAnswer | null> {
   if (c.toldInstruments) form.append('instruments', chose!.join(','));
   c.toldTimes = !!c.times && serviceGoesOn;
   if (c.toldTimes) form.append('times', c.times!);
+  const score = scoreBefore(c);
+  if (score) form.append('score', score);
   form.append('device', deviceOfDay());
   // (the service then knows one that came cut in a form that is whole)
   form.append('bytes', files.map((file) => file.size).join());
@@ -1827,7 +1844,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
       at.progress.line(step.line);
     }
     showProgress();
-  }, c.times);
+  }, c.times, scoreBefore(c));
   c.toldTimes = !!c.times;
   let xml: string;
   try {
@@ -1865,7 +1882,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
-  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, from: c.from, numbered: c.numbered };
+  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, from: c.from, numbered: c.numbered, together: c.together };
   page = 'chosen';
   showProgress();
   if (dialog?.el.open) render();
@@ -2006,6 +2023,7 @@ async function openResult(c: Conversion): Promise<void> {
     if (c.from) keepRest(c, c.from);
     rate(eventKind(c), converterOf(c), { files: c.files, score: file, photo: c.category === 'image' });
     if (c.long && (await tellLong(c.long, c.from!))) return;
+    if (c.category === 'pdf' && (await tellParts(c, c.long?.parts ?? partsAfter(await file.text()).pages.map((i) => c.from?.pages[i] ?? i)))) return;
     if (c.category === 'audio') {
       await tellChoice(c);
       return;
@@ -2027,7 +2045,7 @@ function keepRest(c: Conversion, from: FromPages): void {
   const done = new Set([...(converted.get(key) ?? []), ...pagesOf(c)!]);
   converted.set(key, done);
   if (c.long && c.long.at < pages.length) {
-    rest = { file: whole, pages: pages.slice(c.long.at), left: { name: c.name, numbered: c.numbered, from, long: c.long } };
+    rest = { file: whole, pages: pages.slice(c.long.at), left: { name: c.name, numbered: c.numbered, together: c.together, from, long: c.long } };
     return;
   }
   const left = Array.from({ length: total }, (_, i) => i).filter((i) => !done.has(i));
@@ -2041,12 +2059,12 @@ const PIECE_WAIT_MS = 20_000;
 
 /** The next piece, or the same one again: a Conversion of its own, so that nothing left of the one before reaches it. Each
  *  piece is a job of its own on the service, behind whoever waits there (one long PDF does not hold the line). */
-async function nextPiece(before: Pick<Conversion, 'name' | 'numbered' | 'where' | 'waited' | 'brokeHere' | 'files'> & { from?: FromPages; long?: Long }, again = false): Promise<void> {
+async function nextPiece(before: Pick<Conversion, 'name' | 'numbered' | 'together' | 'where' | 'waited' | 'brokeHere' | 'files'> & { from?: FromPages; long?: Long }, again = false): Promise<void> {
   const [long, from] = [before.long!, before.from!];
   long.waiting = undefined;
   const pages = from.pages.slice(long.at, long.at + Math.min(limits.pdf.maxPages, long.most ?? Infinity));
-  const { name, numbered, where, waited, brokeHere, files } = before;
-  const c: Conversion = { name, numbered, where, waited, brokeHere, files, category: 'pdf', from, long, pages: pages.length, times: long.times, again, choosing: true, ...begun() };
+  const { name, numbered, together, where, waited, brokeHere, files } = before;
+  const c: Conversion = { name, numbered, together, where, waited, brokeHere, files, category: 'pdf', from, long, pages: pages.length, times: long.times, again, choosing: true, ...begun() };
   conversion = c;
   showProgress();
   const file = await takePages(from.whole, pages);
@@ -2076,11 +2094,16 @@ async function pieceDone(c: Conversion, xml: string | null): Promise<void> {
   clearTimeout(c.timer);
   const [long, from] = [c.long!, c.from!];
   const pages = from.pages.slice(long.at, long.at + c.pages!);
-  long.done.push({ xml, pages: pages.length, told: !!c.toldTimes });
+  const parts = xml === null ? null : partsAfter(xml);
+  long.done.push({ xml: parts?.music ? xml : null, pages: pages.length, told: !!c.toldTimes });
   long.at += pages.length;
   long.since = long.again = undefined;
+  if (parts) {
+    long.parts.push(...parts.pages.map((i) => pages[i]));
+    long.score = parts.score ?? '';
+  }
   if (xml === null) long.empty.push(...pages);
-  else {
+  else if (parts!.music) {
     long.bad.push(...pagesMisread(xml).map((i) => pages[i]));
     long.times = timesAfter(xml, c.toldTimes ? c.times : undefined);
   }
@@ -2151,13 +2174,13 @@ async function stopLong(c: Conversion, why: Warning | null): Promise<void> {
 }
 
 /** Goes on with a long PDF that was cut: the pages missing, and a score of all of them. */
-function goOn({ name, numbered, from, long }: LongLeft): void {
+function goOn({ name, numbered, together, from, long }: LongLeft): void {
   if (conversion) return;
   long.cut = long.most = undefined;
   rest = null;
   notice = null;
   chosen = null;
-  void nextPiece({ name, numbered, from, long, files: [] });
+  void nextPiece({ name, numbered, together, from, long, files: [] });
   tray?.unfold();
   document.querySelector('#cv-rate:not(.cv-feedback)')?.remove();
   showConvert(host);
@@ -2180,6 +2203,21 @@ async function tellLong(long: Long, from: FromPages): Promise<boolean> {
   }
   if (empty.length) await ask(ct('leftOutT'), ct('longEmpty', pagesText(empty)), okButton());
   return false;
+}
+
+/** Item L59: the parts of the instruments that come after their score in a PDF are not in the score: which pages they are, and
+ *  that the score makes them by itself; or everything is converted again, one page after the other. True when it is. */
+async function tellParts(c: Conversion, pages: number[]): Promise<boolean> {
+  if (!pages.length) return false;
+  const answer = await ask(ct('partsOutT'), ct('partsOut', pagesText(pages)), [
+    { label: ct('partsToo'), value: 'too' },
+    { label: ct('ok'), value: 'ok', primary: true },
+  ]);
+  if (answer !== 'too' || conversion) return false;
+  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, from: c.from, numbered: c.numbered, together: true };
+  page = 'chosen';
+  retry();
+  return true;
 }
 
 /** Item L23r: a photo where the converter found no staff is not in the score, and it says nothing: the app does, with

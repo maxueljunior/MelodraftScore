@@ -147,6 +147,14 @@ export function pagesLeftOut(xml: string, images: number): number[] {
   return marked.size ? Array.from({ length: images }, (_, i) => i).filter((i) => !marked.has(i)) : [];
 }
 
+/** Item L59: what the converter says of a PDF with a score and, after it, the part of each instrument (homr_patch.py): the
+ *  pages of the parts, by their place from 0, which it left out; what the next pages of the PDF go on from (undefined from a
+ *  converter that does not know of it); and whether there is music left. */
+export function partsAfter(xml: string): { pages: number[]; score?: string; music: boolean } {
+  const pages = /<!--\s*parts:([\d\s]+)-->/.exec(xml)?.[1].trim().split(/\s+/).map(Number) ?? [];
+  return { pages, score: /<!--\s*score:\s*(\d+(?::\d+){0,2})\s*-->/.exec(xml)?.[1], music: /<part\s/.test(xml) };
+}
+
 /** Item L23w: the pages, by their place from 0, read too badly to be of use: the parts on a page came out with numbers of
  *  measures a fifth apart or more. Of 719 readings with several parts it spoke on 19: 18 with a tenth of the notes wrong
  *  or many more, and one with empty measures too many (docs/LEVE-REGISTRO.md, L23w). A page of one part never shows it,

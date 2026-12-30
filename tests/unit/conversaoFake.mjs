@@ -9,6 +9,7 @@
 //                                "chose=used out=N" or "chose=aside", what came of the instruments chosen (item L41b)
 //                                "oddbars" gives the score of tests/fixtures/odd-measures, whose measures don't all add up (item L42b);
 //                                "dotted=N", ten measures of four quarters, the first N of them with a staccato (item L50c), and one quarter before them with "pickup" (item L49);
+//                                "partsfrom=N", told of HOMR_SCORE, leaves out the pages from the one numbered N on, as the parts after a score, and says so (item L59);
 //                                "longrests", one with a rest of 4 measures and another whose number could not be read (item L44b)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +38,17 @@ const RESTS = tempo => `<?xml version="1.0" encoding="UTF-8"?><score-partwise ve
 // (item L50c)
 const DOTTED = (dots, tempo, pickup) => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${Array.from({ length: pickup ? 11 : 10 }, (_, i) => `<measure number="${i + 1}">${i ? '' : `<!-- imgpage: 0 0 0 0 0 --><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>${tempo}`}${QUARTERS(pickup && !i ? 1 : 4).replace(/<staff>1<\/staff>/g, (all, at, text) => (i * 4 + text.slice(0, at).split('<note>').length - 1 <= dots ? `${all}<notations><articulations><staccato/></articulations></notations>` : all))}</measure>`).join('')}</part></score-partwise>`;
 const MIDI = Buffer.from('4d546864000000060000000101e04d54726b0000000d00903c508f00803c0000ff2f00', 'hex');
+
+// (item L59: the score of the pages kept, or none, with what homr says of the ones left out)
+const WITHOUT_PARTS = (text, xml) => {
+    const from = num(text, 'partsfrom', 0);
+    const [said, , into] = (process.env.HOMR_SCORE ?? '').replace('+', '').split(':');
+    if (!from || !said) return xml(Math.max(1, pagesOf(text)));
+    const numbers = [...text.matchAll(/_number=(\d+)/g)].map(m => Number(m[1]));
+    const [kept, out] = [numbers.filter(n => n < from), numbers.flatMap((n, i) => (n < from ? [] : [i]))];
+    const told = `${out.length ? `<!-- parts: ${out.join(' ')} -->` : ''}<!-- score: ${Number(said) + kept.length}:4${out.length || into ? ':1' : ''} -->`;
+    return (kept.length ? xml(kept.length) : '<score-partwise version="4.0"><part-list/></score-partwise>').replace(/<score-partwise[^>]*>/, `$&${told}`);
+};
 
 if (mode === 'probe') {
     const [kind, ...files] = args;
@@ -75,7 +87,7 @@ if (mode === 'probe') {
         if (code === 0) {
             fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
             const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
-            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('dotted=') ? DOTTED(num(text, 'dotted', 0), text.includes('notempo') ? '' : TEMPO, text.includes('pickup')) : text.includes('longrests') ? RESTS(text.includes('notempo') ? '' : TEMPO) : text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? MIDI : XML(Math.max(inputs.length, pagesOf(text))).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
+            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('partsfrom=') ? WITHOUT_PARTS(text, XML) : text.includes('dotted=') ? DOTTED(num(text, 'dotted', 0), text.includes('notempo') ? '' : TEMPO, text.includes('pickup')) : text.includes('longrests') ? RESTS(text.includes('notempo') ? '' : TEMPO) : text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? MIDI : XML(Math.max(inputs.length, pagesOf(text))).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
         }
         fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');
         process.exit(code);

@@ -462,6 +462,7 @@ export function joinPieces(pieces: Piece[]): string | null {
     const id = /\bid="([^"]*)"/.exec(part.about)?.[1] ?? 'P1';
     return `<part id="${id}">${part.measures.map((measure, i) => measure.replace(/(<measure\b[^>]*?\bnumber=")[^"]*/, `$1${i + 1}`)).join('')}</part>`;
   });
-  const head = whole.slice(0, whole.search(/<part\s/)).replace(/<part-list>[\s\S]*<\/part-list>/, () => `<part-list>${list}</part-list>`);
+  // (what the converter said of the pages of this piece alone, item L59, is not of the whole)
+  const head = whole.slice(0, whole.search(/<part\s/)).replace(/<!--\s*(?:parts|score):[^>]*-->/g, '').replace(/<part-list>[\s\S]*<\/part-list>/, () => `<part-list>${list}</part-list>`);
   return `${head}${written.join('')}</score-partwise>`;
 }

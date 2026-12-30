@@ -29,9 +29,10 @@ else:
     _stub('rapidocr.utils.output', RapidOCROutput=None)
 
 
-def convert(paths: list[str], times: str = '') -> str:
+def convert(paths: list[str], times: str = '', score: str = '') -> str:
     # (item L43c: a conversion that goes on from another, of the same PDF, starts in its meter and has no title)
     os.environ['HOMR_TIMES'] = times
+    os.environ['HOMR_SCORE'] = score  # (item L59: the parts of the instruments after the score of a PDF are left out)
     import homr.main as hm
     from homr import number_recognition
     from homr.autocrop import on_white
@@ -62,7 +63,7 @@ def convert(paths: list[str], times: str = '') -> str:
         return f.read()
 
 
-def convert_pdf(pdf_path: str, pages: list[tuple[str, int, int]], times: str = '') -> str:
+def convert_pdf(pdf_path: str, pages: list[tuple[str, int, int]], times: str = '', score: str = '') -> str:
     """A PDF whose pages PDFium drew in the browser (item L23a4, homr.worker.ts): each one a file of raw BGR pixels,
     packed, as pypdfium2's page.render(scale=300 / 72) gives them. Then what homr's render_pdf_to_image (pdf_utils.py)
     does with each bitmap: autocrop, a PNG next to the PDF (<name>.png, <name>_1.png...), and homr on those."""
@@ -83,4 +84,4 @@ def convert_pdf(pdf_path: str, pages: list[tuple[str, int, int]], times: str = '
         PAGE_CROPS[out] = (x, y, width, height)
         cv2.imwrite(out, crop)
         paths.append(out)
-    return convert(paths, times)
+    return convert(paths, times, score)

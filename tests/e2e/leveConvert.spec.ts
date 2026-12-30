@@ -1928,6 +1928,45 @@ test.describe('light version, Convert file with the service', () => {
     await on.done();
   });
 
+  test('a PDF with a score and the part of each instrument: only the score, which pages stayed out, and all of them if wanted (item L59)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page, question } = on;
+    const pages = page.locator('#original .or-page');
+    const count = () => page.evaluate(() => (window as unknown as { leveAsk(source: string): Promise<number> }).leveAsk('out.value = curScore ? curScore.nmeasures : 0;'));
+    // Twelve pages, in two pieces: the score in the first four, and the second piece has nothing but parts
+    const scores: (string | null)[] = [];
+    between = async ({ body, pass, answer }) => {
+      scores.push(/name="score"\r\n\r\n([^\r]*)/.exec(body.toString('latin1'))?.[1] ?? null);
+      const back = await pass(body);
+      answer(back.status, back.body);
+    };
+    await choose(on, book(12, 'music_partsfrom=5'));
+    await convert(on);
+    await expect(question).toContainText(T.partsOutT, { timeout: 60_000 });
+    await expect(question).toContainText('a parte de cada instrumento (páginas: 5-12)');
+    expect(scores).toEqual(['0+', '4:4:1']);
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(question).toBeHidden();
+    await expect.poll(count).toBe(4);
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+
+    // A short one, converted with its parts when asked
+    await command(page);
+    await choose(on, book(5, 'music_partsfrom=3', 'curto.pdf'));
+    await convert(on);
+    await expect(question).toContainText('(páginas: 3-5)', { timeout: 60_000 });
+    await question.getByRole('button', { name: T.partsToo }).click();
+    await expect.poll(() => scores.length, { timeout: 30_000 }).toBe(4);
+    expect(scores.slice(2)).toEqual(['0', null]);
+    await expect.poll(count, { timeout: 60_000 }).toBe(5);
+    await expect(question).toBeHidden();
+    await expect(pages).toHaveCount(5);
+    await on.done();
+  });
+
   test('a long PDF with the keyboard; a conversion that fails keeps the pages, and Bad sends only the ones converted (item L43)', async () => {
     test.skip(!PDFIUM, 'homr/ is not in dist-leve');
     test.setTimeout(180_000);

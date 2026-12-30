@@ -89,7 +89,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L32c. As pautas escondidas que ainda erram [Opus]**: sem nome e de mesma clave, vão para a de cima; e a foto com os sistemas colados (registro, L32b).
 - [ ] **L44c. As pautas de um sistema que ainda não batem [Opus]**: uma barra que o homr perdeu ou inventou; 8 de 554 sistemas (registro, L44); e um hinário de órgão (R29).
 - [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus]**: 3 de 87 arquivos (registro, L44b); a letra de jazz (5 de 6); conferir pelo número no começo da linha (R29).
-- [ ] **L59. O PDF com a grade e as partes [Opus, high]**: sai tudo em fila, 44 compassos viram 1090, e tocar trava (registro, "Relatos de 2026-12-29", o R29).
+- [ ] **L59b. As partes que ainda contam ou ficam [Opus]**: as páginas das partes são lidas, e contam no limite do dia; as sem o nome do instrumento seguem na fila; e tocar 1090 compassos num iPhone, que aqui não travou (registro, L59).
 - [ ] **L60. Duas páginas lado a lado na mesma folha [Opus]**: perde metade da música, 68 de 125 compassos (R29).
 - [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).

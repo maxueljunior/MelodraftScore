@@ -178,6 +178,17 @@ function timesBefore(parts, engine) {
     return times;
 }
 
+// Item L59: that the app knows of a PDF with a score and then the part of each instrument, which homr then leaves out: "0", or
+// what homr said itself at the end of the conversion before ("44:20:0", homr_patch.py), and "+" when more pages come. Only written so, for the same reason.
+const SCORE = /^\d{1,5}(?::\d{1,3}(?::\d{1,5})?)?\+?$/;
+function scoreBefore(parts, engine) {
+    const said = parts.filter(p => p.name === 'score');
+    if (!said.length) return null;
+    const score = said.length === 1 && said[0].filename === undefined && said[0].data.length <= 20 ? said[0].data.toString('latin1') : '';
+    if (engine !== 'homr' || !SCORE.test(score)) throw new ServiceError(422, 'bad_times', 'This is not how a conversion goes on.');
+    return score;
+}
+
 export function createService(s = readSettings(), { log = (...a) => console.log(new Date().toISOString(), ...a) } = {}) {
     const jobs = new Jobs(s);
     // Deletes a job's folder; one that could not be deleted now is tried again by the sweeper (L23t).
@@ -188,8 +199,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
     // browser whose connection broke may send the same request again by itself (Chromium does), and then the boundary of the
     // form, which it draws for each one, is the same, also when nothing comes of the form itself.
     const sameKey = randomBytes(32);
-    const sameOf = (key, engine, instruments, times, files) => {
-        const h = createHmac('sha256', sameKey).update(JSON.stringify([key, engine, instruments, times, files.map(f => f.data.length)]));
+    const sameOf = (key, engine, instruments, times, score, files) => {
+        const h = createHmac('sha256', sameKey).update(JSON.stringify([key, engine, instruments, times, score, files.map(f => f.data.length)]));
         for (const f of files) h.update(f.data);
         return h.digest('base64url');
     };
@@ -358,7 +369,8 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             const engine = chooseEngine(category, asked);
             const instruments = chosenInstruments(parts, engine);
             const times = timesBefore(parts, engine);
-            const same = sameOf(key, engine, instruments, times, files);
+            const score = scoreBefore(parts, engine);
+            const same = sameOf(key, engine, instruments, times, score, files);
             const once = again ? same : form;
             while (looking.has(once)) await looking.get(once);
             const before = there(j => j.same === same && (again || (form && j.form === form)));
@@ -383,7 +395,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
                 if (e.code === 'unsupported_format') e.format = formatOf(first);
                 throw e;
             });
-            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0, instruments, times, same, form };
+            const job = { id, key, from, engine, category, dir, inputs: names, pages: 0, seconds: 0, instruments, times, score, same, form };
             const l = s.limits;
             if (category === 'audio') {
                 job.seconds = Number(p.seconds);
@@ -441,7 +453,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
         const p = spawn(s.runner[0], [...s.runner.slice(1), job.engine, job.dir, ...inputs], {
             detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'],
             // (L23m: the title only when queue.mjs found the memory for it)
-            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0', HOMR_TIMES: job.times ?? '' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env(),
+            env: childEnv(job.engine === 'homr' ? { HOMR_TITLE: job.title ? '1' : '0', HOMR_TIMES: job.times ?? '', HOMR_SCORE: job.score ?? '' } : { AUDIO_MAX_SECONDS: String(s.limits.transkunMaxSeconds), ...beats.env(job.engine), ...downloaded[job.engine]?.env(),
                 // (L41b: always said, so that nothing of the service's own environment stands for a choice)
                 INSTRUMENTS: job.instruments?.join(',') ?? '' }),
         });

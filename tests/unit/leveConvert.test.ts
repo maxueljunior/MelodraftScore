@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, instrumentsOf, refusedOf, unsupported, hereSeconds, firstPages, limitsFrom, pagesText, pdfPagesGuess, readPages, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
-  whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, photoName } from '../../leve/src/convertRules';
+  whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, partsAfter, photoName } from '../../leve/src/convertRules';
 import { readFileSync } from 'node:fs';
 import { INSTRUMENTS } from '../../tools/leve/conversao/servico/instruments.mjs';
 import { CONVERT_TEXTS, INSTRUMENT_NAMES } from '../../leve/src/convertTexts';
@@ -248,6 +248,12 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesLeftOut(xml, 4)).toEqual([1, 3]);
     expect(pagesLeftOut(xml.slice(0, 30), 1)).toEqual([]);
     expect(pagesLeftOut('<score-partwise/>', 3)).toEqual([]);
+  });
+  it('tell the parts of the instruments the converter left out after their score (item L59)', () => {
+    expect(partsAfter('<score-partwise><!-- parts: 8 9 10 --><!-- score: 44:20:44 --><part-list/><part id="P1"></part></score-partwise>')).toEqual({ pages: [8, 9, 10], score: '44:20:44', music: true });
+    expect(partsAfter('<score-partwise><!-- parts: 0 --><!-- score: 44:20:12 --><part-list /></score-partwise>')).toEqual({ pages: [0], score: '44:20:12', music: false });
+    expect(partsAfter('<score-partwise><!-- score: 12:4 --><part-list/><part id="P1"/></score-partwise>')).toEqual({ pages: [], score: '12:4', music: true });
+    expect(partsAfter('<score-partwise><part-list/><part id="P1"/></score-partwise>')).toEqual({ pages: [], score: undefined, music: true }); // (a converter from before)
   });
   it('tell the pages whose staves came out with different measures (item L23w)', () => {
     /** A part by its pages: how many measures on each, null for a page it isn't on. */

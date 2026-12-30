@@ -58,7 +58,7 @@ export class HereError extends Error {
   }
 }
 
-export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], maxPages: number, answer: (step: HomrAnswer) => void, times?: string): HereRun {
+export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], maxPages: number, answer: (step: HomrAnswer) => void, times?: string, score?: string): HereRun {
   const frame = document.createElement('iframe');
   frame.src = homrUrl('../homr.html');
   frame.hidden = true;
@@ -114,6 +114,7 @@ export function convertHereWithHomr(files: File[], kind: HomrRequest['kind'], ma
         threads: message.isolated ? Math.max(1, Math.min(4, message.cores)) : 1,
         maxPages,
         times,
+        score,
       };
       frame.contentWindow?.postMessage({ type: 'convert', request } satisfies FrameRequest, location.origin, request.files.map((f) => f.bytes));
       return;

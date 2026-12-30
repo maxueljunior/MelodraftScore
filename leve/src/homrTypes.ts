@@ -9,6 +9,8 @@ export interface HomrRequest {
   maxPages: number;
   /** The meter each part was in at the end of the conversion before this one, of the same long PDF (item L43c). */
   times?: string;
+  /** What it goes on from to leave out the parts of the instruments that come after their score (item L59). */
+  score?: string;
 }
 
 export type HomrAnswer =

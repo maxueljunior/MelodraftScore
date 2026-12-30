@@ -177,6 +177,13 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     expect(seam('D').join('').match(/<slur /g)).toHaveLength(2);
   });
 
+  it('keeps nothing of what the converter said of the parts after a score, page by page of one piece (L59)', () => {
+    const xml = homr([{ pages: [[full]], attributes: key(0) + time('4/4') + G }], '<!-- parts: 1 2 --><!-- score: 1:4:1 -->');
+    const joined = joinPieces([piece(xml, 3), piece(xml)])!;
+    expect(joined).not.toMatch(/parts:|score:/);
+    expect(pagesIn(partsOf(joined)[0].measures)).toBe('1:0 2:3');
+  });
+
   it('counts the pages of a piece without music', () => {
     const xml = homr([{ pages: [[full]], attributes: key(0) + time('4/4') + G }]);
     expect(pagesIn(partsOf(joinPieces([piece(null, 2), piece(xml), piece(null, 3), piece(xml)])!)[0].measures)).toBe('1:2 2:6');

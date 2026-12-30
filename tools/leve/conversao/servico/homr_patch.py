@@ -8185,6 +8185,343 @@ MAIN_L51 = [
 """),
 ]
 
+# Item L59 (docs/LEVE-REGISTRO.md, L59): a PDF with the score and, after it, the part of each instrument. homr read it all one
+# after the other: 44 measures were 1090. Told by HOMR_SCORE that the app knows of it, homr leaves the pages of the parts out and
+# says which they are; without it, everything is as before. "0" on the first pages of a PDF; on the next ones, of a long PDF, what
+# the comment "score" said at the end of the ones before: the measures of the score so far, the staffs of its largest system and,
+# among the parts, the measures of the one it was in. A "+" at the end says that more pages of the PDF come after these.
+MARK_L59 = 'Melodraft L59'
+
+PARTS_AFTER = r'''# Melodraft L59: the parts of the instruments, printed after their score (docs/LEVE-REGISTRO.md, L59)
+"""
+Which pages, after those of a score, are the parts of its instruments: the staffs stand alone, the name of an instrument is
+printed at the top of the page, and the measures begin again from 1, and are as many as the score's. Nothing less will do: a
+solo in the middle of a piece goes on counting, the next song of a book has a title and a length of its own, and in a PDF of
+parts alone there is no score before them. The pages of the parts are judged together, when the score goes on or the pages end,
+and in doubt they all stay. Meanwhile they are read as any other, and what they changed is undone if they are left out.
+"""
+
+import copy
+import os
+import re
+import xml.etree.ElementTree as ET
+
+import cv2
+import numpy as np
+
+from homr import exercises, number_recognition
+from homr.hidden_staffs import Cast, _apart
+from homr.model import MultiStaff
+from homr.simple_logging import eprint
+from homr.staffs_together import _lean, _Row
+from homr.transformer.vocabulary import EncodedSymbol
+from homr.type_definitions import NDArray
+
+NEAR = 0.06  # how much longer or shorter than the score a part may be, as some measures are read wrong
+SHORTEST, LONGEST = 0.5, 1.2  # and one with the name or the numbers of a part: many measures may be drawn as a rest that is not read
+FEW = 3  # staffs in a system of a part, at the most: those of an organ, or of divided strings
+START = 5.0  # staff spaces from the beginning of the staff on in which the number of its first measure may be
+WITH = set("em en in o ou or oder part parte partie stimme and e et und y sib lab reb solb dob sol sax".split())
+WHOLE = {"sax", "voz"}  # the names of three letters which are not taken for an initial ("Cor. A. F.")
+
+
+def instrument(text: str, sure: float) -> str:
+    """The text over a page when it is the name of an instrument and nothing else: "Clarinet in Bb 1", "Flute (piccolo)"."""
+    from homr.title_detection import _BESIDE, _DRUMS, _PLAYERS, _name_words  # noqa: PLC0415
+
+    words = _name_words(re.sub(r"\([^)]*\)?", " ", text))
+    if not words or sure < 0.7 or len(words) > 6 or any(w.isdigit() and int(w) > 8 for w in words):  # noqa: PLR2004
+        return ""
+    players = _PLAYERS | _DRUMS
+
+    def is_player(word: str) -> bool:
+        if word in players:
+            return len(word) > 3 or word in WHOLE  # noqa: PLR2004
+        return len(word) > 5 and any(abs(len(word) - len(one)) < 2 and _apart(word, one) == 1 for one in players)  # noqa: PLR2004
+
+    known = [is_player(word) for word in words]
+    if not any(known) or not all(k or w.isdigit() or w in _BESIDE or w in WITH or w in players for k, w in zip(known, words, strict=True)):
+        return ""
+    return " ".join(text.split())
+
+
+def top_name(boxes: list, staffs: list[MultiStaff]) -> str:
+    """The instrument printed over the first staff of a page."""
+    top = min(float(staff.grid[0].y[0]) for row in staffs for staff in row.staffs)
+    names = [(float(box.top), name) for box in boxes if float(box.bottom) < top and (name := instrument(box.text, getattr(box, "sure", 0.0)))]
+    return min(names)[1] if names else ""
+
+
+def count_bars(symbols: list[EncodedSymbol]) -> int:
+    """The measures of a line, those of its rests of many measures too."""
+    count, played = 0, False
+    for symbol in symbols:
+        rhythm = symbol.rhythm
+        if "barline" in rhythm or "repeat" in rhythm:
+            count, played = count + played, False
+        elif rhythm.startswith(("note", "rest", "measureRest")):
+            many = re.fullmatch(r"rest_(\d+)m", rhythm)
+            count, played = count + (int(many[1]) - 1 if many else 0), True
+    return count + played
+
+
+class Page:
+    """What a page says of whether it is of a part."""
+
+    def __init__(self, index: int, sizes: list[int], name: str, bars: list[int], numbers: list[list]):
+        self.index, self.sizes, self.name, self.each, self.numbers = index, sizes, name, bars, numbers
+        self.path = ""
+
+    @property
+    def bars(self) -> int:
+        return sum(self.each)
+
+    def agrees(self, first: int) -> int:
+        """How many of the numbers printed where the lines begin are right, if the page begins with this measure."""
+        at, count = first, 0
+        for i, (bars, tokens) in enumerate(zip(self.each, self.numbers, strict=True)):
+            count += (i > 0 or first > 1) and any(token.reads(at) for token in tokens)
+            at += bars
+        return count
+
+
+def first_numbers(systems: list, image: NDArray) -> list[list]:
+    """The numbers printed over the beginning of each line."""
+    reader = number_recognition._get_reader()
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    result = []
+    for system in systems:
+        result.append([])
+        if not system or reader is None:
+            continue
+        row = _Row(*system[0], _lean([staff for staff, _ in system]))
+        strip, across = exercises._strip(gray, row)
+        begins = int(np.searchsorted(across, float(row.staff.grid[0].x)))
+        found = [t for t in exercises._tokens(strip, begins, 0) if t.center * exercises.UNIT < begins + START * exercises.UNIT]
+        exercises._read(strip, found, reader)
+        result[-1] = [t for t in found if t.slots is not None]
+    return result
+
+
+class PartsAfter:
+    """The score being read, and the pages after it which may be its parts."""
+
+    def __init__(self, said: str):
+        self.more = said.endswith("+")  # (the last part may go on in them)
+        bars, staffs, into = (said.rstrip("+").split(":") + ["", ""])[:3]
+        self.bars, self.staffs = int(bars), int(staffs or 0)
+        self.into = int(into) if into else None  # the measures of the part it is in
+        self.tail: list[Page] = []
+        self.left: list[int] = []  # the pages left out
+        self.gone: list[str] = []  # and their files
+        self.saved: tuple = ()
+        self.now: Page | None = None
+        self.sizes: list[int] = []
+        self.named = ""
+
+    def wants(self, sizes: list[int]) -> bool:
+        """Whether what is printed over the page may matter."""
+        return self.has_score and (self._alone(sizes) or max(sizes) <= FEW)
+
+    @property
+    def has_score(self) -> bool:
+        """Whether there is a score of several staffs before the page (the parts alone are no score)."""
+        return self.bars > 0 and self.staffs > 1
+
+    def _of_a_part(self, sizes: list[int], name: str) -> bool:
+        """Whether the page may be of a part, by its staffs: one to a system, or a few among the pages of the parts."""
+        among = bool(self.tail) or self.into is not None
+        return self.has_score and (self._alone(sizes) or (among and bool(name) and max(sizes) <= FEW))
+
+    @staticmethod
+    def _alone(sizes: list[int]) -> bool:
+        return sum(size == 1 for size in sizes) > len(sizes) / 2
+
+    def begins(self, staffs: list[MultiStaff], boxes: list, cast: Cast, times: list | None) -> list | None:
+        """Before the notes of a page are read. Gives the time signatures it begins in."""
+        self.sizes = [len(row.staffs) for row in staffs]
+        self.now, self.named = None, ""
+        if self.wants(self.sizes):
+            self.named = top_name(boxes, staffs)
+        if self._of_a_part(self.sizes, self.named):
+            if not self.tail:
+                cast.after = None  # type: ignore[attr-defined]
+                self.saved = copy.deepcopy(cast), times
+                cast.after = self  # type: ignore[attr-defined]
+            return times
+        times = self.judge(cast, times)
+        if self.into is not None:  # (another score, after the parts of the one before)
+            self.bars, self.staffs, self.into = 0, 0, None
+        return times
+
+    def read(self, systems: list, image: NDArray) -> None:
+        """What the notes of the page say, and its numbers."""
+        bars = [max((count_bars(symbols) for _, symbols in system), default=0) for system in systems]
+        numbers = first_numbers(systems, image) if self._of_a_part(self.sizes, self.named) else [[] for _ in bars]
+        self.now = Page(-1, self.sizes, self.named, bars, numbers)
+
+    def ends(self, index: int, path: str) -> None:
+        """After a page was written."""
+        page = self.now
+        if page is None:
+            return
+        page.index, page.path = index, path
+        if self._of_a_part(page.sizes, page.name):
+            self.tail.append(page)
+        else:
+            self._more(page)
+
+    def _more(self, page: Page) -> None:
+        self.bars += page.bars
+        self.staffs = max(self.staffs, *page.sizes)
+
+    def _near(self, bars: int) -> bool:
+        return abs(bars - self.bars) <= max(1, NEAR * self.bars)
+
+    def _are_parts(self) -> tuple[bool, int]:
+        """Whether the pages at the end are all of parts, and how many measures the last one has so far."""
+        so_far, proven, first = self.into, self.into is not None, self.into is None
+        # (each part: its pages' measures, whether it has a name, and whether its numbers begin again)
+        found: list[list] = [[so_far, True, True]] if so_far else []
+        for page in self.tail:
+            again = page.agrees(1)
+            goes_on = page.agrees(so_far + 1) if so_far else page.agrees(self.bars + 1) if first and not found else 0
+            begins = again > goes_on
+            if not found or self._near(so_far or 0) or (so_far or 0) > self.bars or begins or (page.name and not goes_on):
+                if goes_on > again or not (page.name or begins or self._near(page.bars)):
+                    return False, 0
+                found.append([page.bars, bool(page.name), begins])
+            else:
+                found[-1][0] += page.bars
+            so_far = found[-1][0]
+        sure = sum(name and self._near(bars) for bars, name, _ in found)
+        for i, (bars, name, begins) in enumerate(found):
+            goes_on_later = self.more and i == len(found) - 1
+            if bars > LONGEST * self.bars + 1:
+                return False, 0
+            # (among several parts there may be one that rests for almost all of the piece)
+            if bars < SHORTEST * self.bars and not goes_on_later and not (name and sure > 1):
+                return False, 0
+            proven = proven or (name and (self._near(bars) or (begins and goes_on_later)))
+        return proven, so_far or 0
+
+    def judge(self, cast: Cast, times: list | None) -> list | None:
+        """The pages at the end, if they are of parts, are left out, and what they said of the parts of the score forgotten."""
+        if not self.tail:
+            return times
+        said = [(page.index + 1, page.name, page.bars, page.agrees(1)) for page in self.tail]
+        are, so_far = self._are_parts()
+        eprint("After the", self.bars, "measures of the score, are these its parts?", said, are)
+        if are:
+            self.left += [page.index for page in self.tail]
+            self.gone += [page.path for page in self.tail]
+            self.into = so_far
+            saved, times = self.saved
+            cast.__dict__.clear()
+            cast.__dict__.update(saved.__dict__)
+            cast.after = self  # type: ignore[attr-defined]
+        else:
+            for page in self.tail:
+                self._more(page)
+            self.into = None
+        self.tail = []
+        return times
+
+    def without(self, paths: list[str], cast: Cast) -> list[str]:
+        """The files of the score, at the end of the pages."""
+        self.judge(cast, None)
+        for path in self.gone:
+            os.remove(path)
+        return [path for path in paths if path not in self.gone]
+
+    def tell(self, root: ET.Element) -> None:
+        """In the score, for the app: the pages left out, and where the next pages of the PDF go on from."""
+        into = "" if self.into is None else f":{self.into}"
+        root.insert(0, ET.Comment(f" score: {self.bars}:{self.staffs}{into} "))
+        if self.left:
+            root.insert(0, ET.Comment(f" parts: {' '.join(map(str, self.left))} "))
+
+
+def parts_after() -> PartsAfter | None:
+    said = os.environ.get("HOMR_SCORE", "")
+    return PartsAfter(said) if re.fullmatch(r"\d{1,5}(:\d{1,3}(:\d{1,5})?)?\+?", said) else None
+'''
+
+PRINTED_TEXTS_L59 = [
+    ("def read_page(image: NDArray, reader: RapidOCR, staffs: list[Staff], names: bool = False) -> list[TextBox]:\n",
+     "def read_page(  # Melodraft L59: top\n"
+     "    image: NDArray, reader: RapidOCR, staffs: list[Staff], names: bool = False, top: bool = False\n"
+     ") -> list[TextBox]:\n"),
+    ("""    return _read(lines, image, reader) + (read_names(image, reader, staffs) if names else [])  # Melodraft L32b
+""", """    over: list = []  # Melodraft L59: what is printed over the first staff, however far
+    if top and staffs:
+        first = min(float(staff.grid[0].y[0]) - 1.5 * float(staff.average_unit_size) for staff in staffs)
+        for corners in [] if found is None else np.asarray(found, dtype=np.float32) / SMALLER:
+            one = TextBox("", corners)
+            if float(one.bottom) < first and not any(one.left == box.left and one.top == box.top for box, _ in lines):
+                one.beside = True  # type: ignore[attr-defined]  (no text of a staff)
+                over.append((one, corners))
+    # (Melodraft L32b: and the names)
+    return _read(lines, image, reader) + _read(over, image, reader) + (read_names(image, reader, staffs) if names else [])
+"""),
+    ("def read_in_background(image: NDArray, staffs: list[Staff], names: bool = False) -> Future:\n",
+     "def read_in_background(image: NDArray, staffs: list[Staff], names: bool = False, top: bool = False) -> Future:  # Melodraft L59\n"),
+    ("title_detection._reader, staffs, names)  # noqa: PLR2004", "title_detection._reader, staffs, names, top)  # noqa: PLR2004"),
+]
+
+STAFF_PARSING_L59 = [
+    ("""    fill_blank_measures(systems, image)  # Melodraft L44
+""", """    fill_blank_measures(systems, image)  # Melodraft L44
+    if getattr(cast, "after", None):  # Melodraft L59
+        cast.after.read(systems, image)
+"""),
+]
+
+MAIN_L59 = [
+    ('from homr.printed_texts import read_in_background  # Melodraft L35b\n',
+     'from homr.parts_after import parts_after  # Melodraft L59\n'
+     'from homr.printed_texts import read_in_background  # Melodraft L35b\n'),
+    ("""            names=cast.needs_names([len(row.staffs) for row in multi_staffs]),  # Melodraft L32b
+        )
+""", """            names=cast.needs_names([len(row.staffs) for row in multi_staffs]),  # Melodraft L32b
+            top=(after := getattr(cast, "after", None)) is not None and after.wants([len(row.staffs) for row in multi_staffs]),  # Melodraft L59
+        )
+        if after and words is not None:  # Melodraft L59
+            try:
+                over = words.result(120) if after.wants([len(row.staffs) for row in multi_staffs]) else []
+            except Exception as e:  # noqa: BLE001 (a page without its texts, not no page)
+                eprint("What is printed over the page could not be read:", repr(e))
+                over = []
+            inherited_times = after.begins(multi_staffs, over, cast, inherited_times)
+"""),
+    ("""    cast = Cast(goes_on=times is not None, several=len(images) > 1)  # Melodraft L32b
+""", """    cast = Cast(goes_on=times is not None, several=len(images) > 1)  # Melodraft L32b
+    after = cast.after = parts_after()  # Melodraft L59
+"""),
+    ("""            mark_page(xml_path, page, crop, turn)  # Melodraft L23n
+""", """            mark_page(xml_path, page, crop, turn)  # Melodraft L23n
+            if after:  # Melodraft L59
+                after.ends(page, xml_path)
+"""),
+    ("""        raise NoStaffDetectedError("No staffs found on any page")
+""", """        raise NoStaffDetectedError("No staffs found on any page")
+    if after:  # Melodraft L59
+        xml_paths = after.without(xml_paths, cast)
+        if not xml_paths:  # (the parts alone, of a score in the pages before)
+            only = ET.Element("score-partwise", version="4.0")
+            after.tell(only)
+            ET.SubElement(only, "part-list")
+            ET.ElementTree(only).write(replace_extension(images[0], ".musicxml"), encoding="UTF-8", xml_declaration=True)
+            return
+"""),
+    ("""    if merge_divided(tree.getroot(), cast) or changed:
+""", """    if after:  # Melodraft L59
+        after.tell(tree.getroot())
+        changed = True
+    if merge_divided(tree.getroot(), cast) or changed:
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -8286,6 +8623,10 @@ STEPS = [
     ('music_xml_generator.py', MARK_L51, MUSIC_XML_L51),
     ('staff_parsing.py', MARK_L51, STAFF_PARSING_L51),
     ('main.py', MARK_L51, MAIN_L51),
+    ('parts_after.py', MARK_L59, PARTS_AFTER),
+    ('printed_texts.py', MARK_L59, PRINTED_TEXTS_L59),
+    ('staff_parsing.py', MARK_L59, STAFF_PARSING_L59),
+    ('main.py', MARK_L59, MAIN_L59),
 ]
 
 
