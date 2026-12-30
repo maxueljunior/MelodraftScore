@@ -308,6 +308,54 @@ test.describe('light version, play and write', () => {
     await context.close();
   });
 
+  test('left while it waits, counts or is played, by Home, the news, another score or its tab: it stops, what was played is in its own score, and Home has the whole screen', async () => {
+    test.setTimeout(240_000);
+    const played = ['4:60 4:62 4:64 4:65', '4:67 4:67 2:r'];
+    const ways: Record<string, (page: Page) => Promise<unknown>> = {
+      Home: (page) => page.locator('#logo').click(),
+      news: (page) => page.locator('#catalog').click(),
+      open: (page) => page.locator('#file').setInputFiles({ name: 'outra.musicxml', mimeType: 'application/octet-stream', buffer: scoreOf({ measures: 3, staves: 1 }) }),
+      tab: (page) => page.getByRole('tab', { name: /primeira/ }).click(),
+    };
+    for (const [way, go] of Object.entries(ways)) {
+      for (const when of ['waits', 'counts', 'plays'] as const) {
+        const said = `${way}, while it ${when}`;
+        const { page, errors, panel } = await start(scoreOf({ measures: 3, staves: 1 }), { on: false, permission: 'granted', options: { viewport: { width: 1280, height: 800 } } });
+        if (way === 'tab') {
+          await open(page, scoreOf({ measures: 2, staves: 1 }), 'primeira.musicxml');
+          await open(page, scoreOf({ measures: 3, staves: 1 }), 'segunda.musicxml');
+        }
+        await page.getByRole('button', { name: 'Tocar e escrever' }).click();
+        await expect(panel).toBeVisible();
+        if (when !== 'waits') await click(page, 1);
+        if (when === 'counts') await expect(panel).toContainText('Prepare-se');
+        if (when === 'plays') await keyboard.play(page, notesOf(played));
+        await go(page);
+        await expect(panel, said).toHaveCount(0);
+        await expect(page.locator('.app'), said).not.toHaveAttribute('data-live', /.*/);
+        await expect(page.locator('#live-mode'), said).toHaveAttribute('aria-pressed', 'false');
+        if (way === 'Home' || way === 'news') {
+          await expect(page.locator(way === 'news' ? '[data-home="news"]' : '#home'), said).toBeVisible();
+          await expect(page.locator('#draw-mode'), said).toBeHidden();
+          expect(await page.locator('#home').evaluate((el) => [Math.round(el.getBoundingClientRect().right), document.querySelector('.live-layer')]), said).toEqual([1280, null]);
+          await page.locator('[data-area-go="score"]').filter({ visible: true }).first().click();
+        } else {
+          // The other score has nothing of it
+          await expect.poll(async () => music(await mscxOf(page)), said).toEqual(Array.from({ length: way === 'open' ? 3 : 2 }, () => 'm:r'));
+          await page.getByRole('tab', { name: way === 'open' ? /estudo/ : /segunda/ }).click();
+        }
+        await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
+        await expect.poll(async () => music(await mscxOf(page)), said).toEqual(when === 'plays' ? [...played, 'm:r'] : ['m:r', 'm:r', 'm:r']);
+        if (when === 'plays') {
+          await page.keyboard.press('Control+z');
+          await expect.poll(async () => music(await mscxOf(page)), said).toEqual(['m:r', 'm:r', 'm:r']);
+        }
+        expect(errors, said).toEqual([]);
+        await page.context().close();
+      }
+    }
+  });
+
   test('found in "What do you want to do?" by what it does, and turned on from there; Draw and it turn each other off', async () => {
     const { page, errors, panel } = await start(scoreOf(), { on: false, permission: 'granted' });
     await page.locator('#ask-open').click();

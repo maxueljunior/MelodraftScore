@@ -190,6 +190,51 @@ test.describe('light version, what is new in each version', () => {
     await context.close();
   });
 
+  test('with Draw left on, Home and the news have the whole screen of a phone, whatever the way there', async () => {
+    for (const [width, height] of [[390, 664], [750, 342]]) {
+      const { context, page } = await open({ ...BEEN, news: MELODRAFT_VERSION }, { viewport: { width, height }, hasTouch: true, isMobile: true });
+      await page.locator('#file').setInputFiles('tests/fixtures/playback/repeats.mscz');
+      await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+      const draw = page.locator('#draw-mode button').nth(1);
+      if (!(await draw.isVisible())) await page.locator('button.p-only[data-a="note-input"]').tap();
+      await draw.tap();
+      await expect(page.locator('.app')).toHaveAttribute('data-draw', /.*/);
+      await expect(page.locator('.ink-bar')).toBeVisible();
+      const whole = async (what: string) => {
+        await expect(page.locator('#draw-mode'), what).toBeHidden();
+        const box = await page.locator('#home').evaluate((el) => [Math.round(el.getBoundingClientRect().right), innerWidth]);
+        expect(box[0], `${what} ${width}`).toBe(box[1]);
+      };
+      await page.locator('#logo').tap();
+      await expect(page.locator('#home')).toBeVisible();
+      await whole('Home');
+      await page.locator('#catalog').evaluate((el: HTMLElement) => el.click());
+      await expect(page.locator('[data-home="news"]')).toBeVisible();
+      await whole('the news');
+      await context.close();
+    }
+  });
+
+  test('on a phone it says the titles, and no ring is drawn before a key is pressed', async () => {
+    const { context, page } = await open(BEEN, { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+    const dialog = popup(page);
+    await expect(dialog.getByRole('heading', { level: 3 })).toHaveCount(release.main.length);
+    for (const said of await dialog.locator('.news-item p').all()) await expect(said).toBeHidden();
+    const close = dialog.getByRole('button', { name: 'Fechar' });
+    await expect(close).toBeFocused();
+    const ring = () => close.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(await ring()).toBe('none');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(close).toBeFocused();
+    expect(await ring()).toBe('solid');
+    // What each one says in full is in the page
+    await dialog.getByRole('button', { name: 'Ver todas' }).tap();
+    await expect(page.locator('[data-home="news"] .rel').first().locator('.news-item p')).toHaveText(release.main.map(({ text }) => text.pt));
+    await expect(page.locator('[data-home="news"] .news-item p').first()).toBeVisible();
+    await context.close();
+  });
+
   test('it fits on every screen, in the seven languages, dark and with no motion', async () => {
     const cases: [Lang, number[], string?][] = [...SCREENS.map((screen) => ['pt', screen] as [Lang, number[]]), ...(['en', 'es', 'fr', 'de', 'ja', 'zh'] as const).map((l) => [l, [390, 844]] as [Lang, number[]]), ['de', [1280, 800]], ['fr', [1280, 800]], ['ja', [1280, 800]], ['pt', [1280, 800], 'dark'], ['pt', [390, 844], 'dark'], ['pt', [1280, 800], 'hc-black']];
     for (const [lang, [width, height], theme] of cases) {
@@ -213,9 +258,12 @@ test.describe('light version, what is new in each version', () => {
           covered: Math.max(words.bottom, version.bottom) > disc.top && words.right > disc.left,
           buttons: [...el.querySelectorAll('button')].every((b) => b.getBoundingClientRect().bottom <= box.bottom && b.scrollWidth <= b.clientWidth),
           still: el.getAnimations({ subtree: true }).length,
+          // (item L46c: on a phone it is a note over the app, with every item seen at once)
+          page: innerWidth <= 600 && (box.height > innerHeight * 0.66 || sheet.scrollHeight > sheet.clientHeight),
+          cut: innerHeight <= 500 && sheet.scrollHeight > sheet.clientHeight,
         };
       });
-      expect(over, name).toEqual({ inside: true, wide: 0, title: 0, covered: false, buttons: true, still: 0 });
+      expect(over, name).toEqual({ inside: true, wide: 0, title: 0, covered: false, buttons: true, still: 0, page: false, cut: false });
       if (process.env.NEWS_SHOTS) await page.screenshot({ path: `${process.env.NEWS_SHOTS}/${name.replace(/ /g, '-')}.png` });
       await dialog.getByRole('button', { name: NEWS_TEXTS[lang].all }).click();
       const home = page.locator('[data-home="news"]');

@@ -23,19 +23,19 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
-    version: '4.9.0',
+    version: '4.10.0',
     month: '2026-12',
     main: [
       {
         icon: 'i-piano',
         title: {
-          pt: 'Toque, e as notas se escrevem',
-          en: 'Play, and the notes write themselves',
-          es: 'Toca, y las notas se escriben solas',
-          fr: 'Jouez, les notes s’écrivent',
-          de: 'Spielen, und die Noten entstehen',
-          ja: '弾くだけで音符が書かれます',
-          zh: '一边弹，音符一边写出来',
+          pt: 'Toque seu teclado MIDI, e as notas se escrevem',
+          en: 'Play your MIDI keyboard, and it is written down',
+          es: 'Toca tu teclado MIDI y las notas se escriben',
+          fr: 'Jouez au clavier MIDI, les notes s’écrivent',
+          de: 'Am MIDI-Keyboard spielen, Noten entstehen',
+          ja: 'MIDIキーボードを弾くと音符になります',
+          zh: '弹 MIDI 键盘，音符自动写出',
         },
         text: {
           pt: 'Com um teclado MIDI, clique em Tocar e escrever, na barra de notas, e toque com o metrônomo. As notas e as durações entram sozinhas. No computador, no Chrome, Edge ou Firefox.',
@@ -47,6 +47,34 @@ export const NEWS: Release[] = [
           zh: '连接 MIDI 键盘，点音符栏的“弹奏记谱”，跟着节拍器弹，音符和时值会自动写入。需要电脑上的 Chrome、Edge 或 Firefox。',
         },
       },
+      {
+        icon: 'i-view-system',
+        title: {
+          pt: 'As duas mãos, cada uma na sua pauta',
+          en: 'Both hands, each on its own staff',
+          es: 'Las dos manos, cada una en su pentagrama',
+          fr: 'Les deux mains, chacune sur sa portée',
+          de: 'Beide Hände, jede in ihrem System',
+          ja: '両手をそれぞれの譜表に',
+          zh: '左右手各写在自己的谱表上',
+        },
+        text: {
+          pt: 'Em Tocar e escrever, diga em que tecla o teclado se divide. Acordes, tercinas e notas ligadas saem com a figura certa na maioria das vezes: confira. Um só Desfazer tira tudo.',
+          en: 'In Play and write, say at which key the keyboard splits. Chords, triplets and tied notes come out right most of the time: check them. One Undo takes it all back.',
+          es: 'En Tocar y escribir, di en qué tecla se divide el teclado. Acordes, tresillos y notas ligadas salen bien casi siempre: revísalos. Un solo Deshacer lo quita todo.',
+          fr: 'Dans Jouer et écrire, indiquez à quelle touche le clavier se partage. Accords, triolets et notes liées sont le plus souvent justes\u00a0: vérifiez. Un seul Annuler enlève tout.',
+          de: 'In „Spielen und schreiben“ wählen Sie die Taste, an der sich die Hände trennen. Akkorde, Triolen und Haltebögen stimmen meist, bitte prüfen. Einmal Rückgängig nimmt alles zurück.',
+          ja: '「弾いて書く」で、両手の境目の鍵を選べます。和音、3連符、タイもほとんど正しく書かれますが、確認してください。元に戻す1回で全部取り消せます。',
+          zh: '在“弹奏记谱”中，选择左右手从哪个键分开。和弦、三连音和延音线大多能正确写出，请检查。撤销一次即可全部取消。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
+    version: '4.9.0',
+    month: '2026-12',
+    main: [
       {
         icon: 'i-page',
         title: {
@@ -112,6 +140,24 @@ export const NEWS: Release[] = [
       },
     ],
     more: [
+      {
+        pt: 'No celular, sair da partitura com o Desenhar ligado não divide mais a tela ao meio.',
+        en: 'On a phone, leaving the score with Draw on no longer splits the screen in two.',
+        es: 'En el móvil, salir de la partitura con Dibujar activado ya no parte la pantalla en dos.',
+        fr: 'Sur téléphone, quitter la partition avec Dessiner activé ne coupe plus l’écran en deux.',
+        de: 'Auf dem Handy teilt sich der Bildschirm nicht mehr, wenn Sie die Partitur mit eingeschaltetem Zeichnen verlassen.',
+        ja: 'スマートフォンで「手書き」をオンにしたまま楽譜を離れても、画面が二つに分かれなくなりました。',
+        zh: '在手机上，开着“手写”离开乐谱时，屏幕不再被分成两半。',
+      },
+      {
+        pt: 'No celular, o aviso de novidades ficou menor e não cobre mais a tela toda.',
+        en: 'On a phone, the notice about what’s new is smaller and no longer covers the whole screen.',
+        es: 'En el móvil, el aviso de novedades es más pequeño y ya no cubre toda la pantalla.',
+        fr: 'Sur téléphone, l’annonce des nouveautés est plus petite et ne couvre plus tout l’écran.',
+        de: 'Auf dem Handy ist der Hinweis auf Neuerungen kleiner und verdeckt nicht mehr den ganzen Bildschirm.',
+        ja: 'スマートフォンで、新機能のお知らせが小さくなり、画面全体を覆わなくなりました。',
+        zh: '在手机上，新功能提示变小了，不再遮住整个屏幕。',
+      },
       {
         pt: 'Uma partitura em MusicXML, ou convertida, com uma respiração numa apojatura agora abre. Antes, dava erro.',
         en: 'A MusicXML or converted score with a breath mark on a grace note now opens. Before, it gave an error.',

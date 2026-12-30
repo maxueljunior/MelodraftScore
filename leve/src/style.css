@@ -2958,7 +2958,8 @@ body.mnemonics .menubar u {
   }
   /* docs/CANETA.md: with Draw on, the bar has only the switch, across it, and none of the keys; the buttons come over it
      while a note is selected */
-  .app[data-draw] .note {
+  /* (only over the score: Draw stays on while Home is seen, whose grid has no place for the bar) */
+  .app[data-area='score'][data-draw] .note {
     display: flex !important;
     padding: 6px 8px;
     min-height: 0;

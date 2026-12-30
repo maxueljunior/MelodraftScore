@@ -106,6 +106,9 @@ export class LiveMode {
   private pages = new Map<number, Promise<LiveBar[] | null>>();
   private hover: { x: number; y: number } | null = null;
   private askedSplit = false;
+  private stopping: Promise<void> = Promise.resolve();
+  /** The mode is being turned off: its panel is gone, and what is said is said by the app */
+  private leaving = false;
 
   constructor(host: LiveHost) {
     this.host = host;
@@ -166,14 +169,15 @@ export class LiveMode {
     else await this.first();
     // (the pointer may be over a measure already)
     void this.hovered();
-    await this.connect();
+    if (!this.leaving) await this.connect();
   }
 
   /** Off: what was played stays, as when it stops */
   async end(): Promise<void> {
     if (this.state === 'off') return;
+    this.leaving = true;
     this.off.splice(0).forEach((stop) => stop());
-    const stopping = this.stop('click', true);
+    const stopping = this.stop('click');
     this.panel.el.remove();
     this.host.app.removeAttribute('data-live');
     await stopping;
@@ -621,9 +625,19 @@ export class LiveMode {
 
   // --- Stopping
 
-  async stop(why: 'click' | 'unplugged' | 'hidden' | 'failed', quiet = false): Promise<void> {
+  /** It is counting, being played or being written */
+  get busy(): boolean {
+    return this.state !== 'idle' && this.state !== 'off';
+  }
+
+  /** Resolves when all that was played is in the score, also when it was stopping already */
+  stop(why: 'click' | 'unplugged' | 'hidden' | 'failed'): Promise<void> {
+    if (this.busy && this.state !== 'ending') this.stopping = this.stopNow(why);
+    return this.stopping;
+  }
+
+  private async stopNow(why: 'click' | 'unplugged' | 'hidden' | 'failed'): Promise<void> {
     const { state } = this;
-    if (state === 'idle' || state === 'off' || state === 'ending') return;
     const now = performance.now();
     this.state = 'ending';
     clearInterval(this.timer);
@@ -654,10 +668,10 @@ export class LiveMode {
       (failed.length ? lt('failed', failed.join(', ')) : written.length ? (written.length === 1 ? lt('done1') : lt('done', written.length)) : why === 'click' && state !== 'play' ? '' : lt('nothing'));
     this.panel.idle();
     if (said.trim()) {
-      if (quiet) this.host.tell(said.trim());
+      if (this.leaving) this.host.tell(said.trim());
       else this.panel.say(said.trim(), !!failed.length || why === 'unplugged');
     }
-    if (last || this.next) {
+    if (!this.leaving && (last || this.next)) {
       const at = readBars(await this.host.run(AHEAD(Math.max(0, last?.tick ?? this.next!.bar.tick), 1, null)))?.[0];
       if (at && this.next && this.state === 'idle') this.to({ bar: at, staff: this.next.staff });
     }

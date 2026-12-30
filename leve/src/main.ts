@@ -1159,6 +1159,11 @@ function endTextEditing(): Promise<unknown> {
 let switching: Promise<void> = Promise.resolve();
 let wanted: OpenScore | null = null;
 function activate(score: OpenScore, textEnded = false): Promise<void> {
+  // Item L71: what was being played is written in its own score first
+  if (live?.busy && current !== score) {
+    wanted = score;
+    return live.stop('click').then(() => (wanted === score ? activate(score, textEnded) : undefined));
+  }
   // Item L10c3: the text edited ends before another tab is shown, its changes joined into one (as Esc does)
   if (!textEnded && current && current !== score && selectionShown?.text) {
     wanted = score;
@@ -1421,6 +1426,8 @@ function undoRedo(redo: boolean): void {
   const score = current;
   // (ink not converted: its last stroke first)
   if (!redo && ink?.pending) return void ink.undo();
+  // (the button pressed while it is played: when it is written)
+  if (live?.busy) return void live.stop('click').then(() => undoRedo(redo));
   if (!score || !(redo ? score.parts.redo : score.parts.undo)) return;
   // Item L9c: in turn with the note input's actions and the selection's requests (the keys' order), by the engine's
   // leve_undo, the function leve_action's Undo and Redo call (item L9a); the selection after it is asked for again
@@ -1983,7 +1990,7 @@ async function playOnceReady(command: PlayCommand): Promise<void> {
 /** MuseScore's play action: plays, pauses, or goes on from where it paused. */
 async function togglePlay(): Promise<void> {
   if (!current || playWaits) return;
-  if (ink) await settleInk();
+  await settleWriting();
   if (lastPlay.allowed === false && lastPlay.status !== 'running') {
     tell(t('playNoVisible'));
     return;
@@ -1994,7 +2001,7 @@ async function togglePlay(): Promise<void> {
 /** MuseScore's "Play from selection" (Shift+Space, item L5j): from the first selected element, or the last one clicked. */
 async function playFromSelection(): Promise<void> {
   if (!current || playWaits) return;
-  if (ink) await settleInk();
+  await settleWriting();
   await playOnceReady('play-from-selection');
 }
 
@@ -2379,7 +2386,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
   if (!score || saving) return false;
   saving = true;
   try {
-    if (ink) await settleInk();
+    await settleWriting();
     if (mode === 'selection') return await saveSelection(score);
     const { canPickFolder, changedAt, download, mscVersionOf, pickFile, pickFolder, savesInPlace, writeOrDownload } = await loadSaving();
     if (mode === 'save' && score.folder && (await mscVersionOf(new Uint8Array(score.bytes), score.bytesName)) >= 400) {
@@ -2504,7 +2511,7 @@ function exportStart(score: OpenScore): FileSystemHandle | undefined {
 async function exportScore(): Promise<void> {
   const focused = document.activeElement as HTMLElement | null;
   const opener = focused && focused !== document.body && !focused.closest('.pop') ? focused : desk;
-  if (ink) await settleInk();
+  await settleWriting();
   const { openExport } = await loadSaving();
   const score = current;
   await openExport(
@@ -2686,7 +2693,7 @@ async function printScore(): Promise<void> {
   // (the horizontal view Draw put the score in is not how it is printed)
   const drawn = ink && inkView?.mode === 'page' && horizontalView();
   try {
-    if (ink) await settleInk();
+    await settleWriting();
     if (drawn) await noteAction('view-mode-page');
     const score = await currentInEngine();
     // (item L10o: as Project properties left it)
@@ -2711,7 +2718,7 @@ async function printScore(): Promise<void> {
  *  (askAboutSavingScore): Don't save closes it, Cancel keeps it, and Save saves it and closes it once saved. */
 async function closeScore(score: OpenScore | null = current): Promise<void> {
   if (!score || !scores.includes(score)) return;
-  if (ink && score === current) await settleInk();
+  if (score === current) await settleWriting();
   if (score.needSave) {
     const { ask } = await import('./dialog');
     const answer = await ask(t('saveBeforeClosing', score.shown), t('changesLost'), [
@@ -3931,7 +3938,8 @@ async function turnLive(): Promise<void> {
     desk,
     app,
     midi,
-    run: (source) => askScore(source, false, '__leveLive'),
+    // (never in another score)
+    run: (source) => (current === score ? askScore(source, false, '__leveLive') : Promise.resolve(null)),
     steps: async () => {
       await selectionQueue;
       await currentInEngine();
@@ -3966,8 +3974,10 @@ async function turnLive(): Promise<void> {
   await live.begin();
 }
 
-/** What waits as ink becomes notes, where it is sure, before the score is played, saved, exported or printed */
-async function settleInk(): Promise<void> {
+/** What is being written by hand or by playing is in the score before it is played, saved, exported, printed or closed:
+ *  what waits as ink becomes notes, where it is sure, and Play and write stops */
+async function settleWriting(): Promise<void> {
+  if (live?.busy) await live.stop('click');
   if (ink?.pending && (await ink.settle())) ink?.note(t('drawKept', ink.pending));
 }
 // The first time a pen touches the score with Draw off, one word that it can write

@@ -8562,3 +8562,55 @@ texts and glyphs of their pages (also two pages of exercises, with fingerings an
 **The search:** `mede.mjs` gives the same figures before and after in its six sets; 19 new questions in the seven languages find the function first, 17 of them surely.
 
 **Cost:** 2.4 KB with Brotli, downloaded with a conversion; the main script goes from 66,975 to 67,188 bytes. A press takes 0.3 to 0.5 s in the concerto and 0.8 to 1.0 s in the concerto grosso (33 pages), until the engine has the new style.
+
+### L23y: the lyrics of a photo or a PDF (2026-12-30)
+
+Our own pages (`letra_make.py`, words of our own or in the public domain): a voice, a lead sheet with chords, two voices on a staff, hymns with 2 to 4 verses, a choir of four staffs, a song with piano,
+and pages with no words but directions, dynamics and text; Portuguese, Spanish, French, German, Italian, English and Latin. Each as a PDF, a photo and a scan (no photo of the ones with two pages).
+`dev` (21 scores, 63 files): tuned on. `proof` (35 scores, seed 9023, 103 files): read whole once by homr, with the rule finished. "Right" is the same letters, accents and signs; "at the note", also
+the measure, the note and the verse; "false", a word which is no syllable of the page.
+
+| set | form | syllables | given | right | right and at the note | at another note | false |
+|---|---|---|---|---|---|---|---|
+| dev | PDF | 2010 | 1978 | 1967 | 1955 (97.3%) | 12 | 1 |
+| dev | photo | 2010 | 1958 | 1919 | 1910 (95.0%) | 9 | 1 |
+| dev | scan | 2010 | 1965 | 1941 | 1927 (95.9%) | 14 | 1 |
+| proof | PDF | 3176 | 3123 | 3090 | 3067 (96.6%) | 23 | 2 |
+| proof | photo | 2918 | 2860 | 2760 | 2733 (93.7%) | 27 | 1 |
+| proof | scan | 3176 | 3125 | 3063 | 3004 (94.6%) | 59 | 5 |
+
+In `proof`: 187 syllables read wrong, 146 of them only by a sign (two vowels on one note without their tie, an apostrophe, an accent); 8647 with the right hyphens of the 8804; 210 of 275 extension lines, none
+too many; 162 of 9270 left out. 35 of the 59 of the scans at another note are of one page, `song2_scan`, where homr itself lost the notes (38.9% of them right). None of the 15 pages with no words has any.
+
+**What was there already,** the same readings put together by both packages, all but the lyrics compared:
+
+| set | scores | the same | with lyrics | syllables |
+|---|---|---|---|---|
+| L35b dev and proof | 126 | 126 | 29 | 2990 |
+| L44b | 87 | 87 | 0 | 0 |
+| L44 | 137 | 137 | 85 | 4868 |
+| L42c | 224 | 224 | 0 | 0 |
+| L42's 423 pages | 423 | 423 | 143 | 12577 |
+
+Three things that our own pages did not show came out of these, and the rule was changed before `proof` was read: signs of how loud read as one ("sfppfp>", two string scores); the sentences of a violin book printed over
+the notes, which also took the place of directions in 3 pages; and, in scans of the 1910s and 1920s, "Ped." signs and copyright lines. What tells a sentence from lyrics, over the page: how many of the notes along the
+lines are sung or held (nearly all the real ones over 0.7, the sentences under 0.65), and how far a word is from its note against what chance would give (under 0.4; over 0.6).
+The words left in the archive pages were read as a list, the oddest first, not page by page.
+
+**In the engine:** 4 scores, 520 syllables: verse, note, hyphen and line the same when opened, and after saving as .mscz and opening again (`letra_open.mjs`).
+
+**In the app, with the service of this computer** (today's files of `servico/` and the new package): `hymn2.pdf` (3 verses, 2 pages), 117 of 117 syllables right and at the note; `voice2.pdf`, 127 of 136; seen on the
+screen, saved as .mscz and opened again. `long2.pdf`, our own song with piano of 13 pages, sent as 10 and 3 pages and joined by `convertJoin.ts`: 264 measures, 538 of 544 syllables given, 530 right and at the note,
+none at another one; the 538 the same when opened by the engine and after saving.
+
+**Time and memory,** a page alone with 7.5 processors, before and after, the second of the rounds (the first had another heavy job beside it), and in Chrome (the second visit where there are two):
+
+| page | service before | after | of it, the lyrics | peak MB before / after | browser before | after |
+|---|---|---|---|---|---|---|
+| none1, PDF | 43.9 s | 43.6 s | 0.03 s | 1549 / 1794 | 60.7 s | 66.3 s |
+| hymn3, PDF, 231 syllables | 75.5 s | 81.0 s | 10.8 s | 1816 / 1718 | 96.7 s | 101.3 s |
+| choir1, photo, 199 | 68.3 s | 71.1 s | 7.3 s | 1812 / 1793 | 83.4 s | 89.1 s |
+| song2, PDF, 61 | 60.0 s | 59.0 s | 2.4 s | 1866 / 1765 | 77.2 s | 77.7 s |
+
+none1 and song2 on the service are of the only round they had. Chrome's peak, on a first visit: 2270 MB before (none1), 2244 (none1) and 2264 (hymn3) after. homr.zip: 383,484 bytes. The browser gives the same notes as before, and 486 of the 493 syllables of these four
+pages right and at the note.
