@@ -77,10 +77,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, high]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L51d. A partitura convertida que quebra o motor ao abrir [Opus]**: uma de 171 páginas, "memory access out of bounds"; ver se o MuseScore também quebra (registro, L51c).
-- [ ] **L23k8. A barra da voz [Opus, high]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
-- [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, high]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
-- [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: as duas portas do L41 parecem largas demais; o caso `Dawn`; e o tempo que falta, que pula no 1º trecho (registro, L41 e L40c).
 - [ ] **L48c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L48).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L23w2. A pauta apagada como repetida [Opus]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w).
@@ -94,6 +91,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, high]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
+- [ ] **L40i. Publicar a 4.9.0, antes do fim da fila [Opus]**: autorizada pelo usuário em 2026-12-30, com o L56, o L46b e o que mais estiver provado do L23y e do L51d. App, site e imagem nova do Converter. Sem o L71, que é do site de teste. Se a letra não passar na prova, sai das Novidades e do site antes.
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
@@ -101,7 +99,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **T1. As Paletas também em lista, com ícone e nome (com o usuário: só quando ele pedir) [Opus]**: **só no branch `teste/ideias`, nunca no `main`**, para um usuário testar (registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim (com o usuário: só quando ele pedir) [Opus]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
 
-*Ignorados (usuário, 2026-12-30): 11 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
+*Ignorados (usuário, 2026-12-30): 14 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
 
 *Adiados pelo usuário em 2026-12-15: 25 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
 
@@ -113,7 +111,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-23 (usuário): o acerto do Converter tem de ser o maior possível. Cada item que mexe na leitura mede antes e depois nos conjuntos que já existem, e não entra se piorar algum. **Ultracode** (até 4 agentes num item) só na subida para o xhigh. Depois do L40h, o orquestrador para.
 - Do usuário (inteiras: registro, L53c): o "Ruim" não treina nenhuma IA; relato todo no ar, apagar os arquivos dele e as cópias; "não entra se piorar algum" só tem três exceções (L41, L23k6, L23k7).
 - 2026-12-26 (usuário): publicar não precisa mais do ok dele; nas escolhas, seguir a recomendação. Os casos da regra 3 continuam valendo.
-- 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g (feita em 2026-12-29) e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
+- 2026-12-27 (usuário): (mudou em 2026-12-30: a 4.9.0 sai antes, L40i) só duas publicações até o fim da fila, o L40g (feita em 2026-12-29) e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
 - 2026-12-30 (usuário): a sobra rara de um item já feito não volta à fila: vai para "Os ignorados" do registro, inteira, e espera ele ou um relato pedir. Vale sobre as regras 8 e 10. O que perde música sem avisar, ou que a pessoa sente no uso comum, continua virando item.
 - 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo; desde 2026-12-30, no máximo dois agentes juntos, para o limite da conta durar. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
 - 2026-12-29 (usuário): antes de publicar, os testes rodam no GitHub; o `test:linux` é reserva (regra 7).

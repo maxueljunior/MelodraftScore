@@ -10878,3 +10878,6 @@ Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se
 - [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, high]**: a tremida, a sem claves, a torta de 7 a 12 graus, a escrita à mão (R29) e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
 - [ ] **L23o7. A barra final lida como repetição, de longe [Opus]**: 3 de 10 pautas da foto das escalas; e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23o2. Os erros em série do homr [Opus, high]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.
+- [ ] **L23k8. A barra da voz [Opus, high]**: segue a do L34 (registro, L23k5). Falta música nova com o compasso certo.
+- [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, high]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
+- [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: as duas portas do L41 parecem largas demais; o caso `Dawn`; e o tempo que falta, que pula no 1º trecho (registro, L41 e L40c).
