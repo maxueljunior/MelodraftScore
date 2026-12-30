@@ -28,7 +28,7 @@ Se a publicação da landing falha, a página da rodada mostra a etapa e o motiv
 
 ## As novidades
 
-Toda publicação que muda algo que a pessoa percebe leva um número novo e o texto dele (L46). O popup abre uma vez em cada aparelho, e tudo fica em Ajuda > Novidades.
+Toda publicação que muda algo que a pessoa percebe, função nova ou correção, leva um número novo e o texto dele (L46; o usuário confirmou em 2026-12-30: a pessoa tem de poder acompanhar o que mudou em cada versão). Cada item já deixa a sua linha quando fica pronto (regra 10 de `docs/LEVE.md`); na publicação, só se confere se falta alguma. O popup abre uma vez em cada aparelho, e tudo fica em Ajuda > Novidades.
 
 1. **O número**, em `landing/src/version.ts` (o único lugar; o app e a landing o leem): função nova sobe o do meio (4.9.0), conserto pequeno sobe o último (4.8.1). Publicação só com ajuste interno: não mexa em nada disto, e o popup não abre.
 2. **O texto**, em `leve/src/news/news.ts`, no alto da lista: a versão, o mês em que vai ao ar, em `main` de 2 a 4 novidades (num conserto pequeno, basta 1) e em `more` o resto, sempre nas sete línguas. Só o que já funciona, em frases para músicos, sem nome de ninguém nem o nome MuseScore. `icon` é um desenho de `leve/index.html` (`<symbol id="i-...">`).
