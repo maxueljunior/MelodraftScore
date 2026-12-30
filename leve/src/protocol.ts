@@ -537,6 +537,10 @@ export interface PlayState {
   countIn?: boolean;
   repeats?: boolean;
   chordSymbols?: boolean;
+  /** Item L55: the number of what waits for its sounds before the audio engine gets it (a track an edit made, another sound
+   *  for one it has); and whether the audio engine is taking tracks now. */
+  waiting?: number;
+  joining?: boolean;
   /** Playing is allowed: the notation shown has an instrument shown (PlaybackController::isPlayAllowed, item L5l). */
   allowed?: boolean;
 }
@@ -557,6 +561,8 @@ export interface LayoutPart {
   name: string;
   visible: boolean;
   exists: boolean;
+  /** Item L55: whether the instrument has chord symbols, which play a sound of their own. */
+  chords: boolean;
   staves: LayoutStaff[];
   layers: LayoutLayer[];
 }
@@ -721,6 +727,8 @@ export interface VideoPlan {
  *  0 off). The toggles and the settings need no audio, and no score for "settings" and "soundfont-lowpass". */
 export type PlayCommand =
   | 'play'
+  /** Item L55: the sounds of what waits, up to the number `value`, are in the audio engine. */
+  | 'sounds-ready'
   | 'play-from-selection'
   | 'stop'
   | 'rewind'
@@ -1024,7 +1032,7 @@ export interface InspectorState {
     hookUnits: string;
   } | null;
   rest: boolean;
-  signs: Record<string, Record<string, boolean | number>>;
+  signs: Record<string, Record<string, boolean | number | string[]>>;
   /** Item L10h3: the Text section (null without it): whether it is on, a text is being edited, a chord symbol is there,
    *  there are dynamics only, the alignment, the symbols' size (or else their scale) and the placement show, the placement
    *  is fixed, what the position is relative to, and the score's names of the user's twelve text styles. */
@@ -1552,7 +1560,8 @@ export type EngineRequest =
   /** A change made in the mixer panel (leve_mixer_set): the channel's id, the field and its value. */
   | { id: number; type: 'mixerSet'; channel: string; field: MixerField; value: number }
   /** A track's new sound, chosen in the mixer panel (leve_mixer_sound): a preset of the SoundFont `font` (bank,
-   *  program and name), or with bank -1 the font's "Choose automatically". */
+   *  program and name), or with bank -1 the font's "Choose automatically"; with no font, a part's chord symbols play
+   *  their staff's sound (item L55). */
   | { id: number; type: 'mixerSound'; channel: string; font: string; bank: number; program: number; name: string }
   /** Whether the track has sound flags, which a new sound takes away (leve_mixer_sound_flags). */
   | { id: number; type: 'mixerSoundFlags'; channel: string }
@@ -1751,6 +1760,9 @@ export interface MixerChannel {
   fx: [order: number, id: string, active: boolean][];
   /** A track's sound (InputResourceItem). */
   sound?: MixerSound;
+  /** Item L55, of the track of a part's chord symbols: whether it plays the sound of the part's staff (and follows it),
+   *  that sound (null for a drum kit), and whether the sound it has by itself is the guitar's (else the piano's). */
+  chords?: { same: boolean; staff: MixerSound | null; guitar: boolean };
 }
 
 /** The sound a track plays: the audio engine's resource id, whether it is a SoundFont's, its title

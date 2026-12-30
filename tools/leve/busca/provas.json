@@ -770,5 +770,20 @@
 ["draw a note and have it recognized", "b-desenhar", "L53", "en"],
 ["my pen does nothing on the page", "b-desenhar", "L53", "en"],
 ["write on the screen like on paper", "b-desenhar", "L53", "en"],
-["sketching music", "b-desenhar", "L53", "en"]
+["sketching music", "b-desenhar", "L53", "en"],
+["trocar o instrumento dos acordes", "d-som-acordes", "L55", "pt"],
+["acordes no órgão", "d-som-acordes", "L55", "pt"],
+["cifras com outro som", "d-som-acordes", "L55", "pt"],
+["o acorde que escrevi sai no piano e eu queria órgão", "d-som-acordes", "L55", "pt"],
+["dá pra tocar as cifras com som de violão?", "d-som-acordes", "L55", "pt"],
+["troquei o instrumento e os acordes continuam piano", "d-som-acordes", "L55", "pt"],
+["que instrumento toca as cifras", "d-som-acordes", "L55", "pt"],
+["deixar os acordes com o som da pauta", "d-som-acordes", "L55", "pt"],
+["change the instrument of the chords", "d-som-acordes", "L55", "en"],
+["chords on organ", "d-som-acordes", "L55", "en"],
+["chord symbols with a different sound", "d-som-acordes", "L55", "en"],
+["my chord symbols sound like piano but i want organ", "d-som-acordes", "L55", "en"],
+["can the chords play with a guitar sound", "d-som-acordes", "L55", "en"],
+["i replaced the instrument and the chords are still piano", "d-som-acordes", "L55", "en"],
+["which instrument plays the chord symbols", "d-som-acordes", "L55", "en"]
 ]

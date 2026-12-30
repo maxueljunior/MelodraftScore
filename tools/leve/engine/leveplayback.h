@@ -150,8 +150,9 @@ bool playbackPartChanged(mu::engraving::MasterScore* score, const mu::engraving:
 
 //! A track's new sound, chosen in the mixer (InputResourceItem): a preset of the SoundFont `font` (its bank, program
 //! and name), or with a bank below 0 the font's "Choose automatically". Kept as the score's; when the track is in the
-//! audio engine it gets it at once (the page has put the preset's part of the sound font there first). False for a
-//! channel that is not one of the score's tracks.
+//! audio engine it gets it at once (the page has put the preset's part of the sound font there first). With an empty
+//! `font`, a part's chord symbols play the sound of their staff, and follow it (item L55). False for a channel that is not
+//! one of the score's tracks (or, with an empty `font`, not chord symbols).
 bool playbackMixerSound(mu::engraving::MasterScore* score, const std::string& channel, const std::string& font, int bank,
                         int program, const std::string& presetName);
 

@@ -8563,6 +8563,170 @@ test.describe('light version', () => {
     await context.close();
   });
 
+  // Item L55: the sound of the chord symbols, one value in the Layout panel (the instrument's settings), in the chord
+  // symbol's Properties and in the Mixer: by itself (whatever the instrument), the staff's (which follows it, undone too)
+  // and another; heard while the score plays; saved and opened again. A new instrument sounds while the score plays.
+  test("the sound of the chord symbols: the staff's, another or by itself, the same in the Layout panel, Properties and the Mixer", async ({ browser }) => {
+    test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
+    const context = await browser.newContext({ locale: 'pt-BR', acceptDownloads: true });
+    await context.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
+    });
+    const page = await context.newPage();
+    await start(page);
+    await openShort(page, 'tests/fixtures/playback/chord-sounds.musicxml');
+    const rail = page.locator('#rail');
+    const panel = page.getByRole('complementary', { name: 'Layout' });
+    const popup = page.getByRole('dialog', { name: /^Configurações: / });
+    const picker = page.getByRole('button', { name: /^Som dos acordes/ });
+    const item = (name: string | RegExp) => page.getByRole('menuitemcheckbox', { name, exact: true });
+    const choose = async (...path: string[]) => {
+      await picker.click();
+      for (const name of path.slice(0, -1)) await page.getByRole('menuitem', { name, exact: true }).click();
+      await item(path[path.length - 1]).click();
+    };
+
+    // Only the instruments with chord symbols have it: a piano by itself, or a guitar for one with strings to pluck
+    await rail.getByRole('button', { name: 'Layout' }).click();
+    const cogs = panel.locator('.ly-row:not(.ly-layer) .ly-cog');
+    await expect(cogs).toHaveCount(4);
+    await cogs.nth(2).click();
+    await expect(popup.getByRole('button', { name: 'Substituir instrumento' })).toBeVisible();
+    await expect(picker).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await cogs.nth(1).click();
+    await expect(picker).toHaveText('Automático (violão)');
+    await page.keyboard.press('Escape');
+    // The staff of a drum kit has no notes for chords: that choice says why
+    await cogs.nth(3).click();
+    await expect(picker).toHaveText('Automático (piano)');
+    await picker.click();
+    await expect(item('O mesmo instrumento da pauta')).toHaveAttribute('aria-disabled', 'true');
+    await expect(item('O mesmo instrumento da pauta')).toHaveAccessibleDescription(/bateria/);
+    // Escape closes the menu, and the settings stay; Escape again closes them
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(popup).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+
+    // The others muted, in a loop: what sounds is the piano's chord symbols, and then the staff's
+    await rail.getByRole('button', { name: 'Mixer' }).click();
+    const mixer = page.getByRole('complementary', { name: 'Mixer' });
+    const chords = mixer.getByRole('region', { name: 'Acordes.Piano' });
+    const inMixer = chords.getByRole('button', { name: /^Acordes.Piano Timbre/ });
+    await expect(inMixer).toHaveText('Automático (piano)');
+    await chords.getByRole('button', { name: 'Acordes.Piano Solo' }).click();
+    await page.getByRole('button', { name: 'Repetir a reprodução' }).click();
+    await playAndWait(page);
+    expect(await loudestOver(page, 2500)).toBeGreaterThan(0.003);
+
+    // While it plays, the staff's sound: the piano's, then an organ's, which the instrument replaced brings
+    await rail.getByRole('button', { name: 'Layout' }).click();
+    await cogs.nth(0).click();
+    await choose('O mesmo instrumento da pauta');
+    await expect(picker).toHaveText('O mesmo da pauta (Grand Piano)');
+    await expect(picker).toBeFocused();
+    await popup.getByRole('button', { name: 'Substituir instrumento' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Selecionar instrumento' });
+    await dialog.getByRole('searchbox').or(dialog.getByRole('textbox')).first().fill('Órgão');
+    await dialog.getByRole('option', { name: 'Órgão', exact: true }).click();
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toBeHidden();
+    await cogs.nth(0).click();
+    await expect(picker).toHaveText('O mesmo da pauta (Church Organ)');
+    await expect.poll(async () => (await page.evaluate(() => (window as unknown as { levePlayState(): Promise<Record<string, unknown>> }).levePlayState())).waiting).toBeUndefined();
+    expect(await loudestOver(page, 2500)).toBeGreaterThan(0.003);
+    await page.keyboard.press('Escape');
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Z');
+    await cogs.nth(0).click();
+    await expect(picker).toHaveText('O mesmo da pauta (Grand Piano)');
+
+    // Another, with the keyboard; the same in the Mixer, and in Properties with a chord symbol selected
+    await picker.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(item(/^Automático/)).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.getByRole('menuitem', { name: 'Outro instrumento' })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('menuitem', { name: 'Organ', exact: true }).click();
+    await item('Rock Organ').click();
+    await expect(picker).toHaveText('Rock Organ');
+    expect(await loudestOver(page, 2500)).toBeGreaterThan(0.003);
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    await page.keyboard.press('Escape');
+    await rail.getByRole('button', { name: 'Mixer' }).click();
+    await expect(inMixer).toHaveText('Rock Organ');
+    await inMixer.click();
+    await item('O mesmo instrumento da pauta').click();
+    await expect(inMixer).toHaveText('O mesmo da pauta (Grand Piano)');
+    await rail.getByRole('button', { name: 'Propriedades' }).click();
+    // (the clef, the key, the time signature, the rest and its chord symbol)
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+Home');
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press('Alt+ArrowRight');
+    await expect(page.locator('.prop [data-sign="harmony"]')).toBeVisible();
+    await expect(picker).toHaveText('O mesmo da pauta (Grand Piano)');
+
+    // Saved: an ordinary preset of the font, with the mark by which it follows the staff; opened again, the same
+    await page.locator('#score').focus();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+S')]);
+    const saved = readFileSync(await download.path());
+    const { tracks } = JSON.parse(strFromU8(unzipSync(saved)['audiosettings.json']));
+    type Track = { partId: string; instrumentId: string; in: { resourceMeta: { id: string; attributes: Record<string, string> } } };
+    const soundOf = (partId: string) => {
+      const { id, attributes } = tracks.find((track: Track) => track.partId === partId && track.instrumentId === 'chord_symbols').in.resourceMeta;
+      return [id, attributes.melodraftSameAsStaff];
+    };
+    expect(['1', '2', '4'].map(soundOf)).toEqual([['MS Basic\\0\\0', '1'], ['MS Basic', undefined], ['MS Basic', undefined]]);
+    await openShort(page, { name: 'sounds.mscz', mimeType: 'application/octet-stream', buffer: saved });
+    await rail.getByRole('button', { name: 'Layout' }).click();
+    await cogs.nth(0).click();
+    await expect(picker).toHaveText('O mesmo da pauta (Grand Piano)');
+    await choose('Automático (piano)');
+    await expect(picker).toHaveText('Automático (piano)');
+
+    // In the piano's part, in its tab: the same value, changed there and shown in the score
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Partes…' }).click();
+    await page.getByRole('dialog', { name: 'Partes' }).getByRole('button', { name: 'Abrir todas' }).click();
+    await page.getByRole('tab', { name: /^Piano/ }).click();
+    await expect(cogs).toHaveCount(1);
+    await cogs.nth(0).click();
+    await choose('O mesmo instrumento da pauta');
+    await expect(picker).toHaveText('O mesmo da pauta (Grand Piano)');
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: /^sounds/ }).click();
+    await expect(cogs).toHaveCount(4);
+    await cogs.nth(0).click();
+    await expect(picker).toHaveText('O mesmo da pauta (Grand Piano)');
+    await choose('Automático (piano)');
+    await expect(picker).toHaveText('Automático (piano)');
+
+    // In a narrow window, with a mouse: a submenu takes its menu's place with a click, not under the still mouse
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await cogs.nth(0).click();
+    await picker.click();
+    await page.getByRole('menuitem', { name: 'Outro instrumento' }).hover();
+    await page.waitForTimeout(500);
+    await expect(item('Automático (piano)')).toBeVisible();
+    // The whole menu in the window, and its button in sight
+    const box = (await page.getByRole('menu').boundingBox())!;
+    const button = (await picker.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(8);
+    expect(box.x + box.width).toBeLessThanOrEqual(382);
+    expect(box.y + box.height <= button.y + 1 || box.y >= button.y + button.height - 1).toBe(true);
+    await page.getByRole('menuitem', { name: 'Outro instrumento' }).click();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole('menuitem', { name: 'Organ', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeVisible();
+    await context.close();
+  });
+
   // Item L5m: a channel's effects (MixerFxSection; on the web only Muse Reverb), saved with the score; and before a
   // new sound takes a track's sound flags away, MuseScore's warning (MixerChannelItem::askAboutChangingSound).
   test('the Mixer panel: Audio FX saved with the score, and the warning before a new sound takes sound flags away', async ({ browser }) => {

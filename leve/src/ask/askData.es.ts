@@ -179,6 +179,7 @@ d-pauta@Cambia el pentagrama: número de líneas, tablatura, tamaño, nombre del
 d-compasso@Cambia la duración real del compás, como en la anacrusa, y cómo se cuenta.@propiedades del compás;anacrusa;compás de anacrusa;antecompás;compás irregular;duración del compás;no contar el compás
 d-imagem@Pone una imagen dentro de un marco. Si no hay marco, crea uno en Añadir > Marcos.@imagen;poner imagen;foto en la partitura;logo;dibujo
 d-trocar@Cambia el instrumento de todo el pentagrama por otro.@reemplazar instrumento;cambiar el instrumento;cambiar instrumento;sustituir instrumento
+d-som-acordes@Elige con qué instrumento suenan los símbolos de acorde: piano, órgano, guitarra, el mismo del pentagrama u otro. También en las Propiedades del símbolo de acorde y en el Mezclador.@sonido de los acordes;instrumento de los acordes;cambiar el instrumento de los acordes;cambiar el sonido de los acordes;acordes en el órgano;acordes con sonido de órgano;acordes con otro sonido;cifrados con otro sonido;acordes en la guitarra;tocar los acordes con otro instrumento;los acordes suenan como piano;timbre de los acordes
 d-kit@Elige la línea, la cabeza y la tecla de cada pieza de la percusión.@personalizar kit;editar batería;mapa de batería;línea de cada tambor;cargar batería
 d-cordas@Cambia la afinación de las cuerdas de la guitarra o del bajo.@afinación de cuerdas;afinación de la guitarra;afinación abierta;editar cuerdas;datos de las cuerdas
 s-pautas-vazias@Oculta los pentagramas de los instrumentos que no tocan en ese sistema. Aparece sin nada seleccionado.@ocultar pentagramas vacíos;esconder pentagramas vacíos;pentagramas sin notas;esconder instrumento que no toca
@@ -437,6 +438,7 @@ Right-click a frame=Clic derecho en un marco
 Image=Imagen
 Hold a finger on a frame=Mantener el dedo en un marco
 The instrument's cog=Engranaje del instrumento
+Sound of the chords=Sonido de los acordes
 Replace instrument=Reemplazar instrumento
 Right-click a percussion measure=Clic derecho en un compás de percusión
 Customize kit…=Paquete de personalización…

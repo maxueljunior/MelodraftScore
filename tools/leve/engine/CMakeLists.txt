@@ -245,6 +245,7 @@ add_executable(leve_engine
     leveaudiosettings.h
     leveplayback.cpp
     leveplayback.h
+    levesoundfontpresets.h
     leveselection.cpp
     leveselection.h
     # Item L10n2: View > Timeline's rows

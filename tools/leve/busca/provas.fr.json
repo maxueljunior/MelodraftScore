@@ -466,5 +466,11 @@
 ["dessiner sur l'écran du téléphone", "b-desenhar", "L53"],
 ["il convertit ce que je gribouille", "b-desenhar", "L53"],
 ["je dessine une note et le programme la reconnaît", "b-desenhar", "L53"],
-["composer en dessinant", "b-desenhar", "L53"]
+["composer en dessinant", "b-desenhar", "L53"],
+["changer l'instrument des accords", "d-som-acordes", "L55"],
+["les accords à l'orgue", "d-som-acordes", "L55"],
+["les accords avec un son différent", "d-som-acordes", "L55"],
+["j'ai remplacé l'instrument et les accords restent au piano", "d-som-acordes", "L55"],
+["quel instrument joue les accords", "d-som-acordes", "L55"],
+["je veux que les accords sonnent comme une guitare", "d-som-acordes", "L55"]
 ]

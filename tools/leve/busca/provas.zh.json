@@ -466,5 +466,11 @@
 ["在手机屏幕上画", "b-desenhar", "L53"],
 ["会转换我涂的东西吗", "b-desenhar", "L53"],
 ["画一个音符让程序识别", "b-desenhar", "L53"],
-["边画边作曲", "b-desenhar", "L53"]
+["边画边作曲", "b-desenhar", "L53"],
+["更换和弦的乐器", "d-som-acordes", "L55"],
+["和弦用管风琴弹", "d-som-acordes", "L55"],
+["和弦用不同的声音", "d-som-acordes", "L55"],
+["我换了乐器但和弦还是钢琴", "d-som-acordes", "L55"],
+["和弦是用什么乐器播放的", "d-som-acordes", "L55"],
+["想让和弦听起来像吉他", "d-som-acordes", "L55"]
 ]

@@ -7,24 +7,22 @@
 // The meters (VolumePressureMeter) show what the audio engine streams while it plays, only while the panel is shown.
 import './mixer.css';
 import { button, makeDialog } from './dialog';
-import type { EngineClient } from './engineClient';
 import { langTag, t } from './i18n';
 import { openMenu, type MenuNode } from './menus';
-import type { MixerChannel, MixerField, MixerSound, MixerState, PlayState } from './protocol';
-import type { SoundCategory, SoundFontIndex } from './soundParts';
+import type { MixerChannel, MixerField, MixerSound, MixerState } from './protocol';
+import type { SoundFontIndex } from './soundParts';
+import {
+  changeChordSound,
+  chordSoundNodes,
+  chordSoundText,
+  fontNameOf,
+  presetNodes,
+  soundId,
+  type SoundChoice,
+  type SoundHost,
+} from './chordSound';
 
-export interface MixerHost {
-  engine: EngineClient;
-  /** Waits until the engine has the score of the tab shown open; false when no score is shown. */
-  ready(): Promise<boolean>;
-  /** The mixer changed the score's mixer, and maybe the playback settings (the metronome's mute is the metronome). */
-  changed(play: PlayState): void;
-  tell(text: string): void;
-  /** The sound font's index (its presets' names, MS Basic's categories), or null when the app has no sound. */
-  soundIndex(): Promise<SoundFontIndex | null>;
-  /** Before a track's new sound goes to the engine: the part of the sound font it plays reaches the audio engine,
-   *  if it is running (`sound` is the audio engine's id of the sound). */
-  beforeSound(channel: string, sound: string): Promise<void>;
+export interface MixerHost extends SoundHost {
   /** Item L10s: "Playback setup" of the panel's menu (the dialog of the View menu's item). */
   playbackSetup(): void;
 }
@@ -71,70 +69,26 @@ const SECTION_TITLES: Record<Section, Parameters<typeof t>[0]> = {
 /** A title for the menus, where "&" marks the letter that runs an item. */
 const plain = (text: string) => text.replaceAll('&', '&&');
 
-/** The SoundFont's name of the audio engine's sound font file ("MS Basic.sf3" is "MS Basic"). */
-const fontNameOf = (index: SoundFontIndex) => index.file.replace(/\.[^.]*$/, '');
-
 /**
  * The sound menu of a track, as InputResourceItem builds it from the audio engine's resources (FluidResolver: each
  * SoundFont chosen automatically, and each of its presets). The web has only MuseScore's own SoundFont, no Muse
  * Sounds and no VST: the current sound, then "SoundFonts", then "Get more sounds". `choose` gets the font's name,
  * the preset's bank and program (-1 to choose automatically) and its name.
  */
-function soundMenu(index: SoundFontIndex, current: MixerSound, choose: (font: string, bank: number, program: number, name: string) => void): MenuNode[] {
+function soundMenu(index: SoundFontIndex, current: MixerSound, choose: (...choice: SoundChoice) => void): MenuNode[] {
   const font = fontNameOf(index);
   const isCurrentFont = current.font === font || current.id === font;
-  const presets = new Map(index.presets.map(([bank, program, , name]) => [`${bank}:${program}`, name]));
-  const isCurrent = (bank: number, program: number) => isCurrentFont && current.bank === bank && current.program === program;
-  const preset = (bank: number, program: number): MenuNode => {
-    // buildMsBasicItem: a preset without a name has "Bank %1, preset %2"
-    const name = presets.get(`${bank}:${program}`) || t('mxBankPreset', bank, program);
-    return { label: plain(name), checked: isCurrent(bank, program), run: () => choose(font, bank, program, presets.get(`${bank}:${program}`) ?? '') };
-  };
-  let items: MenuNode[];
-  if (index.categories) {
-    // buildMsBasicMenuItem: MS_BASIC_PRESET_CATEGORIES, without the presets the font has not and those named "Expr."
-    const category = ([title, list]: SoundCategory): { node: MenuNode; current: boolean } => {
-      const sub: MenuNode[] = [];
-      let current = false;
-      for (const item of list) {
-        if (typeof item[0] === 'string') {
-          const inner = category(item as SoundCategory);
-          sub.push(inner.node);
-          current ||= inner.current;
-        } else {
-          const [bank, program] = item as [number, number];
-          if (!presets.has(`${bank}:${program}`) || (presets.get(`${bank}:${program}`) ?? '').includes('Expr.')) continue;
-          sub.push(preset(bank, program));
-          current ||= isCurrent(bank, program);
-        }
-      }
-      return { node: { label: plain(title), checked: current, sub: () => sub }, current };
-    };
-    items = index.categories.map((c) => category(c).node);
-  } else {
-    // buildSoundFontMenuItem: the presets by bank
-    const banks = new Map<number, number[]>();
-    for (const [bank, program] of index.presets) banks.set(bank, [...(banks.get(bank) ?? []), program]);
-    items = [...banks.keys()]
-      .sort((a, b) => a - b)
-      .map((bank) => {
-        const programs = banks.get(bank)!.sort((a, b) => a - b);
-        return {
-          label: t('mxBank', bank),
-          checked: programs.some((p) => isCurrent(bank, p)),
-          sub: () => programs.map((program) => preset(bank, program)),
-        };
-      });
-  }
-  const fontItems: MenuNode[] = [{ label: t('mxChooseAuto'), checked: isCurrentFont && current.bank < 0, run: () => choose(font, -1, -1, '') }, 'sep', ...items];
+  const fontItems: MenuNode[] = [{ label: t('mxChooseAuto'), checked: isCurrentFont && current.bank < 0, run: () => choose(font, -1, -1, '') }, 'sep', ...presetNodes(index, isCurrentFont ? { ...current, font } : null, choose)];
   return [
     { label: plain(current.title), checked: true, run: () => {} },
     'sep',
     { label: t('mxSoundFonts'), checked: current.fluid, sub: () => [{ label: plain(font), checked: isCurrentFont, sub: () => fontItems }] },
     'sep',
-    { label: t('mxMoreSounds'), run: () => window.open(MORE_SOUNDS, '_blank', 'noopener') },
+    moreSounds(),
   ];
 }
+
+const moreSounds = (): MenuNode => ({ label: t('mxMoreSounds'), run: () => window.open(MORE_SOUNDS, '_blank', 'noopener') });
 
 /** An effect slot of a channel (OutputResourceItem): its order in the chain, its effect's id ('' when blank) and
  *  whether the effect is on. */
@@ -588,7 +542,10 @@ export class Mixer {
             this.host.tell(t('mxNoSounds'));
             return;
           }
-          const nodes = soundMenu(index, current, (font, bank, program, name) => void this.changeSound(channel.id, font, bank, program, name));
+          const choose = (...choice: SoundChoice) => void this.changeSound(channel.id, choice);
+          // Item L55: a part's chord symbols have choices of their own, the same as in the Layout panel and in Properties
+          const chords = this.state.channels.filter((c) => c.id === channel.id && c.chords);
+          const nodes = chords.length ? [...chordSoundNodes(index, chords, choose), 'sep' as const, moreSounds()] : soundMenu(index, current, choose);
           openMenu(nodes, button, { label: `${title} ${t('mxSound')}`, focus });
         };
         sound.addEventListener('click', (event) => {
@@ -745,9 +702,10 @@ export class Mixer {
     c.el.classList.toggle('muted', channel.muted);
     this.drawMeter(channel.id);
     if (c.sound && channel.sound) {
-      c.sound.querySelector('.mx-snd-t')!.textContent = channel.sound.title;
-      c.sound.title = channel.sound.title;
-      c.sound.setAttribute('aria-label', `${titleOf(channel)} ${t('mxSound')}: ${channel.sound.title}`);
+      const text = channel.chords ? chordSoundText(channel) : channel.sound.title;
+      c.sound.querySelector('.mx-snd-t')!.textContent = text;
+      c.sound.title = text;
+      c.sound.setAttribute('aria-label', `${titleOf(channel)} ${t('mxSound')}: ${text}`);
     }
     if (c.mute) {
       c.mute.setAttribute('aria-pressed', String(channel.muted));
@@ -794,15 +752,21 @@ export class Mixer {
 
   /** A track's new sound (InputResourceItem::handleMenuItem, then MixerChannelItem and MixerPanelModel): the part of
    *  the sound font it plays is downloaded first, then the engine has it, and the audio engine if it plays. */
-  private async changeSound(channel: string, font: string, bank: number, program: number, name: string): Promise<void> {
+  private async changeSound(channel: string, choice: SoundChoice): Promise<void> {
+    const [font, bank, program, name] = choice;
+    const chords = this.state.channels.filter((c) => c.id === channel && c.chords);
+    if (chords.length) {
+      this.state = (await changeChordSound(this.host, chords, choice)) ?? this.state;
+      this.render();
+      return;
+    }
     try {
       if (!(await this.host.ready())) return;
       // InputResourceItem::handleMenuItem: the same sound again changes nothing, and is not asked about
       const current = this.state.channels.find((c) => c.id === channel)?.sound;
-      if (current?.fluid && current.id === (bank < 0 ? font : `${font}\\${bank}\\${program}`)) return;
+      if (current?.fluid && current.id === soundId(choice)) return;
       if (soundFlagsWarningOn() && (await this.host.engine.request('mixerSoundFlags', { channel })) && !(await askAboutChangingSound())) return;
-      // FluidResolver's id of the sound
-      await this.host.beforeSound(channel, bank < 0 ? font : `${font}\\${bank}\\${program}`);
+      await this.host.beforeSound(channel, soundId(choice));
       const { mixer, play } = await this.host.engine.request('mixerSound', { channel, font, bank, program, name });
       this.state = mixer;
       this.host.changed(play);

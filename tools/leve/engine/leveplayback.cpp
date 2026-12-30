@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include <emscripten.h>
@@ -67,6 +68,7 @@
 #include "leveaudiosettings.h"
 #include "leveconfiguration.h"
 #include "leveselection.h"
+#include "levesoundfontpresets.h"
 
 using namespace muse;
 using namespace muse::audio;
@@ -737,6 +739,9 @@ public:
         m_position = 0.0;
         m_instrumentTrackIdMap.clear();
         m_auxTrackIdMap.clear();
+        m_waitingTracks.clear();
+        m_waitingSounds.clear();
+        m_joiningTrackCount = 0;
         m_loadingTrackCount = 0;
         m_loaded = false;
         m_currentSequenceId = -1;
@@ -1201,6 +1206,14 @@ public:
         json += std::string(", \"countIn\": ") + (s_settings.countIn ? "true" : "false");
         json += std::string(", \"repeats\": ") + (s_settings.playRepeats ? "true" : "false");
         json += std::string(", \"chordSymbols\": ") + (s_settings.playChordSymbols ? "true" : "false");
+        if (mine && (!m_waitingTracks.empty() || !m_waitingSounds.empty())) {
+            //! Item L55: the page brings their sounds, then says so with this number ("sounds-ready")
+            json += ", \"waiting\": " + std::to_string(m_waitingSerial);
+        }
+        if (mine && m_joiningTrackCount > 0) {
+            //! ... and the audio engine has not answered yet for those it got: what they would play now is not heard
+            json += ", \"joining\": true";
+        }
         if (score) {
             //! As the desktop's playback toolbar shows them (PlaybackToolBarModel): measure and beat from 1,
             //! the tempo with the multiplier.
@@ -1412,10 +1425,15 @@ private:
         //! The tracks of an instrument added to the score or removed from it later (item L5l3), as PlaybackController
         //! subscribes to NotationPlayback's trackAdded and trackRemoved (here the model's own: the model is this
         //! score's, made again with the next sequence)
+        //! Item L55: here they wait until the page has put their sounds into the audio engine's sound font (soundsReady).
         m_model->trackAdded().onReceive(this, [this](const InstrumentTrackId& instrumentTrackId) {
-            addTrack(instrumentTrackId, false);
+            m_waitingTracks.insert(instrumentTrackId);
+            ++m_waitingSerial;
+            leve_play_changed();
         });
         m_model->trackRemoved().onReceive(this, [this](const InstrumentTrackId& instrumentTrackId) {
+            m_waitingTracks.erase(instrumentTrackId);
+            m_waitingSounds.erase(instrumentTrackId);
             removeTrack(instrumentTrackId);
         });
 
@@ -1467,11 +1485,11 @@ private:
     }
 
     //! PlaybackController::addTrack: the track's name. `loading`: one of the tracks the sequence starts with, which
-    //! the score waits for before it plays (a track added later, item L5l3, is not)
-    void addTrack(const InstrumentTrackId& instrumentTrackId, bool loading = true)
+    //! the score waits for before it plays (a track added later, item L5l3, is not). `late`: the sequence is there already
+    void addTrack(const InstrumentTrackId& instrumentTrackId, bool loading = true, bool late = false)
     {
         if (m_model->metronomeTrackId() == instrumentTrackId) {
-            doAddTrack(instrumentTrackId, "Metronome", loading);
+            doAddTrack(instrumentTrackId, "Metronome", loading, late);
             return;
         }
 
@@ -1481,24 +1499,27 @@ private:
         }
 
         if (m_model->isChordSymbolsTrack(instrumentTrackId)) {
-            doAddTrack(instrumentTrackId, "Chords." + part->partName().toStdString(), loading);
+            doAddTrack(instrumentTrackId, "Chords." + part->partName().toStdString(), loading, late);
             return;
         }
 
         if (instrumentTrackId.instrumentId == part->instrument()->id()) {
-            doAddTrack(instrumentTrackId, part->partName().toStdString(), loading);
+            doAddTrack(instrumentTrackId, part->partName().toStdString(), loading, late);
             return;
         }
 
         const Instrument* instrument = part->instrumentById(instrumentTrackId.instrumentId);
         if (instrument != nullptr) {
-            doAddTrack(instrumentTrackId, "(" + instrument->trackName().toStdString() + ")", loading);
+            doAddTrack(instrumentTrackId, "(" + instrument->trackName().toStdString() + ")", loading, late);
         }
     }
 
     //! PlaybackController::doAddTrack: the track goes to the audio engine with the score's mixer
     //! (trackParamsToAdd), and what the audio engine applied is kept as the score's, as the desktop does.
-    void doAddTrack(const InstrumentTrackId& instrumentTrackId, const std::string& title, bool loading)
+    //! Item L55: a track the audio engine gets while the sequence is there (`late`) is neither active nor where the
+    //! playback stands (Mixer::addChannel): it was silent, or played from the start of the score. The mixer sets both only
+    //! when a channel's mute ends (mutedChanged), so it is added muted, and updateSoloMuteStates gives it its own mute.
+    void doAddTrack(const InstrumentTrackId& instrumentTrackId, const std::string& title, bool loading, bool late)
     {
         if (!instrumentTrackId.isValid()) {
             return;
@@ -1510,18 +1531,39 @@ private:
         }
 
         AudioParams params = trackParamsToAdd(*m_model, audioSettings(), instrumentTrackId);
+        const bool muted = params.out.muted;
+        if (late) {
+            params.out.muted = true;
+        }
 
         const uint64_t generation = m_generation;
 
         m_playback->addTrack(m_currentSequenceId, title, std::move(playbackData), std::move(params))
-        .onResolve(this, [this, generation, instrumentTrackId, loading](const TrackId trackId, const AudioParams& appliedParams) {
+        .onResolve(this, [this, generation, instrumentTrackId, loading, late, muted](const TrackId trackId, const AudioParams& appliedParams) {
             if (generation != m_generation) {
+                return;
+            }
+            m_joiningTrackCount -= late ? 1 : 0;
+            if (late && !muse::contains(m_model->existingTrackIdSet(), instrumentTrackId)) {
+                //! (gone from the score, by another edit, before the audio engine answered)
+                m_playback->removeTrack(m_currentSequenceId, trackId);
+                if (loading) {
+                    onAddFinished(generation);
+                } else {
+                    leve_play_changed();
+                }
                 return;
             }
             m_instrumentTrackIdMap.insert({ instrumentTrackId, trackId });
 
+            AudioOutputParams appliedOut = appliedParams.out;
+            if (late) {
+                appliedOut.muted = muted;
+                //! onPlaybackStatusChanged, which a track there from the start had
+                m_model->setSendEventsOnScoreChange(instrumentTrackId, isPlaying());
+            }
             audioSettings().setTrackInputParams(instrumentTrackId, appliedParams.in);
-            audioSettings().setTrackOutputParams(instrumentTrackId, appliedParams.out);
+            audioSettings().setTrackOutputParams(instrumentTrackId, appliedOut);
 
             updateSoloMuteStates();
             updateMeters();
@@ -1532,8 +1574,11 @@ private:
                 leve_play_changed();
             }
         })
-        .onReject(this, [this, generation, loading](int code, const std::string& msg) {
+        .onReject(this, [this, generation, loading, late](int code, const std::string& msg) {
             LOGE() << "can't add a new track, code: [" << code << "] " << msg;
+            if (generation == m_generation) {
+                m_joiningTrackCount -= late ? 1 : 0;
+            }
             if (loading) {
                 onAddFinished(generation);
             }
@@ -1542,6 +1587,7 @@ private:
         if (loading) {
             m_loadingTrackCount++;
         }
+        m_joiningTrackCount += late ? 1 : 0;
     }
 
     //! PlaybackController::addAuxTrack
@@ -1628,6 +1674,44 @@ public:
         }
     }
 
+    //! Item L55: a track's sound changed with an edit of the score, and not in the mixer, where the page brings the sound
+    //! before the change: the audio engine gets it once the page has brought it (soundsReady).
+    void soundWaits(const InstrumentTrackId& instrumentTrackId)
+    {
+        if (muse::contains(m_instrumentTrackIdMap, instrumentTrackId)) {
+            m_waitingSounds.insert(instrumentTrackId);
+            ++m_waitingSerial;
+            leve_play_changed();
+        }
+    }
+
+    //! Item L55: the page put the sounds the tracks need into the audio engine's sound font, as they were at `serial`
+    //! (state's "waiting"; more waits now if it moved on): the audio engine gets the tracks and the sounds that waited.
+    //! FluidSynth reads a preset's samples only when a channel selects it, so before that they would stay silent.
+    void soundsReady(uint64_t serial)
+    {
+        if (m_model && serial == m_waitingSerial) {
+            bringWaiting(false);
+            leve_play_changed();
+        }
+    }
+
+private:
+    void bringWaiting(bool loading)
+    {
+        const std::set<InstrumentTrackId> tracks = std::exchange(m_waitingTracks, {});
+        const std::set<InstrumentTrackId> sounds = std::exchange(m_waitingSounds, {});
+        for (const InstrumentTrackId& id : tracks) {
+            if (!muse::contains(m_instrumentTrackIdMap, id)) {
+                addTrack(id, loading, true);
+            }
+        }
+        for (const InstrumentTrackId& id : sounds) {
+            mixerSoundChanged(id);
+        }
+    }
+
+public:
     //! NotationPlayback::removeSoundFlags: the playback model reloads, and the tracks get their events again
     void soundFlagsRemoved()
     {
@@ -2017,6 +2101,11 @@ private:
     void beginExport(MasterScore* score)
     {
         load(score);
+        if (m_loaded && !m_waitingTracks.empty()) {
+            //! Item L55: what waits goes first (the page has brought every sound before an export)
+            bringWaiting(true);
+            m_loaded = m_loadingTrackCount == 0;
+        }
         if (m_loaded) {
             startExport();
         } else {
@@ -2447,6 +2536,13 @@ private:
     };
     std::map<std::string, MeterStream> m_meterStreams;
     uint64_t m_meterRequests = 0;
+    //! Item L55: the tracks the audio engine has not yet, and those it has with another sound, until the page brings
+    //! their sounds; and a number that goes up with each
+    std::set<InstrumentTrackId> m_waitingTracks;
+    std::set<InstrumentTrackId> m_waitingSounds;
+    uint64_t m_waitingSerial = 0;
+    //! Those it is being given now
+    int m_joiningTrackCount = 0;
     int m_loadingTrackCount = 0;
     bool m_loaded = false;
     bool m_playWhenLoaded = false;
@@ -2808,6 +2904,13 @@ void leve::playbackCommand(MasterScore* score, const std::string& command, doubl
         return;
     }
 
+    if (command == "sounds-ready") {
+        if (s_playback && s_playback->hasScore(score)) {
+            s_playback->soundsReady(static_cast<uint64_t>(value));
+        }
+        return;
+    }
+
     //! "play-from-selection" (Shift+Space): with the score's sequence there, at once; else the start waits for it
     //! (the selection news), and the score plays as "play" does
     if (command == "play-from-selection") {
@@ -3029,6 +3132,94 @@ static AudioInputParams mixerTrackInput(const InstrumentTrackId& id)
     return in;
 }
 
+//! Item L55: the chord symbols of a part play by themselves the desktop's sound for them (resolveChordSymbolsSetupData: a
+//! guitar for an instrument with strings to pluck, a piano for the others). With this attribute in their track's sound,
+//! they play the staff's instead, and follow it when the instrument, or its sound in the mixer, is another. The sound
+//! saved is an ordinary preset of MS Basic, so the desktop plays it too; it keeps the attribute, which it does not know,
+//! when it saves the score (ProjectAudioSettings::attributesFromJson and attributesToJson), and drops it when another
+//! sound is chosen in its mixer.
+static const String SAME_AS_STAFF_ATTRIBUTE(u"melodraftSameAsStaff");
+
+static bool isSameAsStaff(const AudioInputParams& in)
+{
+    return in.resourceMeta.attributeVal(SAME_AS_STAFF_ATTRIBUTE) == u"1";
+}
+
+//! The preset the audio engine plays for a program: itself, else bank 0's, else the first piano
+//! (fluid_synth_program_change; soundParts.ts's groupsFor)
+static AudioResourceMeta presetResourceMeta(int bank, int program)
+{
+    const leve::SoundFontPreset* found = nullptr;
+    for (const leve::SoundFontPreset& preset : leve::SOUND_FONT_PRESETS) {
+        if (preset.bank == bank && preset.program == program) {
+            found = &preset;
+            break;
+        }
+        if (preset.bank == 0 && (preset.program == program || (preset.program == 0 && !found))) {
+            found = &preset;
+        }
+    }
+    return soundFontResourceMeta(DEFAULT_SOUND_FONT_NAME, found->bank, found->program, found->name);
+}
+
+//! The sound of the part's staff as one preset, for its chord symbols: the one chosen for it in the mixer, or its
+//! instrument's. Not valid for a drum kit, which has no pitches for chords.
+static AudioInputParams staffSound(const Part* part)
+{
+    constexpr int DRUM_BANK = 128;
+    const Instrument* instrument = part->instrument();
+    if (instrument->useDrumset()) {
+        return AudioInputParams();
+    }
+    AudioInputParams in;
+    const AudioInputParams& chosen = audioSettings().trackInputParams({ part->id(), instrument->id() });
+    bool isPreset = false;
+    int bank = 0;
+    if (chosen.isValid() && chosen.type() == AudioSourceType::Fluid) {
+        bank = chosen.resourceMeta.attributeVal(synth::PRESET_BANK_ATTRIBUTE).toInt(&isPreset);
+    }
+    if (isPreset) {
+        in.resourceMeta = chosen.resourceMeta;
+    } else {
+        mpe::PlaybackSetupData setupData;
+        PlaybackSetupDataResolver().resolveSetupData(instrument, setupData);
+        const midi::Program& program = synth::findPrograms(setupData).at(0);
+        bank = program.bank;
+        in.resourceMeta = presetResourceMeta(program.bank, program.program);
+    }
+    return bank == DRUM_BANK ? AudioInputParams() : in;
+}
+
+//! The sound of chord symbols that play the staff's: with a drum kit there, the desktop's for them meanwhile
+static AudioInputParams sameAsStaffSound(const Part* part)
+{
+    AudioInputParams in = staffSound(part);
+    if (!in.isValid()) {
+        in.resourceMeta = soundFontResourceMeta(DEFAULT_SOUND_FONT_NAME, -1, -1, "");
+    }
+    in.resourceMeta.attributes[SAME_AS_STAFF_ATTRIBUTE] = u"1";
+    return in;
+}
+
+//! The chord symbols that play their staff's sound get the one it has now. Returns the tracks that changed.
+static std::vector<InstrumentTrackId> followStaffSounds(const MasterScore* score)
+{
+    std::vector<InstrumentTrackId> changed;
+    PlaybackModel model(nullptr);
+    for (const Part* part : score->parts()) {
+        const InstrumentTrackId id = model.chordSymbolsTrackId(part->id());
+        if (!part->hasChordSymbol() || !isSameAsStaff(audioSettings().trackInputParams(id))) {
+            continue;
+        }
+        const AudioInputParams in = sameAsStaffSound(part);
+        if (audioSettings().trackInputParams(id).resourceMeta != in.resourceMeta) {
+            audioSettings().setTrackInputParams(id, in);
+            changed.push_back(id);
+        }
+    }
+    return changed;
+}
+
 //! {"id", "fluid", "title" (audioSourceName), "font", "bank", "program"}: what InputResourceItem's menu needs to mark
 //! the current sound (bank and program -1 when it is no preset)
 static std::string mixerSoundJson(const AudioInputParams& in)
@@ -3108,7 +3299,17 @@ std::string leve::playbackMixer(MasterScore* score)
         json += "{\"id\": " + jsonString("track:" + track.id.partId.toStdString() + ":" + track.id.instrumentId.toStdString())
                 + ", \"kind\": \"" + track.kind + "\", \"name\": " + jsonString(track.name) + ", "
                 + mixerParamsJson(mixerTrackOutput(score, model, all, track.id))
-                + ", \"sound\": " + mixerSoundJson(mixerTrackInput(track.id)) + "}";
+                + ", \"sound\": " + mixerSoundJson(mixerTrackInput(track.id));
+        if (track.kind == "chords") {
+            //! Item L55: whether they play the staff's sound, that sound (null for a drum kit), and whether the sound the
+            //! desktop gives them is the guitar's
+            const Part* part = score->partById(track.id.partId);
+            const AudioInputParams staff = staffSound(part);
+            json += std::string(", \"chords\": {\"same\": ") + (isSameAsStaff(mixerTrackInput(track.id)) ? "true" : "false")
+                    + ", \"staff\": " + (staff.isValid() ? mixerSoundJson(staff) : "null")
+                    + ", \"guitar\": " + (part->instrument()->hasStrings() ? "true" : "false") + "}";
+        }
+        json += "}";
     }
     for (aux_channel_idx_t idx = 0; idx < AUX_CHANNEL_NUM; ++idx) {
         //! PlaybackController::resolveAuxTrackTitle: the name of its one effect ("Reverb" for Muse Reverb), for the sends
@@ -3313,7 +3514,15 @@ bool leve::playbackMixerSound(MasterScore* score, const std::string& channel, co
     //! InputResourceItem::handleMenuItem: the same sound again changes nothing
     const AudioInputParams before = mixerTrackInput(id);
     AudioInputParams in;
-    in.resourceMeta = soundFontResourceMeta(font, bank, program, presetName);
+    if (font.empty()) {
+        //! Item L55: chord symbols with the sound of their staff
+        if (!PlaybackModel(nullptr).isChordSymbolsTrack(id)) {
+            return false;
+        }
+        in = sameAsStaffSound(score->partById(id.partId));
+    } else {
+        in.resourceMeta = soundFontResourceMeta(font, bank, program, presetName);
+    }
     if (before.resourceMeta == in.resourceMeta) {
         return true;
     }
@@ -3341,6 +3550,12 @@ bool leve::playbackMixerSound(MasterScore* score, const std::string& channel, co
         s_playback->mixerSoundChanged(id);
         if (before.type() != in.type()) {
             s_playback->mixerTrackChanged(id);
+        }
+    }
+    //! Item L55: the chord symbols that play this track's sound have it too (the page brought it for this track)
+    for (const InstrumentTrackId& follower : followStaffSounds(score)) {
+        if (s_playback && s_playback->hasScore(score)) {
+            s_playback->mixerSoundChanged(follower);
         }
     }
     leve_play_changed();
@@ -3680,6 +3895,18 @@ bool leve::playbackSyncTracks(const MasterScore* score, const std::vector<std::p
                 }
                 const Part* part = partScore->partById(id.partId);
                 settings.setPartTrackSoloMuteState(key, id, { !part || !part->show(), /*solo*/ false });
+            }
+        }
+    }
+
+    //! Item L55: another instrument on the staff (or the one before, with Undo) is another sound for the chord symbols that
+    //! play its own; the audio engine gets it once the page has brought it
+    for (const InstrumentTrackId& follower : followStaffSounds(score)) {
+        changed = true;
+        if (!opening) {
+            s_writeAudioSettings = true;
+            if (s_playback && s_playback->hasScore(score)) {
+                s_playback->soundWaits(follower);
             }
         }
     }

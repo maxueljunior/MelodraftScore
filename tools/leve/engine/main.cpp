@@ -6891,6 +6891,7 @@ static std::string systemGroupsJson(const std::vector<SystemGroup>& groups)
 //! clef's transposing clef, translated by the page), "linked": whether it is linked to another staff of the score (the
 //! panel says "[LINK] <name>"), "visible": whether the notation shown has it shown (Staff::show)}.
 //! "id" (item L5l3): the instrument's or the staff's id, which stays when they move (the panel keeps its selection).
+//! "chords" (item L55): whether the instrument has chord symbols, which play a sound of their own.
 //! "layers" (item L5l5, only when the score is shown: LayoutPanelTreeModel::shouldShowSystemObjectLayers): the system
 //! markings' rows of the instrument's staves (SystemObjectsLayerTreeItem), each {"staff": its staff's index, "id": the
 //! staff's id, "below": whether it is listed after the instrument (Staff::hasSystemObjectsBelowBottomStaff), "top":
@@ -6946,6 +6947,7 @@ char* leve_layout()
                     + ", \"name\": " + jsonText(named->instrument()->nameAsPlainText().simplified())
                     + ", \"visible\": " + (part && part->show() ? "true" : "false")
                     + ", \"exists\": " + (part ? "true" : "false")
+                    + ", \"chords\": " + (masterPart->hasChordSymbol() ? "true" : "false")
                     + ", \"staves\": [" + staves + "]"
                     + ", \"layers\": [" + layers + "]}";
             first = false;

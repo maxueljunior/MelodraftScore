@@ -54,6 +54,7 @@ exports[`the search's places > are made of names the app shows 1`] = `
   "d-imagem: Botão direito num quadro = Right-click a frame",
   "d-imagem (touch): Segurar o dedo num quadro = Hold a finger on a frame",
   "d-trocar: Engrenagem do instrumento = The instrument's cog",
+  "d-som-acordes: Engrenagem do instrumento = The instrument's cog",
   "d-kit: Botão direito num compasso da percussão = Right-click a percussion measure",
   "d-kit (touch): Segurar o dedo num compasso da percussão = Hold a finger on a percussion measure",
   "t-formatar: Negrito, itálico, tamanho = Bold, italic, size",

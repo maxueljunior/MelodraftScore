@@ -1,0 +1,26 @@
+/* The sound of the chord symbols (item L55): a button that opens the app's menu, drawn as the panels' lists around it */
+.chord-snd {
+  width: 100%;
+  height: var(--hit);
+  padding: 0 34px 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field) var(--chevron) no-repeat right 8px center / 18px;
+  color: var(--ink);
+  font: inherit;
+  font-variation-settings: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chord-snd:hover:not(:disabled),
+.chord-snd[aria-expanded='true'] {
+  background-color: var(--paper);
+}
+.chord-snd:disabled {
+  border-color: var(--rule);
+  color: var(--ink-soft);
+  cursor: default;
+}

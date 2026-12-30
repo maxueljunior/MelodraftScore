@@ -1789,6 +1789,9 @@ function showPlay(state: PlayState): void {
   if (panel === 'mixer' && (state.metronome !== lastPlay.metronome || state.countIn !== lastPlay.countIn)) void mixer?.refresh();
   if (measure && state.status !== lastPlay.status) measure.doing(state.status === 'running' ? 'Tocar' : state.status === 'paused' ? 'Pausar' : 'Parar');
   lastPlay = state;
+  if (state.waiting === undefined) soundsWaited = -1;
+  else if (state.waiting !== soundsWaited) void bringSounds(state.waiting);
+  if (state.waiting === undefined && !state.joining) for (const go of soundsThere.splice(0)) go();
   const running = state.status === 'running';
   // The wait before the audio engine goes starts when it stops playing (item L5v).
   if (running) {
@@ -1829,6 +1832,24 @@ function showPlay(state: PlayState): void {
   $<HTMLButtonElement>('#speed-reset').disabled = percent === 100;
   view.setCursor(running ? (state.cursor ?? null) : null);
   if (running && state.cursor) measure?.cursorMoved();
+}
+
+/** Item L55: the number of what the engine last said waits for its sounds (an instrument replaced, the first chord symbol),
+ *  and who waits for the audio engine to have it. */
+let soundsWaited = -1;
+const soundsThere: (() => void)[] = [];
+/** The sounds of what waits go to the audio engine, and then the engine gives it the tracks. Without them (no network) it
+ *  gives them the same, as each playback command does. */
+async function bringSounds(serial: number): Promise<void> {
+  soundsWaited = serial;
+  await holdingAudio(async () => {
+    try {
+      await audio?.ensureSounds();
+    } catch (error) {
+      tell(t('playFailed', error instanceof Error ? error.message : String(error)));
+    }
+    showPlay(await engine.request('playCommand', { command: 'sounds-ready', value: serial }));
+  }).catch(() => {});
 }
 
 /** What showPlay last wrote of the play button and the loop (item L5u: written again only when it changes). */
@@ -3389,6 +3410,7 @@ function loadLayout(): Promise<void> {
         return serial === null || !current ? null : { serial, main: current.parts.view < 0 };
       },
       tell,
+      sounds: soundHost,
     });
     panelBody.append(layout.el);
     showLayout();
@@ -4272,6 +4294,48 @@ async function openPalettes(): Promise<import('./palettes').Palettes | null> {
   return panel === 'palettes' ? palettes : null;
 }
 
+/** What changes a track's sound: the Mixer, and the sound of the chord symbols in the Layout panel and in Properties
+ *  (item L55). */
+const soundHost: import('./chordSound').SoundHost = {
+  engine,
+  ready: async () => {
+    if (!current) return false;
+    await currentInEngine();
+    return true;
+  },
+  changed: (play) => {
+    const inEngine = inEngineScore();
+    if (inEngine) {
+      inEngine.mixerChanged = true;
+      // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved, outside
+      // the undo stack (m_hasNonUndoStackChanges)
+      inEngine.changedOutsideStack = true;
+      inEngine.rev = (inEngine.rev ?? 0) + 1;
+      if (!inEngine.needSave) {
+        inEngine.needSave = true;
+        renderTabs();
+      }
+    }
+    showPlay(play);
+    playSettings.metronome = !!play.metronome;
+    savePlaySettings();
+  },
+  tell,
+  soundIndex: () =>
+    (soundIndex ??= ready.then(async ({ audio: files }) => {
+      if (!files) return null;
+      const { loadIndex } = await import('./soundParts');
+      return (await loadIndex(new URL('.', document.baseURI).href, files.soundFont)).index;
+    })).catch((error: unknown) => {
+      soundIndex = null;
+      throw error;
+    }),
+  beforeSound: (channel, sound) =>
+    holdingAudio(async () => {
+      if (audio) await audio.ensureSounds({ channel, sound });
+    }),
+};
+
 function showMixer(): void {
   const open = panel === 'mixer';
   panelEmpty.hidden =
@@ -4286,43 +4350,7 @@ function showMixer(): void {
   }
   void first('mixer', () => import('./mixer').then(({ Mixer }) => {
     mixer = new Mixer({
-      engine,
-      ready: async () => {
-        if (!current) return false;
-        await currentInEngine();
-        return true;
-      },
-      changed: (play) => {
-        const inEngine = inEngineScore();
-        if (inEngine) {
-          inEngine.mixerChanged = true;
-          // ProjectAudioSettings::settingsChanged and the mute and solo mark the desktop's score not saved, outside
-          // the undo stack (m_hasNonUndoStackChanges)
-          inEngine.changedOutsideStack = true;
-          inEngine.rev = (inEngine.rev ?? 0) + 1;
-          if (!inEngine.needSave) {
-            inEngine.needSave = true;
-            renderTabs();
-          }
-        }
-        showPlay(play);
-        playSettings.metronome = !!play.metronome;
-        savePlaySettings();
-      },
-      tell,
-      soundIndex: () =>
-        (soundIndex ??= ready.then(async ({ audio: files }) => {
-          if (!files) return null;
-          const { loadIndex } = await import('./soundParts');
-          return (await loadIndex(new URL('.', document.baseURI).href, files.soundFont)).index;
-        })).catch((error: unknown) => {
-          soundIndex = null;
-          throw error;
-        }),
-      beforeSound: (channel, sound) =>
-        holdingAudio(async () => {
-          if (audio) await audio.ensureSounds({ channel, sound });
-        }),
+      ...soundHost,
       playbackSetup: () => COMMANDS['playback-setup'].run(),
     });
     panelBody.append(mixer.el);
@@ -4388,6 +4416,7 @@ async function showProperties(fresh = true): Promise<void> {
         command: (code) => COMMANDS[code],
         shortcut: (code) => action(code).shortcut,
         tell,
+        sounds: soundHost,
       });
       propertyNames = PROPERTY_NAMES;
       panelBody.prepend(properties.el);
@@ -4983,6 +5012,16 @@ async function hearNow(score: OpenScore, asked: number, request: () => Promise<u
   try {
     await currentInEngine();
     if (!lastPlay.loaded) await output.ensureSounds();
+    else {
+      // Item L55: what an edit just added (the first chord symbol, another instrument) is heard once the audio engine has it
+      showPlay(await engine.request('playState', {}));
+      if (lastPlay.waiting !== undefined || lastPlay.joining) {
+        await new Promise<void>((resolve) => {
+          soundsThere.push(resolve);
+          setTimeout(resolve, HEAR_LATE_MS);
+        });
+      }
+    }
     if (score !== current || performance.now() - asked > HEAR_LATE_MS) return;
     await request();
   } catch {

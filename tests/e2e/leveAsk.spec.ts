@@ -129,7 +129,7 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await page.locator('#ask-text').fill('que horas são');
     await expect(page.locator('#want-dlg h2')).toHaveText(T.unknown);
     await page.getByRole('button', { name: T.themes.som }).click();
-    await page.locator('.ask-op').filter({ hasText: 'Mixer' }).click();
+    await page.locator('.ask-op').filter({ hasText: /^\s*Mixer/ }).click();
     await expect(name(page)).toHaveText('Mixer');
     // (no score open: it says what is missing, and has no button that would do nothing)
     await expect(page.locator('.ask-note')).toHaveText(T.needScore);

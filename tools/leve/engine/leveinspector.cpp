@@ -2409,6 +2409,17 @@ std::string signsJson(const Lists& lists)
     add("key", lists.keys, flag("courtesy", !any(lists.keys, courtesyHidden)) + ", " + flag("mode", !any(lists.keys, isGenerated)));
     const bool generatedTime = any(lists.times, isGenerated);
     add("stafftype", lists.staffTypes, "");
+    //! Item L55: the parts of the chord symbols selected (their ids), whose sound the panel shows
+    std::set<uint64_t> chordParts;
+    for (const EngravingItem* item : lists.harmonies) {
+        if (item->part() && !toHarmony(item)->isInFretBox()) {
+            chordParts.insert(item->part()->id().toUint64());
+        }
+    }
+    std::string chordPartIds;
+    for (const uint64_t id : chordParts) {
+        chordPartIds += std::string(chordPartIds.empty() ? "" : ", ") + "\"" + std::to_string(id) + "\"";
+    }
     //! Item L10f: ChordSymbolSettingsModel's isInFretBox, hasLinkedFretboardDiagram (all of them have a diagram) and
     //! isDoNotStackModifiersVisible
     add("harmony", lists.harmonies,
@@ -2416,7 +2427,7 @@ std::string signsJson(const Lists& lists)
         + flag("diagram", !any(lists.harmonies, [](const EngravingItem* item) { return !item->explicitParent()->isFretDiagram(); })) + ", "
         + flag("stack", any(lists.harmonies, [](const EngravingItem* item) {
         return item->style().styleB(Sid::verticallyStackModifiers) && toHarmony(item)->hasModifiers();
-    })));
+    })) + ", \"parts\": [" + chordPartIds + "]");
     //! Item L10f2: FretDiagramSettingsModel's areSettingsAvailable and isInFretBox
     add("fret", lists.frets, flag("single", lists.frets.size() == 1) + ", " + flag("fretBox", any(lists.frets, [](const EngravingItem* item) {
         return toFretDiagram(item)->isInFretBox();

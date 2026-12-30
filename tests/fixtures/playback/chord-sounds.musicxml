@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written for the tests of the chord symbols' sound (item L55): three instruments with chord symbols, the last a drum kit, and one without -->
+<score-partwise version="4.0">
+<part-list>
+<score-part id="P1"><part-name>Piano</part-name><score-instrument id="P1-I1"><instrument-name>Piano</instrument-name><instrument-sound>keyboard.piano</instrument-sound></score-instrument></score-part>
+<score-part id="P2"><part-name>Classical Guitar</part-name><score-instrument id="P2-I1"><instrument-name>Classical Guitar</instrument-name><instrument-sound>pluck.guitar.nylon-string</instrument-sound></score-instrument></score-part>
+<score-part id="P3"><part-name>Flute</part-name><score-instrument id="P3-I1"><instrument-name>Flute</instrument-name><instrument-sound>wind.flutes.flute</instrument-sound></score-instrument></score-part>
+<score-part id="P4"><part-name>Drumset</part-name><score-instrument id="P4-I1"><instrument-name>Drumset</instrument-name><instrument-sound>drum.group.set</instrument-sound></score-instrument><midi-instrument id="P4-I1"><midi-channel>10</midi-channel><midi-program>1</midi-program><midi-unpitched>39</midi-unpitched></midi-instrument></score-part>
+</part-list>
+<part id="P1">
+<measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type><sound tempo="120"/></direction><harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="2"><harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="3"><harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="4"><harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+</part>
+<part id="P2">
+<measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="2"><harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="3"><harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="4"><harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+</part>
+<part id="P3">
+<measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="2"><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="3"><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="4"><note><rest measure="yes"/><duration>4</duration></note></measure>
+</part>
+<part id="P4">
+<measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign></clef></attributes><harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="2"><harmony><root><root-step>F</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="3"><harmony><root><root-step>G</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+<measure number="4"><harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note></measure>
+</part>
+</score-partwise>

@@ -128,6 +128,8 @@ class Popup {
     this.el.className = 'pop';
     this.el.setAttribute('role', 'menu');
     this.el.setAttribute('aria-label', plainLabel(label));
+    // Measured from the window's edge, and not from where it is put in the page: in a popover it had only the room beside it
+    this.el.style.left = '0';
     for (const node of nodes) {
       if (node === 'sep') {
         const hr = document.createElement('hr');
@@ -181,8 +183,9 @@ class Popup {
       this.el.append(button);
     }
     this.el.addEventListener('keydown', (event) => this.key(event));
-    // Inside the modal dialog its button is in (File > Parts' row menus), which keeps the rest of the page inert
-    (owner.anchor.closest('dialog[open]') ?? parent?.el.parentElement ?? document.body).append(this.el);
+    // Inside the modal dialog its button is in (File > Parts' row menus), which keeps the rest of the page inert, or the
+    // popover (an instrument's settings, item L55), which is above the rest of the page
+    (owner.anchor.closest('dialog[open], [popover]') ?? parent?.el.parentElement ?? document.body).append(this.el);
     open.push(this);
     this.markWay();
   }
@@ -220,8 +223,12 @@ class Popup {
       clearTimeout(this.hoverTimer);
       this.hoverTimer = window.setTimeout(() => {
         const index = this.items.indexOf(button);
-        if (this.nodes[index]?.sub && !this.nodes[index].disabled) this.openChild(index, false);
-        else this.closeChild();
+        if (!this.nodes[index]?.sub || this.nodes[index].disabled) this.closeChild();
+        else if (this.child?.anchorIndex !== index) {
+          this.openChild(index, false);
+          // With no room beside, it would take this menu's place under the still mouse, and open the next one: a click does
+          if (this.child?.drilled) this.closeChild();
+        }
       }, 180);
     });
   }
@@ -290,7 +297,8 @@ class Popup {
       y = a.top - 5;
     } else {
       x = a.left;
-      y = side === 'below' ? a.bottom : a.top - h;
+      // (above its button when there is no room below: over it, the menu would hide what it changes)
+      y = side === 'above' || (a.bottom + h > vh - 8 && a.top - h >= 8) ? a.top - h : a.bottom;
     }
     x = Math.max(8, Math.min(x, vw - w - 8));
     y = Math.max(8, Math.min(y, vh - h - 8));

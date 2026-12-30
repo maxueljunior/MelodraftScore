@@ -40,6 +40,10 @@
 // and envelope; each format reads back in ffprobe and ffmpeg with its rate and length, the FLAC with the WAV's
 // samples. --block and --rate set the playback's block and sample rate (128 and 44100, as the page).
 // Item L5e: option cursor writes where the playback cursor is after each block, for tools/leve/check-cursor.mjs.
+// Item L55: options chords=<choice> and chordsat=<seconds>/<choice> (the sound of the first part's chord symbols: "auto",
+// "staff" or <bank>/<program>), replaceat=<seconds>/<part>/<instrument> (the Layout panel's "Replace instrument") and
+// undoat=<seconds>, with what an edit makes wait brought as the page does ("sounds-ready"). Run without scores: a new
+// instrument sounds from where the playback is, and the chord symbols with the sound chosen.
 // Item L7b: option exportpart=<name> exports that part of the score (made or not yet, by its name in File > Export)
 // instead of the score: its own mute and solo play. Run without scores: the Flute part of a score without parts is
 // the score's export with the other instrument muted in the mixer, sample by sample.
@@ -296,6 +300,43 @@ async function render(kind, scores) {
     deliver();
   };
 
+  /** Item L55: the sound of the first part's chord symbols, as the page sends it (chordSound.ts: changeChordSound). */
+  const changeChords = (choice) => {
+    const { id, chords } = JSON.parse(text(call('leve_mixer', 'number'))).channels.find((c) => c.kind === 'chords');
+    const font = index.file.replace(/\.[^.]*$/, '');
+    const [bank, program] = choice.includes('/') ? choice.split('/').map(Number) : [-1, -1];
+    const sound = choice === 'staff' ? chords.staff.id : bank < 0 ? font : `${font}\\${bank}\\${program}`;
+    if (kind === 'parts') bringPieces({ channel: id, sound });
+    const name = index.presets.find(([b, p]) => b === bank && p === program)?.[3] ?? '';
+    if (call('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [id, choice === 'staff' ? '' : font, bank, program, name]) !== 1) {
+      throw new Error(`the engine did not change the sound of the chord symbols to ${choice}`);
+    }
+    deliver();
+  };
+  const bringPieces = (change) => {
+    const requestId = ++partsRequest;
+    processor.onMessageFromMain({ data: { type: 'LEVE_SOUND_FONT_PARTS', requestId, path: request.path, parts: newPieces(change) } });
+    if (!worklet.replies.some((reply) => reply.requestId === requestId && reply.ok)) throw new Error('the worklet script did not take the pieces');
+  };
+  /** What an edit made wait for its sounds, brought as the page does (main.ts: bringSounds). */
+  const bringWaiting = () => {
+    const { waiting } = state();
+    if (waiting === undefined) throw new Error('nothing waits for its sounds after the edit');
+    if (kind === 'parts') bringPieces();
+    command('sounds-ready', waiting);
+    deliver();
+    if (state().waiting !== undefined) throw new Error('it still waits for its sounds');
+  };
+  const replaceInstrument = (option) => {
+    const [part, template] = option.split('/');
+    if (call('leve_instrument_replace', 'number', ['number', 'string'], [Number(part), template]) !== 1) throw new Error(`the instrument was not replaced: ${option}`);
+    bringWaiting();
+  };
+  const undo = () => {
+    call('leve_free', null, ['number'], [call('leve_action', 'number', ['string', 'string', 'string', 'string'], ['action://notation/undo', '', '', '-'])]);
+    bringWaiting();
+  };
+
   /** An effect slot changed in the mixer, as the page sends it (mixer.ts: changeFx), with the slots the channel has. */
   const changeFx = (option) => {
     const [who, order, what] = option.split('/');
@@ -339,6 +380,7 @@ async function render(kind, scores) {
     for (const option of options.filter((o) => o.startsWith('lowpass='))) command('soundfont-lowpass', option === 'lowpass=on' ? 1 : 0);
     deliver();
     for (const option of options.filter((o) => o.startsWith('sound='))) changeSound(option.slice(6));
+    for (const option of options.filter((o) => o.startsWith('chords='))) changeChords(option.slice(7));
     for (const option of options.filter((o) => o.startsWith('fx='))) changeFx(option.slice(3));
     for (const option of options.filter((o) => o.startsWith('set='))) mixerSet(option.slice(4));
     // Item L5v: releaseat=<seconds> plays, changes the mixer meanwhile (soundat=, fxat=, setat=<seconds>/<who>/<field>/<value>),
@@ -429,6 +471,9 @@ async function render(kind, scores) {
     deliver();
     const laterFx = options.filter((o) => o.startsWith('fxat=')).map((o) => [Number(o.slice(5).split('/')[0]), o.slice(5).split('/').slice(1).join('/')]);
     const later = options.filter((o) => o.startsWith('soundat=')).map((o) => [Number(o.slice(8).split('/')[0]), o.slice(8).split('/').slice(1).join('/')]);
+    const laterEdits = [['chordsat=', changeChords], ['replaceat=', replaceInstrument], ['undoat=', undo]].flatMap(([prefix, run]) =>
+      options.filter((o) => o.startsWith(prefix)).map((o) => [Number(o.slice(prefix.length).split('/')[0]), run, o.slice(prefix.length).split('/').slice(1).join('/')]),
+    );
     const laterLowPass = options.filter((o) => o.startsWith('lowpassat=')).map((o) => [Number(o.slice(10).split('/')[0]), o.endsWith('/on') ? 1 : 0]);
     // The whole score, with the tail the playback adds, unless --seconds says less; with the loop, twice round it
     // (the loop ends where the score does, before the tail); with the count-in, its bar more.
@@ -442,6 +487,7 @@ async function render(kind, scores) {
     for (let b = 0; b < blocks; b += 1) {
       for (const [at, option] of later) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeSound(option);
       for (const [at, option] of laterFx) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) changeFx(option);
+      for (const [at, run, option] of laterEdits) if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) run(option);
       for (const [at, on] of laterLowPass) {
         if (b === Math.round((at * SAMPLE_RATE) / BLOCK)) {
           command('soundfont-lowpass', on);
@@ -592,6 +638,59 @@ if (!args.length) {
     process.exit(1);
   }
   console.log('the effects: Muse Reverb changes the sound; switched off or taken away, the same sound, sample by sample');
+}
+
+// Item L55: an instrument replaced while the score plays, and the sound of the chord symbols. Only in the run without scores
+// given, with the font whole and in parts. A piano of 8 bars of 4 beats at 60, a chord (a note, and its chord symbol) held
+// in each: a piano fades in the bar, an organ does not. Each case says what each bar should be; the new instrument was
+// silent until the playback stopped.
+if (!args.length) {
+  const bars = 5;
+  const score = (name, notes) => {
+    const music = Array.from({ length: bars }, (_, n) =>
+      `<measure number="${n + 1}">${n ? '' : '<attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>60</per-minute></metronome></direction-type><sound tempo="60"/></direction>'}${notes ? '<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note>' : '<harmony><root><root-step>C</root-step></root><kind text="">major</kind></harmony><note><rest measure="yes"/><duration>4</duration></note>'}</measure>`,
+    );
+    const file = join(WORK, name);
+    writeFileSync(file, `<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0">\n<part-list><score-part id="P1"><part-name>Piano</part-name><score-instrument id="P1-I1"><instrument-name>Piano</instrument-name><instrument-sound>keyboard.piano</instrument-sound></score-instrument></score-part></part-list>\n<part id="P1">\n${music.join('\n')}\n</part>\n</score-partwise>\n`);
+    return file;
+  };
+  const notes = score('held-notes.musicxml', true);
+  const chords = score('held-chords.musicxml', false);
+  // (changes a little before a bar, which then starts with the new sound)
+  const cases = [
+    ['the piano replaced by an organ in bar 2, undone in bar 4', `${notes}#replaceat=6/0/organ,undoat=14`, 'fades ? holds ? fades'],
+    ['chord symbols by themselves, the piano replaced by an organ', `${chords}#replaceat=6/0/organ`, 'fades ? fades fades fades'],
+    ['chord symbols an organ from the mixer, by themselves again in bar 4', `${chords}#chords=0/19,chordsat=14/auto`, 'holds holds holds ? fades'],
+    ["chord symbols with the staff's sound, the piano replaced by an organ in bar 2, undone in bar 4", `${chords}#chords=staff,replaceat=6/0/organ,undoat=14`, 'fades ? holds ? fades'],
+    ["chord symbols given the staff's sound in bar 4, an organ", `${chords}#replaceat=2/0/organ,chordsat=14/staff`, '? fades fades ? holds'],
+  ];
+  const level = (samples, from, to) => {
+    let sum = 0;
+    const [a, b] = [from, to].map((s) => Math.round(s * SAMPLE_RATE) * 2);
+    for (let i = a; i < b; i += 1) sum += samples[i] * samples[i];
+    return Math.sqrt(sum / (b - a));
+  };
+  const heard = [];
+  let wrong = false;
+  for (const kind of ['whole', 'parts']) {
+    execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--render', kind, '--seconds', String(4 * bars), ...cases.map(([, o]) => o)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    for (const [n, [name, , want]] of cases.entries()) {
+      const samples = new Float32Array(readFileSync(join(WORK, `${kind}-${n}.f32`)).buffer.slice(0));
+      const got = Array.from({ length: bars }, (_, bar) => {
+        const [early, late] = [level(samples, 4 * bar + 0.3, 4 * bar + 1), level(samples, 4 * bar + 3, 4 * bar + 3.7)];
+        return early < 1e-3 ? 'silence' : late / early > 0.6 ? 'holds' : 'fades';
+      });
+      const right = want.split(' ').every((w, bar) => w === '?' || w === got[bar]);
+      wrong ||= !right;
+      heard.push({ font: kind, name, bars: got.join(' '), ...(right ? {} : { want }) });
+    }
+  }
+  console.log(JSON.stringify(heard, null, 1));
+  if (wrong) {
+    console.error('the instrument replaced, and the sound of the chord symbols: not what was chosen');
+    process.exit(1);
+  }
+  console.log('an instrument replaced sounds from where the playback is, and the chord symbols with the sound chosen');
 }
 
 // Item L3i: Preferences > Audio & MIDI > "Use warmer instrument sound", the low-pass filter of every FluidSynth. Only

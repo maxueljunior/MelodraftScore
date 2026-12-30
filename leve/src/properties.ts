@@ -9,6 +9,7 @@
 // ornaments, ambituses, images, symbols, bends and tremolo bars, and a fretboard diagrams' frame's chords. Where the desktop opens a popup
 // (Appearance) or "Show more", here the part opens in place. The controls are made once and take their values at each
 // refresh, so that a change does not take the focus, nor a click halfway, from the one in use.
+import { ChordSoundPicker, type SoundHost } from './chordSound';
 import './properties.css';
 import { colorField } from './colorField';
 import { BarCurve, BendCurve } from './curveEditors';
@@ -47,6 +48,8 @@ export interface PropertiesHost {
   command(code: string): PanelCommand | undefined;
   shortcut(code: string): string | undefined;
   tell(text: string): void;
+  /** Item L55: for the sound of the chord symbols. */
+  sounds: SoundHost;
 }
 
 type Word = keyof typeof PROPERTIES;
@@ -1167,6 +1170,16 @@ export class Properties {
     const inScore: Test = () => !this.flag('harmony', 'fretBox');
     const diagram = this.wide('addDiagram', () => this.host.action('add-fretboard-diagram'));
     diagram.dataset.do = 'add-fretboard-diagram';
+    // Item L55: the sound of all the chord symbols of the instrument, as in its settings in the Layout panel
+    const picker = new ChordSoundPicker(this.host.sounds);
+    picker.title.className = 'prop-label';
+    const sound = make('div', 'prop-field');
+    sound.append(picker.title, picker.button);
+    this.updates.push(({ signs }) => {
+      const parts = signs.harmony?.parts;
+      sound.hidden = !Array.isArray(parts) || !parts.length;
+      if (!sound.hidden) void picker.show(parts as string[]);
+    });
     return this.sign(
       'harmony',
       'chordSymbol',
@@ -1184,6 +1197,7 @@ export class Properties {
         this.select('harmony/harmonyDuration', 'chordDuration', [[0, word('untilChord')], [1, word('untilMeasure')], [2, word('untilAttached')]]),
         inScore,
       ),
+      sound,
       this.when(this.check('harmony/excludeVerticalAlign', 'excludeAlign'), inScore),
       this.when(this.check('harmony/harmonyDoNotStackModifiers', 'noStack'), () => this.flag('harmony', 'stack')),
       this.number('harmony/harmonyBassScale', 'bassScale', '%', { min: 0, max: 300, step: 1, decimals: 0 }),

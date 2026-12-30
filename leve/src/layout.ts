@@ -16,6 +16,7 @@
 // them (RootTreeItem::buildSystemObjectsMoveParams, also when instruments move past one), Remove takes them away, and
 // their cog shows or hides each kind (SystemObjectsLayerSettingsPopup). Add > New instrument and an instrument's
 // "Replace instrument" open the Instruments dialog (item L5l6, instrumentsDialog.ts, downloaded when it first opens).
+import { ChordSoundPicker, type SoundHost } from './chordSound';
 import './layout.css';
 import { ask } from './dialog';
 import type { EngineClient } from './engineClient';
@@ -61,6 +62,8 @@ export interface LayoutHost {
    *  its parts), and whether it is the score; null when none is shown. */
   notation(): { serial: number; main: boolean } | null;
   tell(text: string): void;
+  /** Item L55: for the sound of an instrument's chord symbols. */
+  sounds: SoundHost;
 }
 
 /** The panel's icons, drawn as the app's (20 px, a 1.6 stroke), here because only the panel uses them. */
@@ -213,6 +216,8 @@ export class Layout {
   /** The settings popup (the browser's popover: Escape or a press outside closes it), and what it shows. */
   private readonly pop = document.createElement('div');
   private open: OpenSettings | null = null;
+  /** Item L55: the sound of the chord symbols, in the settings open; one, so that it shows it at once when they are read again. */
+  private chordSound: ChordSoundPicker | null = null;
   /** Whether the press on a cog started with its popup open. */
   private pressedOpen = false;
   /** "Select several" (item L5l7): on a touch screen, where there is no Ctrl nor Shift, each press on a row adds it to
@@ -1029,6 +1034,16 @@ export class Layout {
         ? this.wideButton('replace', t('isReplace'), () => void this.openInstruments(part))
         : this.wideButton('reset', t('isResetFormatting'), () => void this.resetFormatting(part)),
     );
+    // Item L55: the instrument's chord symbols play a sound of their own, which "Replace instrument" does not change
+    const { id, chords } = this.state.parts.find((item) => item.part === part) ?? {};
+    if (!id || !chords) return;
+    this.chordSound ??= new ChordSoundPicker(this.host.sounds);
+    const field = document.createElement('div');
+    field.className = 'ly-set-field';
+    this.chordSound.title.className = 'ly-set-head';
+    field.append(this.chordSound.title, this.chordSound.button);
+    this.group(field);
+    void this.chordSound.show([id]);
   }
 
   /** In a part, "Reset all formatting" (PartTreeItem::resetAllFormatting): the popup closes, the desktop's question,

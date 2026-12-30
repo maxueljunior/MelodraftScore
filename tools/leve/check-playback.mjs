@@ -30,8 +30,10 @@
 //    language (L5l14): Guitar Pro's, and the instruments of a file of MuseScore 1. 19. The staff type in the Layout
 //    panel (L5l8): a guitar to tablature and a drum kit to other types, against the desktop's files. 22. What plays
 //    after writing (L9j): what the audio engine is sent after notes are written, undone, redone, deleted and pasted,
-//    against what the score saved and opened anew plays.
+//    against what the score saved and opened anew plays. 23. The sound of the chord symbols (L55): by themselves, the
+//    staff's (which follows it) and another; replaced, undone, saved and opened again.
 //   node tools/leve/check-playback.mjs
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -352,6 +354,9 @@ for (const file of ['audio-midi/real-hide-on.mscz', 'audio-midi/real-hide-off.ms
   for (const entry of [...(resaved.aux ?? []), ...(resaved.tracks ?? [])]) entry.soloMuteState ??= { mute: false, solo: false };
   leve.open(join(root, 'tests/fixtures', file));
   const ours = writtenSettings();
+  // Its tracks are in the order of the desktop's map once it has read the file, which is not the file's (item L10u)
+  const place = new Map(JSON.parse(ours).tracks.map((track, index) => [`${track.partId}/${track.instrumentId}`, index]));
+  resaved.tracks?.sort((x, y) => place.get(`${x.partId}/${x.instrumentId}`) - place.get(`${y.partId}/${y.instrumentId}`));
   const added = (resaved.aux ?? []).length + (resaved.tracks ?? []).length - (original.match(/"soloMuteState"/g) ?? []).length;
   if (ours !== `${qtJson(resaved)}\n`) fail(`${file}: the audiosettings.json written is not the desktop's`);
   else console.log(`mixer written: ${file} gives back its audiosettings.json byte for byte, with the ${added} mute and solo states the desktop's reading adds`);
@@ -1532,6 +1537,104 @@ if (!sentWrong.length) {
         ? `; but for notes sent twice (at most ${sentStats.twice} at a time) in ${sentStats.twiceSteps.size} steps (tuplet notes at a tick rounded up, which MuseScore's PlaybackModel does not clear: the desktop's own)`
         : ''),
   );
+}
+
+// 23. Item L55: the sound of a part's chord symbols. By itself it is the desktop's (a guitar for an instrument with strings
+// to pluck, a piano for the others), whatever the staff's; it can be any preset (part 6's), and the staff's own: the preset
+// the staff's instrument plays, or the one chosen for it, with an attribute of ours by which it follows the staff when
+// the instrument is replaced, undone and redone, when its sound is another in the mixer, and when the file is opened. A
+// score where nothing was chosen has none of it.
+{
+  execFileSync(process.execPath, [fileURLToPath(new URL('./sound-presets.mjs', import.meta.url)), '--check']);
+  const wrong = [];
+  const same = (label, got, want) => {
+    if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${label}: ${JSON.stringify(got)}, should be ${JSON.stringify(want)}`);
+  };
+  const MARK = 'melodraftSameAsStaff';
+  const chordsOf = (part) => {
+    const { sound, chords } = mixerState().channels.find((c) => c.id === `track:${part}:chord_symbols`);
+    return [sound.id, sound.title, chords.same, chords.staff?.id ?? null, chords.guitar];
+  };
+  const setChords = (part, font, bank = -1, program = -1) =>
+    leve.call('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [
+      `track:${part}:chord_symbols`, font, bank, program, bank < 0 ? '' : presetName(bank, program),
+    ]);
+  /** The chord symbols' sound as the audio engine would get it */
+  const sentTo = (part) => dump().tracks.find((track) => track.part === part && track.instrument === 'chord_symbols').in;
+  const save = (name) => {
+    leve.call('leve_export', 'number', ['string', 'string', 'number', 'number'], [`/work/${name}`, 'mscz', 0, 0]);
+    return leve.engine.FS.readFile(`/work/${name}`);
+  };
+  const savedMeta = (bytes, part) =>
+    JSON.parse(strFromU8(unzipSync(bytes)['audiosettings.json'])).tracks.find((t) => t.partId === part && t.instrumentId === 'chord_symbols').in.resourceMeta;
+  const replace = (part, template) => {
+    if (leve.call('leve_instrument_replace', 'number', ['number', 'string'], [part, template]) !== 1) wrong.push(`${template} did not replace the instrument`);
+  };
+  const organ = 'MS Basic\\0\\19';
+  const [piano, guitar, , drums] = (() => {
+    leve.open(join(root, 'tests/fixtures/playback/chord-sounds.musicxml'));
+    return layoutOf().parts.map((part) => part.id);
+  })();
+  same('the parts with chord symbols', layoutOf().parts.map((part) => part.chords), [true, true, false, true]);
+  same('by itself, the piano', chordsOf(piano), ['MS Basic', 'MS Basic', false, 'MS Basic\\0\\0', false]);
+  same('by itself, the guitar', chordsOf(guitar), ['MS Basic', 'MS Basic', false, 'MS Basic\\0\\24', true]);
+  same('a drum kit has none for chords', chordsOf(drums).slice(3), [null, false]);
+  const untouched = strFromU8(unzipSync(save('chords-0.mscz'))['audiosettings.json']);
+  same('nothing chosen, nothing of ours in the file', untouched.includes(MARK), false);
+  // By itself or another: the instrument replaced does not change it
+  replace(0, 'organ');
+  same('the piano replaced by an organ, by themselves', chordsOf(piano), ['MS Basic', 'MS Basic', false, organ, false]);
+  editAction('action://notation/undo');
+  // (but the place of the instrument's track, which comes back at the end, as in the desktop's map)
+  const sorted = (json) => JSON.parse(json).tracks.map((track) => JSON.stringify(track)).sort();
+  same('undone, the file as before', sorted(strFromU8(unzipSync(save('chords-1.mscz'))['audiosettings.json'])), sorted(untouched));
+  setChords(piano, 'MS Basic', 0, 11);
+  replace(0, 'organ');
+  same('another sound, the instrument replaced', chordsOf(piano).slice(0, 3), ['MS Basic\\0\\11', presetName(0, 11), false]);
+  editAction('action://notation/undo');
+  // The staff's
+  same('the staff\'s: taken', setChords(piano, ''), 1);
+  same('the staff\'s, the piano', chordsOf(piano), ['MS Basic\\0\\0', presetName(0, 0), true, 'MS Basic\\0\\0', false]);
+  replace(0, 'organ');
+  same('the staff\'s, the organ', chordsOf(piano), [organ, presetName(0, 19), true, organ, false]);
+  same('the staff\'s, the organ, sent', sentTo(piano), input({ ...presetMeta(0, 19), attributes: { [MARK]: '1', ...presetMeta(0, 19).attributes } }));
+  const organFile = save('chords-2.mscz').slice();
+  same('the staff\'s, saved', savedMeta(organFile, piano), { ...presetMeta(0, 19), attributes: { [MARK]: '1', ...presetMeta(0, 19).attributes } });
+  editAction('action://notation/undo');
+  same('the staff\'s, undone', chordsOf(piano).slice(0, 3), ['MS Basic\\0\\0', presetName(0, 0), true]);
+  editAction('action://notation/redo');
+  same('the staff\'s, redone', chordsOf(piano).slice(0, 3), [organ, presetName(0, 19), true]);
+  mixerSound(`track:${piano}:organ`, 0, 52);
+  same('the staff another sound in the mixer', chordsOf(piano).slice(0, 4), ['MS Basic\\0\\52', presetName(0, 52), true, 'MS Basic\\0\\52']);
+  mixerSound(`track:${piano}:organ`, -1, -1);
+  same('... and its own again', chordsOf(piano).slice(0, 3), [organ, presetName(0, 19), true]);
+  same('the drum kit\'s: taken', setChords(drums, ''), 1);
+  same('the drum kit\'s, the desktop\'s sound', chordsOf(drums).slice(0, 4), ['MS Basic', 'MS Basic', true, null]);
+  same('the others as they were', chordsOf(guitar).slice(0, 3), ['MS Basic', 'MS Basic', false]);
+  same('only chord symbols follow a staff', leve.call('leve_mixer_sound', 'number', ['string', 'string', 'number', 'number', 'string'], [`track:${guitar}:guitar-nylon`, '', -1, -1, '']), 0);
+  setChords(piano, 'MS Basic');
+  same('by itself again', [chordsOf(piano)[0], savedMeta(save('chords-3.mscz'), piano)], ['MS Basic', automaticOf(untouched, piano)]);
+  // Opened again
+  openBytes('chords-2.mscz', organFile);
+  same('opened again', chordsOf(piano), [organ, presetName(0, 19), true, organ, false]);
+  same('opened again: not marked', leve.call('leve_open_mixer_changed', 'number'), 0);
+  replace(0, 'flute');
+  same('opened again, it still follows', chordsOf(piano).slice(0, 3), ['MS Basic\\0\\73', presetName(0, 73), true]);
+  // Without the attribute (another sound chosen in the desktop), it is the preset alone
+  const files = unzipSync(organFile);
+  const settings = JSON.parse(strFromU8(files['audiosettings.json']));
+  delete settings.tracks.find((t) => t.partId === piano && t.instrumentId === 'chord_symbols').in.resourceMeta.attributes[MARK];
+  files['audiosettings.json'] = strToU8(JSON.stringify(settings, null, 4));
+  openBytes('chords-4.mscz', zipSync(files));
+  replace(0, 'flute');
+  same('without the attribute', chordsOf(piano).slice(0, 3), [organ, presetName(0, 19), false]);
+  for (const line of wrong) fail(`the sound of the chord symbols: ${line}`);
+  if (!wrong.length) {
+    console.log("the sound of the chord symbols: by themselves a piano or a guitar, the staff's (it follows the instrument replaced, undone and redone, its sound in the mixer, and the file opened again) and another; the file without a choice has nothing new");
+  }
+}
+function automaticOf(json, part) {
+  return JSON.parse(json).tracks.find((t) => t.partId === part && t.instrumentId === 'chord_symbols').in.resourceMeta;
 }
 
 process.exit(failed ? 1 : 0);

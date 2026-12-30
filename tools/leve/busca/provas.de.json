@@ -466,5 +466,11 @@
 ["auf dem Handybildschirm zeichnen", "b-desenhar", "L53"],
 ["wandelt es um, was ich kritzele", "b-desenhar", "L53"],
 ["ich zeichne eine Note und das Programm erkennt sie", "b-desenhar", "L53"],
-["zeichnend komponieren", "b-desenhar", "L53"]
+["zeichnend komponieren", "b-desenhar", "L53"],
+["das Instrument der Akkorde wechseln", "d-som-acordes", "L55"],
+["Akkorde mit Orgel", "d-som-acordes", "L55"],
+["Akkordsymbole mit einem anderen Sound", "d-som-acordes", "L55"],
+["ich habe das Instrument ersetzt und die Akkorde sind immer noch Klavier", "d-som-acordes", "L55"],
+["welches Instrument spielt die Akkorde", "d-som-acordes", "L55"],
+["die Akkorde sollen nach Gitarre klingen", "d-som-acordes", "L55"]
 ]

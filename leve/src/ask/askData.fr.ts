@@ -179,6 +179,7 @@ d-pauta@Change la portée : nombre de lignes, tablature, taille, nom de l'instru
 d-compasso@Change la durée réelle de la mesure, comme pour l'anacrouse, et la façon de la compter.@propriétés de la mesure;anacrouse;levée;mesure incomplète;mesure irrégulière;durée de la mesure;ne pas compter la mesure
 d-imagem@Met une image dans un cadre. S'il n'y a pas de cadre, créez-en un dans Ajouter > Cadres.@image;mettre une image;photo dans la partition;logo;dessin
 d-trocar@Remplace l'instrument de toute la portée par un autre.@changer d'instrument;remplacer l'instrument;remplacer un instrument;échanger l'instrument
+d-som-acordes@Choisit avec quel instrument sonnent les symboles d'accord : piano, orgue, guitare, le même que la portée ou un autre. Aussi dans les Propriétés du symbole d'accord et dans le Mélangeur.@son des accords;instrument des accords;changer l'instrument des accords;changer le son des accords;accords à l'orgue;accords avec un son d'orgue;accords avec un autre son;grilles avec un autre son;accords à la guitare;jouer les accords avec un autre instrument;les accords sonnent comme un piano;timbre des accords
 d-kit@Choisit la ligne, la tête et la touche de chaque élément de la percussion.@personnaliser le set;modifier la batterie;plan de la batterie;ligne de chaque tambour;charger une batterie
 d-cordas@Change l'accord des cordes de la guitare ou de la basse.@accord des cordes;accordage;accordage de la guitare;accord ouvert;open tuning;modifier les cordes
 s-pautas-vazias@Masque les portées des instruments qui ne jouent pas dans ce système. Apparaît sans rien de sélectionné.@masquer les portées vides;cacher les portées vides;portées sans notes;cacher l'instrument qui ne joue pas
@@ -438,6 +439,7 @@ Right-click a frame=Clic droit sur un cadre
 Image=Image
 Hold a finger on a frame=Garder le doigt sur un cadre
 The instrument's cog=Roue dentée de l'instrument
+Sound of the chords=Son des accords
 Replace instrument=Changer d'instrument
 Right-click a percussion measure=Clic droit sur une mesure de percussion
 Customize kit…=Personnaliser le set…

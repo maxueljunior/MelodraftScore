@@ -179,6 +179,7 @@ d-pauta@Ändert die Notenzeile: Anzahl der Linien, Tabulatur, Größe, Name des 
 d-compasso@Ändert die wirkliche Dauer des Takts, etwa für den Auftakt, und wie er gezählt wird.@Takteigenschaften;Auftakt;unvollständiger Takt;unregelmäßiger Takt;Dauer des Takts;Takt nicht mitzählen
 d-imagem@Setzt ein Bild in einen Rahmen. Gibt es keinen, erstellen Sie einen unter Hinzufügen > Rahmen.@Bild;Bild einfügen;Foto in den Noten;Logo;Zeichnung
 d-trocar@Ersetzt das Instrument der ganzen Notenzeile durch ein anderes.@Instrument ersetzen;Instrument austauschen;Instrument ändern;Instrument tauschen
+d-som-acordes@Wählt, mit welchem Instrument die Akkordsymbole klingen: Klavier, Orgel, Gitarre, wie die Notenzeile oder ein anderes. Auch in den Eigenschaften des Akkordsymbols und im Mischpult.@Klang der Akkorde;Instrument der Akkorde;Instrument der Akkorde ändern;Klang der Akkorde ändern;Akkorde auf der Orgel;Akkorde mit Orgelklang;Akkorde mit anderem Klang;Akkordsymbole mit anderem Klang;Akkorde auf der Gitarre;Akkorde mit einem anderen Instrument spielen;Akkorde klingen wie Klavier;Akkordklang
 d-kit@Wählt Linie, Notenkopf und Taste für jedes Teil des Schlagzeugs.@Kit anpassen;Schlagzeug anpassen;Schlagzeugbelegung;Linie jeder Trommel;Schlagzeug laden;Drumkit
 d-cordas@Ändert die Stimmung der Saiten von Gitarre oder Bass.@Saitenstimmung;Stimmung der Gitarre;Gitarre stimmen;offene Stimmung;Open Tuning;Saiten ändern;Saiten stimmen
 s-pautas-vazias@Blendet die Zeilen der Instrumente aus, die in diesem System nicht spielen. Erscheint, wenn nichts ausgewählt ist.@leere Notenzeilen ausblenden;leere Zeilen verstecken;Zeilen ohne Noten;Instrument ausblenden, das nicht spielt
@@ -437,6 +438,7 @@ Right-click a frame=Rechtsklick auf einen Rahmen
 Image=Bild
 Hold a finger on a frame=Finger auf einem Rahmen halten
 The instrument's cog=Zahnrad des Instruments
+Sound of the chords=Klang der Akkorde
 Replace instrument=Instrument ersetzen
 Right-click a percussion measure=Rechtsklick auf einen Schlagzeugtakt
 Customize kit…=Kit anpassen…

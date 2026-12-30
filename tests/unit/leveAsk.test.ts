@@ -83,6 +83,27 @@ describe('Draw with the pen, taught to the models after the rest (tools/leve/bus
   });
 });
 
+describe('the sound of the chord symbols, taught to the models after the rest (item L55)', () => {
+  const WANTED: Record<string, string[]> = {
+    pt: ['trocar o instrumento dos acordes', 'acordes no órgão', 'cifras com outro som', 'som dos acordes'],
+    en: ['change the instrument of the chords', 'chords on the organ', 'chord symbols with another sound', 'sound of the chords'],
+    es: ['cambiar el instrumento de los acordes', 'acordes en el órgano', 'cifrados con otro sonido'],
+    fr: ["changer l'instrument des accords", "accords à l'orgue", 'accords avec un autre son'],
+    de: ['das Instrument der Akkorde ändern', 'Akkorde auf der Orgel', 'Akkordsymbole mit anderem Klang'],
+    ja: ['コードの楽器を変える', 'コードをオルガンで', 'コード記号を別の音で'],
+    zh: ['换和弦的乐器', '用管风琴弹和弦', '和弦符号用别的音色'],
+  };
+  it.each(Object.entries(WANTED))('is found with the small model too: %s', async (lang, texts) => {
+    const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];
+    const known = other ? new AskWords(buildCatalog(MENUS, undefined, other, titlesIn(lang as keyof typeof OTHERS)), other.words) : words;
+    const model = await AskModel.from(new Blob([readFileSync(`leve/src/models/ask-small${other ? `-${lang}` : ''}.bin`)]));
+    for (const text of texts) {
+      expect(known.search(text).found[0]?.id, text).toBe('d-som-acordes');
+      expect(mix(text, known, known.search(text), model.guess(text)).found[0]?.id, text).toBe('d-som-acordes');
+    }
+  });
+});
+
 describe('the small model', async () => {
   const model = await AskModel.from(new Blob([readFileSync('leve/src/models/ask-small.bin')]));
   const ask = (text: string) => {
