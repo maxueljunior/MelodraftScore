@@ -10862,3 +10862,19 @@ Pedido de um usuário, confirmado pelo dono do app depois de ver um vídeo do Hy
 **Provas:** toques simulados com as imperfeições de uma pessoa sobre partituras conhecidas (uma mão, duas mãos, acordes, colcheias, semicolcheias, pontos, síncopes, ligaduras, tercinas, 60 a 140 por minuto), contando notas e figuras certas, com ajuste e prova separados; o atraso medido no navegador; Desfazer e Refazer; salvar e abrir igual. Aqui basta simular (decisão do dono do app): quem testa com um teclado de verdade é o usuário que pediu.
 
 **Só no site de teste (decisão do dono do app, 2026-12-30).** O item fica no branch `teste/tocar` e não vai para o `main` até ele mandar. O site de teste ainda não existe: é um endereço à parte no mesmo projeto do Cloudflare Pages (`wrangler pages deploy dist-leve --project-name=notavia --branch=teste`, que não toca no app no ar), com um aviso discreto de que é uma versão de teste. Nunca `npm run deploy:leve` nem push no `main` para isto. As partituras de lá não passam para o app de verdade, porque o navegador guarda por endereço: dizer isso a quem testa. Conferir lá a permissão do teclado MIDI e que o Google Analytics fica desligado. A linha nas Novidades e a função na busca vão no mesmo branch e só valem quando ele for juntado.
+
+## Os ignorados (2026-12-30)
+
+Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se ele pedir ("os ignorados"), porque é mais fácil esperar alguém reclamar do que perseguir cada caso raro. **Nenhum agente pega um destes sozinho.** Se um relato novo cair num deles, dizer isso ao usuário e pôr aquele item de volta na fila, com o relato. Uma sobra nova entra aqui com o mesmo texto que teria na fila.
+
+- [ ] **L32c. As pautas escondidas que ainda erram [Opus]**: sem nome e de mesma clave, vão para a de cima; e a foto com os sistemas colados (registro, L32b).
+- [ ] **L44c. As pautas de um sistema que ainda não batem [Opus]**: uma barra que o homr perdeu ou inventou; 8 de 554 sistemas (registro, L44); e um hinário de órgão (R29).
+- [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus]**: 3 de 87 arquivos (registro, L44b); a letra de jazz (5 de 6); conferir pelo número no começo da linha (R29).
+- [ ] **L59b. As partes que ainda contam ou ficam [Opus]**: as páginas das partes são lidas, e contam no limite do dia; as sem o nome do instrumento seguem na fila; e tocar 1090 compassos num iPhone, que aqui não travou (registro, L59).
+- [ ] **L42d. Os números de exercício que ainda escapam [Opus]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
+- [ ] **L35c. O resto dos textos e da digitação [Opus]**: p, i, m, a, cordas em círculo e pestana; dedos que faltam na foto; textos fora do vocabulário; D.C., Fine e Coda que toquem (registro, L35b).
+- [ ] **L50b. O que sobrou do concerto [Opus]**: 3 ligaduras; no baixo de duas vozes, 5 de valor e um uníssono; o subtítulo ao lado do andamento (registro, L50).
+- [ ] **L51b. O que sobrou do concerto grosso [Opus]**: a clave errada no meio da linha (8 trechos), a linha de 8ª, a armadura falsa, os garfos e os números de ensaio (registro, L51).
+- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, high]**: a tremida, a sem claves, a torta de 7 a 12 graus, a escrita à mão (R29) e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
+- [ ] **L23o7. A barra final lida como repetição, de longe [Opus]**: 3 de 10 pautas da foto das escalas; e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
+- [ ] **L23o2. Os erros em série do homr [Opus, high]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.

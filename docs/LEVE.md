@@ -84,25 +84,14 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L48c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L48).
 - [ ] **L43b. Dizer o que houve quando não sai partitura [Opus]**: a pergunta do "Ruim", também na falha e no arquivo recusado (registro, L43).
 - [ ] **L23w2. A pauta apagada como repetida [Opus]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w).
-- [ ] **L32c. As pautas escondidas que ainda erram [Opus]**: sem nome e de mesma clave, vão para a de cima; e a foto com os sistemas colados (registro, L32b).
-- [ ] **L44c. As pautas de um sistema que ainda não batem [Opus]**: uma barra que o homr perdeu ou inventou; 8 de 554 sistemas (registro, L44); e um hinário de órgão (R29).
-- [ ] **L44d. As pausas de vários compassos que ainda escapam [Opus]**: 3 de 87 arquivos (registro, L44b); a letra de jazz (5 de 6); conferir pelo número no começo da linha (R29).
-- [ ] **L59b. As partes que ainda contam ou ficam [Opus]**: as páginas das partes são lidas, e contam no limite do dia; as sem o nome do instrumento seguem na fila; e tocar 1090 compassos num iPhone, que aqui não travou (registro, L59).
 - [ ] **L60. Duas páginas lado a lado na mesma folha [Opus]**: perde metade da música, 68 de 125 compassos (R29).
 - [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
-- [ ] **L42d. Os números de exercício que ainda escapam [Opus]**: os de 3 dígitos em letra grande e inclinada (uma página de 28), "Nº 3", letras e a página com um só (registro, L42c).
 - [ ] **L49b. A conta quando o compasso é partido [Opus]**: o que uma barra de repetição corta em dois, e a anacruse no meio da peça, contam cada um (registro, L49).
-- [ ] **L35c. O resto dos textos e da digitação [Opus]**: p, i, m, a, cordas em círculo e pestana; dedos que faltam na foto; textos fora do vocabulário; D.C., Fine e Coda que toquem (registro, L35b).
-- [ ] **L50b. O que sobrou do concerto [Opus]**: 3 ligaduras; no baixo de duas vozes, 5 de valor e um uníssono; o subtítulo ao lado do andamento (registro, L50).
-- [ ] **L51b. O que sobrou do concerto grosso [Opus]**: a clave errada no meio da linha (8 trechos), a linha de 8ª, a armadura falsa, os garfos e os números de ensaio (registro, L51).
-- [ ] **L23o4. O que ainda faz uma foto sair muito errada [Opus, high]**: a tremida, a sem claves, a torta de 7 a 12 graus, a escrita à mão (R29) e o aviso, que pega 24 das 63 ruins (registro, L23o3 e L36).
-- [ ] **L23o7. A barra final lida como repetição, de longe [Opus]**: 3 de 10 pautas da foto das escalas; e a foto que corta o fim da pauta perde a última nota sem dizer (registro, L23o6 e L31).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
 - [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
 - [ ] **L23n2. A marca do compasso no original [Opus]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, high]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
-- [ ] **L23o2. Os erros em série do homr [Opus, high]**: uma clave errada ou um acorde repetido saem com confiança alta (registro, L23o); avisar. O copista aponta 51 de 54 compassos errados no PDF limpo e na tela (L31): depois do L35.
 - [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
@@ -111,6 +100,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: visto no site, no Chromium e no WebKit: o aviso (L39d) e a recuperação sozinha (L40c). Falta o iPhone.
 - [ ] **T1. As Paletas também em lista, com ícone e nome (com o usuário: só quando ele pedir) [Opus]**: **só no branch `teste/ideias`, nunca no `main`**, para um usuário testar (registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim (com o usuário: só quando ele pedir) [Opus]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
+
+*Ignorados (usuário, 2026-12-30): 11 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
 
 *Adiados pelo usuário em 2026-12-15: 25 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
 
@@ -123,6 +114,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - Do usuário (inteiras: registro, L53c): o "Ruim" não treina nenhuma IA; relato todo no ar, apagar os arquivos dele e as cópias; "não entra se piorar algum" só tem três exceções (L41, L23k6, L23k7).
 - 2026-12-26 (usuário): publicar não precisa mais do ok dele; nas escolhas, seguir a recomendação. Os casos da regra 3 continuam valendo.
 - 2026-12-27 (usuário): só duas publicações até o fim da fila, o L40g (feita em 2026-12-29) e o L40h; fora delas, só por defeito grave no site. Um item do meio não publica: escreve no registro o que a publicação precisa.
+- 2026-12-30 (usuário): a sobra rara de um item já feito não volta à fila: vai para "Os ignorados" do registro, inteira, e espera ele ou um relato pedir. Vale sobre as regras 8 e 10. O que perde música sem avisar, ou que a pessoa sente no uso comum, continua virando item.
 - 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo; desde 2026-12-30, no máximo dois agentes juntos, para o limite da conta durar. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
 - 2026-12-29 (usuário): antes de publicar, os testes rodam no GitHub; o `test:linux` é reserva (regra 7).
 
