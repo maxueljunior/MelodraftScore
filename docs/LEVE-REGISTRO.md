@@ -10821,3 +10821,18 @@ O `publish.yml` para no primeiro job, em segundos, se o app mudou e `MELODRAFT_V
 - *Os navegadores* são instalados em dois passos, `install-deps` como root e `install`: o limite de tempo de um usuário comum não alcança o `apt-get` que o `--with-deps` abre com `sudo`, e a segunda tentativa acharia a trava dele.
 
 **Provado:** `tests/unit/checkVersion.test.ts`, em repositórios feitos na hora (número igual, maior, menor, marca, commit vazio, revert, só landing e automação, primeira rodada), e a conferência contra commits de verdade. O passo novo da instalação ainda não rodou no GitHub.
+
+## L23y. A letra da música na foto e no PDF (em andamento, parado em 2026-12-30 pelo limite da conta)
+
+**Pronto e gravado:** a letra é lida pelo mesmo leitor de textos que já ia no Converter, sem modelo novo (`lyrics.py`, dentro do `homr_patch.py`), e cada sílaba vai para a sua nota, com estrofe, hífen, extensão e duas palavras na mesma nota. Há o gabarito nosso (`letra_make.py`), a conferência no motor (`letra_open.mjs`), os testes (`homrLyrics.test.ts` e um novo em `leveConvertJoin.test.ts`), a explicação do Converter na busca (pt, en, es, fr, de) e a novidade na 4.9.0.
+
+**Medido só no conjunto de ajuste, então ainda não são os números finais** (2.010 sílabas em cada forma): na nota certa e lidas certas, perto de 97% no PDF e 95% na foto e na digitalização; texto que virou letra, 6 em 63 arquivos, e para 4 deles entrou depois uma regra que ainda não foi medida. **Nada piorou** nos conjuntos já comparados, o L35b (126 arquivos) e o L44b (87): os 213 saem iguais, fora a letra. Abertas no motor e salvas de novo, 4 partituras (520 sílabas) voltaram iguais.
+
+**Falta:**
+1. Comparar antes e depois o L44, o L42c e o L42: `bash .cache/conversao/l23y/chainreg.sh b c d e`, depois `cmp.py B_<conjunto> N_<conjunto>`. O `B_l44` ficou pela metade: apagar `o/B_l44` antes.
+2. Ler uma vez o conjunto de prova, já desenhado e ainda não lido (`l23y/proof`, 35 partituras em três formas): `jobs.sh proof`, `two.sh`, `ck.sh`. Os números finais saem só dele.
+3. O tempo e a memória no serviço (`meas.sh`, escrito e nunca rodado) e no navegador (build e `homr-app-measure.mjs`).
+4. Ver a letra na tela do app, depois de converter, salvar e reabrir; e um PDF longo de verdade em pedaços.
+5. A explicação da busca em japonês e chinês, `npm test`, `docs/EVIDENCE.md`, a fila e "Feitos". Item novo: a letra em japonês e chinês, que hoje fica de fora porque não foi provada.
+
+Na publicação: imagem nova do serviço e o app (com o `homr.zip`); e as páginas do site que dizem que a letra ainda não é lida (`landing/src/i18n/`) têm de mudar.
