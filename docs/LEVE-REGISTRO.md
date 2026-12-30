@@ -10415,6 +10415,7 @@ Pedido do usuário em 2026-12-28. O plano, os números, as decisões e o que fal
   - Exceções a "não entra se piorar algum", aceitas pelo usuário, e só estas: o L41, o L23k6 e o L23k7 (ligado desde o L40g; registro, L23k7).
   - 2026-12-26 (usuário): quando todos os itens de um relato estiverem no ar, apagar os arquivos que a pessoa mandou, e as cópias (também em `.cache/` e as do "Ruim").
 - Saíram também de "Onde estamos": **No iPhone (L7h):** 6 abas e o motor com até 157 MB, sem recarregar; os limites seguem 4 partituras e 128 MB em todo aparelho. **Não medido:** cache. E: **Rede lenta (Fast 4G):** motor em 3,6 s; `triumph` desenhada 3,1 s depois; o primeiro som em 12 s. O protótipo tem 21,7 MB só de motor e usa até 560 MB.
+- **Igual ao MuseScore real:** os importadores abrem como o app (MIDI 101 de 101, Overture 154 de 154, MNX 74 de 74, Capella 27 de 32 e os outros) e as opções de importação também; o MusicXML e o MIDI exportados saem iguais aos do app, o SVG em 2269 de 2300 linhas, o áudio a -106 dB e o vídeo com os quadros dele.
 
 ## Pedidos de 2026-12-29
 
@@ -10431,3 +10432,8 @@ O que o usuário recebeu de quem usa o app, para fazer logo depois do L53c. Só 
   - Não se sabe se a pessoa usa caneta ou dedo: o conserto vale para os dois.
   - Como provar: gestos simulados com a tremida de uma mão de verdade (os dois dedos andam juntos, e a distância entre eles varia um pouco) não mudam o zoom; uma pinça clara muda; o traço em andamento não se perde; e o mesmo gesto fora do Desenhar continua como é, ou melhora igual, se for o mesmo código.
   - O apoio da palma, a distância até a barra e os canhotos continuam hipóteses, e ficam para a auditoria (L56).
+- **Um espaço nas letras (L58).** "Outra coisa que eu pensei também é na parte das letras de poder colocar um espaço sem avançar pressionando shift+espaço".
+  - O que o código diz (lido, não testado no app): `textbase.h:586` do MuseScore diz que espaço com o `TextEditingControlModifier` insere um espaço que não separa, e não navega; `editdata.h:47-49`: Alt no Mac, Ctrl nos outros. Shift+Espaço é `prev-text-element` nos atalhos do MuseScore: já tem função.
+  - Nenhum teste de tela encontrado usa Ctrl+Espaço nas letras. A primeira coisa a provar: no Windows, no Mac, e com o que o navegador ou o sistema faz com essas teclas (a troca de idioma, por exemplo).
+  - Recomendação do orquestrador, ainda sem a resposta do usuário: manter o Shift+Espaço do MuseScore.
+  - A busca tem de achar isto ("espaço na letra", "duas sílabas na mesma nota").
