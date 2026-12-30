@@ -109,7 +109,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L45b. O instrumento que muda no MIDI, no MEI e no MNX [Opus, high]**: das 108 percussões, 71, 106 e 107 voltam com outro som (`docs/EVIDENCE.md`, "L45"). Ler melhor, sem mudar o gravado.
 - [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com a janela das novidades (L46; registro, L40g).
-- [ ] **L54b. Quem reiniciou o servidor (com o usuário)** (registro, L54).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: visto no site, no Chromium e no WebKit: o aviso (L39d) e a recuperação sozinha (L40c). Falta o iPhone.

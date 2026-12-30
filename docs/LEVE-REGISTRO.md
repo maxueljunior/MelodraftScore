@@ -10461,7 +10461,7 @@ Onze comentários novos de "Ruim" no Converter, sete com arquivo, comparados no 
 
 ## L54. O servidor do Converter que reiniciou sozinho (2026-12-29)
 
-**A resposta.** Nas duas vezes, a máquina inteira recebeu uma ordem de desligar e voltou. Não foi o Converter, nem falta de memória, nem queda. Quem ou o que deu a ordem não se vê daqui (L54b). Só leitura, pelo conector da Hostinger; nada foi mudado no servidor. Horários de Brasília.
+**A resposta.** Nas duas vezes, a máquina inteira recebeu uma ordem de desligar e voltou. Não foi o Converter, nem falta de memória, nem queda. A ordem veio de fora dela, do lado da Hostinger (L54b, abaixo). Só leitura, pelo conector da Hostinger; nada foi mudado no servidor. Horários de Brasília.
 
 | | Ordem de desligar | De volta | Fora do ar |
 |---|---|---|---|
@@ -10477,7 +10477,12 @@ Onze comentários novos de "Ruim" no Converter, sete com arquivo, comparados no 
 - **Não foi pedido pelo painel nem pela API:** o histórico de ações do painel (70, desde 2026-06-30) não tem nenhum reinício da máquina, só cópias de segurança e o Docker. A última ação antes foi a imagem das 15:08.
 - **Já aconteceu uma vez, igual:** em 2026-10-16, a partir das 15:11:45, também em ordem e sem ação no painel. O Converter ainda não estava lá. Fora essa e as duas de agora, nenhuma desde 2026-09-20, onde as medidas começam.
 
-**Provável, sem prova:** alguém com acesso à máquina, ou um programa dela, reiniciou para terminar uma atualização. A favor: o núcleo do Linux de depois da 1ª é mais novo que o ligamento de outubro, então a 1ª pôs uma atualização em uso; e o disco ficou 2,3 GB menor na 2ª, como numa limpeza. Contra ser a atualização automática: a do Ubuntu roda de manhã cedo e, de fábrica, não reinicia. Uma manutenção da Hostinger que desligue a máquina em ordem não está descartada: a página de avisos dela não mostrou o histórico.
+**De onde veio a ordem (L54b, 2026-12-30).** O usuário disse que ninguém reiniciou. Os registros da máquina, lidos com o ok dele:
+- **Provado:** nas duas vezes, o agente da virtualização (`qemu-ga`) recebeu `guest-shutdown`, e o sistema anotou "System is powering down (hypervisor initiated shutdown)", às 18:46:17 e às 20:55:42. Quem desligou foi a camada da Hostinger, por fora, e não um programa nem uma pessoa dentro da máquina.
+- **Provado:** não foi a atualização automática. Ela roda de manhã cedo, em 29/12 não achou nada para atualizar, e o reinício automático está desligado. O núcleo mais novo já estava instalado, e só entrou em uso com o reinício.
+- **Sem sinal de entrada estranha:** nenhum acesso por SSH aparece em 29/12, e o último acesso ao terminal que a máquina guarda é de 10/08/2026.
+- **Não se sabe** o motivo. O histórico do painel continua sem nenhum reinício, o que aponta para um trabalho interno da Hostinger, como uma manutenção; só o suporte dela confirma. Os desligamentos de 16/10/2026 (uns 15 minutos) e de 29/01/2026 (uns 30) também foram em ordem, mas a origem deles não foi lida.
+- **Como foi lido:** um projeto temporário no Docker da máquina, sem rede, só leitura, com 256 MB, que imprimiu os registros e parou; apagado em seguida. Os outros projetos não foram tocados.
 
 **Uma medida estranha,** que não explica nada sozinha: entre 18:31 e 18:46, um ponto do painel diz 27,5 GB de memória e 93,7 GB de disco em uso, contra 5 e 37 antes e depois. Pode ser defeito da medida (é o único ponto do mês com esse formato) ou um trabalho grande e curto de outro sistema da máquina. Do Converter não é, pelos números acima.
 
@@ -10491,6 +10496,6 @@ Onze comentários novos de "Ruim" no Converter, sete com arquivo, comparados no 
 
 **Itens novos**
 - **L63:** quando o serviço não conhece mais a conversão, o app manda o mesmo arquivo de novo sozinho, uma vez, como já faz no pedaço de PDF longo e no envio que chega quebrado (L43d). Guardar a fila no disco do servidor seria a outra saída, mas deixaria lá os arquivos das pessoas: não.
-- **L54b, com o usuário:** perguntar a ele se alguém reiniciou a máquina, ou ler os registros dela pelo terminal: `last -x -F`, `journalctl --list-boots`, `journalctl -b -1 -n 100` (o fim da 2ª) e `-b -2` (o fim da 1ª), `/var/log/apt/history.log` e `Automatic-Reboot` em `/etc/apt/apt.conf.d/`. Só leem.
+- **L54b:** feito em 2026-12-30, acima. Falta só o motivo, que é da Hostinger.
 
-**Decisões:** nenhum conserto proposto no servidor antes de saber a causa. Sem impacto na busca "O que você quer fazer?": nada mudou no app.
+**Decisões:** nenhum conserto no servidor: a causa é de fora dele. O que protege as pessoas é o L63. Sem impacto na busca "O que você quer fazer?": nada mudou no app.
