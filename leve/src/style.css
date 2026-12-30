@@ -374,6 +374,15 @@ input {
   color: var(--on-jacket-soft);
   padding: 0 8px;
   white-space: nowrap;
+  /* (item L46: it opens What's new) */
+  height: var(--hit);
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.cat:hover {
+  color: var(--ink);
+  background: var(--card);
 }
 .areas {
   display: flex;

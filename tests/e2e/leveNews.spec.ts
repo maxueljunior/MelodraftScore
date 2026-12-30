@@ -1,0 +1,228 @@
+// Item L46 of docs/LEVE-REGISTRO.md: what is new in each version (leve/src/news/): the popup, once for each version and device
+// and never over anything else, the page Help > What's new and the number of the bar, which is not the version in the files.
+import { existsSync } from 'node:fs';
+import { chromium, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
+import { unzipSync } from 'fflate';
+import { preview, type PreviewServer } from 'vite';
+import { MELODRAFT_VERSION } from '../../landing/src/version';
+import { CODES, type Lang } from '../../leve/src/languages';
+import { NEWS, NEWS_TEXTS } from '../../leve/src/news/news';
+import { test } from './leveCsp';
+
+const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
+const [release] = NEWS;
+/** Who used the app before this version */
+const BEEN = { seen: 1 };
+const SCREENS = [[1600, 1000], [820, 1180], [390, 844], [844, 390], [360, 640]];
+
+test.describe('light version, what is new in each version', () => {
+  test.skip(!existsSync('.cache/leve/engine/leve_engine.wasm'), 'the engine is not built (bash tools/leve/setup.sh)');
+  let app: PreviewServer;
+  let url = '';
+  let browser: Browser;
+  let errors: string[] = [];
+
+  test.beforeAll(async () => {
+    app = await preview({ configFile: 'leve/vite.config.ts', preview: { port: 4176, strictPort: false, open: false } });
+    url = app.resolvedUrls!.local[0];
+    browser = await chromium.launch({ executablePath });
+  });
+  test.afterAll(async () => {
+    await browser?.close();
+    await app?.close();
+  });
+  test.beforeEach(() => {
+    errors = [];
+  });
+  test.afterEach(() => expect(errors).toEqual([]));
+
+  async function open(guide: object | null, options: BrowserContextOptions & { theme?: string; lang?: Lang; before?: (page: Page) => Promise<unknown> } = {}): Promise<{ context: BrowserContext; page: Page }> {
+    const { theme, lang, before, ...rest } = options;
+    const context = await browser.newContext({ locale: lang ? CODES[lang][1] : 'pt-BR', viewport: { width: 1280, height: 800 }, ...rest });
+    await context.addInitScript(
+      ([kept, look]) => {
+        localStorage.setItem('leve.newsTest', '1');
+        if (kept && !localStorage.getItem('leve.guide')) localStorage.setItem('leve.guide', kept);
+        if (look) localStorage.setItem('leve.appearance', look);
+      },
+      [guide && JSON.stringify(guide), theme ? JSON.stringify(theme === 'dark' ? { theme } : { contrast: true, contrastTheme: 'black' }) : null] as const,
+    );
+    context.setDefaultTimeout(30_000);
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (dialog) => void dialog.accept());
+    await before?.(page);
+    await page.goto(url);
+    await ready(page);
+    return { context, page };
+  }
+  const ready = (page: Page) => expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+  const popup = (page: Page) => page.locator('#news-dlg');
+  const kept = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('leve.guide') ?? '{}') as { news?: string }).news);
+  /** Long enough for it to have come */
+  const noPopup = async (page: Page) => {
+    await page.waitForTimeout(2500);
+    await expect(popup(page)).toHaveCount(0);
+  };
+
+  test('the popup comes once in each version, and closes with Esc, the button and a press outside', async () => {
+    for (const way of ['escape', 'button', 'outside'] as const) {
+      const { context, page } = await open(BEEN);
+      const dialog = popup(page);
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toHaveAccessibleName(`Novidades Versão ${MELODRAFT_VERSION}`);
+      await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(release.main.map(({ title }) => title.pt));
+      await expect(dialog.getByRole('button', { name: 'Fechar' })).toBeFocused();
+      // (a press inside does nothing)
+      await dialog.getByRole('heading', { level: 3 }).first().click();
+      await expect(dialog).toBeVisible();
+      if (way === 'escape') await page.keyboard.press('Escape');
+      else if (way === 'button') await dialog.getByRole('button', { name: 'Fechar' }).click();
+      else await page.mouse.click(20, 400);
+      await expect(dialog).toHaveCount(0);
+      expect(await kept(page)).toBe(MELODRAFT_VERSION);
+      if (way === 'button') {
+        await page.reload();
+        await ready(page);
+        await noPopup(page);
+      }
+      await context.close();
+    }
+  });
+
+  test('who skipped versions sees the newest; who has never used the app sees none, nor at the next visit', async () => {
+    const old = await open({ ...BEEN, news: '4.7.9' });
+    await expect(popup(old.page)).toBeVisible();
+    await old.context.close();
+    const later = await open({ ...BEEN, news: '99.0.0' });
+    await noPopup(later.page);
+    await later.context.close();
+
+    const fresh = await open(null);
+    await noPopup(fresh.page);
+    expect(await kept(fresh.page)).toBe(MELODRAFT_VERSION);
+    await fresh.page.reload();
+    await ready(fresh.page);
+    await noPopup(fresh.page);
+    await fresh.context.close();
+  });
+
+  test('it waits for the next visit when something was done, a score opens or another notice is there', async () => {
+    // A key or a press before it
+    const busy = await open(BEEN, { before: (page) => page.addInitScript(() => {
+        // (as soon as the app runs: the bar has its number)
+        const timer = setInterval(() => {
+          if (!document.getElementById('catalog')?.textContent) return;
+          clearInterval(timer);
+          dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+        }, 5);
+      }) });
+    await noPopup(busy.page);
+    expect(await kept(busy.page)).toBeUndefined();
+    await busy.context.close();
+
+    // A score opened at once, by a file
+    const context = await browser.newContext({ locale: 'pt-BR' });
+    await context.addInitScript(() => {
+      localStorage.setItem('leve.newsTest', '1');
+      localStorage.setItem('leve.guide', '{"seen":1}');
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto(url);
+    await page.locator('#file').setInputFiles('tests/fixtures/playback/repeats.mscz');
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    await page.waitForTimeout(2000);
+    // (it may have come before the file was chosen by the test: never after)
+    if (await popup(page).count()) expect(await kept(page)).toBe(MELODRAFT_VERSION);
+    else expect(await kept(page)).toBeUndefined();
+    await context.close();
+
+    // The slip that stays (a version published meanwhile)
+    const slip = await open(BEEN, { before: (p) => p.addInitScript(() => addEventListener('DOMContentLoaded', () => (document.getElementById('notice')!.hidden = false))) });
+    await noPopup(slip.page);
+    expect(await kept(slip.page)).toBeUndefined();
+    await slip.context.close();
+  });
+
+  test('the slip of a new version takes the popup away, and the news comes at the next visit', async () => {
+    const { context, page } = await open(BEEN);
+    await expect(popup(page)).toBeVisible();
+    await page.evaluate(() => (document.getElementById('notice')!.hidden = false));
+    await expect(popup(page)).toHaveCount(0);
+    expect(await kept(page)).toBeUndefined();
+    await page.reload();
+    await expect(popup(page)).toBeVisible();
+    await context.close();
+  });
+
+  test('the page: from the popup, the menu and the number of the bar, every version with all it has', async () => {
+    const { context, page } = await open(BEEN);
+    const home = page.locator('[data-home="news"]');
+    await popup(page).getByRole('button', { name: 'Ver todas' }).click();
+    await expect(popup(page)).toHaveCount(0);
+    await expect(home.getByRole('heading', { level: 1, name: 'Novidades' })).toBeFocused();
+    await expect(home.locator('.rel')).toHaveCount(NEWS.length);
+    await expect(home.getByRole('heading', { level: 2 }).first()).toHaveAccessibleName(`Versão ${MELODRAFT_VERSION}`);
+    await expect(home.locator('.rel').first().locator('.rel-more li')).toHaveText(release.more.map((said) => said.pt));
+
+    await page.locator('#file').setInputFiles('tests/fixtures/playback/repeats.mscz');
+    await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
+    await expect(home).toBeHidden();
+    const number = page.getByRole('button', { name: `MLD ${MELODRAFT_VERSION}: Novidades` });
+    await expect(number).toHaveText(`MLD ${MELODRAFT_VERSION}`);
+    await number.click();
+    await expect(home).toBeVisible();
+    await expect(home).toHaveCount(1);
+
+    await page.locator('nav.rail.home-only [data-home-page="scores"]').click();
+    await expect(home).toBeHidden();
+    await page.getByRole('menuitem', { name: 'Ajuda' }).click();
+    await page.getByRole('menuitem', { name: 'Novidades' }).click();
+    await expect(home).toBeVisible();
+
+    // The file saved says what the engine is, not Melodraft's version
+    const mscz = await page.evaluate(async () => (await (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump()).mscz);
+    const files = unzipSync(new Uint8Array(Buffer.from(mscz, 'base64')));
+    const mscx = Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx'))!]).toString('utf8');
+    expect(mscx).toContain('<programVersion>4.7.6</programVersion>');
+    expect(mscx).not.toContain(MELODRAFT_VERSION);
+    await context.close();
+  });
+
+  test('it fits on every screen, in the seven languages, dark and with no motion', async () => {
+    const cases: [Lang, number[], string?][] = [...SCREENS.map((screen) => ['pt', screen] as [Lang, number[]]), ...(['en', 'es', 'fr', 'de', 'ja', 'zh'] as const).map((l) => [l, [390, 844]] as [Lang, number[]]), ['de', [1280, 800]], ['fr', [1280, 800]], ['ja', [1280, 800]], ['pt', [1280, 800], 'dark'], ['pt', [390, 844], 'dark'], ['pt', [1280, 800], 'hc-black']];
+    for (const [lang, [width, height], theme] of cases) {
+      const { context, page } = await open(BEEN, { lang, theme, viewport: { width, height }, hasTouch: width < 1000, reducedMotion: 'reduce' });
+      const dialog = popup(page);
+      const name = `${lang} ${width}x${height}${theme ? ` ${theme}` : ''}`;
+      await expect(dialog, name).toBeVisible();
+      const over = await dialog.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const sheet = el.querySelector('.news-list')!;
+        const title = el.querySelector('h2')!;
+        const disc = el.querySelector('.news-label')!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const words = range.getBoundingClientRect();
+        const version = el.querySelector('#news-version')!.getBoundingClientRect();
+        return {
+          inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          wide: sheet.scrollWidth - sheet.clientWidth,
+          title: title.scrollWidth - title.clientWidth,
+          covered: Math.max(words.bottom, version.bottom) > disc.top && words.right > disc.left,
+          buttons: [...el.querySelectorAll('button')].every((b) => b.getBoundingClientRect().bottom <= box.bottom && b.scrollWidth <= b.clientWidth),
+          still: el.getAnimations({ subtree: true }).length,
+        };
+      });
+      expect(over, name).toEqual({ inside: true, wide: 0, title: 0, covered: false, buttons: true, still: 0 });
+      if (process.env.NEWS_SHOTS) await page.screenshot({ path: `${process.env.NEWS_SHOTS}/${name.replace(/ /g, '-')}.png` });
+      await dialog.getByRole('button', { name: NEWS_TEXTS[lang].all }).click();
+      const home = page.locator('[data-home="news"]');
+      await expect(home).toBeVisible();
+      expect(await page.locator('#home').evaluate((el) => el.scrollWidth - el.clientWidth), name).toBe(0);
+      if (process.env.NEWS_SHOTS) await page.screenshot({ path: `${process.env.NEWS_SHOTS}/pagina-${name.replace(/ /g, '-')}.png` });
+      await context.close();
+    }
+  });
+});

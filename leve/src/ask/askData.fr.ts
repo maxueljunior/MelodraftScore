@@ -201,6 +201,7 @@ f-atalhos@Montre et change les touches de chaque fonction.@raccourcis;raccourcis
 f-aparencia@Change le thème clair ou sombre, les couleurs et la taille des lettres de l'application.@thème;thème sombre;mode sombre;mode nuit;contraste élevé;apparence de l'application
 f-autosave@Enregistre la partition toute seule à intervalles de quelques minutes.@enregistrement automatique;enregistrer automatiquement;sauvegarde automatique;enregistrer tout seul
 a-guia@Apprend, en cinq minutes environ, à créer, écrire, jouer et enregistrer.@guide;tutoriel;leçon;comment commencer;votre première partition;apprendre à utiliser
+a-novidades@Dit ce qui a changé dans Melodraft à chaque version.@nouveautés;ce qui a changé;quoi de neuf;nouvelle version;version de l’application;historique des versions;mises à jour
 a-apoiar@Aide à garder Melodraft en ligne, avec le montant que vous voulez.@soutenir;faire un don;don;contribuer
 a-original@Montre la photo ou le PDF converti à côté de la partition.@original;voir la photo d'origine;comparer avec le pdf;photo à côté
 a-conferir@Liste les mesures que la conversion a peut-être mal lues.@vérifier;erreurs de la conversion;mesures douteuses;notes douteuses
@@ -489,6 +490,7 @@ Auto save=Enregistrement automatique
 Help=Aide
 Guide: your first score=Guide : votre première partition
 Home=Accueil
+What’s new=Nouveautés
 Support us=Soutenir
 Support Melodraft=Soutenez Melodraft
 Side bar (at the bottom on a phone)=Barre latérale (en bas, sur le téléphone)

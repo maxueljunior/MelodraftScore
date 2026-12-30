@@ -480,5 +480,9 @@
 ["ich brauche zwei Silben zusammen unter einer Note", "t-espaco", "L58"],
 ["bei Leertaste geht es zur anderen Note", "t-espaco", "L58"],
 ["Leerzeichen im Gesangstext ohne Weitergehen", "t-espaco", "L58"],
-["zwei Wörter auf einem einzigen Ton gesungen", "t-espaco", "L58"]
+["zwei Wörter auf einem einzigen Ton gesungen", "t-espaco", "L58"],
+["Neuigkeiten in der App", "a-novidades", "L46"],
+["was hat sich in Melodraft geändert", "a-novidades", "L46"],
+["was ist neu in Melodraft", "a-novidades", "L46"],
+["was bringt diese neue Version", "a-novidades", "L46"]
 ]

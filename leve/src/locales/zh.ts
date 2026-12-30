@@ -82,6 +82,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: '已安装：%1。',
   scAction: '操作：',
   guideMenu: '向导：你的第一份乐谱',
+  newsMenu: '更新内容',
   guideTitle: '你的第一份乐谱',
   guideStrip: '约五分钟的向导：在真实界面上创建、写音符、播放、保存和导出。',
   guideOpen: '打开向导',

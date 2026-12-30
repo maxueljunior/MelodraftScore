@@ -8,6 +8,7 @@ import NoBreak from '../../components/NoBreak.astro';
 import '../../styles/insert.css';
 import { APP_URL } from '../../config';
 import { localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+import { CATALOG_NUMBER } from '../../version';
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -30,7 +31,7 @@ const ways = [
   <div class="sheet">
     <article class="insert" aria-labelledby="nf-heading">
       <p class="insert__spine" aria-hidden="true">
-        <span>Melodraft</span><span>404</span><span>MLD 4.7.6</span>
+        <span>Melodraft</span><span>404</span><span>{CATALOG_NUMBER}</span>
       </p>
 
       <div class="insert__card">

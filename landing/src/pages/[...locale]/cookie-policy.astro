@@ -12,6 +12,7 @@ import { APP_URL, GA_ID } from '../../config';
 import { CONSENT_COOKIE, CONSENT_STORAGE, COOKIES_UPDATED } from '../../cookies';
 import { LANGUAGE_KEY } from '../../scripts/language-choice';
 import { LANG_TAGS, localePath, localeStaticPaths, stickerNoteParts, t, type Locale } from '../../i18n';
+import { CATALOG_NUMBER } from '../../version';
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -45,7 +46,7 @@ const stored = [
   <div class="sheet">
     <article class="insert" aria-labelledby="ck-heading">
       <p class="insert__spine" aria-hidden="true">
-        <span>Melodraft</span><span>{ck.heading}</span><span>MLD 4.7.6</span>
+        <span>Melodraft</span><span>{ck.heading}</span><span>{CATALOG_NUMBER}</span>
       </p>
 
       <div class="insert__card">

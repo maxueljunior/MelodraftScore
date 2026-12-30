@@ -324,6 +324,7 @@ A L11 foi feita em 2026-12-16, com a publicação autorizada pelo usuário no me
   *Conferir:* o `check:notices` hoje **falha se o apoio aparecer em outro idioma**: passar a exigir só o Ko-fi nos seis e só o Pix em `/pt-br/`; 1440, 820 e 390 nos sete idiomas (o menu com o quarto link em alemão e francês); `npm run build`, `check:seo`, `check:consent`, `check:exposed`, `impeccable detect`.
   *Publicar:* antes do L39b do app; perguntar ao usuário antes do push.
 - **L69, sozinha. Feita (2026-12-27); ver "Estado". Três páginas para as buscas (pedido do usuário em 2026-12-27, com a skill impeccable e o 21st.dev).** Duas sobre o Converter, que não tinha página, e uma para "escrever partitura online". Endereços: `pdf-photo-to-sheet-music`, `audio-to-sheet-music`, `write-sheet-music-online`. São guias como os outros, com uma placa que funciona no lugar da captura, e a captura do app depois da primeira entrada.
+- **L70. O clipe e as capturas com o número novo da barra.** Desde o L46 de `docs/LEVE.md`, a barra do app mostra a versão do Melodraft ("MLD 4.8.0", de `landing/src/version.ts`), e a landing já mostra a mesma nos textos. O clipe nos dois cortes, o pôster, `app-score.png`, as `guide-*.png` e as `og` ainda têm "MLD 4.7.6" na barra: regravar como na L60, depois que a 4.8.0 estiver no ar. Como o número muda a cada publicação com novidade, decidir antes se as gravações escondem o número.
 
 ## Relatório do agente
 

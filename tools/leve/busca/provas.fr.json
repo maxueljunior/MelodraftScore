@@ -480,5 +480,9 @@
 ["il me faut deux syllabes ensemble sous une note", "t-espaco", "L58"],
 ["quand je tape espace ça part à la note d'après", "t-espaco", "L58"],
 ["espace dans le texte chanté sans avancer", "t-espaco", "L58"],
-["deux mots chantés sur un seul son", "t-espaco", "L58"]
+["deux mots chantés sur un seul son", "t-espaco", "L58"],
+["nouveautés de l’application", "a-novidades", "L46"],
+["qu’est-ce qui a changé dans melodraft", "a-novidades", "L46"],
+["quoi de neuf dans melodraft", "a-novidades", "L46"],
+["qu’apporte cette nouvelle version", "a-novidades", "L46"]
 ]

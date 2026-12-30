@@ -1,0 +1,314 @@
+/* Item L46: the popup of a new version and the page Help > What's new (newsView.ts), downloaded with them. The popup is a
+   record taken out of its jacket: the cobalt jacket with the disc, whose label has the version, and the sheet with what is
+   new. The disc comes out once and stops. The tokens are style.css's. */
+.news {
+  width: min(780px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(620px, calc(100dvh - 32px));
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 24px 48px rgb(13 17 32 / 34%), 0 2px 6px rgb(13 17 32 / 14%);
+  overflow: hidden;
+}
+.news[open] {
+  display: grid;
+  grid-template: minmax(0, 1fr) / 250px minmax(0, 1fr);
+}
+.news::backdrop {
+  background: rgb(13 17 32 / 52%);
+}
+.news-jacket {
+  position: relative;
+  min-height: 420px;
+  padding: 26px 22px;
+  overflow: hidden;
+  background: var(--jacket);
+  color: var(--on-jacket);
+}
+.news-jacket h2 {
+  position: relative;
+  z-index: 1;
+  font-size: calc(46px * var(--ui-scale, 1));
+  font-weight: 900;
+  font-variation-settings: 'wdth' 62;
+  line-height: 0.92;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+/* (one long word, in German, French and Japanese, keeps to its line) */
+.news-jacket h2:is(:lang(de), :lang(fr), :lang(ja)) {
+  font-size: calc(39px * var(--ui-scale, 1));
+}
+.news-jacket p {
+  position: relative;
+  z-index: 1;
+  margin-top: 8px;
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-jacket-soft);
+}
+/* The disc: its grooves, and the light that stays where it is while the label turns */
+.news-disc {
+  position: absolute;
+  bottom: -62px;
+  left: -46px;
+  width: 318px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    conic-gradient(from 20deg, transparent 0 8%, rgb(255 255 255 / 15%) 13%, transparent 19% 58%, rgb(255 255 255 / 10%) 63%, transparent 69%),
+    repeating-radial-gradient(circle, #0b0d14 0 2px, #1d2130 2px 3px);
+  box-shadow: 0 18px 40px rgb(13 17 32 / 45%);
+  animation: news-out 1.5s var(--ease) both;
+}
+.news-label {
+  position: absolute;
+  inset: 30%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 24px;
+  border-radius: 50%;
+  background: #f7f5ee;
+  color: #0d1120;
+  font-weight: 900;
+  font-variation-settings: 'wdth' 70;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: news-turn 1.9s var(--ease) both;
+}
+.news-label::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 6px);
+  border-radius: 50%;
+  background: var(--jacket);
+}
+.news-label span:first-child {
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+.news-label span:last-child {
+  font-size: 26px;
+}
+@keyframes news-out {
+  from {
+    transform: translateX(-88%);
+  }
+}
+@keyframes news-turn {
+  from {
+    transform: rotate(-620deg);
+  }
+  to {
+    transform: rotate(-9deg);
+  }
+}
+.news-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.news-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 26px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.news-list:focus-visible {
+  outline-offset: -3px;
+}
+.news-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 0 14px;
+  padding: 14px 0;
+}
+.news-item + .news-item {
+  border-top: 1px solid var(--rule);
+}
+.news-item .i {
+  width: 24px;
+  height: 24px;
+  color: var(--accent-ink);
+}
+.news-item :is(h3, h4) {
+  margin: 0 0 3px;
+  font-size: calc(17px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.news-item p {
+  max-width: 62ch;
+  font-size: calc(14px * var(--ui-scale, 1));
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+:is(.news, .rel):lang(ja) {
+  word-break: auto-phrase;
+}
+.news-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 26px;
+  border-top: 1px solid var(--ink);
+}
+
+/* The page */
+[data-home='news'] .hd {
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--ink);
+}
+[data-home='news'] .disp:focus {
+  outline: none;
+}
+.rel {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 0 40px;
+  padding-bottom: 28px;
+}
+.rel + .rel {
+  padding-top: 28px;
+  border-top: 2px solid var(--ink);
+}
+.rel h2 {
+  font-size: calc(44px * var(--ui-scale, 1));
+  font-weight: 900;
+  font-variation-settings: 'wdth' 62;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
+}
+.rel-when {
+  margin-top: 6px;
+  font-size: calc(14px * var(--ui-scale, 1));
+  color: var(--ink-soft);
+}
+.rel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rel .news-item:first-child {
+  padding-top: 0;
+}
+.rel-also {
+  margin: 22px 0 6px;
+  font-size: calc(16px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+}
+.rel .rel-more {
+  border-top: 2px solid var(--ink);
+}
+.rel-more li {
+  padding: 9px 0;
+  font-size: calc(14px * var(--ui-scale, 1));
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.rel-more li + li {
+  border-top: 1px solid var(--rule);
+}
+
+@media (max-width: 720px) {
+  .rel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+/* A phone: the jacket on top, the disc at its right */
+@media (max-width: 600px) and (min-height: 501px) {
+  .news[open] {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .news {
+    max-height: calc(100dvh - 32px);
+  }
+  .news-jacket {
+    min-height: 0;
+    padding: 22px 150px 22px 18px;
+  }
+  .news-jacket h2,
+  .news-jacket h2:is(:lang(de), :lang(fr), :lang(ja)) {
+    font-size: calc(34px * var(--ui-scale, 1));
+    overflow-wrap: normal;
+  }
+  .news-disc {
+    top: -30px;
+    right: -52px;
+    bottom: auto;
+    left: auto;
+    width: 196px;
+  }
+  .news-label {
+    gap: 14px;
+  }
+  .news-label span:first-child {
+    font-size: 11px;
+  }
+  .news-label span:last-child {
+    font-size: 16px;
+  }
+  .news-list {
+    padding: 4px 18px;
+  }
+  .news-foot {
+    padding: 12px 18px;
+  }
+  .news-foot .btn {
+    flex: 1 1 0;
+  }
+  @keyframes news-out {
+    from {
+      transform: translateX(88%);
+    }
+  }
+}
+/* A phone on its side */
+@media (max-height: 500px) {
+  .news[open] {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .news-jacket {
+    min-height: 0;
+    padding: 18px;
+  }
+  .news-jacket h2,
+  .news-jacket h2:is(:lang(de), :lang(fr), :lang(ja)) {
+    font-size: calc(32px * var(--ui-scale, 1));
+  }
+  .news-disc {
+    bottom: -70px;
+    width: 250px;
+  }
+  .news-label span:last-child {
+    font-size: 20px;
+  }
+  .news-label {
+    gap: 16px;
+  }
+  .news-foot {
+    padding-block: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .news-disc {
+    animation: none;
+  }
+  .news-label {
+    animation: none;
+    transform: rotate(-9deg);
+  }
+}

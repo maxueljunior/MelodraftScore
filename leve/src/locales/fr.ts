@@ -83,6 +83,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: 'Installé : %1.',
   scAction: 'Action :',
   guideMenu: 'Guide : votre première partition',
+  newsMenu: 'Nouveautés',
   guideTitle: 'Votre première partition',
   guideStrip: 'Un guide d’environ cinq minutes : créer, écrire des notes, écouter, enregistrer et exporter, sur le vrai écran.',
   guideOpen: 'Ouvrir le guide',

@@ -3,6 +3,7 @@
 // docs/LEVE.md and the app itself, in L42). The open-source page and the footer are final from task L6 (the required text of "Regras
 // fixas" in docs/LANDING.md). The privacy page and the cookie banner are final from task L7, and translated with
 // it, since consent has to be asked in the visitor's language. Everything else translated in L8.
+import { CATALOG_NUMBER } from '../version.ts';
 import type { Guides } from './guides';
 
 const en = {
@@ -224,7 +225,7 @@ const en = {
     },
     // The paper band across the page between the front and the back (an obi, as on a Japanese pressing). Facts only,
     // each one already said elsewhere on the page.
-    obi: ['MLD 4.7.6', 'Free', 'No sign-up', 'Nothing to install', 'Desktop, tablet and phone', 'GPL-3.0'],
+    obi: [CATALOG_NUMBER, 'Free', 'No sign-up', 'Nothing to install', 'Desktop, tablet and phone', 'GPL-3.0'],
     // Side C: the questions people search for, each answer complete in its first sentence. Every fact is one the page
     // already states (checked against the light version in L42). The same text feeds the
     // FAQPage structured data and llms.txt.

@@ -8,6 +8,7 @@
 import { localePath, t, type Locale } from '../i18n';
 import pianoScore from '../assets/proof/convert-band.webp';
 import melodyScore from '../assets/proof/convert-melody.webp';
+import { CATALOG_NUMBER } from '../version';
 
 interface Props {
   locale: Locale;
@@ -60,7 +61,7 @@ const sp = locale === 'ja' || locale === 'zh-cn' ? '' : ' ';
 
 <section class="convert" id="convert" aria-labelledby="convert-heading" data-convert data-value={text.value}>
   <div class="convert__card">
-    <p class="convert__spine" aria-hidden="true"><span>{text.spine}</span><span>MLD 4.7.6 · {text.formats}</span></p>
+    <p class="convert__spine" aria-hidden="true"><span>{text.spine}</span><span>{CATALOG_NUMBER} · {text.formats}</span></p>
 
     <div class="convert__inner">
       <div class="convert__left">

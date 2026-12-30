@@ -16,6 +16,8 @@ import { appEvent, formatOf, pluginName } from './appEvents';
 import { startSupport, stripClosed, type SupportFrom } from './support';
 import { PLUGINS } from './pluginCatalog';
 import { startConsent } from './consent';
+import { CATALOG_NUMBER, MELODRAFT_VERSION } from '../../landing/src/version';
+import { busySince, newsDue, watchHands } from './news/newsDue';
 import { altShortcut, APPLE_KEYBOARD, BROWSER_KEYS, browserKeeps, shownShortcut, viaAlt } from './browserKeys';
 import { loadBar, saveBar, shownButtons, type BarItem } from './toolbarConfig';
 import { BARS, Workspaces, type Layout } from './workspaces';
@@ -103,6 +105,7 @@ import { askShort, askTitle, HINTS } from './ask/askOpen';
 // Item L29: from here on something can be open, and the page's guard (guard.ts) no longer loads the page again: a piece that
 // does not come is asked for again here, and said (pieces.ts, notice.ts)
 window.leveGuard?.started();
+watchHands();
 piecesTold((news) => void pieceNews(news));
 
 /** MuseScore's zoom steps (NotationConfiguration::possibleZoomPercentageList), the first and last its limits
@@ -7567,6 +7570,8 @@ function topItems(index: number): MenuNode[] {
   // Item L11: Help > "Guide: your first score", the Melodraft's own item (MuseScore has none), after "Ask for help"
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
+    // (item L46, after the guide)
+    nodes.splice(at + 1, 0, { label: t('newsMenu'), run: () => void openNews() });
     nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
     // Item L48: and "What do you want to do?"
     nodes.splice(at + 1, 0, { label: askTitle(lang), run: () => void openAsk() });
@@ -7647,6 +7652,7 @@ async function openAsk(): Promise<void> {
       open: (place, palette) => {
         if ('guide' in place) void openGuide();
         else if ('support' in place) openSupport('barra');
+        else if ('news' in place) void openNews();
         else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
         else {
           setArea('score');
@@ -8193,8 +8199,8 @@ narrow.addEventListener('change', () => {
 const GUIDE_STORE = 'leve.guide';
 /** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own; item L48:
  *  `askHint`, how many times the search's button said what it is for) so what the app keeps in the browser stays as the
- *  cookie policy lists it */
-type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1; askHint?: number };
+ *  cookie policy lists it; item L46: `news`, the last version whose news was seen) */
+type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1; askHint?: number; news?: string };
 function guideStore(): GuideStore {
   try {
     return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;
@@ -8291,6 +8297,39 @@ $('#cvb-hide').addEventListener('click', () => {
 });
 convertBandShow = startConvertBand(convertBand, { photo: t('cvbPhoto'), pdf: t('cvbPdf'), audio: t('cvbAudio'), score: t('cvbScore') }, () => openConvert());
 
+// --- Item L46: what is new in each version (news/): the bar's number and Help > What's new open the page, and the popup comes
+// by itself once for each version, over a Home where nothing was done yet; otherwise it waits for the next visit.
+
+async function openNews(): Promise<void> {
+  const { makeNewsPage } = await first('news', () => import('./news/newsView'));
+  makeNewsPage($('#home'));
+  keepGuideStore({ news: MELODRAFT_VERSION });
+  if (app.dataset.area !== 'home') setArea('home');
+  showHomePage('news');
+  $('[data-home="news"] h1').focus();
+}
+const catalog = $<HTMLButtonElement>('#catalog');
+catalog.textContent = CATALOG_NUMBER;
+catalog.title = t('newsMenu');
+catalog.setAttribute('aria-label', `${CATALOG_NUMBER}: ${t('newsMenu')}`);
+catalog.addEventListener('click', () => void openNews());
+
+/** (as the guide, not by itself in a browser driven by a test that does not ask for it) */
+const newsByItself = !navigator.webdriver || !!localStorage.getItem('leve.newsTest');
+/** Nothing else on the screen, nor on its way: another notice or window, the question about Google Analytics, a score */
+const newsMayOpen = (): boolean =>
+  !busySince() && app.dataset.area === 'home' && !current && !creating && location.origin !== OLD_ADDRESS && $('#notice').hidden && !document.querySelector('dialog[open], .guide, #consent:not([hidden])');
+async function offerNews(): Promise<void> {
+  const before = guideStore().news;
+  if (!newsDue(before) || !newsMayOpen()) return;
+  const { showNews } = await ahead(() => import('./news/newsView'));
+  if (!newsMayOpen()) return;
+  keepGuideStore({ news: MELODRAFT_VERSION });
+  // (a browser that keeps nothing would show it at every visit)
+  if (guideStore().news !== MELODRAFT_VERSION) return;
+  showNews({ all: () => void openNews(), interrupted: () => keepGuideStore({ news: before }) });
+}
+
 // --- Start
 
 void ahead(loadMenus).catch(() => {});
@@ -8301,14 +8340,22 @@ showOrientation();
 setAreaButtons();
 // (item L10s: the workspace the last visit left in, with its layout)
 workspaces.start();
-void renderRecent().then(() => {
+/** Whether somebody has worked here before this visit */
+const returning = renderRecent().then(() => {
+  const been = !!guideStore().seen || recents.length > 0;
+  // (item L46: to who comes for the first time nothing is new)
+  if (!been && newsByItself) keepGuideStore({ news: MELODRAFT_VERSION });
+  startGuide();
+  return been;
+});
+function startGuide(): void {
   // The first visit: nobody has opened a score here, nor seen the guide. (A browser driven by a test or a tool is not
   // a person's first visit: it opens only when the page asks for it, `leve.guideTest`.)
   const automated = navigator.webdriver && !localStorage.getItem('leve.guideTest');
   if (guideStore().seen || automated) return;
   if (recents.length || app.dataset.area !== 'home') keepGuideStore({ seen: 1 });
   else void openGuide();
-});
+}
 // Item L17 of docs/LEVE.md: the question about Google Analytics, at app.melodraft.com alone
 startConsent({ heading: $('#home [data-home="scores"] .hd'), links: $('#home [data-home="scores"] .fine-links'), next: $('#new-score') });
 // Item L16 of docs/LEVE.md: at the old address, the notice that the app moved, with what this browser keeps to take along
@@ -8422,4 +8469,11 @@ Object.assign(window, {
 
 // Item L10r3: auto save runs from the start, and the copies the last visit left are offered once the engine is up
 scheduleAutosave();
-void ready.then(() => offerRestore(), () => {});
+void ready.then(
+  async () => {
+    await offerRestore();
+    // (item L46: after the first screen, and only when nothing was left to offer or do)
+    if (newsByItself && (await returning)) await offerNews().catch(() => {});
+  },
+  () => {},
+);

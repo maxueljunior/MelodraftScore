@@ -201,6 +201,7 @@ f-atalhos@Zeigt und ändert die Tasten jeder Funktion.@Tastenkürzel;Tastaturkü
 f-aparencia@Ändert helles oder dunkles Design, Farben und Schriftgröße der App.@Design;dunkles Design;Dunkelmodus;Nachtmodus;Dark Mode;hoher Kontrast;Aussehen der App
 f-autosave@Speichert die Partitur alle paar Minuten von selbst.@automatisch speichern;automatisches Speichern;Autosave;von selbst speichern;Zwischenspeichern
 a-guia@Zeigt in etwa fünf Minuten, wie man erstellt, schreibt, abspielt und speichert.@Anleitung;Tutorial;Einführung;wie fange ich an;Ihre erste Partitur;Bedienung lernen;Kurs
+a-novidades@Sagt, was sich in Melodraft mit jeder Version geändert hat.@Neuigkeiten;was hat sich geändert;was ist neu;neue Version;Version der App;Versionsverlauf;Updates
 a-apoiar@Hilft, Melodraft online zu halten, mit einem Betrag Ihrer Wahl.@unterstützen;spenden;Spende;beitragen
 a-original@Zeigt das umgewandelte Foto oder PDF neben der Partitur.@Original;Originalfoto ansehen;mit dem pdf vergleichen;Foto daneben
 a-conferir@Listet die Takte auf, die beim Umwandeln vielleicht falsch gelesen wurden.@prüfen;Fehler der Umwandlung;zweifelhafte Takte;unsichere Noten
@@ -488,6 +489,7 @@ Auto save=Automatisches Speichern
 Help=Hilfe
 Guide: your first score=Leitfaden: Ihre erste Partitur
 Home=Startseite
+What’s new=Neuigkeiten
 Support us=Unterstützen
 Support Melodraft=Melodraft unterstützen
 Side bar (at the bottom on a phone)=Seitenleiste (unten, auf dem Handy)

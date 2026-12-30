@@ -480,5 +480,9 @@
 ["我要两个字放在一个音符下面", "t-espaco", "L58"],
 ["一打空格就到别的音符去了", "t-espaco", "L58"],
 ["歌词空格不前进", "t-espaco", "L58"],
-["两个词唱在同一个音上", "t-espaco", "L58"]
+["两个词唱在同一个音上", "t-espaco", "L58"],
+["应用的更新内容", "a-novidades", "L46"],
+["Melodraft 有什么变化", "a-novidades", "L46"],
+["Melodraft 有什么新功能", "a-novidades", "L46"],
+["这个新版本带来了什么", "a-novidades", "L46"]
 ]

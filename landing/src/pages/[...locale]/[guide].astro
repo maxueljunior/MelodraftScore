@@ -21,6 +21,7 @@ import musicxmlPicture from '../../assets/proof/guide-musicxml.png';
 import scanPicture from '../../assets/proof/guide-scan.png';
 import audioPicture from '../../assets/proof/guide-audio.png';
 import onlinePicture from '../../assets/proof/guide-online.png';
+import { CATALOG_NUMBER } from '../../version';
 
 export function getStaticPaths() {
   return GUIDE_KEYS.flatMap((guide) =>
@@ -69,7 +70,7 @@ const sizes = '(max-width: 560px) 140vw, (max-width: 1180px) 84vw, 974px';
   <div class="sheet">
     <article class="insert" aria-labelledby="guide-heading">
       <p class="insert__spine" aria-hidden="true">
-        <span>Melodraft</span><span>{page.link}</span><span>MLD 4.7.6</span>
+        <span>Melodraft</span><span>{page.link}</span><span>{CATALOG_NUMBER}</span>
       </p>
 
       <div class:list={['insert__card', { 'insert__card--live': live }]}>

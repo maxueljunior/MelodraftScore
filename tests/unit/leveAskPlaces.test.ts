@@ -126,8 +126,8 @@ describe("the search's places", () => {
         if (!Array.isArray(level) || !level.length) break;
         const here: (MenuEntry | 0)[] = level;
         const found = names(step, path.en[i]).map(([pt, en]) => here.find((e): e is MenuEntry => !!e && clean(e.pt) === clean(pt) && clean(e.en) === clean(en)));
-        // (Help > Guide is put there by the page)
-        if (id !== 'a-guia') expect(found.every(Boolean), `${id}: ${step}`).toBe(true);
+        // (Help > Guide and What's new are put there by the page)
+        if (!['a-guia', 'a-novidades'].includes(id)) expect(found.every(Boolean), `${id}: ${step}`).toBe(true);
         level = found[0]?.sub;
       }
     }

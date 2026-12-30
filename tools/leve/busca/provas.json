@@ -800,5 +800,14 @@
 ["how do i add a space without going to the next note", "t-espaco", "L58", "en"],
 ["two syllables sung on the same note", "t-espaco", "L58", "en"],
 ["pressing space skips to the next note, i just want a space", "t-espaco", "L58", "en"],
-["a blank between two words of the same syllable", "t-espaco", "L58", "en"]
+["a blank between two words of the same syllable", "t-espaco", "L58", "en"],
+["novidades do app", "a-novidades", "L46", "pt"],
+["o que mudou no melodraft", "a-novidades", "L46", "pt"],
+["o que há de novo no melodraft", "a-novidades", "L46", "pt"],
+["o que veio nessa versão nova", "a-novidades", "L46", "pt"],
+["quais foram as últimas atualizações", "a-novidades", "L46", "pt"],
+["what's new in melodraft", "a-novidades", "L46", "en"],
+["what changed in the app", "a-novidades", "L46", "en"],
+["what came with this new version", "a-novidades", "L46", "en"],
+["list of recent updates", "a-novidades", "L46", "en"]
 ]

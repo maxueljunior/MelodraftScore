@@ -1,4 +1,5 @@
 import type { Dict } from './en';
+import { CATALOG_NUMBER } from '../version.ts';
 
 // Every key translated (task L8): no fallback to English, so `astro check` fails if one is missing.
 // French puts a no-break space ( ) before : ; ? ! and », and after « (task L36: on every
@@ -217,7 +218,7 @@ export default {
         ],
       },
     },
-    obi: ['MLD 4.7.6', 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur, tablette et téléphone', 'GPL-3.0'],
+    obi: [CATALOG_NUMBER, 'Gratuit', 'Sans inscription', 'Rien à installer', 'Ordinateur, tablette et téléphone', 'GPL-3.0'],
     faq: {
       side: 'Face C',
       title: 'Questions',
