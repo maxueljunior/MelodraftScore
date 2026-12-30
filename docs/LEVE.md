@@ -72,7 +72,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
-- [ ] **L64. Gravar o teclado MIDI tocando [Opus]**: apertar Gravar, tocar, parar, e sai a partitura; com metrônomo ou livre (registro, "Pedido de 2026-12-30").
+- [ ] **L71. Gravar o teclado MIDI tocando [Opus]**: apertar Gravar, tocar, parar, e sai a partitura; com metrônomo ou livre (registro, "Pedido de 2026-12-30").
 - [ ] **L56b. O que o Desenhar não lê vira nota [Opus]**: um “p” e uma clave de sol desenhados viram nota, sem pergunta. Perguntar, sem perder os acertos (`docs/CANETA.md`; registro, L56).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, high]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).

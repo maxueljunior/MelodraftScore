@@ -10837,7 +10837,7 @@ O `publish.yml` para no primeiro job, em segundos, se o app mudou e `MELODRAFT_V
 
 Na publicação: imagem nova do serviço e o app (com o `homr.zip`); e as páginas do site que dizem que a letra ainda não é lida (`landing/src/i18n/`) têm de mudar.
 
-## Pedido de 2026-12-30: gravar o teclado MIDI em tempo real (L64)
+## Pedido de 2026-12-30: gravar o teclado MIDI em tempo real (L71)
 
 Um usuário quer que, ao tocar o teclado MIDI dele, o app grave aquilo em tempo real.
 
