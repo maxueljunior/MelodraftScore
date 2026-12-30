@@ -184,6 +184,22 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     expect(pagesIn(partsOf(joined)[0].measures)).toBe('1:0 2:3');
   });
 
+  it('keeps the words that are sung, each verse at its note, also where a second stave comes in (L23y)', () => {
+    const word = (verse: number, syllabic: string, text: string, more = '') => `<lyric number="${verse}" placement="below"><syllabic>${syllabic}</syllabic><text>${text}</text>${more}</lyric>`;
+    const sung = (...words: string[]) => note(16).replace('</note>', `<notations><fermata /></notations>${words.join('')}</note>`);
+    const attributes = key(0) + time('4/4') + G;
+    const first = [sung(word(1, 'begin', 'Can'), word(2, 'single', 'mar')), sung(word(1, 'end', 'ção', '<extend type="start" />'))];
+    const second = [sung('<lyric number="1"><extend type="stop" /></lyric>'), sung(word(1, 'single', 'que</text><elision>‿</elision><text>é'))];
+    const all = joinPieces([piece(homr([{ pages: [first], attributes }])), piece(homr([{ pages: [second], attributes }]))])!;
+    const lyrics = (text: string) => text.match(/<lyric[\s\S]*?<\/lyric>/g) ?? [];
+    expect(partsOf(all)[0].measures.map(lyrics)).toEqual([...first, ...second].map(lyrics));
+    // (a part of one stave which has two in the next piece: the stave is said before the words, as MusicXML orders them)
+    const two = homr([{ pages: [second.map((one) => one.replace('<notations>', '<staff>1</staff><notations>'))], attributes: key(0) + time('4/4') + G + F2, staves: 2 }]).replace('</score-part>', '<!-- divided --></score-part>');
+    const divided = joinPieces([piece(homr([{ pages: [first], attributes }]).replace('</score-part>', '<!-- divided --></score-part>')), piece(two)])!;
+    expect(lyrics(divided)).toEqual([...first, ...second].flatMap(lyrics));
+    expect(divided).not.toMatch(/<lyric(?:(?!<\/note>)[\s\S])*<staff>/);
+  });
+
   it('counts the pages of a piece without music', () => {
     const xml = homr([{ pages: [[full]], attributes: key(0) + time('4/4') + G }]);
     expect(pagesIn(partsOf(joinPieces([piece(null, 2), piece(xml), piece(null, 3), piece(xml)])!)[0].measures)).toBe('1:2 2:6');

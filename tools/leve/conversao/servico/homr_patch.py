@@ -7,7 +7,8 @@
 # measures left blank in one staff, and the two hands of a piano whose brace can't be seen; L44b's, the rests of many
 # measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
 # L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
-# L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page):
+# L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; and L23y's,
+# the words that are sung):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -8522,6 +8523,746 @@ MAIN_L59 = [
 """),
 ]
 
+MARK_L23Y = '# Melodraft L23y'
+
+# Item L23y (docs/LEVE-REGISTRO.md, L23y): homr reads the notes and not the words under them. The lines of text of the page
+# were read already (L35b), the words that are sung too, and thrown away. (1) lyrics.py: the lines which go along a staff
+# are read once more, whole, with where each letter is; the ink says where each syllable begins and ends; and a line is of
+# words that are sung only if its syllables are where the notes are. (2) Each goes to its note, or nowhere.
+LYRICS = r'''# Melodraft L23y: the words that are sung (docs/LEVE-REGISTRO.md, L23y)
+"""
+The lines of words under a staff, each syllable with the note it is sung on. The lines are found among all the texts of the
+page (printed_texts.py), read again as one strip each, along the staff, so that the short syllables are read too; where each
+letter is comes from the reader, and where a syllable begins and ends, from the ink. When the notes are known, a line is of
+the words that are sung only if its syllables are where the notes are, and a syllable which is at no note is left out.
+"""
+
+import re
+import unicodedata
+
+import cv2
+import numpy as np
+from rapidocr import RapidOCR
+
+from homr.long_rests import _dark
+from homr.model import Staff
+from homr.simple_logging import eprint
+from homr.staffs_together import _Row
+from homr.type_definitions import NDArray
+
+SURE = 0.55  # how sure the reader has to be of the letters of a syllable, one by one
+FAR = 15.0  # staff spaces a line may be under its staff
+HYPHENS = "-\u2010\u2011\u2012\u2013\u2014\u2212\u4e00\uff0d"
+AT, NEAR = 1.3, 2.4  # staff spaces from a note: a syllable of it; one which can be of it, if no other note is as near
+SAME, SMALL = set("cosvwxz"), set("acemnorsuvwxz")  # the letters drawn the same large and small; those with nothing over nor under
+CHORD = re.compile(r"(\(?[A-H][#b\u266f\u266d]?(m|maj|min|dim|aug|sus|add|M|\u00b0|\u00f8|\+|\d|\(|\)|[#b\u266f\u266d]|/[A-G][#b\u266f\u266d]?|-)*\)?)+")
+LOUD = {"p", "pp", "ppp", "f", "ff", "fff", "mf", "mp", "sf", "sfz", "fp", "fz", "rfz"}
+
+
+class Syllable:
+    """What is written between two gaps of a line, on the page."""
+
+    def __init__(self, text: str, left: float, right: float, y: float, sure: float):
+        self.text, self.left, self.right, self.y, self.sure = text, left, right, y, sure
+        self.joined = False  # a hyphen comes after it
+        self.line = 0.0  # how far the line after it goes, that says it is held
+        self.start = left  # where its own letters begin (after "1.")
+        self.tied = False  # it shares its note with the next one
+        self.parts: list[Syllable] = []  # it may be these, printed close together
+        self.gap = 0.0  # how wide the gap before it is, of those between two letters
+
+    @property
+    def center(self) -> float:
+        return (self.start + self.right) / 2
+
+
+class Row:
+    """A line of words along a staff."""
+
+    def __init__(self, y: float, tall: float, syllables: list[Syllable]):
+        self.y, self.tall, self.syllables = y, tall, syllables
+        self.goes_on = False  # a hyphen is before its first syllable
+
+
+class Page(list):
+    """The lines of text of the page, and the rows of the words that may be sung."""
+
+    sung: list[Row] = []
+
+
+def _five_lines(staffs: list[Staff]) -> list[tuple[NDArray, NDArray, NDArray, float]]:
+    """Each staff of five lines (two of a piano): where its points are, its top, its bottom and its unit."""
+    result = []
+    for staff in staffs:
+        x = np.array([p.x for p in staff.grid], float)
+        y = np.array([p.y for p in staff.grid], float)
+        for first in range(0, y.shape[1] - 4, 5):
+            top, bottom = y[:, first], y[:, first + 4]
+            result.append((x, top, bottom, float(np.median(bottom - top)) / 4))
+    return result
+
+
+def _letters(text: str) -> str:
+    return "".join(c for c in text if c.isalpha())
+
+
+def _recognize(reader: RapidOCR, strips: list[NDArray]) -> list[list[tuple[str, float, float, bool]]]:
+    """The letters of each strip: (letter, where from 0 to 1, how sure, whether a space is before it)."""
+    was, reader.return_word_box = reader.return_word_box, True
+    try:
+        read = reader.recognize_txt(strips)
+    finally:
+        reader.return_word_box = was
+    result = []
+    for text, words in zip(read.txts or (), read.word_results or (), strict=False):
+        letters, space, at = [], True, 0
+        places = [] if words is None else [
+            (c, (col + 0.5) / max(1.0, words.line_txt_len), sure)
+            for word, cols, sures in zip(words.words, words.word_cols, words.char_confs, strict=True)
+            for c, col, sure in zip(word, cols, sures, strict=True)
+        ]
+        for c in text:
+            if c.isspace():
+                space = True
+            elif at < len(places):
+                letters.append((*places[at], space))
+                space, at = False, at + 1
+        result.append(letters)
+    return result
+
+
+def _rows_of(boxes: list, staffs: list[tuple]) -> list[tuple[int, list, float]]:
+    """The lines of text which go along a staff, under it (or over it, where there is none above): (which staff, the boxes, how tall)."""
+    under: dict[int, list] = {}
+    for box in boxes:
+        x, y = float(box.center), float(box.top + box.bottom) / 2
+        best = None
+        for i, (xs, top, bottom, unit) in enumerate(staffs):
+            if not xs[0] - 4 * unit < x < xs[-1] + 4 * unit:
+                continue
+            down, over = y - float(np.interp(x, xs, bottom)), float(np.interp(x, xs, top)) - y
+            if 0 < down < FAR * unit and (best is None or down < best[0]):
+                best = down, i, down
+            elif best is None and 0 < over < 6 * unit:
+                best = 1e6 + over, i, -over
+        if best:
+            under.setdefault(best[1], []).append((best[2], box))
+    result = []
+    for i, those in under.items():
+        rows: list[list] = []
+        unit = staffs[i][3]
+        for down, box in sorted(those, key=lambda one: one[0]):
+            tall = float(getattr(box, "tall", box.height))
+            near = min(rows, key=lambda row: abs(np.median([d for d, _ in row]) - down), default=None)
+            if near is not None and abs(np.median([d for d, _ in near]) - down) < 0.4 * min(tall, 3.5 * unit):
+                near.append((down, box))
+            else:
+                rows.append([(down, box)])
+        result += [(i, row, float(np.median([getattr(b, "tall", b.height) for _, b in row]))) for row in rows]
+    return result
+
+
+def _is_chords(words: list[str]) -> bool:
+    """Whether a line is of chord symbols: "A" and "E" are words as well, and some of a line may have been read as others."""
+    said = [w.strip(".,;:") for w in words]
+    return sum(bool(CHORD.fullmatch(w)) for w in said) > 0.4 * len(said) or sum(bool(re.search(r"[A-G][#b]?(m|maj|sus|dim)?\d", w)) for w in said) >= 2  # noqa: PLR2004
+
+
+def _is_plain(row: list[Syllable], tall: float) -> bool:
+    """Whether a line is a plain one, with its words one space apart, as at the foot of a page: words that are sung are where the notes are."""
+    gaps = [b.left - a.right for a, b in zip(row, row[1:], strict=False)]
+    return len(gaps) > 2 and max(gaps) < 0.75 * tall and not any(one.joined or one.line for one in row)  # noqa: PLR2004
+
+
+def _is_words(boxes: list, is_direction: "callable") -> int:  # type: ignore[valid-type]
+    """How many words of a line may be sung: none in a line of chord symbols, or of what a score says to the players."""
+    count, every = 0, []
+    for box in boxes:
+        if getattr(box, "sure", 1.0) < 0.7 or is_direction(box.text):  # noqa: PLR2004
+            continue
+        words = [w for w in re.split(r"[\s\-]+", box.text) if _letters(w)]
+        count += len(words)
+        every += words
+    return 0 if every and _is_chords(every) else count
+
+
+def read_rows(image: NDArray, reader: RapidOCR, staffs: list[Staff], boxes: list, is_direction: "callable") -> list[Row]:  # type: ignore[valid-type]
+    """The rows of words of the page, read again; none on a page without a line of four words along a staff."""
+    fives = _five_lines(staffs)
+    rows = [(i, row, tall, _is_words([b for _, b in row], is_direction)) for i, row, tall in _rows_of([b for b in boxes if _letters(b.text)], fives)]
+    if not fives or max((words for *_, words in rows), default=0) < 4:  # noqa: PLR2004
+        return []
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    dark = _dark(gray, float(np.median([unit for *_, unit in fives])))
+    usual = float(np.median([tall for _, _, tall, words in rows if words >= 4]))  # noqa: PLR2004
+    strips, places = [], []
+    for i, row, tall, words in rows:
+        if not words or not 0.6 * usual < tall < 1.5 * usual:
+            continue
+        found = _strip(fives[i], row, usual)
+        maps = [m.astype(np.float32) for m in found]
+        strip, ink = cv2.remap(image, *maps, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE), cv2.remap(dark.astype(np.uint8) * 255, *maps, cv2.INTER_LINEAR) > 127  # noqa: PLR2004
+        marks = _Marks(ink, usual)
+        # (only the letters are read)
+        strip[cv2.dilate(marks.other.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~cv2.dilate(marks.ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)] = np.median(strip.reshape(-1, strip.shape[2]), axis=0)
+        for left, right in _pieces(marks.ink, usual):
+            strips.append(strip[:, left:right])
+            places.append((row, left, right, marks, maps))
+    if not strips:
+        return []
+    result: dict[int, Row] = {}
+    strips_of: dict[int, tuple] = {}
+    for (row, left, right, marks, maps), letters in zip(places, _recognize(reader, strips), strict=True):
+        mine = _syllables(letters, marks, left, right, usual)
+        result.setdefault(id(row), Row(0.0, usual, [])).syllables += mine
+        strips_of[id(row)] = marks, maps
+    for which, one_row in result.items():
+        marks, maps = strips_of[which]
+        one_row.syllables.sort(key=lambda one: one.left)
+        _put_signs(one_row.syllables, marks, usual)
+        first = one_row.syllables[0].left if one_row.syllables else 0
+        one_row.goes_on = any((a + b) / 2 < first for a, b in (*marks.dashes, *marks.read_dashes))
+        for one in one_row.syllables:
+            middle = int(min(maps[1].shape[1] - 1, max(0, one.center)))
+            one.y = float(maps[1][maps[1].shape[0] // 2, middle])
+            for every in (one, *one.parts):
+                every.left, every.right, every.start, every.line = (float(maps[0][0, 0]) + v if v else 0.0 for v in (every.left, every.right, every.start, every.line))
+    rows_read = [row for row in result.values() if row.syllables and not _is_chords([one.text for one in row.syllables]) and not _is_plain(row.syllables, row.tall)]
+    _tell_sizes(rows_read)
+    for row in rows_read:
+        row.y = float(np.median([one.y for one in row.syllables]))
+    return rows_read
+
+
+def _strip(five: tuple, row: list, tall: float) -> tuple[NDArray, NDArray]:
+    """Where each point of the strip along a line of text is on the page."""
+    xs, _, bottom, unit = five
+    at, off = np.array([float(b.center) for _, b in row]), np.array([(float(b.top) + float(b.bottom)) / 2 - float(np.interp(b.center, xs, bottom)) for _, b in row])
+    wide = np.array([max(1.0, float(b.width)) for _, b in row])
+    x = np.arange(int(xs[0] - 2 * unit), int(xs[-1] + 2 * unit), dtype=float)
+    if len(at) > 2 and at.max() - at.min() > 20 * unit:  # noqa: PLR2004  (the line may not go quite as the staff does)
+        slope, level = np.polyfit(at, off, 1, w=np.sqrt(wide))
+        more = level + slope * x
+        more = np.clip(more, off.min(), off.max())
+    else:
+        more = np.full(len(x), float(np.average(off, weights=wide)))
+    high = int(round(1.24 * tall))
+    y = np.interp(x, xs, bottom) + more
+    return np.repeat(x[None, :], high, 0), y[None, :] + (np.arange(high)[:, None] - (high - 1) / 2)
+
+
+class _Marks:
+    """What is on a strip: the ink of the letters, the hyphens, the lines after a held syllable, and the ties of two words on one note."""
+
+    def __init__(self, ink: NDArray, tall: float):
+        high = len(ink)
+        count, labels, stats, middles = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+        self.ink, self.other = np.zeros_like(ink), np.zeros_like(ink)
+        self.dashes: list[tuple[int, int]] = []
+        self.lines: list[tuple[int, int]] = []
+        self.ties: list[tuple[int, int]] = []
+        for i in range(1, count):
+            x, y, w, h, area = (int(v) for v in stats[i])
+            level = middles[i][1] / high
+            part = labels[y : y + h, x : x + w] == i
+            letters = False
+            if h <= max(2, 0.17 * tall) and w > 0.9 * tall and 0.36 < level < 0.95:  # noqa: PLR2004
+                self.lines.append((x, x + w))
+            elif h <= max(2, 0.24 * tall) and w >= 1.25 * h and 0.14 * tall < w < 0.8 * tall and 0.36 < level < 0.68 and area > 0.6 * w * h:  # noqa: PLR2004
+                self.dashes.append((x, x + w))
+            elif h <= 0.3 * tall and w >= 1.8 * h and w > 0.25 * tall and level >= 0.68:  # noqa: PLR2004
+                if y + h < high - 1 or area < 0.6 * w * h:  # noqa: PLR2004
+                    self.ties.append((x, x + w))
+            else:
+                # (not a bar line which goes through, nor what comes in from the lines above and below)
+                letters = not (h >= high - 1 and w < 0.4 * tall) and not (y == 0 and y + h < 0.3 * high) and not (y + h >= high and y > 0.72 * high)  # noqa: PLR2004
+            (self.ink if letters else self.other)[y : y + h, x : x + w] |= part
+        self.lines = _joined(self.lines, 0.6 * tall)
+        self.read_dashes: list[tuple[int, int]] = []  # the hyphens which the reader saw
+
+
+def _joined(lines: list[tuple[int, int]], gap: float) -> list[tuple[int, int]]:
+    result: list[tuple[int, int]] = []
+    for a, b in sorted(lines):
+        if result and a - result[-1][1] < gap:
+            result[-1] = result[-1][0], max(b, result[-1][1])
+        else:
+            result.append((a, b))
+    return result
+
+
+def _runs(on: NDArray) -> list[tuple[int, int]]:
+    edges = np.flatnonzero(np.diff(np.concatenate([[False], on, [False]]).astype(np.int8)))
+    return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2], strict=True)]
+
+
+def _pieces(ink: NDArray, tall: float) -> list[tuple[int, int]]:
+    """The strip in pieces of a few words each, cut at its wide gaps."""
+    runs = _runs(ink.any(0))
+    if not runs:
+        return []
+    pieces, start, end = [], runs[0][0], runs[0][1]
+    for a, b in runs[1:]:
+        if a - end > 3 * tall or (a - end > 0.45 * tall and b - start > 14 * tall):
+            pieces.append((start, end))
+            start = a
+        end = b
+    pieces.append((start, end))
+    room = int(0.3 * tall)
+    return [(max(0, a - room), min(ink.shape[1], b + room)) for a, b in pieces]
+
+
+def _syllables(letters: list, marks: _Marks, left: int, right: int, tall: float) -> list[Syllable]:
+    """The letters of a piece put into syllables: parted by a space, a hyphen, a tie or a gap."""
+    on, ink = marks.ink.any(0), marks.ink
+    dashes, read = list(marks.dashes), []
+    for c, at, sure, space in letters:
+        x = left + at * (right - left)
+        if c in HYPHENS:
+            dashes.append((int(x), int(x)))
+        elif c not in "_~=|\u203f":
+            read.append((c, x, sure, space))
+    if not read:
+        return []
+    # what is between a letter and the next: the widest gap, and where it is
+    gaps = [(0, 0)]
+    for (_, a, *_), (_, b, *_) in zip(read, read[1:], strict=False):
+        gaps.append(max(((r - l, int(a) + (l + r) // 2) for l, r in _runs(~on[int(a) : int(b) + 1])), default=(0, 0)))
+    usual = float(np.median([g for (g, _), (*_, space) in zip(gaps[1:], read[1:], strict=True) if not space] or [0]))
+    cuts, soft = [0], []
+    for k in range(1, len(read)):
+        (before, a, *_), (after, b, _, space), (gap, _) = read[k - 1], read[k], gaps[k]
+        between = any(a < (l + r) / 2 < b for l, r in (*dashes, *marks.ties))
+        if between or gap > 0.3 * tall or (space and gap > max(0.08 * tall, 1.3 * usual)) or (before in ",;:!?" and after.isalpha()) or (before.islower() and after.isupper()):
+            cuts.append(k)
+        elif space or gap > max(1, 1.2 * usual):
+            soft.append(k)
+    soft = sorted(sorted(soft, key=lambda k: -gaps[k][0])[:12])
+
+    def part(first: int, end: int) -> Syllable:
+        a, b = read[first][1], read[end - 1][1]
+        low = gaps[first][1] or (int((read[first - 1][1] + a) / 2) if first else int(a - 0.9 * tall))
+        top = (gaps[end][1] or int((b + read[end][1]) / 2)) if end < len(read) else int(b + 0.9 * tall)
+        low, top = max(low, int(a - 0.9 * tall), 0), min(top, int(b + 0.9 * tall), len(on))
+        runs = _runs(on[low:top])
+        # (the ink which goes with these letters: not over a wide gap)
+        while len(runs) > 1 and runs[1][0] - runs[0][1] > 0.4 * tall and low + runs[0][1] < a - 0.25 * tall:
+            runs.pop(0)
+        while len(runs) > 1 and runs[-1][0] - runs[-2][1] > 0.4 * tall and low + runs[-1][0] > b + 0.25 * tall:
+            runs.pop()
+        start, stop = (low + runs[0][0], low + runs[-1][1]) if runs else (int(a), int(b) + 1)
+        highs = []
+        for k in range(first, end):
+            l = max(start, gaps[k][1] if k > first and gaps[k][0] else int(read[k][1] - 0.15 * tall))
+            r = min(stop, gaps[k + 1][1] if k + 1 < end and gaps[k + 1][0] else int(read[k][1] + 0.15 * tall) + 1)
+            rows = np.flatnonzero(ink[:, l:r].any(1)) if r > l else []
+            highs.append((int(rows[-1]) - int(rows[0]) + 1) / tall if len(rows) else 0.0)
+        # (something thin, taller than a point, before the first letter)
+        lead = bool(runs) and len(runs) > 1 and runs[0][1] - runs[0][0] < 0.25 * tall and low + runs[0][1] < a - 0.15 * tall and int(np.ptp(np.flatnonzero(ink[:, low + runs[0][0] : low + runs[0][1]].any(1)))) > 0.4 * tall
+        one = Syllable(_as_written("".join(c for c, *_ in read[first:end]), highs), start, stop, 0.0, float(np.mean([v for *_, v, _ in read[first:end]])))
+        one.highs, one.lead = highs, lead  # type: ignore[attr-defined]
+        one.xs = [x for _, x, *_ in read[first:end]]  # type: ignore[attr-defined]
+        return one
+
+    result: list[Syllable] = []
+    for first, end in zip(cuts, [*cuts[1:], len(read)], strict=True):
+        one = part(first, end)
+        inside = [k for k in soft if first < k < end]
+        if inside:
+            inside = sorted(sorted(inside, key=lambda k: -gaps[k][0])[:6])
+            one.parts = [part(a, b) for a, b in zip([first, *inside], [*inside, end], strict=True)]
+            for k, after in zip(inside, one.parts[1:], strict=True):
+                after.gap = gaps[k][0] / max(1.0, usual)
+        result.append(one)
+    marks.read_dashes += dashes[len(marks.dashes) :]
+    return _with_numbers(result, tall)
+
+
+def _tell_sizes(rows: list[Row]) -> None:
+    """A letter by itself which is drawn the same large and small ("O", "o") is told by how tall the small letters of the page are;
+    and the Spanish mark before an exclamation, which the reader does not know, by the one after it."""
+    ones = [one for row in rows for one in row.syllables]
+    small = [high for one in ones for c, high in zip(one.text, one.highs, strict=False) if len(one.text) == len(one.highs) and c in SMALL and high]  # type: ignore[attr-defined]
+    if not small:
+        return
+    usual, cries = float(np.median(small)), any("!" in one.text for one in ones)
+    for one in ones:
+        if one.text.lower() in SAME and one.highs[0]:  # type: ignore[attr-defined]
+            one.text = one.text.upper() if one.highs[0] > 1.25 * usual else one.text.lower()  # type: ignore[attr-defined]
+        if cries and one.lead and one.text[0].isupper():  # type: ignore[attr-defined]
+            one.text = "\u00a1" + one.text
+        elif cries and re.match(r"[i!][A-Z\u00c0-\u00de][a-z\u00e0-\u00ff]", one.text):
+            one.text = "\u00a1" + one.text[1:]
+
+
+def _put_signs(row: list[Syllable], marks: _Marks, tall: float) -> None:
+    """What comes after each syllable of a whole strip: a hyphen, the line of a held one, or a tie."""
+    for k, one in enumerate(row):
+        after = row[k + 1].left if k + 1 < len(row) else float(marks.ink.shape[1])
+        one.joined = any(one.right - 2 <= (a + b) / 2 <= after + 2 for a, b in (*marks.dashes, *marks.read_dashes))
+        one.line = next((float(b) for a, b in marks.lines if one.right - 2 <= a <= min(after, one.right + 1.5 * tall)), 0.0)
+        one.tied = k + 1 < len(row) and not one.joined and after - one.right < 1.3 * tall and any(one.right - 0.4 * tall <= (a + b) / 2 <= after + 0.4 * tall for a, b in marks.ties)
+        if one.parts:
+            one.parts[-1].joined, one.parts[-1].line, one.parts[-1].tied = one.joined, one.line, one.tied
+
+
+def _as_written(text: str, highs: list[float]) -> str:
+    """The letters which are drawn the same large and small are told by the ones beside them."""
+    text = unicodedata.normalize("NFKC", text)
+    if re.fullmatch(r"I{2,3}\.?", text):
+        return "Il"
+    letters = [c for c in text if c.isalpha()]
+    if len(letters) > 1 and all(c.isupper() for c in letters if c.lower() not in SAME) and any(c.lower() not in SAME for c in letters):
+        return text  # (all in capitals)
+    result = [c.lower() if k and c.isupper() and c.lower() in SAME and text[k - 1].isalpha() else c for k, c in enumerate(text)]
+    if len(letters) > 1 and text[0].isupper() and text[0].lower() in SAME and result[1] in SMALL and highs[1] and highs[0] < 1.2 * highs[1]:
+        result[0] = text[0].lower()
+    return "".join(result)
+
+
+def _with_numbers(syllables: list[Syllable], tall: float) -> list[Syllable]:
+    """The number of a verse goes with the syllable after it ("1. A"); what has no letters is dropped."""
+    result: list[Syllable] = []
+    number = None
+    for one in syllables:
+        one.text = re.sub(r"0(?=\.|$|[^\W\d])", "o", one.text) if one.text[:1] == "0" else one.text
+        own = re.fullmatch(r"([1-9]\d?)[.,)]?", one.text)
+        if own:
+            number = one, own[1]
+            continue
+        glued = re.fullmatch(r"([1-9]\d?)[.,)]?(\D.*)", one.text)
+        if glued and _letters(glued[2]):
+            n = len(one.text) - len(glued[2])
+            one.start = max(one.left, one.xs[n] - 0.3 * tall)  # type: ignore[attr-defined]
+            one.text, number = glued[2], (one, glued[1])
+        if not _letters(one.text) or one.text in LOUD:
+            continue
+        if one.text == "l":
+            one.text = "I"
+        if number:
+            one.text = one.text[0].upper() + one.text[1:]
+        if number and one.left - number[0].right < 1.5 * tall:
+            one.text, one.left = f"{number[1]}. {one.text}", min(one.left, number[0].left)
+            one.parts = []
+        number = None
+        result.append(one)
+    return result
+
+
+class _Note:
+    def __init__(self, x: float, symbols: list):
+        self.x, self.symbols = x, symbols
+
+
+def _notes_of(lane: object) -> list[_Note]:
+    """Where a syllable may be: the notes of the staff which begin together are one, and the rests none."""
+    symbols, where = lane.row.symbols, {i: x for x, i in lane.played}  # type: ignore[attr-defined]
+    groups, together = [], False
+    for i, symbol in enumerate(symbols):
+        if symbol.rhythm == "chord":
+            together = True
+            continue
+        if not (together and groups):
+            groups.append([])
+        groups[-1].append(i)
+        together = False
+    notes = []
+    for group in groups:
+        those = [i for i in group if i in where and symbols[i].rhythm.startswith("note") and "G" not in symbols[i].rhythm.split("_")[-1] and symbols[i].pitch not in "._"]
+        if those:
+            notes.append(_Note(float(np.median([where[i] for i in those])), [symbols[i] for i in those]))
+    return sorted(notes, key=lambda note: note.x)
+
+
+def _put(row: Row, notes: list[_Note], unit: float) -> tuple[list[tuple[Syllable, int, float]], float, list[Syllable]]:
+    """Each syllable with its note, in order: (the syllable, which note, how far), how far a syllable is from a note, usually, and all of them."""
+    ones = row.syllables
+    if not notes or not ones:
+        return [], 99.0, ones
+    xs = np.array([note.x for note in notes])
+
+    def off(one: Syllable) -> NDArray:
+        # (a syllable which is held begins at its note)
+        away = np.abs(xs - one.center) / unit
+        return np.minimum(away, np.abs(xs - one.start - 0.6 * unit) / unit + 0.25) if one.line or one.joined else away
+
+    ones = _parted(_tied(ones), xs, unit)
+    away = [off(one) for one in ones]
+    # the way with the least distance: best[j], the last syllable at note j - 1 or before; leaving one out costs SKIP
+    skip, again = 3.0, 1.2
+    size = len(xs)
+    best = np.zeros(size + 1)
+    ways: list[NDArray] = []
+    for k, one in enumerate(ones):
+        way = np.full(size + 1, -1)
+        new = best + skip
+        close = k > 0 and not ones[k - 1].joined and one.left - ones[k - 1].right < 0.6 * row.tall
+        for j in range(1, size + 1):
+            if away[k][j - 1] < NEAR:
+                here = best[j - 1] + away[k][j - 1]
+                if here < new[j]:
+                    new[j], way[j] = here, j
+                if close and k and ways[k - 1][j] == j and best[j] + away[k][j - 1] * 0.5 + again < new[j]:
+                    new[j], way[j] = best[j] + away[k][j - 1] * 0.5 + again, size + 1 + j
+        for j in range(1, size + 1):
+            if new[j - 1] < new[j]:
+                new[j], way[j] = new[j - 1], -2
+        ways.append(way)
+        best = new
+    result, j = [], size
+    for k in range(len(ones) - 1, -1, -1):
+        while j > 0 and ways[k][j] == -2:  # noqa: PLR2004
+            j -= 1
+        way = int(ways[k][j])
+        if way > size:
+            result.append((ones[k], way - size - 2, float(away[k][way - size - 2])))
+        elif way > 0:
+            result.append((ones[k], way - 1, float(away[k][way - 1])))
+            j = way - 1
+    result.reverse()
+    usual = float(np.median([min(a) for a in away]))
+    return result, usual, ones
+
+
+def _tied(ones: list[Syllable]) -> list[Syllable]:
+    """The words that share a note, with a tie between them, are one syllable of it."""
+    result: list[Syllable] = []
+    for one in ones:
+        if result and result[-1].tied:
+            last = result.pop()
+            both = Syllable(f"{last.text}\u203f{one.text}", last.left, one.right, last.y, min(last.sure, one.sure))
+            both.start, both.joined, both.line, both.tied = last.start, one.joined, one.line, one.tied
+            one = both
+        result.append(one)
+    return result
+
+
+def _parted(ones: list[Syllable], xs: NDArray, unit: float) -> list[Syllable]:
+    """Syllables printed so close that they were read as one are two when each is at a note of its own."""
+    result = []
+    for one in ones:
+        inside = int(np.sum((xs > one.start + 0.2 * unit) & (xs < one.right - 0.2 * unit)))
+        best: tuple[int, float, list[Syllable]] = (1, 0.0, [one])
+        for choice in range(1, 2 ** max(0, len(one.parts) - 1) if inside > 1 else 1):
+            some, off = [[one.parts[0]]], 0.0
+            for k, part in enumerate(one.parts[1:]):
+                if choice >> k & 1:
+                    some.append([part])
+                    off += 0.6 / max(0.1, part.gap)  # (at the wider gaps)
+                else:
+                    some[-1].append(part)
+            if len(some) > inside or (one.line or one.joined) and len(some) > 1 and off > 0.4 * (len(some) - 1):
+                continue
+            new = []
+            for those in some:
+                whole = Syllable("".join(p.text for p in those), those[0].left, those[-1].right, one.y, one.sure)
+                whole.start, whole.joined, whole.line, whole.tied = those[0].start, those[-1].joined, those[-1].line, those[-1].tied
+                new.append(whole)
+            at = [int(np.argmin(np.abs(xs - p.center))) for p in new]
+            away = [abs(float(xs[j]) - p.center) / unit for j, p in zip(at, new, strict=True)]
+            if len(set(at)) == len(at) and at == sorted(at) and max(away) < 1.0 and (len(new), -off - sum(away)) > (best[0], -best[1]):
+                best = len(new), off + sum(away), new
+        result += best[2]
+    return result
+
+
+class Sung:
+    """A row of words and the staff it is of."""
+
+    def __init__(self, lane: object, row: Row, above: bool, put: list, usual: float, ones: list[Syllable]):
+        self.lane, self.row, self.above, self.put, self.usual, self.ones = lane, row, above, put, usual, ones
+        at = sum(d < AT for _, _, d in put)
+        self.count, self.share = at, at / max(1, len(ones))
+        self.verse = 1
+        self.goes_on = row.goes_on  # its first syllable goes on from the system before
+        self.symbols = list(lane.row.symbols)  # type: ignore[attr-defined]  (as they were read)
+
+
+def find_sung(lanes: list, rows: list[Row]) -> list[Sung]:
+    """The rows whose syllables are where the notes of a staff are."""
+    found = []
+    notes = {id(lane): _notes_of(lane) for lane in lanes}
+    for row in rows:
+        x = float(np.median([one.center for one in row.syllables]))
+        here = [lane for lane in lanes if lane.x[0] - 4 * lane.unit < x < lane.x[-1] + 4 * lane.unit]
+        over = max((lane for lane in here if lane.bottom(x) < row.y), key=lambda lane: lane.bottom(x), default=None)
+        under = min((lane for lane in here if lane.top(x) > row.y), key=lambda lane: lane.top(x), default=None)
+        ways = []
+        if over is not None and row.y - over.bottom(x) < FAR * over.unit:
+            ways.append(Sung(over, row, False, *_put(row, notes[id(over)], over.unit)))
+        if under is not None and under.top(x) - row.y < 6 * under.unit and (over is None or over.system != under.system):
+            ways.append(Sung(under, row, True, *_put(row, notes[id(under)], under.unit)))
+        ways = [way for way in ways if way.put]
+        if ways:
+            # (the words are under their staff, unless they are plainly of the one below)
+            best = ways[0] if len(ways) == 1 or ways[0].share > ways[1].share - 0.25 else ways[1]
+            found.append(best)
+    sure = [one for one in found if one.count >= 4 and one.share >= 0.6 and one.usual < 0.9]  # noqa: PLR2004
+    if not sure:
+        return []
+    hands = {(_hand(one.lane, lanes), one.above) for one in sure}
+    kept = [one for one in found if one in sure or ((_hand(one.lane, lanes), one.above) in hands and one.count and one.share >= 0.5 and (one.count > 1 or not any(two is not one and two.lane is one.lane for two in found)))]  # noqa: PLR2004
+    _count_verses(kept)
+    _go_on(kept, lanes)
+    return kept
+
+
+def _hand(lane: object, lanes: list) -> int:
+    """Which staff of its system it is."""
+    return [one for one in lanes if one.system == lane.system].index(lane)  # type: ignore[attr-defined]
+
+
+def _count_verses(rows: list[Sung]) -> None:
+    lanes: dict[tuple[int, bool], list[Sung]] = {}
+    for one in rows:
+        lanes.setdefault((id(one.lane), one.above), []).append(one)
+    for those in lanes.values():
+        for i, one in enumerate(sorted(those, key=lambda one: one.row.y), 1):
+            one.verse = i
+
+
+def _go_on(rows: list[Sung], lanes: list) -> None:
+    """A word parted at the end of a system goes on in the next one."""
+    lines: dict[tuple, list[Sung]] = {}
+    for one in rows:
+        lines.setdefault((_hand(one.lane, lanes), one.above, one.verse), []).append(one)
+    for those in lines.values():
+        those.sort(key=lambda one: one.lane.system)  # type: ignore[attr-defined]
+        for before, one in zip(those, those[1:], strict=False):
+            if one.lane.system == before.lane.system + 1 and before.ones and before.ones[-1].joined:  # type: ignore[attr-defined]
+                one.goes_on = True
+
+
+def not_sung(boxes: list, rows: list[Sung]) -> list:
+    """The lines of text of the page without those which are sung."""
+
+    def is_sung(box: object) -> bool:
+        y = float(box.top + box.bottom) / 2  # type: ignore[attr-defined]
+        return any(
+            abs(one.y - y) < 0.5 * row.row.tall and one.right > box.left and one.left < box.right  # type: ignore[attr-defined]
+            for row in rows
+            for one in row.row.syllables
+        )
+
+    return [box for box in boxes if not is_sung(box)]
+
+
+def _as_it_is_now(one: Sung, image: NDArray) -> None:
+    """The notes of a staff some measures of which were read again since."""
+    from homr.fingerings import straighten  # noqa: PLC0415
+    from homr.printed_texts import Lane  # noqa: PLC0415
+
+    lane = one.lane
+    row = _Row(lane.row.staff, lane.row.symbols, lane.row.lean)  # type: ignore[attr-defined]
+    one.lane = straighten([Lane(lane.system, row, lane.hand)], image)[0]  # type: ignore[attr-defined]
+    one.put, _, one.ones = _put(one.row, _notes_of(one.lane), one.lane.unit)
+
+
+def put_sung(rows: list[Sung], image: NDArray) -> int:
+    """Each syllable goes to the note it is sung on; and those which may be of another one, or could not be read, are left out."""
+    count = left_out = 0
+    for one in rows:
+        if not all(symbol is now for symbol, now in zip(one.symbols, one.lane.row.symbols, strict=False)) or len(one.symbols) != len(one.lane.row.symbols):  # type: ignore[attr-defined]
+            _as_it_is_now(one, image)
+        notes, unit, order = _notes_of(one.lane), one.lane.unit, one.ones  # type: ignore[attr-defined]
+        said: dict[int, list[Syllable]] = {}
+        for syllable, j, away in one.put:
+            others = [abs(note.x - syllable.center) / unit for k, note in enumerate(notes) if k != j]
+            if syllable.sure < SURE or (away > AT and min(others, default=99.0) < away + 1.0):
+                continue
+            said.setdefault(j, []).append(syllable)
+        left_out += len(order) - sum(map(len, said.values()))
+        for j, those in said.items():
+            first, last = order.index(those[0]), order.index(those[-1])
+            goes_on, went_on = order[last].joined, order[first - 1].joined if first else one.goes_on
+            syllabic = "middle" if goes_on and went_on else "begin" if goes_on else "end" if went_on else "single"
+            extend = ""
+            if order[last].line and not goes_on:
+                held = [k for k in range(j + 1, len(notes)) if notes[k].x < order[last].line + 1.2 * unit]
+                if held:
+                    extend = "start"
+                    _give(notes[held[-1]], (one.verse, "", "", "stop", one.above, one.lane.hand))  # type: ignore[attr-defined]
+            _give(notes[j], (one.verse, "\u203f".join(s.text for s in those), syllabic, extend, one.above, one.lane.hand))  # type: ignore[attr-defined]
+            count += len(those)
+    if rows:
+        eprint("The words that are sung:", count, "syllables, and", left_out, "left out")
+    return count
+
+
+def _give(note: _Note, said: tuple) -> None:
+    symbol = note.symbols[0]
+    if not hasattr(symbol, "melodraft_sung"):
+        symbol.melodraft_sung = []
+    symbol.melodraft_sung.append(said)
+'''
+
+PRINTED_TEXTS_L23Y = [
+    ('from homr.long_rests import _dark\n', 'from homr.long_rests import _dark\nfrom homr.lyrics import Page, read_rows  # Melodraft L23y\n'),
+    ("""    # (Melodraft L32b: and the names)
+    return _read(lines, image, reader) + _read(over, image, reader) + (read_names(image, reader, staffs) if names else [])
+""", """    near = _read(lines, image, reader)
+    # (Melodraft L32b: and the names)
+    page = Page(near + _read(over, image, reader) + (read_names(image, reader, staffs) if names else []))
+    try:  # Melodraft L23y
+        page.sung = read_rows(image, reader, staffs, near, lambda text: bool(direction(text)[0] or how_loud(text)))
+    except Exception as e:  # noqa: BLE001 (a score without its words, not no score)
+        eprint("The words that are sung could not be read:", repr(e))
+    return page
+"""),
+]
+
+STAFF_PARSING_L23Y = [
+    ('from homr.point_mapping import PointMapping,', 'from homr.lyrics import find_sung, not_sung, put_sung  # Melodraft L23y\nfrom homr.point_mapping import PointMapping,'),
+    ("""    boxes, known, texts, fingerings, lanes = [], "", [], [], []  # Melodraft L35b
+""", """    boxes, known, texts, fingerings, lanes = [], "", [], [], []  # Melodraft L35b
+    sung: list = []  # Melodraft L23y
+"""),
+    ("""            boxes = [box for box in boxes if not getattr(box, "beside", False)]
+        texts = find_texts(lanes, image, boxes, known)
+""", """            try:  # Melodraft L23y
+                sung = find_sung(lanes, getattr(boxes, "sung", []))
+            except Exception as e:  # noqa: BLE001
+                eprint("The words that are sung could not be told:", repr(e))
+            boxes = [box for box in boxes if not getattr(box, "beside", False)]
+        texts = find_texts(lanes, image, not_sung(boxes, sung), known)  # Melodraft L23y
+"""),
+    ("""        eprint("The texts and the fingerings could not be put in the score:", repr(e))
+""", """        eprint("The texts and the fingerings could not be put in the score:", repr(e))
+    try:  # Melodraft L23y
+        changed = bool(put_sung(sung, image)) or changed
+    except Exception as e:  # noqa: BLE001
+        eprint("The words that are sung could not be put in the score:", repr(e))
+"""),
+]
+
+BUILDER_L23Y = [
+    ("""        for chord in group.into_positions():
+            self.measure.items.extend(self.note_chord(chord))
+""", """        made = [note for chord in group.into_positions() for note in self.note_chord(chord)]
+        for said in (said for symbol in group.symbols for said in getattr(symbol, "melodraft_sung", ())):  # Melodraft L23y
+            firsts = [note for note in made if note.pitch is not None and not note.is_chord and not note.is_grace and note.staff == said[5]]
+            if firsts:
+                first = min(firsts, key=lambda note: note.voice)
+                first.melodraft_sung = [*getattr(first, "melodraft_sung", ()), said]
+        self.measure.items.extend(made)
+"""),
+]
+
+WRITER_L23Y = [
+    ("""    _notations(xml, note)
+    if note.image_position is not None:
+""", """    _notations(xml, note)
+    for verse, text, syllabic, extend, above, _ in sorted(getattr(note, "melodraft_sung", ())):  # Melodraft L23y
+        lyric = _sub(xml, "lyric", number=str(verse), **({"placement": "above"} if above else {}))
+        for i, part in enumerate(text.split("\u203f") if text else ()):
+            _sub(lyric, *(("elision", "\u203f") if i else ("syllabic", syllabic)))
+            _sub(lyric, "text", part)
+        if extend:
+            _sub(lyric, "extend", type=extend)
+    if note.image_position is not None:
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -8627,6 +9368,11 @@ STEPS = [
     ('printed_texts.py', MARK_L59, PRINTED_TEXTS_L59),
     ('staff_parsing.py', MARK_L59, STAFF_PARSING_L59),
     ('main.py', MARK_L59, MAIN_L59),
+    ('lyrics.py', MARK_L23Y, LYRICS),
+    ('printed_texts.py', MARK_L23Y, PRINTED_TEXTS_L23Y),
+    ('staff_parsing.py', MARK_L23Y, STAFF_PARSING_L23Y),
+    ('music_xml/builder.py', MARK_L23Y, BUILDER_L23Y),
+    ('music_xml/writer.py', MARK_L23Y, WRITER_L23Y),
 ]
 
 
