@@ -12698,9 +12698,10 @@ test.describe('light version', () => {
       // Two fingers of a hand that shakes, one faster and the other late, go up and down: the score moves straight, and its
       // zoom stays
       await page.evaluate(() => (window as unknown as { leveIdle(): Promise<void> }).leveIdle());
-      const scroll = () => desk.evaluate((d) => ({ x: d.scrollLeft, y: d.scrollTop }));
-      const [zoomNow, from] = [await zoomOf(), await scroll()];
+      const scroll = () => desk.evaluate((d) => ({ x: d.scrollLeft, y: d.scrollTop, end: d.scrollHeight - d.clientHeight }));
+      const zoomNow = await zoomOf();
       for (const [seed, up] of [[1, 1], [2, 1], [3, -1]]) {
+        const from = await scroll();
         const hand = pan({ by: 220, to: (up * -Math.PI) / 2 + 0.2, ms: 350, apart: 110, angle: seed, faster: 0.35, late: 30, shake: 1.5, breath: 15, bend: 20 }, dice(seed), { x: mid.x, y: deskBox.y + deskBox.height / 2 });
         const points = ({ a, b }: (typeof hand)[number]) => [a, b].map(({ id, x, y }) => ({ id, x, y }));
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(hand[0]) });
@@ -12711,10 +12712,13 @@ test.describe('light version', () => {
         }
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         expect(await zoomOf()).toBe(zoomNow);
+        // (as far as the score goes: on the phone it is shorter than the two hands up)
+        const to = await scroll();
+        const room = up > 0 ? from.end - from.y : from.y;
+        expect(room).toBeGreaterThan(seed === 2 ? -1 : 40);
+        expect(to.x).toBe(from.x);
+        expect((to.y - from.y) * up).toBeGreaterThanOrEqual(Math.min(room - 1, 150));
       }
-      const to = await scroll();
-      expect(to.x).toBe(from.x);
-      expect(to.y).toBeGreaterThan(from.y + 100);
       // The whole page was not zoomed (the browser's scale), and nothing was selected by the fingers
       expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
       await expect(page.locator('#status')).toHaveText(status!);
