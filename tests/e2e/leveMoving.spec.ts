@@ -108,8 +108,9 @@ async function fillOld(page: Page): Promise<void> {
     await page.locator('#file').setInputFiles(file);
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
   }
-  // (the app has finished with its own list, which keeps 10 as it opens scores: the pictures come last)
-  await expect.poll(async () => Object.values((await kept(page)).recents).filter((entry) => (entry as Entry).thumb).length, { timeout: 30_000 }).toBe(2);
+  // (the app has finished with its own list, which keeps 10 as it opens scores: the pictures come last. Tried again: WebKit does
+  // not read a file whose entry is written over meanwhile)
+  await expect(async () => expect(Object.values((await kept(page)).recents).filter((entry) => (entry as Entry).thumb)).toHaveLength(2)).toPass({ timeout: 30_000 });
   await put(page, 'notavia-leve', 'recent', [score('shared', 50, 'of the old address'), ...Array.from({ length: 8 }, (_, i) => score(`old${i}`, i + 1, `old score ${i}`))]);
   await put(page, 'notavia-leve-autosave', 'copies', [{ id: 'copy', name: 'copy.mscz', saved: 7, bytes: 'a copy' }, { id: 'both', name: 'both.mscz', saved: 8, bytes: 'the old copy' }]);
   await put(page, 'notavia-leve-plugins', 'files', [

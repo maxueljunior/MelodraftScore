@@ -113,6 +113,19 @@ test.describe('light version, Convert file with the service', () => {
     s.probe = [process.execPath, FAKE, 'probe'];
     service = createService(s, { log: () => {} });
   }
+  /** The service as it was before it had this in its limits. (Asked of the service here, never with route.fetch: Playwright
+   *  would look the real address up, and the test would be of what is on air) */
+  const limitsWithout = (page: Page, key: string) =>
+    page.route(`https://${HOST}/limits`, async (route) => {
+      const body = await new Promise<string>((done, fail) => {
+        get({ host: '127.0.0.1', port: (https.address() as { port: number }).port, path: '/limits', headers: route.request().headers(), rejectUnauthorized: false }, async (answer) => {
+          const back: Buffer[] = [];
+          for await (const part of answer) back.push(part as Buffer);
+          done(Buffer.concat(back).toString());
+        }).on('error', fail);
+      });
+      await route.fulfill({ headers: { 'Access-Control-Allow-Origin': new URL(url).origin }, json: { ...JSON.parse(body), [key]: undefined } });
+    });
   /** The folders of files the service has now */
   const kept = () => readdirSync(join(work, 'jobs'));
   const posted = () => requests.filter((r) => r === 'POST /jobs').length;
@@ -224,10 +237,7 @@ test.describe('light version, Convert file with the service', () => {
       });
       if (!counts) {
         // (the service as it was before this item)
-        await page.route(`https://${HOST}/limits`, async (route) => {
-          const answer = await route.fetch();
-          await route.fulfill({ response: answer, json: { ...(await answer.json()), refusals: undefined } });
-        });
+        await limitsWithout(page, 'refusals');
         await page.reload();
         await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
         await command(page);
@@ -430,10 +440,7 @@ test.describe('light version, Convert file with the service', () => {
       const { page, dialog, question } = on;
       await page.setViewportSize({ width, height });
       if (old) {
-        await page.route(`https://${HOST}/limits`, async (route) => {
-          const answer = await route.fetch();
-          await route.fulfill({ response: answer, json: { ...(await answer.json()), instruments: undefined } });
-        });
+        await limitsWithout(page, 'instruments');
         await page.reload();
         await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
         await command(page);
@@ -750,7 +757,10 @@ test.describe('light version, Convert file with the service', () => {
 
   for (const name of ['webkit', 'chromium'] as const) {
     test(`a first sending that comes broken ends in a score, with nothing done by the person, in ${name} (item L43d)`, async () => {
-      test.setTimeout(180_000);
+      test.setTimeout(240_000);
+      // (the service counts by the day, in UTC, and what is counted here is of one day)
+      const toMidnight = 86_400_000 - (Date.now() % 86_400_000);
+      if (toMidnight < 60_000) await new Promise((done) => setTimeout(done, toMidnight + 1000));
       const own = name === 'webkit' ? await openWebkit() : null;
       serve({ DAILY_JOBS_PER_DEVICE: '20' });
       const on = await open(true, own?.safari ?? browser);

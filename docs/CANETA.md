@@ -395,11 +395,11 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 
 **Publicado no endereço de teste em 2026-12-29** (`c9f6a008`, com os quatro arquivos de `/desenhar/`): as correções do segundo vídeo, o compasso desenhado e a borracha.
 
-**No `main` para a próxima publicação (2026-12-29),** a pedido do usuário, antes da resposta do testador e sem publicar (`[skip ci]`). No ar em app.melodraft.com está o Desenhar de antes: sem estas correções, sem "Por compasso" e sem a Borracha. Na junção com a versão leve, o `follow` de `inkMode.ts` ficou com os dois lados: o compasso aberto tem a largura de quem escreve, e numa partitura cheia a primeira pauta vem para cima da barra. O endereço de teste ainda não tem o ajuste do celular que veio da versão leve. Conferido antes no `ci/caneta` (rodada 52628733764): tudo passou, nos três navegadores.
+**No ar em app.melodraft.com desde 2026-12-29, 21:34** (registro, L53c): as correções do segundo vídeo, "Por compasso", a barra e a fórmula desenhadas e a Borracha, pedidas pelo usuário antes da resposta do testador. Na junção com a versão leve, o `follow` de `inkMode.ts` ficou com os dois lados: o compasso aberto tem a largura de quem escreve, e ao ligar o Desenhar a pauta vem para cima da dica. O endereço de teste não foi publicado de novo: lá faltam esse ajuste do celular, os textos em alemão com "Sie" e as frases novas da busca. A página `/desenhar/` de lá é igual ao molde daqui.
 
 **A Borracha (2026-12-29):** botão na barra da caneta. Ligada, todo traço apaga: a tinta na hora, a nota escrita ao soltar. No celular, os três jeitos de converter viraram um botão com menu, para ela caber.
 
-**A busca:** conferida. A explicação do Desenhar conta a barra desenhada e a borracha, nas sete línguas, com frases novas no dicionário e nas listas de ensino. O modelo não foi ensinado de novo. Medida antes e depois em cada língua: nada piorou na lista mostrada. Menus, paletas e lugares não mudaram.
+**A busca:** conferida. A explicação do Desenhar conta a barra desenhada e a borracha, nas sete línguas, com frases novas no dicionário e nas listas de ensino. O modelo não foi ensinado de novo. Medida antes e depois em cada língua: nada piorou na lista mostrada. Menus, paletas e lugares não mudaram. No L53c entraram também os nomes dos botões, "Por compasso" e "Borracha", que não o achavam.
 
 **Falta**
 
