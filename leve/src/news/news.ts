@@ -23,6 +23,55 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.9.0',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-pencil',
+        title: {
+          pt: 'Escreva com a mão apoiada',
+          en: 'Write with your hand resting',
+          es: 'Escribe con la mano apoyada',
+          fr: 'Écrivez la main posée',
+          de: 'Schreiben mit aufgelegter Hand',
+          ja: '手を置いたまま書けます',
+          zh: '手放在屏幕上也能写',
+        },
+        text: {
+          pt: 'No Desenhar, dá para apoiar a mão na tela enquanto você escreve com a caneta ou com o dedo.',
+          en: 'In Draw, you can rest your hand on the screen while you write with a pen or a finger.',
+          es: 'En Dibujar, puedes apoyar la mano en la pantalla mientras escribes con el lápiz o con el dedo.',
+          fr: 'Dans Dessiner, vous pouvez poser la main sur l’écran pendant que vous écrivez au stylet ou au doigt.',
+          de: 'Beim Zeichnen können Sie die Hand auf dem Bildschirm ablegen, während Sie mit Stift oder Finger schreiben.',
+          ja: '「手書き」では、ペンや指で書きながら手を画面に置けます。',
+          zh: '在“手写”中，用笔或手指书写时可以把手放在屏幕上。',
+        },
+      },
+      {
+        icon: 'i-up',
+        title: {
+          pt: 'A barra do Desenhar, longe da mão',
+          en: 'Draw’s bar, away from your hand',
+          es: 'La barra de Dibujar, lejos de la mano',
+          fr: 'La barre de Dessiner, loin de la main',
+          de: 'Die Zeichnen-Leiste, weg von der Hand',
+          ja: '「手書き」のバーを手から離す',
+          zh: '“手写”工具栏，不碍手',
+        },
+        text: {
+          pt: 'A barra do Desenhar pode ficar em cima da partitura, longe da mão. E quem já usou uma caneta pode voltar a desenhar com o dedo.',
+          en: 'Draw’s bar can go at the top of the score, away from your hand. And after using a pen, you can go back to drawing with a finger.',
+          es: 'La barra de Dibujar puede ir arriba de la partitura, lejos de la mano. Y quien ya usó un lápiz puede volver a dibujar con el dedo.',
+          fr: 'La barre de Dessiner peut se placer en haut de la partition, loin de la main. Et après un stylet, on peut à nouveau dessiner au doigt.',
+          de: 'Die Leiste von Zeichnen kann oben an der Partitur stehen, weg von der Hand. Und nach einem Stift können Sie wieder mit dem Finger zeichnen.',
+          ja: '「手書き」のバーを、手の邪魔にならない楽譜の上側に置けます。ペンを使った後でも、また指で描けます。',
+          zh: '“手写”的工具栏可以放在乐谱上方，不碍手。用过手写笔之后，也可以重新用手指书写。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.8.0',
     month: '2026-12',
     main: [
@@ -138,24 +187,6 @@ export const NEWS: Release[] = [
         de: 'Zwei gemeinsam bewegte Finger verschieben nur die Partitur, auch beim Zeichnen. Zum Zoomen ziehen Sie die Finger auseinander.',
         ja: '2本の指を一緒に動かすと、「手書き」でも楽譜が移動するだけになりました。拡大縮小はピンチで行います。',
         zh: '两指一起移动只会移动乐谱，在“手写”中也一样；缩放请用双指捏合。',
-      },
-      {
-        pt: 'No Desenhar, dá para apoiar a mão na tela enquanto você escreve com a caneta ou com o dedo.',
-        en: 'In Draw, you can rest your hand on the screen while you write with a pen or a finger.',
-        es: 'En Dibujar, puedes apoyar la mano en la pantalla mientras escribes con el lápiz o con el dedo.',
-        fr: 'Dans Dessiner, vous pouvez poser la main sur l’écran pendant que vous écrivez au stylet ou au doigt.',
-        de: 'Beim Zeichnen können Sie die Hand auf dem Bildschirm ablegen, während Sie mit Stift oder Finger schreiben.',
-        ja: '「手書き」では、ペンや指で書きながら手を画面に置けます。',
-        zh: '在“手写”中，用笔或手指书写时可以把手放在屏幕上。',
-      },
-      {
-        pt: 'A barra do Desenhar pode ficar em cima da partitura, longe da mão. E quem já usou uma caneta pode voltar a desenhar com o dedo.',
-        en: 'Draw’s bar can go at the top of the score, away from your hand. And after using a pen, you can go back to drawing with a finger.',
-        es: 'La barra de Dibujar puede ir arriba de la partitura, lejos de la mano. Y quien ya usó un lápiz puede volver a dibujar con el dedo.',
-        fr: 'La barre de Dessiner peut se placer en haut de la partition, loin de la main. Et après un stylet, on peut à nouveau dessiner au doigt.',
-        de: 'Die Leiste von Zeichnen kann oben an der Partitur stehen, weg von der Hand. Und nach einem Stift können Sie wieder mit dem Finger zeichnen.',
-        ja: '「手書き」のバーを、手の邪魔にならない楽譜の上側に置けます。ペンを使った後でも、また指で描けます。',
-        zh: '“手写”的工具栏可以放在乐谱上方，不碍手。用过手写笔之后，也可以重新用手指书写。',
       },
       {
         pt: 'PDF com a grade e as partes de cada instrumento: sai só a grade, sem repetir a música. Se quiser, converta com as partes.',
