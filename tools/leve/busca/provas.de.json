@@ -466,5 +466,8 @@
 ["auf dem Handybildschirm zeichnen", "b-desenhar", "L53"],
 ["wandelt es um, was ich kritzele", "b-desenhar", "L53"],
 ["ich zeichne eine Note und das Programm erkennt sie", "b-desenhar", "L53"],
-["zeichnend komponieren", "b-desenhar", "L53"]
+["zeichnend komponieren", "b-desenhar", "L53"],
+["ich will nur zur Seite und es zoomt jedes Mal", "b-desenhar", "L57"],
+["den Zoom festhalten, damit er sich nicht ändert", "b-desenhar", "L57"],
+["die Partitur mit den Fingern schieben ohne zu vergrößern", "b-desenhar", "L57"]
 ]

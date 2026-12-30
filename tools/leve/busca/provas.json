@@ -770,5 +770,10 @@
 ["draw a note and have it recognized", "b-desenhar", "L53", "en"],
 ["my pen does nothing on the page", "b-desenhar", "L53", "en"],
 ["write on the screen like on paper", "b-desenhar", "L53", "en"],
-["sketching music", "b-desenhar", "L53", "en"]
+["sketching music", "b-desenhar", "L53", "en"],
+["quero só ir pro lado pra ver e ele fica dando zoom", "b-desenhar", "L57", "pt"],
+["como faço pra partitura parar de aumentar quando arrasto com dois dedos", "b-desenhar", "L57", "pt"],
+["prender o zoom pra ele não mexer", "b-desenhar", "L57", "pt"],
+["i just want to scroll across and it zooms every time", "b-desenhar", "L57", "en"],
+["keep the zoom fixed while i draw", "b-desenhar", "L57", "en"]
 ]

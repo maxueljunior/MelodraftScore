@@ -4,6 +4,7 @@ import type { CDPSession, Page } from '@playwright/test';
 import type { LookCell } from '../../leve/src/ink/inkWrite';
 import type { Paper } from '../../leve/src/ink/inkBar';
 import type { Pt } from '../../leve/src/ink/inkShapes';
+import type { Frame } from './twoHands';
 
 export interface InkState {
   cells: LookCell[];
@@ -127,5 +128,47 @@ export class Pen {
     const steps = Math.max(...ways.map((w) => w.length));
     for (let i = 1; i < steps; i += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(i) });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  /** The two fingers of a hand (twoHands.ts) in its own time. `made`: the events made in the page, for the browsers with no
+   *  DevTools protocol, which gives the browser's own scroll nothing */
+  async hand(frames: Frame[], made = false): Promise<void> {
+    if (!made) {
+      const cdp = await this.session();
+      const points = ({ a, b }: Frame): { x: number; y: number; id: number }[] => [a, b].map(({ id, x, y }) => ({ id, x, y }));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(frames[0]) });
+      for (const [i, frame] of frames.slice(1).entries()) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(frame) });
+        await this.page.waitForTimeout(Math.max(0, frame.t - frames[i].t - 4));
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return;
+    }
+    await this.page.evaluate(async (frames) => {
+      const el = document.elementFromPoint(frames[0].a.x, frames[0].a.y)!;
+      const pointer = (type: string, f: { id: number; x: number; y: number }): boolean => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 40 + f.id, pointerType: 'touch', isPrimary: f.id === 1, clientX: f.x, clientY: f.y, buttons: type === 'pointerup' ? 0 : 1 }));
+      const touch = (type: string, down: { id: number; x: number; y: number }[], changed = down): void => {
+        const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+        const list = (all: typeof down): unknown[] => all.map((f) => ({ identifier: f.id, clientX: f.x, clientY: f.y, target: el }));
+        Object.defineProperties(event, { touches: { value: list(down) }, changedTouches: { value: list(changed) } });
+        el.dispatchEvent(event);
+      };
+      const [first] = frames;
+      const last = frames[frames.length - 1];
+      pointer('pointerdown', first.a);
+      touch('touchstart', [first.a]);
+      pointer('pointerdown', first.b);
+      touch('touchstart', [first.a, first.b], [first.b]);
+      const began = performance.now();
+      for (const frame of frames.slice(1)) {
+        while (performance.now() - began < frame.t - first.t) await new Promise((done) => requestAnimationFrame(done));
+        pointer('pointermove', frame.a);
+        pointer('pointermove', frame.b);
+        touch('touchmove', [frame.a, frame.b]);
+      }
+      pointer('pointerup', last.a);
+      touch('touchend', [last.b], [last.a]);
+      pointer('pointerup', last.b);
+      touch('touchend', [], [last.b]);
+    }, frames);
   }
 }

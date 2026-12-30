@@ -2621,5 +2621,13 @@
 ["eine Pizza bestellen", "nada", "meu"],
 ["Hauptstadt von Frankreich", "nada", "meu"],
 ["die Wand streichen", "nada", "meu"],
-["ein Buch lesen", "nada", "meu"]
+["ein Buch lesen", "nada", "meu"],
+["Zoom sperren", "b-desenhar", "dic"],
+["Zoom entsperren", "b-desenhar", "dic"],
+["Zoom feststellen", "b-desenhar", "dic"],
+["bewegen ohne zu zoomen", "b-desenhar", "dic"],
+["seitlich bewegen ohne Zoom", "b-desenhar", "dic"],
+["es zoomt ständig", "b-desenhar", "dic"],
+["Partitur mit zwei Fingern bewegen", "b-desenhar", "dic"],
+["was die Finger tun", "b-desenhar", "dic"]
 ]

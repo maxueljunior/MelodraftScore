@@ -13,6 +13,9 @@ export interface PanelSettings {
   how: How;
   wait: Wait;
   side: 'left' | 'center' | 'right';
+  zoomLock: boolean;
+  /** A pen was used on this device: the fingers draw no more */
+  pen: boolean;
 }
 export interface PanelHooks {
   convert(): void;
@@ -54,6 +57,22 @@ const button = (className: string, run: () => void, text = ''): HTMLButtonElemen
   });
   return made;
 };
+/** A tool of the bar: only its drawing is seen, and its name is said */
+const tool = (className: string, name: InkText, d: string, run: () => void): HTMLButtonElement => {
+  const made = button(`b ic ${className}`, run);
+  const drawn = svg('svg', { class: 'i', viewBox: '0 0 20 20', 'aria-hidden': 'true' });
+  drawn.append(svg('path', { d }));
+  made.append(drawn);
+  made.title = it(name);
+  made.setAttribute('aria-label', it(name));
+  made.setAttribute('aria-pressed', 'false');
+  return made;
+};
+/** The glass of the zoom with a padlock, open or closed */
+const GLASS = 'M10.6 5.2a4.6 4.6 0 1 0-3.4 7.5M10.5 14h7v4.5h-7z';
+const OPEN = `${GLASS}M12 14v-2.4a2 2 0 0 1 3.9-.6`;
+const SHUT = `${GLASS}M12 14v-1.9a2 2 0 0 1 4 0V14`;
+const touches = (): boolean => matchMedia('(any-pointer: coarse)').matches;
 const WAYS: [How, InkText][] = [['auto', 'auto'], ['bar', 'bybar'], ['hand', 'hand']];
 const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -108,6 +127,8 @@ export class InkPanel {
   private readonly label = el('span', 'ink-label');
   private readonly number = el('span', 'ink-count');
   private readonly rubber: HTMLButtonElement;
+  private readonly lock: HTMLButtonElement;
+  private readonly more: HTMLButtonElement;
   /** The three ways as one button, where the bar has no room for them */
   private readonly way: HTMLButtonElement;
   private readonly undo: HTMLButtonElement;
@@ -140,13 +161,8 @@ export class InkPanel {
     this.way.setAttribute('aria-expanded', 'false');
     menuButton(this.way, () => it('how'), () => WAYS.map(([way, text]) => ({ label: it(text), checked: this.settings.how === way, run: () => hooks.set({ how: way }) })), 'above');
 
-    this.rubber = button('b ic ink-rubber', () => hooks.rub(this.rubber.getAttribute('aria-pressed') !== 'true'));
-    const eraser = svg('svg', { class: 'i', viewBox: '0 0 20 20', 'aria-hidden': 'true' });
-    eraser.append(svg('path', { d: 'M8 16.5 3.2 11.7a1 1 0 0 1 0-1.4l7-7a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L9.8 16.5M6.6 6.9l6.4 6.4M6 16.5h11' }));
-    this.rubber.append(eraser);
-    this.rubber.title = it('rubber');
-    this.rubber.setAttribute('aria-label', it('rubber'));
-    this.rubber.setAttribute('aria-pressed', 'false');
+    this.rubber = tool('ink-toggle', 'rubber', 'M8 16.5 3.2 11.7a1 1 0 0 1 0-1.4l7-7a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4L9.8 16.5M6.6 6.9l6.4 6.4M6 16.5h11', () => hooks.rub(this.rubber.getAttribute('aria-pressed') !== 'true'));
+    this.lock = tool('ink-toggle ink-lock', 'zoomLock', OPEN, () => hooks.set({ zoomLock: !this.settings.zoomLock }));
 
     this.undo = button('b ic', () => hooks.undo());
     this.undo.append(icon('i-undo'));
@@ -156,9 +172,13 @@ export class InkPanel {
     this.redo.append(icon('i-redo'));
     this.redo.title = it('redo');
     this.redo.setAttribute('aria-label', it('redo'));
-    const more = el('button', 'b ic');
+    const more = el('button', 'b ic ink-more');
+    this.more = more;
     more.type = 'button';
-    more.append(icon('i-more'));
+    // (on a phone the lock is in this menu, and a small one here says that it is on)
+    const mark = svg('svg', { class: 'ink-mark', viewBox: '0 0 10 12', 'aria-hidden': 'true' });
+    mark.append(svg('path', { d: 'M1 5h8v6H1zM2.8 5V3.4a2.2 2.2 0 0 1 4.4 0V5' }));
+    more.append(icon('i-more'), mark);
     more.title = it('more');
     more.setAttribute('aria-label', it('more'));
     more.setAttribute('aria-haspopup', 'menu');
@@ -173,7 +193,7 @@ export class InkPanel {
     this.action.append(outline, this.label, this.number);
 
     const tools = el('div', 'ink-tools');
-    tools.append(this.rubber, this.undo, this.redo, more);
+    tools.append(this.rubber, this.undo, this.redo, this.lock, more);
     bar.append(how, this.way, tools, this.action);
     this.el.append(this.words, bar, this.heard);
     this.ask.hidden = true;
@@ -205,8 +225,13 @@ export class InkPanel {
     const none = !hooks.drawings();
     // (a phone has no room for its button)
     const redo: MenuNode[] = this.redo.offsetParent ? [] : [{ label: it('redo'), disabled: !hooks.canRedo(), run: () => hooks.redo() }, 'sep'];
+    const lock: MenuNode[] = this.lock.offsetParent ? [] : [{ label: it('zoomLock'), checked: settings.zoomLock, run: () => hooks.set({ zoomLock: !settings.zoomLock }) }];
+    const fingers: MenuNode[] = touches() ? [{ label: it('fingers'), run: () => this.say(`${it(settings.pen ? 'drawsPen' : 'drawsFinger')}\n${this.moves()}`) }] : [];
     return [
       ...redo,
+      ...lock,
+      ...fingers,
+      ...(lock.length || fingers.length ? (['sep'] as const) : []),
       { label: it('wait'), sub: () => waits.map(([wait, text]) => ({ label: it(text), checked: settings.wait === wait, run: () => hooks.set({ wait }) })) },
       { label: it('side'), sub: () => sides.map(([side, text]) => ({ label: it(text), checked: settings.side === side, run: () => hooks.set({ side }) })) },
       'sep',
@@ -219,6 +244,11 @@ export class InkPanel {
     for (const [how, made] of Object.entries(this.how)) made.setAttribute('aria-pressed', String(how === settings.how));
     this.el.dataset.side = settings.side;
     this.el.dataset.how = settings.how;
+    this.lock.setAttribute('aria-pressed', String(settings.zoomLock));
+    this.lock.querySelector('path')!.setAttribute('d', settings.zoomLock ? SHUT : OPEN);
+    this.more.toggleAttribute('data-locked', settings.zoomLock);
+    if (settings.zoomLock) this.more.setAttribute('aria-description', it('zoomLocked'));
+    else this.more.removeAttribute('aria-description');
     const name = it(WAYS.find(([way]) => way === settings.how)![1]);
     this.way.firstElementChild!.textContent = name;
     this.way.setAttribute('aria-label', `${it('how')}: ${name}`);
@@ -227,6 +257,17 @@ export class InkPanel {
   rubbing(on: boolean): void {
     this.rubber.setAttribute('aria-pressed', String(on));
     this.say(on ? it('rubberOn') : '');
+  }
+
+  /** Fingers that would zoom, with the zoom locked: why nothing happens, and where to change it. Said once while it is seen */
+  zoomHeld(): void {
+    const text = it('zoomHeld', it(this.lock.offsetParent ? 'zoomLock' : 'more'));
+    if (this.words.hidden || this.words.textContent !== text) this.say(text);
+  }
+  /** What the fingers do besides drawing */
+  private moves(): string {
+    const { pen, zoomLock } = this.settings;
+    return it(zoomLock ? 'zoomLocked' : pen ? 'movesPen' : 'movesFinger');
   }
 
   /** How many strokes wait, on the button */
@@ -268,8 +309,8 @@ export class InkPanel {
 
   /** The first time: what to do, and that this is still in testing, until the first stroke */
   teach(pen: boolean): void {
-    const text = it(this.settings.how === 'bar' ? 'teachBar' : pen || !matchMedia('(any-pointer: coarse)').matches ? 'teachPen' : 'teachFinger');
-    this.say(`${text}\n${it('beta')}`);
+    const text = it(this.settings.how === 'bar' ? 'teachBar' : pen || !touches() ? 'teachPen' : 'teachFinger');
+    this.say([text, ...(touches() ? [this.moves()] : []), it('beta')].join('\n'));
     clearTimeout(this.sayTimer);
   }
 

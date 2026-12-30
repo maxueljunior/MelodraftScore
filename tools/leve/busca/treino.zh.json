@@ -2572,5 +2572,11 @@
 ["画渐弱的线", "add-hairpin", "meu"],
 ["画开口越来越大的线", "add-hairpin", "meu"],
 ["画延音记号", "p-fermata", "meu"],
-["画跳音的点", "p-artic", "meu"]
+["画跳音的点", "p-artic", "meu"],
+["锁定缩放", "b-desenhar", "dic"],
+["解锁缩放", "b-desenhar", "dic"],
+["不缩放只移动", "b-desenhar", "dic"],
+["左右移动不缩放", "b-desenhar", "dic"],
+["总是自己缩放", "b-desenhar", "dic"],
+["两指移动乐谱", "b-desenhar", "dic"]
 ]

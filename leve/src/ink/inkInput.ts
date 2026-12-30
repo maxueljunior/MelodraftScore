@@ -4,8 +4,12 @@
 //
 //  - A pen draws; so does the mouse. Once a pen was seen on this device, the fingers only scroll, zoom, and hold a note.
 //    With no pen, one finger draws and two scroll and zoom.
+//  - Two fingers together only move the score, and a clear pinch zooms it: the app's own gesture (twoFingers.ts, main.ts).
+//    One that comes while a stroke goes on is not for it: the page stays under what is being drawn.
 //  - While the pen is down, and a moment after, the other touches are the palm.
 //  - A stroke the browser took away (pointercancel) never was.
+
+import { Rail } from '../twoFingers';
 
 export interface InkPoint {
   x: number;
@@ -36,8 +40,6 @@ export interface InkInputHost {
   /** Whether a pen was used on this device, and the first time it is */
   penKnown(): boolean;
   penSeen(): void;
-  /** Two fingers: the stroke one of them started is no stroke */
-  zoom(): void;
 }
 
 /** How long the touches are the palm's after the pen left */
@@ -62,11 +64,13 @@ export class InkInput {
   private readonly palms = new Set<number>();
   private readonly fingers = new Map<number, InkPoint>();
   /** The finger that scrolls (on Windows, where the desk gives the browser no scroll in this mode) */
-  private roll: { id: number; x: number; y: number; t: number; vx: number; vy: number } | null = null;
+  private roll: { id: number; x: number; y: number; t: number; vx: number; vy: number; rail: Rail } | null = null;
   private rolling = 0;
   /** Where the only finger went down, while it may be a tap */
   private touched: InkPoint | null = null;
   private holdTimer = 0;
+  /** The finger's stroke is of a note it took */
+  private held = false;
   private next = 1;
   private readonly off = new AbortController();
 
@@ -181,8 +185,10 @@ export class InkInput {
       clearTimeout(this.holdTimer);
       this.touched = null;
       this.roll = null;
-      if (this.stroke?.touch && point.t - this.stroke.points[0].t < PINCH_MS) this.drop();
-      this.host.zoom();
+      // (a finger that only rested there drew nothing either)
+      const [first, ...more] = this.stroke?.points ?? [];
+      const still = !this.held && more.every((p) => Math.hypot(p.x - first.x, p.y - first.y) < HOLD_PX);
+      if (this.stroke?.touch && (point.t - first.t < PINCH_MS || still)) this.drop();
       this.take(event);
       return;
     }
@@ -195,14 +201,16 @@ export class InkInput {
       if (!(event.target as Element).closest?.('.pages')) return;
       this.take(event);
       this.touched = point;
-      if (this.host.desk.dataset.ink === 'own') this.roll = { id: event.pointerId, x: point.x, y: point.y, t: point.t, vx: 0, vy: 0 };
+      if (this.host.desk.dataset.ink === 'own') this.roll = { id: event.pointerId, x: point.x, y: point.y, t: point.t, vx: 0, vy: 0, rail: new Rail() };
     }
+    this.held = false;
     clearTimeout(this.holdTimer);
     this.holdTimer = window.setTimeout(() => {
       const now = this.fingers.get(event.pointerId);
       if (!now || this.fingers.size !== 1 || Math.hypot(now.x - point.x, now.y - point.y) > HOLD_PX) return;
       const drawing = this.stroke?.touch ?? false;
       if (!this.host.hold(point, drawing)) return;
+      this.held = true;
       this.roll = null;
       if (!drawing) {
         this.stroke = { id: this.next++, tool: 'pen', touch: true, pen: false, points: [point] };
@@ -226,12 +234,11 @@ export class InkInput {
     if (this.roll?.id === event.pointerId) {
       const { desk } = this.host;
       const dt = Math.max(1, event.timeStamp - this.roll.t);
-      const dx = event.clientX - this.roll.x;
-      const dy = event.clientY - this.roll.y;
+      const { dx, dy } = this.roll.rail.step(event.clientX - this.roll.x, event.clientY - this.roll.y);
       desk.scrollLeft -= dx;
       desk.scrollTop -= dy;
       const mix = Math.min(1, dt / 40);
-      this.roll = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp, vx: this.roll.vx * (1 - mix) + (dx / dt) * mix, vy: this.roll.vy * (1 - mix) + (dy / dt) * mix };
+      this.roll = { ...this.roll, x: event.clientX, y: event.clientY, t: event.timeStamp, vx: this.roll.vx * (1 - mix) + (dx / dt) * mix, vy: this.roll.vy * (1 - mix) + (dy / dt) * mix };
     }
     // (a pen or a mouse hovering is not the app's: it has no shadow note in this mode)
     if (this.fingers.has(event.pointerId) || event.pointerType !== 'touch') this.take(event);
@@ -293,8 +300,8 @@ export class InkInput {
     const stylus = [...event.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === 'stylus');
     if (stylus || this.stroke || this.penDown || event.timeStamp - this.penAt < PALM_MS) {
       if (event.cancelable) event.preventDefault();
-      // (two fingers go to the app's pinch, unless one is the palm's)
-      if (stylus || this.penDown || this.palms.size) event.stopImmediatePropagation();
+      // (two fingers go to the app's pinch, unless one is the palm's, or draws)
+      if (stylus || this.stroke || this.penDown || this.palms.size) event.stopImmediatePropagation();
     }
   };
 

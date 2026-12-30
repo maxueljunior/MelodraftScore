@@ -2599,5 +2599,13 @@
 ["アクセント記号を描く", "p-artic", "meu"],
 ["フェルマータを描く", "p-fermata", "meu"],
 ["だんだん強くの線を描く", "add-hairpin", "meu"],
-["コードの図を見て練習する", "add-fretboard-diagram", "meu"]
+["コードの図を見て練習する", "add-fretboard-diagram", "meu"],
+["ズームを固定", "b-desenhar", "dic"],
+["ズームの固定を解除", "b-desenhar", "dic"],
+["ズームのロック", "b-desenhar", "dic"],
+["ズームせずに動かす", "b-desenhar", "dic"],
+["拡大せずに横に動かす", "b-desenhar", "dic"],
+["勝手にズームする", "b-desenhar", "dic"],
+["2本の指で楽譜を動かす", "b-desenhar", "dic"],
+["指の使い方", "b-desenhar", "dic"]
 ]

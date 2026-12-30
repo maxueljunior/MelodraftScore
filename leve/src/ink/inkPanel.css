@@ -229,9 +229,24 @@ html[data-invert] .ink-svg {
 .ink-tools {
   display: flex;
 }
-.ink-rubber[aria-pressed='true'] {
+.ink-toggle[aria-pressed='true'] {
   background: var(--jacket);
   color: var(--on-jacket);
+}
+/* The zoom locked, on the button of the menu that has the lock on a phone */
+.ink-more {
+  position: relative;
+}
+.ink-mark {
+  display: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 11px;
+  height: 13px;
+  fill: var(--card);
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 .ink-dock .b[aria-disabled='true'],
 .ink-convert[aria-disabled='true'] {
@@ -454,8 +469,12 @@ html[data-invert] .ink-svg {
     justify-content: space-between;
   }
   /* (in the menu of More options there) */
-  .ink-redo {
+  .ink-redo,
+  .ink-lock {
     display: none;
+  }
+  .ink-more[data-locked] .ink-mark {
+    display: block;
   }
   .ink-how {
     display: none;

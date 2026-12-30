@@ -64,13 +64,13 @@ describe('the dictionary alone', () => {
 
 describe('Draw with the pen, taught to the models after the rest (tools/leve/busca/acrescenta.mjs)', () => {
   const WANTED: Record<string, string[]> = {
-    pt: ['desenhar as notas', 'escrever à mão', 'quero escrever com a caneta', 'apple pencil', 'caneta do tablet'],
-    en: ['draw the notes', 'handwriting', 'write with the pen', 'stylus'],
-    es: ['dibujar las notas', 'escribir a mano', 'escribir con el lápiz', 'apple pencil'],
-    fr: ['dessiner les notes', 'écrire à la main', 'stylet', 'apple pencil'],
-    de: ['Noten zeichnen', 'von Hand schreiben', 'Handschrift', 'Apple Pencil'],
-    ja: ['音符を手書き', '手書き入力', 'ペンで書く'],
-    zh: ['手写音符', '手写输入', '用笔写'],
+    pt: ['desenhar as notas', 'escrever à mão', 'quero escrever com a caneta', 'apple pencil', 'caneta do tablet', 'travar o zoom', 'mover sem dar zoom'],
+    en: ['draw the notes', 'handwriting', 'write with the pen', 'stylus', 'lock the zoom', 'move without zooming'],
+    es: ['dibujar las notas', 'escribir a mano', 'escribir con el lápiz', 'apple pencil', 'bloquear el zoom', 'mover sin hacer zoom'],
+    fr: ['dessiner les notes', 'écrire à la main', 'stylet', 'apple pencil', 'verrouiller le zoom', 'déplacer sans zoomer'],
+    de: ['Noten zeichnen', 'von Hand schreiben', 'Handschrift', 'Apple Pencil', 'Zoom sperren', 'bewegen ohne zu zoomen'],
+    ja: ['音符を手書き', '手書き入力', 'ペンで書く', 'ズームを固定', 'ズームせずに動かす'],
+    zh: ['手写音符', '手写输入', '用笔写', '锁定缩放', '左右移动不缩放'],
   };
   it.each(Object.entries(WANTED))('is found with the small model too: %s', async (lang, texts) => {
     const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];

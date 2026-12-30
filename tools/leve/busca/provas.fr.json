@@ -466,5 +466,8 @@
 ["dessiner sur l'écran du téléphone", "b-desenhar", "L53"],
 ["il convertit ce que je gribouille", "b-desenhar", "L53"],
 ["je dessine une note et le programme la reconnaît", "b-desenhar", "L53"],
-["composer en dessinant", "b-desenhar", "L53"]
+["composer en dessinant", "b-desenhar", "L53"],
+["je veux juste aller sur le côté et ça zoome à chaque fois", "b-desenhar", "L57"],
+["bloquer le zoom pour qu'il ne bouge plus", "b-desenhar", "L57"],
+["déplacer la partition avec les doigts sans l'agrandir", "b-desenhar", "L57"]
 ]
