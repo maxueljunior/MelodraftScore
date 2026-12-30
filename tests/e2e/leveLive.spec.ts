@@ -308,6 +308,30 @@ test.describe('light version, play and write', () => {
     await context.close();
   });
 
+  test('found in "What do you want to do?" by what it does, and turned on from there; Draw and it turn each other off', async () => {
+    const { page, errors, panel } = await start(scoreOf(), { on: false, permission: 'granted' });
+    await page.locator('#ask-open').click();
+    await expect(page.locator('.ask-foot')).toContainText('IA', { timeout: 60_000 });
+    await page.locator('#ask-text').fill('quero tocar no teclado e as notas aparecerem sozinhas com a duração');
+    await page.locator('#want-dlg').getByText('Tocar e escrever', { exact: true }).first().click();
+    await expect(page.locator('#want-dlg .ask-name')).toHaveText('Tocar e escrever');
+    await expect(page.locator('.ask-path li')).toHaveText(['Barra de notas', 'Tocar e escrever']);
+    await page.getByRole('button', { name: 'Usar agora' }).click();
+    await expect(panel).toBeVisible();
+    await page.getByRole('button', { name: /^Desenhar/ }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole('button', { name: 'Tocar e escrever' }).click();
+    await expect(panel).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Desenhar/ })).toHaveAttribute('aria-pressed', 'false');
+    // From the menu too
+    await page.getByRole('menuitem', { name: 'Adicionar' }).click();
+    await page.getByRole('menuitem', { name: /^Notas/ }).click();
+    await page.getByRole('menuitemcheckbox', { name: /^Tocar e escrever/ }).click();
+    await expect(panel).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('the headers it is served with let the page have MIDI', async () => {
     const context = await browser.newContext();
     const page = await context.newPage();

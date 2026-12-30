@@ -10882,6 +10882,7 @@ Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se
 - [ ] **L23k6b. O que ainda piora nos outros instrumentos [Opus, high]**: voz com piano (`p6_lied`), `Reunion`, `r_nova_banda` e as músicas em que as figuras se perdem (registro, L23k6). Pede música nova.
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: as duas portas do L41 parecem largas demais; o caso `Dawn`; e o tempo que falta, que pula no 1º trecho (registro, L41 e L40c).
 - [ ] **L51e. A partitura convertida que não abre [Opus]**: a janela do Converter volta a dizer “pronta para abrir”, sem fim, e o foco do teclado se perde. Dizer que não abriu, deixar guardar o arquivo convertido e devolver o foco (registro, L51d; provar com um serviço de mentira e um motor que quebra, a 1280 e a 390).
+- [ ] **L71b. O que "Tocar e escrever" ainda não escreve [Opus]**: duas vozes na mesma pauta, tercinas de semínima e de semicolcheia, o três contra dois na mesma mão, e a colcheia com pausa de colcheia, que sai semínima (registro, L71).
 
 ## L51d. A partitura convertida que quebrava o motor ao abrir (2026-12-30)
 
@@ -10907,3 +10908,55 @@ Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se
 **A busca:** sem impacto. Nenhuma função, nome ou lugar mudou.
 
 **O que a publicação precisa:** motor novo, que o GitHub monta sozinho (o patch é novo). O Converter não precisa de imagem nova.
+
+## L71. Tocar e escrever: o que ficou pronto (2026-12-30)
+
+**Pronto, só no branch.** "Tocar e escrever" é o terceiro botão de Clicar | Desenhar, no fim da barra de notas (abaixo de 1360 px, só o ícone de piano), e um item em Adicionar > Notas. Um painel no pé da partitura tem a velocidade, a contagem, uma ou duas pautas, a menor figura e, em "Mais opções", a nota que divide as mãos (ou aperta-se a tecla), tercinas, ouvir o metrônomo e as teclas, e o atraso do teclado. Tudo fica guardado no aparelho. Clica-se num compasso (ou em "Começar no compasso N"), ele conta, cada tecla aparece na hora como cabeça de nota no lugar, e no fim do compasso saem as figuras e as pausas. Segue sozinho pelos sistemas e páginas e acrescenta compassos no fim. Clique, Espaço, Enter ou Esc para; um Desfazer tira tudo.
+
+**Como é feito** (`leve/src/live/`, baixado só ao ligar). `liveRhythm.ts` lê o compasso inteiro de uma vez: testa os ritmos possíveis de cada tempo e fica com o mais simples que explica a hora das teclas, seguindo quem adianta ou atrasa. `liveFigures.ts` reparte em figuras, `liveWrite.ts` grava pela interface dos plugins (**o motor não mudou**), `liveClick.ts` é o metrônomo, `liveLayer.ts` o desenho por cima da página, `liveMode.ts` junta tudo. O relógio é o do próprio teclado (a hora de cada mensagem MIDI), então nem a página ocupada nem o som atrasado empurram uma nota.
+
+**O pianista simulado** (`tools/leve/tocar/`: `pecas.mjs`, `pianista.mjs`, `mede.mjs`). Os números do leitor foram ajustados em 12 peças; estes são de outras 14, lidas uma vez só, no fim: 42.540 notas por nível, 60 a 140 por minuto, 12 execuções de cada. Nenhuma nota se perde nem aparece a mais.
+
+| Quem toca (erro típico em cada tecla) | Nota no tempo certo | Tempo e figura certos | Pausas que ninguém escreveu, por 100 notas |
+|---|---|---|---|
+| Bem (uns 12 ms, com os dedos a 5) | 99,7% | 97,7% | 0,2 |
+| Médio (22 e 9 ms) | 99,3% | 97,0% | 0,3 |
+| Mal (34 e 14 ms) | 95,3% | 90,6% | 1,2 |
+
+- **Pela velocidade:** a 60, de 97,7% a 98,3% certas nos três níveis; a 140, 96,7% (bem), 94,5% (médio) e 81,3% (mal).
+- **Onde erra:** a colcheia seguida de pausa de colcheia sai como semínima (peça `broken`, 75% das figuras): só pelo teclado, ela é igual a uma semínima tocada curta. Depois, as ligaduras de prolongação dentro do compasso (`bossa`, 92,6%), a colcheia pontuada com semicolcheia rápida (`stride`, 94,1%) e quem toca mal a 120 ou mais.
+- São mãos simuladas: com gente de verdade ainda não se mediu.
+
+**Atraso, no Chromium** (`atraso.mjs`; o tempo até o som sair do motor de áudio, sem contar a placa de som):
+
+| | Tecla até a nota na tela (meio / pior) | Tecla até o som (meio / pior) | Gravar um compasso |
+|---|---|---|---|
+| Partitura em branco | 3 / 4 ms | 13 / 52 ms | 12 ms |
+| Em branco, processador 4 vezes mais lento | 18 / 26 ms | 18 / 56 ms | 27 ms |
+| `triumph.mscz` | 4 / 16 ms | 11 / 27 ms | 16 ms |
+| `triumph.mscz`, 4 vezes mais lento | 22 / 32 ms | 21 / 36 ms | 25 ms |
+
+Com a saída de som dizendo 250 ms de atraso, nada disso muda: o metrônomo sai mais cedo, para ser ouvido na hora. O navegador só não sabe do atraso que a caixa Bluetooth não conta; para isso há "As notas saem atrasadas em" (ms).
+
+**Provado.** No motor (`confere.mjs`): as 26 peças gravadas compasso a compasso, sobre compassos vazios e sobre música, em instrumentos transpositores, com um Desfazer e um Refazer. No navegador, com um teclado de mentira (`tests/e2e/leveLive.spec.ts`): oito compassos em duas pautas com tercina, semicolcheias, ligadura e pausa saem iguais, somem com um Desfazer, voltam com Refazer e continuam iguais depois de salvar e abrir; o fim da partitura; a mão que não tocou fica como estava; o teclado desligado no meio (também como no Firefox, que não avisa); outra aba no meio; instrumento em si bemol, 6/8 e atraso corrigido; sem teclado, sem permissão, no celular e sem Web MIDI; a busca e o menu.
+
+**Peso.** @PESO@
+
+**A busca.** Função nova `b-tocar-escrever` nas sete línguas, e "Teclado MIDI" e "gravar" reescritas para apontar para ela. Os seis modelos foram ensinados (`acrescenta.mjs`; no alemão, `acrescenta.py`). Das frases de prova da função nova, aparecem na tela 6 de 7 em português e inglês, 4 de 4 em espanhol, francês, alemão e japonês e 3 de 4 em chinês (antes, 0 a 2). Nas frases de antes, o que aparece na tela ficou igual; no alemão, uma a mais e uma a menos. No português, o `acrescenta.py` tirava três frases de antes, e por isso ficou o `acrescenta.mjs`.
+
+**Novidades.** Primeira linha da 4.9.0 em `leve/src/news/news.ts` ("Toque, e as notas se escrevem"), nas sete línguas. **Se a 4.9.0 sair antes (L40i), ela passa para a versão seguinte ao juntar.** O número em `landing/src/version.ts` não mudou.
+
+**O site de teste.** Num endereço que começa com `teste.`, o app mostra uma faixa que se fecha: é uma versão de teste, e as partituras de lá não passam para o app, então salve o arquivo. O Converter diz que ali não funciona (o serviço só aceita os endereços do app, e isso não mudou). O Google Analytics e o aviso de mudança de endereço só ligam nos endereços exatos do app, então lá ficam desligados; o teste confere que nenhum pedido sai do site. Os cabeçalhos deixam usar MIDI. Falta ao juntar: nada disso precisa sair do código.
+
+**Decisões**
+- Só no computador: `requestMIDIAccess`, um ponteiro fino e 900 px. Têm Web MIDI o Chrome, o Edge, o Opera e o Firefox (108 em diante); o Safari não tem, e ali o botão não aparece.
+- A permissão só é pedida ao ligar o modo. Ele não fica ligado de uma visita para outra e desliga quando se mostra outra partitura.
+- Um teclado ligado depois, ou religado, é usado na hora (o MuseScore espera que se escolha nas Preferências). "Nenhum dispositivo", escolhido lá, volta ao sair do modo.
+- Compasso que já tem notas: avisa antes, e só troca a pauta em que se tocou. Parando no meio, o resto do compasso fica.
+- Para haver um Desfazer só, ao parar a página desfaz os compassos e grava todos de uma vez.
+- As repetições são tocadas direto, sem voltar. O andamento é o da partitura em cada compasso, ou o digitado; mudança no meio do compasso e fermata não contam.
+- A nota sustentada sob outras vai ligada, numa voz só.
+- Para continuar, "Começar" fica no compasso em que se parou.
+- O nome do Finale não aparece na tela, só nas frases da busca.
+
+**Sobras:** L71b, em "Os ignorados".
