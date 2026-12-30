@@ -708,6 +708,14 @@ input {
   background: var(--jacket);
   color: var(--on-jacket);
 }
+/* (the system's high contrast paints every background alike) */
+@media (forced-colors: active) {
+  .draw-mode .b[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
 .draw-mode .b[aria-pressed='false']:hover {
   background: var(--paper);
   color: var(--ink);

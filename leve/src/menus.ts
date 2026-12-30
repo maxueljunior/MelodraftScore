@@ -298,7 +298,7 @@ class Popup {
     } else {
       x = a.left;
       // (above its button when there is no room below: over it, the menu would hide what it changes)
-      y = side === 'above' || (a.bottom + h > vh - 8 && a.top - h >= 8) ? a.top - h : a.bottom;
+      y = (side === 'above' && (a.top - h >= 8 || a.top > vh - a.bottom)) || (a.bottom + h > vh - 8 && a.top - h >= 8) ? a.top - h : a.bottom;
     }
     x = Math.max(8, Math.min(x, vw - w - 8));
     y = Math.max(8, Math.min(y, vh - h - 8));
