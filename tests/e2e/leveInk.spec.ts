@@ -1,12 +1,13 @@
 // The pen mode (docs/CANETA.md; leve/src/ink/) in the built page: strokes drawn with trusted pen, finger and mouse events
 // become the score expected, and each step undoes. The strokes are made by code (tests/ink/hands.ts), not by a hand.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, webkit, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 import { hand, write, type Truth, type TNote } from '../ink/hands';
 import type { Pt } from '../../leve/src/ink/inkShapes';
 import { Pen } from '../ink/pen';
+import { dice, pan, pinch, type Pan } from '../ink/twoHands';
 import { test } from './leveCsp';
 
 /** A blank score: `measures` of 4/4 in G major for one flute, or what `first` says */
@@ -45,8 +46,15 @@ test.describe('light version, the pen mode', () => {
     await app?.close();
   });
 
-  async function start(score: Buffer, options: BrowserContextOptions = {}, draw = true): Promise<{ page: Page; pen: Pen; errors: string[] }> {
-    const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1180, height: 820 }, hasTouch: true, ...options });
+  /** Draw, from its switch; on a phone the pencil brings it */
+  async function turnOn(page: Page): Promise<void> {
+    const on = page.locator('#draw-mode button').nth(1);
+    if (!(await on.isVisible())) await page.locator('.tp [data-a="note-input"]').first().click();
+    await on.click();
+    await expect(page.locator('.ink-bar')).toBeVisible();
+  }
+  async function start(score: Buffer, options: BrowserContextOptions = {}, draw = true, from = browser): Promise<{ page: Page; pen: Pen; errors: string[] }> {
+    const context = await from.newContext({ locale: 'pt-BR', viewport: { width: 1180, height: 820 }, hasTouch: true, ...options });
     // (files are saved as downloads)
     await context.addInitScript(() => {
       delete (window as unknown as Record<string, unknown>).showSaveFilePicker;
@@ -59,16 +67,15 @@ test.describe('light version, the pen mode', () => {
       if (message.type() === 'error' && /^(pen|draw):/.test(message.text())) errors.push(message.text());
     });
     await page.goto(url);
-    // (over the internet the page is there before its scripts, and a file given then is given to no one)
-    if (process.env.INK_URL) await page.waitForLoadState('networkidle');
+    // (over the internet, and in WebKit, the page is there before its scripts, and a file given then is given to no one)
+    if (process.env.INK_URL || from !== browser) await page.waitForLoadState('networkidle');
     await page.locator('#file').setInputFiles({ name: 'estudo.musicxml', mimeType: 'application/octet-stream', buffer: score });
     await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
     await expect(page.locator('#play')).toBeEnabled();
     await expect(page.locator('.page').first()).toBeVisible();
     const pen = new Pen(page);
     if (draw) {
-      await page.locator('#draw-mode button').nth(1).click();
-      await expect(page.locator('.ink-bar')).toBeVisible();
+      await turnOn(page);
       await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);
       await pen.quiet();
     }
@@ -1155,6 +1162,212 @@ test.describe('light version, the pen mode', () => {
     await expect.poll(async () => (await pen.state())!.ink).toBe(0);
     await pen.quiet();
     expect(music(await mscxOf(page))[0]).toBe('4:67 4:71 2:69');
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  // --- Item L57: moving the score is not zooming it
+
+  /** A hand that goes sideways: one finger faster, or later, and both shaking */
+  const sideways = (by: number, seed: number): Pan => ({ by: Math.abs(by), to: (by < 0 ? Math.PI : 0) + 0.12 * (seed % 3) - 0.12, ms: 450, apart: 70 + 15 * (seed % 4), angle: seed * 0.7, faster: seed % 2 ? 0.35 : -0.3, late: seed % 3 ? 30 : 0, shake: 1.6, breath: 16, bend: 18 });
+  const zoomOf = async (page: Page): Promise<number> => parseInt(await page.locator('#zoom-level').inputValue(), 10);
+  const scrollOf = (page: Page): Promise<{ x: number; y: number }> => page.locator('#score').evaluate((desk) => ({ x: desk.scrollLeft, y: desk.scrollTop }));
+  const SCREENS = [
+    [390, 844],
+    [844, 390],
+    [820, 1180],
+    [1180, 820],
+  ] as const;
+
+  for (const engine of ['chromium', 'webkit'] as const) {
+    test(`two fingers together only move the score, straight, and a clear pinch zooms it (${engine})`, async () => {
+      test.setTimeout(240_000);
+      const made = engine === 'webkit';
+      test.skip(made && !existsSync(webkit.executablePath()), 'WebKit is not installed');
+      const own = made ? await webkit.launch() : browser;
+      try {
+        for (const [width, height] of SCREENS) {
+          const name = `${width}×${height}`;
+          const { page, pen, errors } = await start(blank(12), { viewport: { width, height } }, true, own);
+          const at = { x: width * 0.5, y: height * 0.45 };
+          const zoom = await zoomOf(page);
+          const was = await scrollOf(page);
+          let far = was.x;
+          for (const [i, by] of [-150, -170, 120, -160, 90].entries()) {
+            const d = dice(i + 1);
+            await pen.hand(pan(sideways(by, i), d, at), made);
+            await pen.quiet();
+            const now = await scrollOf(page);
+            expect(await zoomOf(page), `${name}, ${i}: the zoom`).toBe(zoom);
+            expect(now.y, `${name}, ${i}: up or down`).toBe(was.y);
+            // (all that the hand went, but the first pixels, which say where to)
+            expect(Math.abs(far - now.x - by), `${name}, ${i}: sideways`).toBeLessThan(45);
+            far = now.x;
+          }
+          // Opening zooms in, and closing out
+          await pen.hand(pinch({ from: 60, to: 150, ms: 400, angle: 0.5, still: false, shake: 1, drift: 10 }, dice(8), at), made);
+          await pen.quiet();
+          const near = await zoomOf(page);
+          expect(near, name).toBeGreaterThan(zoom * 1.3);
+          await pen.hand(pinch({ from: 180, to: 80, ms: 400, angle: 0.5, still: true, shake: 1, drift: 10 }, dice(9), at), made);
+          await pen.quiet();
+          expect(await zoomOf(page), name).toBeLessThan(near * 0.85);
+          // Moved first and opened later, in the same gesture
+          const [before, from] = [await zoomOf(page), await scrollOf(page)];
+          const d = dice(4);
+          const way = pan({ ...sideways(-120, 1), apart: 60 }, d, at);
+          const last = way[way.length - 1];
+          const [dx, dy] = [last.a.x - last.b.x, last.a.y - last.b.y];
+          const open = pinch({ from: Math.hypot(dx, dy), to: Math.hypot(dx, dy) + 100, ms: 400, angle: Math.atan2(dy, dx), still: false, shake: 1, drift: 0 }, d, { x: (last.a.x + last.b.x) / 2, y: (last.a.y + last.b.y) / 2 }, last.t);
+          await pen.hand([...way, ...open.slice(1)], made);
+          await pen.quiet();
+          expect(await zoomOf(page), name).toBeGreaterThan(before * 1.2);
+          expect((await scrollOf(page)).x, name).toBeGreaterThan(from.x + 60);
+          // Nothing of it was drawn
+          expect((await pen.state())!.ink).toBe(0);
+          expect(music(await mscxOf(page))[0]).toBe('m:r');
+          expect(errors).toEqual([]);
+          await page.context().close();
+        }
+      } finally {
+        if (made) await own.close();
+      }
+    });
+  }
+
+  test('the zoom is locked from the bar, or from its menu on a phone, says so, and is kept on the device', async () => {
+    for (const [width, height] of [
+      [390, 844],
+      [820, 1180],
+    ]) {
+      const phone = width < 600;
+      const { page, pen, errors } = await start(blank(8), { viewport: { width, height } });
+      const say = page.locator('.ink-say');
+      const at = { x: width * 0.5, y: height * 0.45 };
+      const open = pinch({ from: 60, to: 190, ms: 400, angle: 0.4, still: false, shake: 1, drift: 0 }, dice(3), at);
+      const more = page.locator('.ink-bar').getByRole('button', { name: 'Mais opções' });
+      const lock = page.locator('.ink-lock');
+      // The help says what the fingers do
+      await expect(say).toContainText('Dois dedos movem a partitura. Para dar zoom, abra ou feche os dedos.');
+      const toggle = async (): Promise<void> => {
+        if (phone) {
+          await more.click();
+          await page.getByRole('menuitemcheckbox', { name: 'Travar o zoom' }).click();
+        } else await lock.click();
+      };
+      await expect(lock).toBeVisible({ visible: !phone });
+      await expect(page.locator('.ink-mark')).toBeHidden();
+      await toggle();
+      await expect(say).toHaveText('Zoom travado: dois dedos só movem a partitura.');
+      const locked = async (): Promise<void> => {
+        if (phone) await expect(page.locator('.ink-mark')).toBeVisible();
+        else await expect(lock).toHaveAttribute('aria-pressed', 'true');
+        await expect(more).toHaveAttribute('aria-description', 'Zoom travado: dois dedos só movem a partitura.');
+        const zoom = await zoomOf(page);
+        const x = (await scrollOf(page)).x;
+        await pen.hand(open);
+        expect(await zoomOf(page)).toBe(zoom);
+        await expect(say).toHaveText(`O zoom está travado. Para destravar, use “${phone ? 'Mais opções' : 'Travar o zoom'}” nesta barra.`);
+        await pen.hand(pan(sideways(-140, 1), dice(5), at));
+        expect((await scrollOf(page)).x).toBeGreaterThan(x + 90);
+        expect(await zoomOf(page)).toBe(zoom);
+      };
+      await locked();
+      // Turned off and on, it is as it was
+      await page.locator('#draw-mode button').nth(0).click();
+      await expect(page.locator('.ink-bar')).toHaveCount(0);
+      await turnOn(page);
+      await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);
+      await pen.quiet();
+      await locked();
+      expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('leve-ink')!) as { zoomLock: boolean }).zoomLock)).toBe(true);
+      await toggle();
+      await expect(say).toHaveText('Zoom destravado: para dar zoom, abra ou feche dois dedos.');
+      const zoom = await zoomOf(page);
+      await pen.hand(open);
+      await expect.poll(() => zoomOf(page)).toBeGreaterThan(zoom * 1.4);
+      // What the fingers do is there to be read again
+      await more.click();
+      await page.getByRole('menuitem', { name: 'O que os dedos fazem' }).click();
+      await expect(say).toContainText('Um dedo desenha.');
+      expect(errors).toEqual([]);
+      await page.context().close();
+    }
+  });
+
+  test('a finger that draws keeps the page still under it when another one comes, and one that rests leaves no dot', async () => {
+    const { page, pen, errors } = await start(blank(24), { viewport: { width: 820, height: 1180 } });
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { id: number; x: number; y: number }[]): Promise<unknown> => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const at = await pen.paper();
+    const [zoom, was] = [await zoomOf(page), await scrollOf(page)];
+    // A stem, slowly, and the side of the hand comes down in the middle of it
+    const stem = (i: number): { id: number; x: number; y: number } => ({ id: 1, x: at.x + 6 * at.sp, y: at.y + (3 - i * 0.12) * at.sp });
+    await page.locator('.ink-how .b').nth(2).click();
+    await send('touchStart', stem(0));
+    for (let i = 1; i < 13; i += 1) {
+      await send('touchMove', stem(i));
+      await page.waitForTimeout(45);
+    }
+    const palm = (i: number): { id: number; x: number; y: number } => ({ id: 2, x: at.x + 300 + 6 * i, y: at.y + 320 + 8 * i });
+    await send('touchStart', stem(13), palm(0));
+    for (let i = 1; i < 14; i += 1) await send('touchMove', stem(13 + i), palm(i));
+    await send('touchEnd');
+    expect((await pen.quiet()).ink).toBe(1);
+    expect(await zoomOf(page)).toBe(zoom);
+    expect(await scrollOf(page)).toEqual(was);
+    await undo(page, pen);
+    // A finger that rests on the page, and then the other one: they move it, and no dot is left
+    const pair = (i: number): { id: number; x: number; y: number }[] => [1, 2].map((id) => ({ id, x: 300 + 90 * id - 8 * i, y: 640 }));
+    await send('touchStart', pair(0)[0]);
+    await page.waitForTimeout(600);
+    await send('touchStart', ...pair(0));
+    for (let i = 1; i < 20; i += 1) {
+      await send('touchMove', ...pair(i));
+      await page.waitForTimeout(12);
+    }
+    await send('touchEnd');
+    expect((await pen.quiet()).ink).toBe(0);
+    expect((await scrollOf(page)).x).toBeGreaterThan(was.x + 100);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  // With a pen the first finger already moves the score: by the browser's own scroll, but on Windows, where it is the
+  // app's. The second one joins, and the score goes on with the hand
+  for (const [where, userAgent, scroll] of [
+    ['a tablet', 'Mozilla/5.0 (Linux; Android 15; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'scroll'],
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36', 'own'],
+  ] as const) test(`with a pen, a second finger that joins the first goes on moving the score, on ${where}`, async () => {
+    const { page, pen, errors } = await start(blank(24), { viewport: { width: 820, height: 1180 }, userAgent });
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { id: number; x: number; y: number }[]): Promise<unknown> => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const pair = (i: number): { id: number; x: number; y: number }[] => [1, 2].map((id) => ({ id, x: 300 + 90 * id - 8 * i, y: 640 }));
+    const now = await pen.paper();
+    await pen.stroke([{ x: now.x + 40, y: now.y + 10 }, { x: now.x + 60, y: now.y + 12 }]);
+    await pen.quiet();
+    await undo(page, pen);
+    await expect(page.locator('#score')).toHaveAttribute('data-ink', scroll);
+    await page.waitForTimeout(700);
+    const [zoom, mid] = [await zoomOf(page), await scrollOf(page)];
+    await send('touchStart', pair(0)[0]);
+    for (let i = 1; i < 11; i += 1) {
+      await send('touchMove', pair(i)[0]);
+      await page.waitForTimeout(16);
+    }
+    await send('touchStart', ...pair(10));
+    for (let i = 11; i < 26; i += 1) {
+      await send('touchMove', ...pair(i));
+      await page.waitForTimeout(16);
+    }
+    await page.waitForTimeout(200);
+    await send('touchEnd');
+    await pen.quiet();
+    const by = (await scrollOf(page)).x - mid.x;
+    expect(by).toBeGreaterThan(150);
+    expect(by).toBeLessThan(215);
+    expect(await zoomOf(page)).toBe(zoom);
+    expect((await pen.state())!.ink).toBe(0);
     expect(errors).toEqual([]);
     await page.context().close();
   });

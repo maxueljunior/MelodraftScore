@@ -37,7 +37,7 @@ Outro aplicativo, caneta num notebook Windows, 37 s, dois compassos escritos. Va
   - No modo Clicar, na primeira vez que uma caneta toca a partitura, um aviso discreto conta que dá para desenhar. Aparece uma vez só.
 - Ao ligar Desenhar, a partitura passa para a **vista contínua horizontal**, que o app já tem com a clave fixa à esquerda, e se aproxima até o espaço entre as linhas ter uns 14 px. Ao sair, a vista e o zoom voltam. Quem preferir a página pode trocar.
 - **Compasso aberto:** o compasso em que se escreve fica destacado e ganha espaço vazio à direita, cobrindo as pausas automáticas. É só um desenho por cima: o arquivo não muda.
-- **A caneta desenha; o dedo rola e dá zoom.** Sem caneta, um dedo desenha e dois rolam. A palma é ignorada enquanto a caneta toca e logo depois.
+- **A caneta desenha; o dedo rola e dá zoom.** Sem caneta, um dedo desenha e dois rolam. Dois dedos que andam juntos só movem, e reto; o zoom pede uma pinça clara, e dá para travá-lo (L57). A palma é ignorada enquanto a caneta toca e logo depois.
 - **Barra da caneta**, flutuante, embaixo da partitura, só no modo Desenhar: `Automático | Eu converto` · **Converter** · Desfazer · mais opções (tempo de espera, lado da barra para canhotos, salvar desenhos).
   - **Automático** (como vem de fábrica): ao levantar a caneta, o contorno do botão Converter vai se completando por cerca de 1 s e a tinta clareia junto; no fim, vira notação. Um traço novo recomeça a contagem. Espera curta, normal ou longa. **O que está pela metade não converte:** tracinhos sem haste ficam esperando.
   - **Eu converto:** nada muda até tocar em Converter. O botão mostra quantos traços esperam ("Converter 6").
@@ -400,6 +400,14 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 **A Borracha (2026-12-29):** botão na barra da caneta. Ligada, todo traço apaga: a tinta na hora, a nota escrita ao soltar. No celular, os três jeitos de converter viraram um botão com menu, para ela caber.
 
 **A busca:** conferida. A explicação do Desenhar conta a barra desenhada e a borracha, nas sete línguas, com frases novas no dicionário e nas listas de ensino. O modelo não foi ensinado de novo. Medida antes e depois em cada língua: nada piorou na lista mostrada. Menus, paletas e lugares não mudaram. No L53c entraram também os nomes dos botões, "Por compasso" e "Borracha", que não o achavam.
+
+**Mover sem dar zoom (2026-12-29, L57), pedido de um usuário:** "ele só quer ir para os lados para ver e parece que toda hora está dando zoom".
+
+- **O gesto** (`leve/src/twoFingers.ts`, o mesmo dentro e fora do Desenhar): o zoom só começa quando a distância entre os dedos muda 28 px, mais do que a mão andou, e, se um dedo está parado, por 60 ms. Começa em 1, sem pulo. Os limites saíram de mãos simuladas (`tests/ink/twoHands.ts`); os números estão no registro, L57. **Falta sentir isso numa mão de verdade.**
+- **Reto:** até 35 graus fora, o movimento vai só para o lado (ou só para cima e para baixo). Vale também para o dedo que rola no Windows.
+- **Travar o zoom:** botão na barra; no celular, em Mais opções, com um cadeado pequeno no botão. Fica guardado no aparelho. Travado, também a pinça do trackpad e o Ctrl com a roda não dão zoom, e a barra diz por quê.
+- **Mais opções > O que os dedos fazem** repete a explicação dos gestos.
+- **O segundo dedo no meio de um traço** não mexe mais a página: antes, depois de 0,45 s, ela andava e dava zoom por baixo do desenho.
 
 **Falta**
 

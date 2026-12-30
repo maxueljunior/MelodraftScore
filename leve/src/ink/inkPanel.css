@@ -166,7 +166,7 @@ html[data-invert] .ink-svg {
 .ink-dock[data-side='right'] {
   align-items: flex-end;
 }
-.ink-dock > * {
+.ink-bar {
   pointer-events: auto;
 }
 .ink-bar {
@@ -229,9 +229,24 @@ html[data-invert] .ink-svg {
 .ink-tools {
   display: flex;
 }
-.ink-rubber[aria-pressed='true'] {
+.ink-toggle[aria-pressed='true'] {
   background: var(--jacket);
   color: var(--on-jacket);
+}
+/* The zoom locked, on the button of the menu that has the lock on a phone */
+.ink-more {
+  position: relative;
+}
+.ink-mark {
+  display: none;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 11px;
+  height: 13px;
+  fill: var(--card);
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 .ink-dock .b[aria-disabled='true'],
 .ink-convert[aria-disabled='true'] {
@@ -293,8 +308,9 @@ html[data-invert] .ink-svg {
     stroke-dashoffset: 0;
   }
 }
-/* What the mode has to say: one line over the bar */
+/* What the mode has to say, over the bar: the fingers and the pen go through it to the score */
 .ink-say {
+  pointer-events: none;
   max-width: min(52ch, 100%);
   margin: 0;
   padding: 9px 14px;
@@ -454,8 +470,12 @@ html[data-invert] .ink-svg {
     justify-content: space-between;
   }
   /* (in the menu of More options there) */
-  .ink-redo {
+  .ink-redo,
+  .ink-lock {
     display: none;
+  }
+  .ink-more[data-locked] .ink-mark {
+    display: block;
   }
   .ink-how {
     display: none;
@@ -489,9 +509,29 @@ html[data-invert] .ink-svg {
     line-height: 1.3;
   }
 }
+/* (the narrowest phones: the name is cut, and the menu and the screen reader have it whole) */
+@container ink-dock (max-width: 340px) {
+  .ink-way {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 4px 0 6px;
+  }
+  .ink-way-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ink-tools {
+    flex: none;
+  }
+}
 @media (max-height: 500px) {
   .ink-dock {
     padding-bottom: 6px;
+  }
+  /* (wide and low: the staff is right over it) */
+  .ink-say {
+    max-width: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

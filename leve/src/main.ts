@@ -95,6 +95,7 @@ import { ahead, first, piecesTold } from './pieces';
 import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
+import { TwoFingers, type Finger } from './twoFingers';
 import type { GuideSignal } from './guide';
 import { modelAhead } from './ask/askAhead';
 import { askShort, askTitle, HINTS } from './ask/askOpen';
@@ -4650,25 +4651,33 @@ desk.addEventListener(
     const stepsX = -event.deltaX / unit;
     const stepsY = -event.deltaY / unit;
     const steps = Math.hypot(stepsX, stepsY) * (stepsY > -stepsX ? 1 : -1);
-    if (!steps || !current) return;
+    if (!steps || !current || ink?.holdsZoom()) return;
     const box = desk.getBoundingClientRect();
     setZoom(view.zoom * 100 * 2 ** (steps / appPrefs.mouseZoomPrecision), { x: event.clientX - box.left, y: event.clientY - box.top });
   },
   { passive: false },
 );
 
-// Two fingers zoom the score on a touch screen, held to the point between them (item L13): the pages stretch and follow
-// the fingers while they move, and are drawn again at the end. The browser's own pinch (the whole page zoomed, on the
-// iPhone) is kept out of the score: `touch-action: pan-x pan-y` on the desk, the touch events of two fingers and
-// Safari's gesture events prevented. The pinch follows the touch events, which go on while the browser scrolls (a
+// Two fingers on a touch screen (items L13 and L57): together they only move the score, straight along the staves or up and
+// down; a clear pinch zooms it, held to the point between them (twoFingers.ts says which is which). The pages stretch and
+// follow the fingers while they pinch, and are drawn again at the end. The browser's own pinch (the whole page zoomed, on
+// the iPhone) is kept out of the score: `touch-action: pan-x pan-y` on the desk, the touch events of two fingers and
+// Safari's gesture events prevented. The gesture follows the touch events, which go on while the browser scrolls (a
 // pointer is cancelled then). The fingers on the desk are also counted for the taps and the finger held below.
 const touches = new Set<number>();
-let pinch: { distance: number; zoom: number; mid: { x: number; y: number }; now: { x: number; y: number }; ratio: number } | null = null;
-const spread = (list: TouchList) => {
-  const a = list[0];
-  const b = list[1];
-  return { distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mid: { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 } };
-};
+let pinch: {
+  fingers: TwoFingers;
+  /** The browser cannot scroll the desk here (Draw on Windows, or with a finger that draws) */
+  alone: boolean;
+  zoom: number;
+  ratio: number;
+  /** Where the score should be: the desk keeps whole pixels, and a hand moves by less */
+  at: { x: number; y: number };
+  /** The point between the fingers when the pinch began, and how far it went */
+  from: { x: number; y: number } | null;
+  moved: { x: number; y: number };
+} | null = null;
+const fingersOf = (list: TouchList) => [list[0], list[1]].map((f) => ({ id: f.identifier, x: f.clientX, y: f.clientY })) as [Finger, Finger];
 desk.addEventListener('pointerdown', (event) => {
   if (event.pointerType === 'touch') touches.add(event.pointerId);
 });
@@ -4682,11 +4691,7 @@ desk.addEventListener(
     if (event.cancelable) event.preventDefault();
     // (item L10g7: not while a finger drags a cell of a palette, whose drag rolls the score near its edges)
     if (event.touches.length === 2 && current && !pinch && !document.documentElement.classList.contains('cell-dragging')) {
-      const { distance, mid } = spread(event.touches);
-      pinch = { distance: Math.max(1, distance), zoom: view.zoom, mid, now: mid, ratio: 1 };
-      // (the point between the fingers in the pages' own box, before they are stretched)
-      const box = view.pages.getBoundingClientRect();
-      view.pages.style.transformOrigin = `${mid.x - box.left}px ${mid.y - box.top}px`;
+      pinch = { fingers: new TwoFingers(...fingersOf(event.touches), () => !ink?.holdsZoom()), alone: getComputedStyle(desk).touchAction === 'none', zoom: view.zoom, ratio: 1, at: { x: desk.scrollLeft, y: desk.scrollTop }, from: null, moved: { x: 0, y: 0 } };
     }
   },
   { passive: false },
@@ -4697,25 +4702,49 @@ desk.addEventListener(
     if (event.touches.length < 2) return;
     if (event.cancelable) event.preventDefault();
     if (!pinch || event.touches.length !== 2) return;
-    const { distance, mid } = spread(event.touches);
+    const { dx, dy, ratio } = pinch.fingers.move(...fingersOf(event.touches), event.timeStamp);
+    // (the browser may already scroll with the first finger, which came alone, and go on with both: it does the moving.
+    // Where it cannot scroll, Chromium says the same of the event once the first finger has moved)
+    const ours = event.cancelable || pinch.alone;
+    if (ratio === null) {
+      if (!ours) return;
+      const want = { x: pinch.at.x - dx, y: pinch.at.y - dy };
+      desk.scrollTo({ left: want.x, top: want.y, behavior: 'instant' });
+      // (at the end of the score it stops, and comes back as soon as the hand does)
+      const { scrollLeft: x, scrollTop: y } = desk;
+      pinch.at = { x: Math.abs(x - want.x) < 1 ? want.x : x, y: Math.abs(y - want.y) < 1 ? want.y : y };
+      return;
+    }
+    const { mid } = pinch.fingers;
+    if (!pinch.from) {
+      pinch.from = mid;
+      pinch.at = { x: desk.scrollLeft, y: desk.scrollTop };
+      // (the point between the fingers in the pages' own box, before they are stretched)
+      const box = view.pages.getBoundingClientRect();
+      view.pages.style.transformOrigin = `${mid.x - box.left}px ${mid.y - box.top}px`;
+    } else if (ours) {
+      pinch.moved.x += dx;
+      pinch.moved.y += dy;
+    }
     const min = MIN_ZOOM / 100 / pinch.zoom;
     const max = MAX_ZOOM / 100 / pinch.zoom;
-    pinch.ratio = Math.min(max, Math.max(min, distance / pinch.distance));
-    pinch.now = mid;
-    view.pages.style.transform = `translate(${mid.x - pinch.mid.x}px, ${mid.y - pinch.mid.y}px) scale(${pinch.ratio})`;
+    pinch.ratio = Math.min(max, Math.max(min, ratio));
+    view.pages.style.transform = `translate(${pinch.moved.x}px, ${pinch.moved.y}px) scale(${pinch.ratio})`;
   },
   { passive: false },
 );
 const endPinch = (event: TouchEvent) => {
   if (!pinch || event.touches.length >= 2) return;
-  const { zoom, ratio, mid, now } = pinch;
+  const { zoom, ratio, at, from, moved } = pinch;
   pinch = null;
+  // (fingers that only moved the score leave its zoom as it was, fitted to the page too)
+  if (!from) return;
   view.pages.style.transform = '';
   const box = desk.getBoundingClientRect();
-  setZoom(Math.round(zoom * ratio * 100), { x: mid.x - box.left, y: mid.y - box.top });
+  setZoom(Math.round(zoom * ratio * 100), { x: from.x - box.left + at.x - desk.scrollLeft, y: from.y - box.top + at.y - desk.scrollTop });
   // the point that was between the fingers at the start goes where they are now
-  desk.scrollLeft -= now.x - mid.x;
-  desk.scrollTop -= now.y - mid.y;
+  desk.scrollLeft -= moved.x;
+  desk.scrollTop -= moved.y;
 };
 desk.addEventListener('touchend', endPinch);
 desk.addEventListener('touchcancel', endPinch);

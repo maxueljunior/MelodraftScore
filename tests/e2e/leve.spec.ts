@@ -8,6 +8,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { preview, type PreviewServer } from 'vite';
 import { test } from './leveCsp';
 import { SYSTEMS } from '../../leve/src/fitSystems';
+import { dice, pan } from '../ink/twoHands';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
 const SECOND = 'tests/fixtures/playback/repeats.mscz';
@@ -12823,7 +12824,8 @@ test.describe('light version', () => {
   // Item L13: two fingers on the score zoom the score, held to the point between them (which follows the fingers), and
   // not the whole page: the desk takes only one finger's scroll from the browser (touch-action), the touch events of two
   // fingers and Safari's gesture events are prevented, and on a touch screen no field is under 16px (Safari zooms the
-  // page into one). Chromium's touch, not Safari's own zoom, which the user checks on the iPhone.
+  // page into one). Chromium's touch, not Safari's own zoom, which the user checks on the iPhone. Item L57: the zoom begins
+  // where the fingers are clearly apart (twoFingers.ts), and two fingers that only move the score leave its zoom as it is.
   for (const screen of [
     { name: 'phone', width: 390, height: 844 },
     { name: 'tablet', width: 820, height: 1180 },
@@ -12862,11 +12864,12 @@ test.describe('light version', () => {
       const before = (await page.locator('canvas.page').first().boundingBox())!;
       const deskBox = (await desk.boundingBox())!;
       const mid = { x: Math.round(deskBox.x + deskBox.width * 0.45), y: Math.round(Math.max(before.y + 40, deskBox.y + 120)) };
-      const share = { x: (mid.x - before.x) / before.width, y: (mid.y - before.y) / before.height };
+      // (the zoom begins at the fourth step, with the fingers 72 px apart, and is held to the point between them there)
+      const share = { x: (mid.x - 8 - before.x) / before.width, y: (mid.y - 12 - before.y) / before.height };
       expect(share.x).toBeGreaterThan(0);
       expect(share.x).toBeLessThan(1);
       expect(share.y).toBeGreaterThan(0);
-      // Fingers 40 px apart spread to 120 (3 times), and the point between them moves 20 px left and 30 up
+      // Fingers 40 px apart spread to 120, and the point between them moves 20 px left and 30 up
       const cdp = await context.newCDPSession(page);
       const fingers = (half: number, dx: number, dy: number) => [
         { x: mid.x - half + dx, y: mid.y + dy, id: 1 },
@@ -12878,14 +12881,14 @@ test.describe('light version', () => {
         await page.waitForTimeout(16);
       }
       // The pages stretch while the fingers move
-      expect(await page.locator('.pages').evaluate((p) => p.style.transform)).toContain('scale(3)');
+      expect(await page.locator('.pages').evaluate((p) => p.style.transform)).toContain('scale(1.66');
       const end = { x: mid.x - 20, y: mid.y - 30 };
       const moving = (await page.locator('canvas.page').first().boundingBox())!;
       expect(Math.abs(moving.x + share.x * moving.width - end.x)).toBeLessThan(2);
       expect(Math.abs(moving.y + share.y * moving.height - end.y)).toBeLessThan(2);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       // (the box shows the zoom rounded)
-      await expect.poll(async () => Math.abs((await zoomOf()) - zoom * 3)).toBeLessThanOrEqual(2);
+      await expect.poll(async () => Math.abs((await zoomOf()) - (zoom * 120) / 72)).toBeLessThanOrEqual(2);
       expect(await page.locator('.pages').evaluate((p) => p.style.transform)).toBe('');
       const seen = await page.evaluate(() => (window as unknown as { pinchSeen: string[] }).pinchSeen);
       expect(seen.length).toBeGreaterThan(5);
@@ -12894,6 +12897,30 @@ test.describe('light version', () => {
       const after = (await page.locator('canvas.page').first().boundingBox())!;
       expect(Math.abs(after.x + share.x * after.width - end.x)).toBeLessThan(2);
       expect(Math.abs(after.y + share.y * after.height - end.y)).toBeLessThan(2);
+      // Two fingers of a hand that shakes, one faster and the other late, go up and down: the score moves straight, and its
+      // zoom stays
+      await page.evaluate(() => (window as unknown as { leveIdle(): Promise<void> }).leveIdle());
+      const scroll = () => desk.evaluate((d) => ({ x: d.scrollLeft, y: d.scrollTop, end: d.scrollHeight - d.clientHeight }));
+      const zoomNow = await zoomOf();
+      for (const [seed, up] of [[1, 1], [2, 1], [3, -1]]) {
+        const from = await scroll();
+        const hand = pan({ by: 220, to: (up * -Math.PI) / 2 + 0.2, ms: 350, apart: 110, angle: seed, faster: 0.35, late: 30, shake: 1.5, breath: 15, bend: 20 }, dice(seed), { x: mid.x, y: deskBox.y + deskBox.height / 2 });
+        const points = ({ a, b }: (typeof hand)[number]) => [a, b].map(({ id, x, y }) => ({ id, x, y }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(hand[0]) });
+        for (const frame of hand.slice(1)) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(frame) });
+          await page.waitForTimeout(12);
+          expect(await page.locator('.pages').evaluate((p) => p.style.transform)).toBe('');
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        expect(await zoomOf()).toBe(zoomNow);
+        // (as far as the score goes: on the phone it is shorter than the two hands up)
+        const to = await scroll();
+        const room = up > 0 ? from.end - from.y : from.y;
+        expect(room).toBeGreaterThan(seed === 2 ? -1 : 40);
+        expect(to.x).toBe(from.x);
+        expect((to.y - from.y) * up).toBeGreaterThanOrEqual(Math.min(room - 1, 150));
+      }
       // The whole page was not zoomed (the browser's scale), and nothing was selected by the fingers
       expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
       await expect(page.locator('#status')).toHaveText(status!);

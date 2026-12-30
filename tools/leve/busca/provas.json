@@ -785,5 +785,10 @@
 ["my chord symbols sound like piano but i want organ", "d-som-acordes", "L55", "en"],
 ["can the chords play with a guitar sound", "d-som-acordes", "L55", "en"],
 ["i replaced the instrument and the chords are still piano", "d-som-acordes", "L55", "en"],
-["which instrument plays the chord symbols", "d-som-acordes", "L55", "en"]
+["which instrument plays the chord symbols", "d-som-acordes", "L55", "en"],
+["quero só ir pro lado pra ver e ele fica dando zoom", "b-desenhar", "L57", "pt"],
+["como faço pra partitura parar de aumentar quando arrasto com dois dedos", "b-desenhar", "L57", "pt"],
+["prender o zoom pra ele não mexer", "b-desenhar", "L57", "pt"],
+["i just want to scroll across and it zooms every time", "b-desenhar", "L57", "en"],
+["keep the zoom fixed while i draw", "b-desenhar", "L57", "en"]
 ]

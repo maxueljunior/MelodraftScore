@@ -472,5 +472,8 @@
 ["les accords avec un son différent", "d-som-acordes", "L55"],
 ["j'ai remplacé l'instrument et les accords restent au piano", "d-som-acordes", "L55"],
 ["quel instrument joue les accords", "d-som-acordes", "L55"],
-["je veux que les accords sonnent comme une guitare", "d-som-acordes", "L55"]
+["je veux que les accords sonnent comme une guitare", "d-som-acordes", "L55"],
+["je veux juste aller sur le côté et ça zoome à chaque fois", "b-desenhar", "L57"],
+["bloquer le zoom pour qu'il ne bouge plus", "b-desenhar", "L57"],
+["déplacer la partition avec les doigts sans l'agrandir", "b-desenhar", "L57"]
 ]

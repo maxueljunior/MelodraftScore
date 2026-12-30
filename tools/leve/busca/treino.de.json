@@ -2648,5 +2648,13 @@
 ["einen Akkord schreiben", "chord-text", "meu"],
 ["die Akkorde setzen", "chord-text", "meu"],
 ["Akkordsymbole nicht mitspielen", "b-ajustes-tocar", "meu"],
-["die Akkorde leiser machen", "toggle-mixer", "meu"]
+["die Akkorde leiser machen", "toggle-mixer", "meu"],
+["Zoom sperren", "b-desenhar", "dic"],
+["Zoom entsperren", "b-desenhar", "dic"],
+["Zoom feststellen", "b-desenhar", "dic"],
+["bewegen ohne zu zoomen", "b-desenhar", "dic"],
+["seitlich bewegen ohne Zoom", "b-desenhar", "dic"],
+["es zoomt ständig", "b-desenhar", "dic"],
+["Partitur mit zwei Fingern bewegen", "b-desenhar", "dic"],
+["was die Finger tun", "b-desenhar", "dic"]
 ]

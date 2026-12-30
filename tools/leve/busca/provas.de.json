@@ -472,5 +472,8 @@
 ["Akkordsymbole mit einem anderen Sound", "d-som-acordes", "L55"],
 ["ich habe das Instrument ersetzt und die Akkorde sind immer noch Klavier", "d-som-acordes", "L55"],
 ["welches Instrument spielt die Akkorde", "d-som-acordes", "L55"],
-["die Akkorde sollen nach Gitarre klingen", "d-som-acordes", "L55"]
+["die Akkorde sollen nach Gitarre klingen", "d-som-acordes", "L55"],
+["ich will nur zur Seite und es zoomt jedes Mal", "b-desenhar", "L57"],
+["den Zoom festhalten, damit er sich nicht ändert", "b-desenhar", "L57"],
+["die Partitur mit den Fingern schieben ohne zu vergrößern", "b-desenhar", "L57"]
 ]

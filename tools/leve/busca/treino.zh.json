@@ -2599,5 +2599,11 @@
 ["写和弦", "chord-text", "meu"],
 ["加和弦符号", "chord-text", "meu"],
 ["播放时不要和弦的声音", "b-ajustes-tocar", "meu"],
-["降低和弦的音量", "toggle-mixer", "meu"]
+["降低和弦的音量", "toggle-mixer", "meu"],
+["锁定缩放", "b-desenhar", "dic"],
+["解锁缩放", "b-desenhar", "dic"],
+["不缩放只移动", "b-desenhar", "dic"],
+["左右移动不缩放", "b-desenhar", "dic"],
+["总是自己缩放", "b-desenhar", "dic"],
+["两指移动乐谱", "b-desenhar", "dic"]
 ]

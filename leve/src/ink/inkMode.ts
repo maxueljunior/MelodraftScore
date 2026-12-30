@@ -98,10 +98,12 @@ interface Settings {
   taught: boolean;
   /** Was told that this is still in testing */
   told: boolean;
+  /** Two fingers only move the score */
+  zoomLock: boolean;
 }
 const KEPT = 'leve-ink';
 const loadSettings = (): Settings => {
-  const known: Settings = { how: 'auto', wait: 'normal', side: 'center', pen: false, taught: false, told: false };
+  const known: Settings = { how: 'auto', wait: 'normal', side: 'center', pen: false, taught: false, told: false, zoomLock: false };
   try {
     return { ...known, ...(JSON.parse(localStorage.getItem(KEPT) ?? '{}') as Partial<Settings>) };
   } catch {
@@ -225,7 +227,6 @@ export class InkMode {
         this.set({ pen: true });
         this.input.touchAction();
       },
-      zoom: () => {},
     });
     const { signal } = this.off;
     host.desk.addEventListener('scroll', () => this.scrolled(), { passive: true, signal });
@@ -318,11 +319,18 @@ export class InkMode {
     }
     if (change.wait) this.when.setWait(change.wait);
     this.panel.show(this.settings);
+    if (change.zoomLock !== undefined) this.say(change.zoomLock ? 'zoomLocked' : 'zoomFree');
     try {
       localStorage.setItem(KEPT, JSON.stringify(this.settings));
     } catch {
       // (nothing is kept in a private window)
     }
+  }
+
+  /** Whether the zoom is locked, asked as fingers (or a trackpad) would zoom: what they do says so */
+  holdsZoom(): boolean {
+    if (this.settings.zoomLock) this.panel.zoomHeld();
+    return this.settings.zoomLock;
   }
 
   /** A line of the app's over the bar, which stays long enough to be read */

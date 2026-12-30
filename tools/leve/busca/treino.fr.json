@@ -2552,5 +2552,13 @@
 ["écrire un accord", "chord-text", "meu"],
 ["mettre les accords", "chord-text", "meu"],
 ["ne pas entendre les accords à la lecture", "b-ajustes-tocar", "meu"],
-["baisser le volume des accords", "toggle-mixer", "meu"]
+["baisser le volume des accords", "toggle-mixer", "meu"],
+["verrouiller le zoom", "b-desenhar", "dic"],
+["déverrouiller le zoom", "b-desenhar", "dic"],
+["bloquer le zoom", "b-desenhar", "dic"],
+["déplacer sans zoomer", "b-desenhar", "dic"],
+["aller sur le côté sans zoomer", "b-desenhar", "dic"],
+["ça zoome sans arrêt", "b-desenhar", "dic"],
+["déplacer la partition avec deux doigts", "b-desenhar", "dic"],
+["ce que font les doigts", "b-desenhar", "dic"]
 ]
