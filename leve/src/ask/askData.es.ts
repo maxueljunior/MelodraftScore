@@ -96,7 +96,7 @@ x-nuvem@Melodraft no guarda partituras en internet. Se quedan en tu dispositivo.
 x-junto@Dos personas no pueden trabajar en la misma partitura al mismo tiempo.@trabajar con un amigo por internet;editar juntos;colaborar;colaboración;dos personas al mismo tiempo;tiempo real con un amigo
 x-enviar@Melodraft no envía mensajes. Exportas el archivo y lo envías desde tu aplicación.@mandar por whatsapp;whatsapp;enviar por correo;mandar a alguien;compartir;compartir enlace;publicar
 x-compor@Melodraft no compone. Escribe, toca e imprime la música que tú creas.@componer una canción para mí;hazme una canción;crear música solo;inventar melodía;arreglo automático;música automática
-x-gravar@Melodraft no graba el micrófono. Las notas entran con el ratón, con el dedo o con el teclado, y puedes convertir un audio que ya tengas.@grabar mi voz;grabar audio;grabarme tocando;grabar el sonido;micrófono
+x-gravar@Melodraft no graba el micrófono. Las notas entran con el ratón, con el dedo o con el teclado, y puedes convertir un audio que ya tengas. Con un teclado MIDI, «Tocar y escribir» escribe lo que tocas.@grabar mi voz;grabar audio;grabarme tocando;grabar el sonido;micrófono
 x-vst@El navegador no abre instrumentos VST ni bibliotecas de sonido de fuera.@vst;vsti;soundfont;instalar sonidos;biblioteca de sonidos;kontakt
 x-link@No hay dónde pegar el enlace de un video. En Chrome o en Edge de la computadora puedes grabar el sonido de la pestaña.@enlace de youtube;link de youtube;youtube;pegar el enlace del video;spotify
 x-conta@Melodraft no tiene cuenta ni contraseña. Solo ábrelo y úsalo.@crear una cuenta;iniciar sesión;entrar en mi cuenta;contraseña;registrarse;registro;olvidé mi contraseña
@@ -143,7 +143,8 @@ b-loop@Toca el mismo pasaje sin parar.@reproducción en bucle;bucle;loop;tocar e
 b-rebobinar@Vuelve la reproducción al comienzo.@retroceder;rebobinar;volver al comienzo de la reproducción;tocar desde el principio
 b-velocidade@Toca más lento o más rápido, sin cambiar el tempo escrito.@velocidad;velocidad de reproducción;tocar más lento;tocar más rápido;escuchar más despacio;más lento sin desafinar
 b-contagem@Da un compás de clics antes de que empiece la música.@cuenta inicial;cuenta regresiva;contar antes de tocar;compás de entrada;claqueta
-b-midi@Escribe las notas que tocas en un teclado conectado a la computadora.@teclado midi;entrada midi;conectar teclado;teclado controlador;conectar el piano digital
+b-tocar-escrever@Tocas un teclado MIDI con el metrónomo, y cada nota entra en la partitura con la duración que tocaste. Haz clic en un compás, espera la cuenta y toca; un clic, Espacio o Esc para. Solo en el ordenador, con Chrome, Edge o Firefox.@tocar y escribir;tocar en tiempo real;escribir tocando;tocar el teclado y que aparezcan las notas;tocar y que salga la partitura;entrada de notas en tiempo real;escribir en tiempo real;las notas aparecen mientras toco;tocar con el metrónomo y escribir;hyperscribe;finale hyperscribe
+b-midi@Escribe las notas que tocas en un teclado conectado a la computadora. Con «Tocar y escribir» también se escribe el ritmo.@teclado midi;entrada midi;conectar teclado;teclado controlador;conectar el piano digital
 b-ajustes-tocar@Elige qué suena: repeticiones, acordes y el sonido al editar.@controles de reproducción;tocar repeticiones;tocar los acordes cifrados;sonido al editar;escuchar al editar
 k-mover@Sube o baja la nota elegida: medio tono o, con Ctrl, una octava.@subir la nota;bajar la nota;mover la nota;una octava arriba;una octava abajo;cambiar la altura de la nota
 k-dobrar@Reduce a la mitad o duplica la duración de las notas elegidas.@duplicar la duración;mitad de la duración;notas más largas;notas más cortas
@@ -220,6 +221,7 @@ Barlines=Barras de compás
 Articulations=Articulaciones
 Note bar=Barra de notas
 Draw=Dibujar
+Play and write=Tocar y escribir
 Draw with the pen=Dibujar con el lápiz
 Sharp=Sostenido
 Flat=Bemol

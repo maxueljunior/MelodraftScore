@@ -45,22 +45,22 @@ const QUARTER = 480;
 /** The numbers the reading goes by, tuned on the pieces of tools/leve/tocar/pecas.mjs kept for that */
 export const TUNE = {
   /** How far from its time a key is expected, in milliseconds */
-  spread: 26,
+  spread: 28,
   /** How much further away one is thought of as an accident, not as another rhythm */
-  tail: 5,
+  tail: 6.75,
   /** The keys of a chord come this close together */
-  chord: 24,
+  chord: 44,
   /** And two keys this close are hardly two notes one after the other */
-  apart: 45,
+  apart: 61,
   /** How fast how early or late the player is follows what is heard */
-  follow: 0.3,
+  follow: 0.25,
   /** How much a rhythm's rarity counts */
-  rare: 1,
+  rare: 1.63,
   /** How likely the first beat of a measure is to have a note */
   first: 0.6,
   /** What letting go before a note's end costs, and what each rest does */
-  early: 7,
-  rest: 1,
+  early: 5.2,
+  rest: 1.35,
 };
 /** After the barline, the reading waits this long (in milliseconds) for what tells whose the last key is */
 export const WAIT_MS = 140;

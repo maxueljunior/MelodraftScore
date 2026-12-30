@@ -96,7 +96,7 @@ x-nuvem@Melodraft ne garde pas de partitions sur internet. Elles restent sur vot
 x-junto@Deux personnes ne peuvent pas travailler sur la même partition en même temps.@travailler avec un ami par internet;modifier ensemble;collaborer;collaboration;deux personnes en même temps;temps réel avec un ami
 x-enviar@Melodraft n'envoie pas de messages. Vous exportez le fichier et vous l'envoyez depuis votre application.@envoyer par whatsapp;whatsapp;envoyer par mail;envoyer à quelqu'un;partager;partager un lien;publier;à mon prof par whatsapp
 x-compor@Melodraft ne compose pas. Il écrit, joue et imprime la musique que vous créez.@compose-moi une chanson;fais-moi une chanson;créer de la musique tout seul;inventer une mélodie;arrangement automatique;musique automatique
-x-gravar@Melodraft n'enregistre pas le micro. Les notes entrent à la souris, au doigt ou au clavier, et vous pouvez convertir un enregistrement que vous avez déjà.@enregistrer ma voix;enregistrer du son;m'enregistrer en train de jouer;enregistrer l'audio;microphone;micro;chanter dans le micro
+x-gravar@Melodraft n'enregistre pas le micro. Les notes entrent à la souris, au doigt ou au clavier, et vous pouvez convertir un enregistrement que vous avez déjà. Avec un clavier MIDI, « Jouer et écrire » écrit ce que vous jouez.@enregistrer ma voix;enregistrer du son;m'enregistrer en train de jouer;enregistrer l'audio;microphone;micro;chanter dans le micro
 x-vst@Le navigateur n'ouvre ni instruments VST ni banques de sons extérieures.@vst;vsti;soundfont;installer des sons;banque de sons;kontakt
 x-link@Il n'y a pas d'endroit où coller le lien d'une vidéo. Dans Chrome ou Edge sur ordinateur, vous pouvez enregistrer le son de l'onglet.@lien youtube;youtube;coller le lien de la vidéo;spotify
 x-conta@Melodraft n'a ni compte ni mot de passe. Ouvrez-le et utilisez-le.@créer un compte;se connecter;entrer dans mon compte;mot de passe;s'inscrire;inscription;mot de passe oublié;où s'inscrire;je veux m'inscrire
@@ -143,7 +143,8 @@ b-loop@Joue le même passage sans s'arrêter.@lecture en boucle;boucle;loop;joue
 b-rebobinar@Ramène la lecture au début.@rembobiner;revenir au début de la lecture;jouer depuis le début;aller au début
 b-velocidade@Joue plus lentement ou plus vite, sans changer le tempo écrit.@vitesse;vitesse de lecture;jouer plus lentement;jouer plus vite;écouter plus lentement;ralentir l'écoute;ralentir l'écoute sans désaccorder
 b-contagem@Donne une mesure de clics avant que la musique commence.@décompte;compte à rebours;compter avant de jouer;mesure pour rien;précompte
-b-midi@Écrit les notes que vous jouez sur un clavier relié à l'ordinateur.@clavier midi;entrée midi;brancher un clavier;clavier maître;brancher le piano numérique
+b-tocar-escrever@Vous jouez sur un clavier MIDI avec le métronome, et chaque note entre dans la partition avec la durée jouée. Cliquez sur une mesure, attendez le décompte et jouez ; un clic, Espace ou Échap arrête. Seulement sur ordinateur, avec Chrome, Edge ou Firefox.@jouer et écrire;jouer en temps réel;écrire en jouant;jouer au clavier et les notes apparaissent;jouer et obtenir la partition;saisie des notes en temps réel;écrire en temps réel;les notes apparaissent pendant que je joue;jouer avec le métronome et écrire;hyperscribe;finale hyperscribe
+b-midi@Écrit les notes que vous jouez sur un clavier relié à l'ordinateur. Avec « Jouer et écrire », le rythme s’écrit aussi.@clavier midi;entrée midi;brancher un clavier;clavier maître;brancher le piano numérique
 b-ajustes-tocar@Choisit ce qui sonne : reprises, accords et le son pendant l'édition.@paramètres de lecture;jouer les reprises;jouer les accords chiffrés;son pendant l'édition;entendre pendant l'édition
 k-mover@Monte ou baisse la note choisie : d'un demi-ton ou, avec Ctrl, d'une octave.@monter la note;baisser la note;déplacer la note;une octave plus haut;une octave plus bas;changer la hauteur de la note
 k-dobrar@Réduit de moitié ou double la durée des notes choisies.@doubler la durée;moitié de la durée;notes plus longues;notes plus courtes
@@ -220,6 +221,7 @@ Barlines=Barres de mesure
 Articulations=Articulations
 Note bar=Barre des notes
 Draw=Dessiner
+Play and write=Jouer et écrire
 Draw with the pen=Dessiner avec le stylet
 Sharp=Dièse
 Flat=Bémol

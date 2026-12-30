@@ -486,5 +486,9 @@
 ["was ist neu in Melodraft", "a-novidades", "L46"],
 ["was bringt diese neue Version", "a-novidades", "L46"],
 ["ich habe einmal den Stift benutzt und jetzt schiebt der Finger nur die Partitur", "b-desenhar", "L56"],
-["ich bin Linkshänder und die Leiste liegt unter meiner Hand", "b-desenhar", "L56"]
+["ich bin Linkshänder und die Leiste liegt unter meiner Hand", "b-desenhar", "L56"],
+["ich spiele eine Achtel auf dem Keyboard und es kommt eine Achtel", "b-tocar-escrever", "L71"],
+["gibt es hier so etwas wie Hyperscribe", "b-tocar-escrever", "L71"],
+["ich möchte durchspielen und die Noten schreiben sich mit ihrer Dauer", "b-tocar-escrever", "L71"],
+["im Takt des Metronoms mit meinem Keyboard schreiben", "b-tocar-escrever", "L71"]
 ]

@@ -96,7 +96,7 @@ x-nuvem@Melodraft speichert keine Partituren im Internet. Sie bleiben auf Ihrem 
 x-junto@Zwei Personen können nicht gleichzeitig an derselben Partitur arbeiten.@mit einem Freund übers Internet arbeiten;gemeinsam bearbeiten;zusammenarbeiten;zu zweit gleichzeitig;in Echtzeit mit anderen
 x-enviar@Melodraft verschickt keine Nachrichten. Sie exportieren die Datei und senden sie mit Ihrer eigenen App.@per WhatsApp senden;WhatsApp;per E-Mail schicken;jemandem schicken;teilen;Link teilen;veröffentlichen
 x-compor@Melodraft komponiert nicht. Es schreibt, spielt und druckt die Musik, die Sie machen.@komponiere mir ein Lied;schreib mir ein Lied;Musik automatisch erzeugen;eine Melodie erfinden;automatisches Arrangement;automatische Musik
-x-gravar@Melodraft nimmt nicht über das Mikrofon auf. Noten geben Sie mit Maus, Finger oder Keyboard ein, und eine fertige Aufnahme können Sie umwandeln.@meine Stimme aufnehmen;Ton aufnehmen;mich beim Spielen aufnehmen;Audio aufnehmen;Mikrofon;aufnehmen
+x-gravar@Melodraft nimmt nicht über das Mikrofon auf. Noten geben Sie mit Maus, Finger oder Keyboard ein, und eine fertige Aufnahme können Sie umwandeln. Mit einem MIDI-Keyboard schreibt „Spielen und schreiben“, was Sie spielen.@meine Stimme aufnehmen;Ton aufnehmen;mich beim Spielen aufnehmen;Audio aufnehmen;Mikrofon;aufnehmen
 x-vst@Der Browser öffnet weder VST-Instrumente noch fremde Klangbibliotheken.@vst;vsti;Soundfont;Klänge installieren;Klangbibliothek;Kontakt
 x-link@Es gibt keine Stelle, um den Link eines Videos einzufügen. In Chrome oder Edge am Computer können Sie den Ton des Tabs aufnehmen.@YouTube-Link;YouTube;Link des Videos einfügen;Spotify
 x-conta@Melodraft hat weder Konto noch Passwort. Öffnen und loslegen.@Konto erstellen;einloggen;anmelden;in mein Konto;Passwort;registrieren;Registrierung;Passwort vergessen
@@ -143,7 +143,8 @@ b-loop@Spielt dieselbe Stelle ohne Ende.@Schleife;Wiedergabeschleife;Loop;in Sch
 b-rebobinar@Setzt die Wiedergabe an den Anfang zurück.@Zurückspulen;Wiedergabe zurück zum Anfang;von Anfang an spielen;zum Anfang springen
 b-velocidade@Spielt langsamer oder schneller ab, ohne das geschriebene Tempo zu ändern.@Wiedergabegeschwindigkeit;Abspielgeschwindigkeit;langsamer abspielen;schneller abspielen;langsamer hören;Geschwindigkeit beim Anhören
 b-contagem@Gibt einen Takt Klicks, bevor die Musik beginnt.@Einzähler;einzählen;vorzählen;vor dem Spielen zählen;Vorzähler;Countdown
-b-midi@Schreibt die Noten, die Sie auf einem angeschlossenen Keyboard spielen.@MIDI-Keyboard;MIDI-Eingabe;Keyboard anschließen;Masterkeyboard;E-Piano anschließen;Digitalpiano anschließen
+b-tocar-escrever@Sie spielen auf einem MIDI-Keyboard zum Metronom, und jede Note kommt mit der gespielten Dauer in die Partitur. Klicken Sie auf einen Takt, warten Sie den Vorzähler ab und spielen Sie; ein Klick, die Leertaste oder Esc stoppt. Nur am Computer, mit Chrome, Edge oder Firefox.@spielen und schreiben;in Echtzeit spielen;beim Spielen schreiben;Keyboard spielen und die Noten erscheinen;spielen und es wird eine Partitur;Noteneingabe in Echtzeit;Echtzeiteingabe;Noten erscheinen während ich spiele;zum Metronom spielen und schreiben;Hyperscribe;Finale Hyperscribe
+b-midi@Schreibt die Noten, die Sie auf einem angeschlossenen Keyboard spielen. Mit „Spielen und schreiben“ wird auch der Rhythmus geschrieben.@MIDI-Keyboard;MIDI-Eingabe;Keyboard anschließen;Masterkeyboard;E-Piano anschließen;Digitalpiano anschließen
 b-ajustes-tocar@Bestimmt, was klingt: Wiederholungen, Akkorde und der Ton beim Bearbeiten.@Wiedergabeeinstellungen;Wiederholungen abspielen;Akkordsymbole abspielen;Ton beim Bearbeiten;beim Schreiben hören
 k-mover@Setzt die gewählte Note höher oder tiefer: einen Halbton oder mit Strg eine Oktave.@Note höher;Note tiefer;Note höher setzen;Note tiefer setzen;Note verschieben;eine Oktave nach oben;eine Oktave nach unten;Tonhöhe ändern
 k-dobrar@Halbiert oder verdoppelt die Länge der gewählten Noten.@Länge verdoppeln;Länge halbieren;längere Noten;kürzere Noten;Noten länger machen;Noten kürzer machen
@@ -220,6 +221,7 @@ Barlines=Taktstriche
 Articulations=Artikulationen
 Note bar=Notenleiste
 Draw=Zeichnen
+Play and write=Spielen und schreiben
 Draw with the pen=Mit dem Stift zeichnen
 Sharp=Kreuz
 Flat=B-Vorzeichen

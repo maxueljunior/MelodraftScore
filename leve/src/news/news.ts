@@ -27,6 +27,27 @@ export const NEWS: Release[] = [
     month: '2026-12',
     main: [
       {
+        icon: 'i-piano',
+        title: {
+          pt: 'Toque, e as notas se escrevem',
+          en: 'Play, and the notes write themselves',
+          es: 'Toca, y las notas se escriben solas',
+          fr: 'Jouez, les notes s’écrivent',
+          de: 'Spielen, und die Noten entstehen',
+          ja: '弾くだけで音符が書かれます',
+          zh: '一边弹，音符一边写出来',
+        },
+        text: {
+          pt: 'Com um teclado MIDI, clique em Tocar e escrever, na barra de notas, e toque com o metrônomo. As notas e as durações entram sozinhas. No computador, no Chrome, Edge ou Firefox.',
+          en: 'With a MIDI keyboard, click Play and write on the note bar and play with the metronome. Notes and lengths go in by themselves. On a computer, in Chrome, Edge or Firefox.',
+          es: 'Con un teclado MIDI, haz clic en Tocar y escribir, en la barra de notas, y toca con el metrónomo. Las notas y su duración entran solas. En ordenador, con Chrome, Edge o Firefox.',
+          fr: 'Avec un clavier MIDI, cliquez sur Jouer et écrire et jouez avec le métronome. Les notes et leurs durées s’écrivent seules. Sur ordinateur, avec Chrome, Edge ou Firefox.',
+          de: 'Mit einem MIDI-Keyboard klicken Sie auf „Spielen und schreiben“ und spielen zum Metronom. Noten und Dauern kommen von selbst. Am Computer, mit Chrome, Edge oder Firefox.',
+          ja: 'MIDIキーボードをつなぎ、音符のバーの「弾いて書く」を押してメトロノームに合わせて弾くと、音符と長さが自動で入ります。パソコンのChrome、Edge、Firefoxで使えます。',
+          zh: '连接 MIDI 键盘，点音符栏的“弹奏记谱”，跟着节拍器弹，音符和时值会自动写入。需要电脑上的 Chrome、Edge 或 Firefox。',
+        },
+      },
+      {
         icon: 'i-page',
         title: {
           pt: 'A letra da música vem junto',

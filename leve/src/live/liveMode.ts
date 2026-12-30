@@ -593,11 +593,14 @@ export class LiveMode {
     if (!ops.length) return;
     this.layer.wait(bar);
     this.queue(async () => {
+      const began = performance.now();
       const answer = (await this.host.run(WRITE_LIVE(ops, bar.tick))) as { ok?: boolean; failed?: string } | null;
       if (answer?.ok) {
         this.steps += 1;
         this.written.push({ ops, tick: bar.tick, number: bar.number });
         this.layer.el.dataset.written = String(this.written.length);
+        // (tools/leve/tocar/atraso.mjs)
+        this.layer.el.dataset.took = `${this.layer.el.dataset.took ?? ''} ${Math.round(performance.now() - began)}`;
       } else {
         console.error('live: measure', bar.number, answer?.failed);
         this.failed.push(String(bar.number));

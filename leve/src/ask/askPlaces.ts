@@ -20,6 +20,7 @@ const COMMANDS: Record<string, string> = {
   'b-prolongar': 'tie',
   'b-inverter': 'flip',
   'b-desenhar': 'draw-on',
+  'b-tocar-escrever': 'live-on',
   'b-tocar': 'play',
   'b-rebobinar': 'rewind',
   'b-metronomo': 'metronome',

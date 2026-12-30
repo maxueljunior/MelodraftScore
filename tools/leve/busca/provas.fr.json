@@ -486,5 +486,9 @@
 ["quoi de neuf dans melodraft", "a-novidades", "L46"],
 ["qu’apporte cette nouvelle version", "a-novidades", "L46"],
 ["j’ai utilisé un stylet une fois et maintenant le doigt déplace seulement la partition", "b-desenhar", "L56"],
-["je suis gaucher et la barre est sous ma main", "b-desenhar", "L56"]
+["je suis gaucher et la barre est sous ma main", "b-desenhar", "L56"],
+["je joue une croche au clavier et une croche sort", "b-tocar-escrever", "L71"],
+["y a-t-il un équivalent d'hyperscribe", "b-tocar-escrever", "L71"],
+["je veux jouer d'une traite et que les notes s'écrivent toutes seules avec leur durée", "b-tocar-escrever", "L71"],
+["écrire au rythme du métronome avec mon clavier", "b-tocar-escrever", "L71"]
 ]

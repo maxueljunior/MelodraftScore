@@ -587,7 +587,7 @@
 ["vertical scrolling", "b-visao", "val", ""],
 ["keep what i did", "file-save", "val", ""],
 ["virar mp3", "file-export", "val", ""],
-["write by playing", "b-midi", "val", ""],
+["write by playing", "b-tocar-escrever", "val", ""],
 ["mudar o trecho de lugar", "action://notation/cut", "val", ""],
 ["destacar o tenor", "toggle-mixer", "val", ""],
 ["instrument abbreviation", "d-pauta", "val", ""],
@@ -617,7 +617,7 @@
 ["change the saved file name", "file-save-as", "val", ""],
 ["one more bar between these two", "g-inserir-compassos", "val", ""],
 ["filme bom pra ver", "-", "val", ""],
-["tocar no meu teclado e aparecer na tela", "b-midi", "val", ""],
+["tocar no meu teclado e aparecer na tela", "b-tocar-escrever", "val", ""],
 ["adicionar 1 compasso", "append-measures", "val", ""],
 ["transcribe a recording", "file-convert-to-score", "val", ""],
 ["por mais 8 compassos", "append-measures", "val", ""],
@@ -815,5 +815,12 @@
 ["sou canhoto e a barra fica embaixo da minha mão", "b-desenhar", "L56", "pt"],
 ["i used a pen once and now my finger only drags the score", "b-desenhar", "L56", "en"],
 ["my palm gets in the way when i write", "b-desenhar", "L56", "en"],
-["i'm left handed and the bar is under my hand", "b-desenhar", "L56", "en"]
+["i'm left handed and the bar is under my hand", "b-desenhar", "L56", "en"],
+["toco uma colcheia no teclado e quero que apareça colcheia no compasso", "b-tocar-escrever", "L71", "pt"],
+["tem algo tipo o hyperscribe aqui?", "b-tocar-escrever", "L71", "pt"],
+["quero tocar direto e as notas irem se escrevendo com a duração certa", "b-tocar-escrever", "L71", "pt"],
+["escrever no ritmo do metrônomo com o meu teclado", "b-tocar-escrever", "L71", "pt"],
+["is there something like hyperscribe", "b-tocar-escrever", "L71", "en"],
+["i want to play straight through and have the notes written with their lengths", "b-tocar-escrever", "L71", "en"],
+["step entry is slow, i want to just play it in time", "b-tocar-escrever", "L71", "en"]
 ]
