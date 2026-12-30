@@ -1,6 +1,6 @@
 # Item L23y: pages of ours with the words that are sung, to prove that each syllable is read and goes with its note
 # (docs/LEVE-REGISTRO.md, L23y):
-#   python -I letra_make.py scores <out folder> [<how many of each kind>] [<seed>] [proof] [east]
+#   python -I letra_make.py scores <out folder> [<how many of each kind>] [<seed>] [proof]
 #   node tools/leve/conversao/textos_draw.mjs <out folder>
 #   python -I letra_make.py pictures <out folder>
 #   python -I letra_make.py check <out folder> <results folder> [--each]    (<results>/<name>_<form>/in0.musicxml)
@@ -8,7 +8,7 @@
 # its words; 'close', a choir on two staffs, the words between them; 'hymn', the same with two to four numbered verses and
 # more of them printed under the music; 'lead', a melody with chord symbols; and 'none', no words at all, but a title, chord
 # symbols, how loud, tempos and fingerings, and lines of text at the foot of the page. The music and the words are made up
-# (WORDS), in seven languages, and with "east" in Japanese and Chinese; "proof" takes words the others never have.
+# (WORDS), in seven languages; "proof" takes words the others never have.
 # The first writes <name>.musicxml and pages.json; the second, <name>.pdf and its pages as pictures; the third, <name>_scan.pdf
 # and <name>_photo.jpg. The last counts, for each file read, the syllables which are read as they are printed, those which are
 # at their note, and what is given as a syllable and is none.
@@ -47,8 +47,6 @@ WORDS = {
         || When the night falls on the for-est the moon will rise | A child is dream-ing of a riv-er full of stars | O gen-tle wind, car-ry my sor-row a-way | Lit-tle bird, where do you fly to-day?""",
     'it': """Il mat-ti-no vie-ne pia-no so-pra_il ma-re | Il mio cuo-re non può scor-da-re la can-zo-ne | Vie-ni, fra-tel-lo, cam-mi-na con me
         || Quan-do ca-de la not-te sul bo-sco sor-ge la lu-na | Il bim-bo so-gna_un fiu-me pie-no di stel-le | Dol-ce ven-to, por-ta vi-a_il mio do-lo-re, per-ché""",
-    'ja': """あ-さ が き-た よ、み-ん-な で う-た-お-う | か-わ の み-ず は す-ん-で い-る || よ-る の も-り に つ-き が で-る | ち-い-さ-な と-り よ、ど-こ へ と-ぶ の""",
-    'zh': """早-晨 的 海-面 很 安-静 | 我 的 朋-友，一-起 走 吧 || 夜-里 月-亮 照 着 森-林 | 小-小 的 鸟，你 飞 向 哪-里""",
     'la': """Lu-men de cae-lo ve-nit in ter-ram | Can-ta-te om-nes gen-tes, lau-da-te no-men e-ius | A-qua vi-va flu-it de fon-te
         || Pax in ter-ra, ma-net spes in cor-di-bus | Au-di, Do-mi-ne, vo-cem no-stram | Stel-la ma-ris, lu-ce-at no-bis sem-per""",
 }
@@ -230,13 +228,13 @@ def score(rng, kind, proof, language):
     return xml, {'kind': kind, 'language': language if many else '', 'verses': many, 'texts': texts, 'measures': n, 'bars': rng.choice(['lines', 'no']), 'style': style}
 
 
-def scores(out, count=4, seed=42, proof=False, east=False):
+def scores(out, count=4, seed=42, proof=False):
     os.makedirs(out, exist_ok=True)
     pages, turn = {}, 0
     for kind in KINDS:
         for i in range(count):
             name, turn = f'{kind}{i + 1}', turn + 1
-            language = ['pt', 'es', 'pt', 'fr', 'de', 'pt', 'en', 'it', 'la'][turn % 9] if not east else ['ja', 'zh'][turn % 2]
+            language = ['pt', 'es', 'pt', 'fr', 'de', 'pt', 'en', 'it', 'la'][turn % 9]
             xml, pages[name] = score(random.Random(f'{seed} {kind} {i} L23y'), kind, proof, language)
             with open(os.path.join(out, name + '.musicxml'), 'w', encoding='utf8') as f:
                 f.write(xml)
@@ -370,7 +368,7 @@ def check(out, results, each=False):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'scores':
-        scores(sys.argv[2], *map(int, sys.argv[3:5]), proof='proof' in sys.argv[5:], east='east' in sys.argv[5:])
+        scores(sys.argv[2], *map(int, sys.argv[3:5]), proof='proof' in sys.argv[5:])
     elif sys.argv[1] == 'pictures':
         from pausas_make import pictures
 
