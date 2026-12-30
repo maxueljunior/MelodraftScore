@@ -4,7 +4,7 @@ Pedido do usuário em 2026-12-16. Todo envio (push) ao `main` no GitHub testa e 
 
 ## O que acontece a cada push no `main`
 
-1. **O que mudou** desde a última rodada que terminou bem. Mudou só documentação: nada é publicado. Mudou só a landing: só ela.
+1. **O que mudou** desde a última rodada que terminou bem. Mudou só documentação: nada é publicado. Mudou só a landing: só ela. Se o app mudou e o número da versão é o que já está no ar, a rodada para aqui mesmo, em segundos ("As novidades", abaixo).
 2. **O motor**, guardado pelo GitHub. Só é recompilado quando o código dele muda, ou depois de uma semana sem uso (cerca de uma hora).
 3. **Os testes**: `npm test`, o `build:leve` e os testes de navegador, divididos em seis máquinas; na landing, o build e as três conferências (`check:seo`, `check:notices`, `check:consent`). E a **varredura de dados expostos** (abaixo), no Git e em cada build: se ela acha algo, nada é publicado.
 4. **A publicação**, primeiro o app e depois a landing, cada um no seu projeto do Cloudflare Pages (`notavia` e `melodraft`). No fim, cada um é conferido de fora. Depois da landing, o IndexNow (Bing e outros buscadores) recebe os endereços do sitemap; se esse aviso falhar, a rodada continua verde e mostra um aviso amarelo.
@@ -33,6 +33,17 @@ Toda publicação que muda algo que a pessoa percebe, função nova ou correçã
 1. **O número**, em `landing/src/version.ts` (o único lugar; o app e a landing o leem): função nova sobe o do meio (4.9.0), conserto pequeno sobe o último (4.8.1). Publicação só com ajuste interno: não mexa em nada disto, e o popup não abre.
 2. **O texto**, em `leve/src/news/news.ts`, no alto da lista: a versão, o mês em que vai ao ar, em `main` de 2 a 4 novidades (num conserto pequeno, basta 1) e em `more` o resto, sempre nas sete línguas. Só o que já funciona, em frases para músicos, sem nome de ninguém nem o nome MuseScore. `icon` é um desenho de `leve/index.html` (`<symbol id="i-...">`).
 3. **Conferir:** `npx vitest run tests/unit/leveNews.test.ts`. Ele falha se o número mudar sem texto, se faltar uma língua ou se o texto for longo demais. Para ver nas telas: `npm run test:leve -- leveNews` (com `NEWS_SHOTS=<pasta>`, guarda as capturas).
+
+### Sem número novo, não publica
+
+A conferência `tools/leve/check-version.mjs` (L46b) roda no primeiro job, também nos branches `ci/...`, e para tudo se o app mudou e o número é o que está no ar. A página da rodada mostra os commits e o que fazer:
+
+- **A pessoa percebe:** suba o número e escreva o texto (os passos 1 e 2 acima).
+- **Ninguém percebe:** termine a **primeira linha** do commit com `[sem novidade]` (outras marcas, como `[skip ci]`, podem vir depois). Cada commit que mexeu no app precisa da sua; no meio da mensagem ela não vale.
+- **O commit já foi enviado sem a marca:** `git commit --allow-empty -m "Ajuste interno [sem novidade]"`. Um commit marcado e sem arquivo nenhum vale por todos os anteriores a ele.
+- **Voltar atrás:** um commit de `git revert` (com a mensagem que o Git escreve) vale como marcado, e é o único que pode baixar o número.
+
+Não contam como app: a documentação, os testes, a automação, `package.json` e `package-lock.json`, e as ferramentas de conferir, medir e ensinar de `tools/leve/`. Uma troca de biblioteca que a pessoa perceba pede o número à mão. Para rodar aqui: `node tools/leve/check-version.mjs <commit que está no ar>`.
 
 O 4.7.6 gravado dentro dos arquivos é outro número (`leve/src/engineVersion.ts`, a versão do motor) e não muda nunca por causa disto.
 

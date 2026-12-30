@@ -4,6 +4,7 @@
 # - Only what changed since the last run that ended well is published. (Not since the last push: a run that failed, or
 #   that a newer push replaced in the queue, leaves its changes for the next one.)
 # - Nothing is published when a test fails, and the site that is up stays up.
+# - Nothing either when the app changed and its version number is the one on air (tools/leve/check-version.mjs).
 # - The app goes first: the landing's texts speak of the app that is up.
 # - A branch named ci/... runs everything except the publishing, to try a change to this file.
 name: Publish
@@ -71,6 +72,12 @@ jobs:
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "landing=$landing" >> "$GITHUB_OUTPUT"
           echo "Since ${base:-the beginning}: app $app, landing $landing" >> "$GITHUB_STEP_SUMMARY"
+      # Here, to fail in seconds and not after the tests: an app that changed does not go on air under the number that is
+      # there, without its text in the history (item L46b of docs/LEVE-REGISTRO.md). On a ci/... branch too.
+      - name: A changed app has a new version number
+        env:
+          CHECKED: ${{ steps.diff.outputs.checked }}
+        run: node tools/leve/check-version.mjs "$CHECKED"
 
   # Keys, tokens and passwords in Git: every file, and every version that the commits since the last good run brought (not
   # only the last push's: GitHub drops a push from the queue when a newer one comes). The builds are checked where they are
@@ -220,10 +227,35 @@ jobs:
           name: dist-leve
           path: dist-leve
       - run: npm ci --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium firefox webkit
+      # A time limit for each try, and three tries: on 2026-12-30 one machine stayed 30 minutes here (it takes less than 1).
+      # The packages in one step (as root, so that the time limit reaches apt) and the browsers in the other: the same as
+      # "playwright install --with-deps".
+      - name: Install the browsers
+        run: |
+          retry() {
+            for try in 1 2 3; do
+              "$@" && return 0
+              echo "::warning::Try $try of 3 failed or took too long: $*"
+            done
+            return 1
+          }
+          system() {
+            sudo dpkg --configure -a
+            sudo timeout -k 30s 5m "$(command -v node)" node_modules/@playwright/test/cli.js install-deps chromium firefox webkit
+          }
+          browsers() {
+            rm -rf ~/.cache/ms-playwright/__dirlock
+            timeout -k 30s 5m npx playwright install chromium firefox webkit
+          }
+          retry system
+          retry browsers
       # (Firefox starts no sound on a machine without a sound card, and Play waits: a virtual one)
       - run: |
-          sudo apt-get install -y pulseaudio pulseaudio-utils
+          for try in 1 2 3; do
+            sudo dpkg --configure -a
+            sudo timeout -k 30s 3m apt-get install -y pulseaudio pulseaudio-utils && break
+            echo "::warning::Try $try of 3 to install the virtual sound card failed or took too long"
+          done
           pulseaudio --start --exit-idle-time=-1 --load=module-null-sink
           pactl list short sinks | grep null
       # Two more tries: a few tests depend on the machine's speed (L7q of docs/LEVE.md). The report names them as flaky.
