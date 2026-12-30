@@ -10836,3 +10836,27 @@ O `publish.yml` para no primeiro job, em segundos, se o app mudou e `MELODRAFT_V
 5. A explicação da busca em japonês e chinês, `npm test`, `docs/EVIDENCE.md`, a fila e "Feitos". Item novo: a letra em japonês e chinês, que hoje fica de fora porque não foi provada.
 
 Na publicação: imagem nova do serviço e o app (com o `homr.zip`); e as páginas do site que dizem que a letra ainda não é lida (`landing/src/i18n/`) têm de mudar.
+
+## L71. Tocar e escrever: o pedido (2026-12-30)
+
+Pedido de um usuário, confirmado pelo dono do app depois de ver um vídeo do HyperScribe, do Finale 2014 (o vídeo está só no computador dele, fora do Git). O nome no app é **"Tocar e escrever"**, escolhido a pedido dele: não usar o nome do Finale na tela (nas frases da busca, pode).
+
+**O que é.** Escrever na partitura **aberta** só tocando o teclado MIDI, sem escolher a figura antes: o app mede quanto tempo a tecla fica segurada e escreve a figura (um Dó curto, colcheia; um mais longo, semínima ou mínima), no compasso em que a pessoa está. Não é gravar e montar uma partitura depois.
+
+**Como o Finale faz, visto no vídeo:**
+1. Escolhe-se a velocidade (♩ = 60) e quantos compassos o metrônomo conta antes (ele usa 1; o de fábrica é 2).
+2. Escolhe-se onde as notas caem: numa pauta, ou divididas em duas, com a nota que divide o teclado (o Dó central, 60), que se pode dizer tocando a tecla.
+3. Um clique num compasso começa: o metrônomo conta 1, 2, 3, 4, e no 1 seguinte já escreve.
+4. O compasso em que se está fica com uma moldura. Cada nota aparece na hora, só com a cabeça preta, sem haste; quando o compasso termina, vira a figura certa, com as pausas, e a moldura passa ao seguinte.
+5. Um clique para. Para continuar, clica-se noutro compasso, e tudo começa de novo pela contagem.
+
+**O que já existe:** as teclas do teclado MIDI chegam ao app (`midiDevices.ts`, `midiInput.ts`, L5r e L5r2), o metrônomo e a contagem da reprodução, e o leitor de MIDI do motor, que acerta o ritmo e separa as mãos. Os modos em tempo real do MuseScore (metrônomo e pedal) são outra coisa: o passo é fixo, e a pessoa não toca livre no ritmo.
+
+**A cuidar:**
+- **Só no computador** (decisão do dono do app): onde o navegador não tem Web MIDI, a ferramenta não aparece, ou diz por quê. Conferir na fonte quais navegadores têm.
+- O compasso já escrito: o que se toca entra no lugar, como na entrada de notas. Um Desfazer tira tudo o que foi tocado de uma vez.
+- Quem toca não é exato: a nota adiantada antes do 1, a legato que se sobrepõe um pouco, a tecla solta antes da hora (não pode virar uma pausa minúscula), o acorde com as teclas em instantes diferentes, a nota que passa a barra (ligada), a quiáltera. A menor figura é uma escolha, com um padrão que dê partitura limpa.
+- O atraso entre a tecla, o som e o metrônomo: o que se vê e se ouve tem de estar junto, e o atraso do som não pode empurrar as notas para a frente.
+- Transposição, "Tom de entrada MIDI", compassos compostos, mudança de compasso e de andamento, repetições e o fim da partitura (acrescentar compassos).
+
+**Provas:** toques simulados com as imperfeições de uma pessoa sobre partituras conhecidas (uma mão, duas mãos, acordes, colcheias, semicolcheias, pontos, síncopes, ligaduras, tercinas, 60 a 140 por minuto), contando notas e figuras certas, com ajuste e prova separados; o atraso medido no navegador; Desfazer e Refazer; salvar e abrir igual. No fim, um teclado de verdade, com o usuário que pediu. A busca ganha a função, e as Novidades também.
