@@ -47,6 +47,8 @@ test.describe('light version, Convert file with the service', () => {
   let service: ReturnType<typeof createService> | null = null;
   let work = '';
   let requests: string[] = [];
+  /** Item L63: with the service down, the page that answers in its place, by its status; none, and the connection breaks */
+  let front = 0;
   /** Item L43d: what is between the app and the service, for the files sent (the first one is 1) */
   let between: ((sent: { body: Buffer; n: number; again: boolean; pass(body: Buffer): Promise<{ status: number; body: Buffer }>; answer(status: number, body: string | Buffer): void }) => void) | null = null;
 
@@ -58,7 +60,10 @@ test.describe('light version, Convert file with the service', () => {
       requests.push(`${req.method} ${req.url}`);
       if (service && between && req.method === 'POST' && req.url!.startsWith('/jobs')) void meddle(req, res);
       else if (service) service.server.emit('request', req, res);
-      else req.socket.destroy();
+      else if (front) {
+        const cors = { 'Access-Control-Allow-Origin': new URL(url).origin, 'Access-Control-Allow-Methods': 'GET, POST, DELETE' };
+        res.writeHead(req.method === 'OPTIONS' ? 204 : front, { ...cors, 'Content-Type': 'text/html' }).end(req.method === 'OPTIONS' ? undefined : '<!doctype html><title>Starting</title>');
+      } else req.socket.destroy();
     });
     await new Promise<void>((done) => https.listen(0, '127.0.0.1', done));
     const { port } = https.address() as { port: number };
@@ -76,6 +81,7 @@ test.describe('light version, Convert file with the service', () => {
   });
   test.afterEach(async () => {
     between = null;
+    front = 0;
     await service?.close();
     service = null;
     if (work) rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -915,6 +921,229 @@ test.describe('light version, Convert file with the service', () => {
     await on.done();
   });
 
+  // --- Item L63: the service restarts, and what it was converting goes again by itself
+
+  /** The service stopped, with what it had in its folders, and begun again: a line with nobody in it */
+  async function goDown(answers = 0): Promise<void> {
+    front = answers;
+    const old = work;
+    await service!.close();
+    service = null;
+    rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+  function comeBack(env: Record<string, string> = {}): void {
+    const before = requests;
+    serve(env);
+    requests = before;
+  }
+  /** Every text the window says as it goes, also the ones that are there for a moment */
+  async function heard(page: Page): Promise<string[]> {
+    const said: string[] = [];
+    await page.exposeFunction('heard', (text: string) => said.push(text));
+    await page.evaluate(() => {
+      const dialog = document.querySelector('#convert-dlg')!;
+      new MutationObserver(() => {
+        for (const s of dialog.querySelectorAll('[role=status]')) (window as unknown as { heard(t: string): void }).heard(s.textContent!);
+      }).observe(dialog, { subtree: true, childList: true, characterData: true });
+    });
+    return said;
+  }
+  const asksFor = (what: string) => requests.filter((r) => r.startsWith(what)).length;
+
+  test('the service restarts, away for over a minute, with one being read and another in the line, its window closed: each goes again by itself, once (item L63)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const reading = await open(true);
+    const inLine = await open(true);
+    await reading.page.clock.install();
+    await inLine.page.clock.install();
+    const said = await heard(reading.page);
+    await choose(reading, pdf('music sleep=6000', 'lendo.pdf'));
+    await convert(reading);
+    await expect(status(reading)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    await choose(inLine, png('music sleep=1000', 'na fila.png'));
+    await convert(inLine);
+    await expect(status(inLine)).toContainText('1 conversão', { timeout: 15_000 });
+    await inLine.dialog.getByRole('button', { name: T.close, exact: true }).last().click();
+    const slip = inLine.page.locator('.cvp-slip');
+    await expect(slip).toContainText('1 conversão antes da sua');
+
+    // Away: a page of what is in front of it, first as an error and then as something not found, for a minute and a half
+    await goDown(502);
+    await expect(status(reading)).toHaveText(T.reconnecting, { timeout: 20_000 });
+    await expect(slip).toContainText(T.reconnecting, { timeout: 20_000 });
+    front = 404;
+    for (const { page } of [reading, inLine]) {
+      const asked = asksFor('GET /jobs/');
+      await page.clock.fastForward(90_000);
+      await expect.poll(() => asksFor('GET /jobs/'), { timeout: 20_000 }).toBeGreaterThan(asked);
+    }
+    await expect(status(reading)).toHaveText(T.reconnecting);
+    await expect(slip).toContainText(T.reconnecting);
+    for (const { question } of [reading, inLine]) await expect(question).toBeHidden();
+    expect(sends()).toEqual(['POST /jobs', 'POST /jobs']);
+
+    comeBack();
+    for (const { page } of [reading, inLine]) await page.clock.fastForward(20_000);
+    await expect(reading.dialog.getByRole('listitem').first()).toContainText(T.sentAgain, { timeout: 30_000 });
+    expect(said).toContain(T.sendingLost);
+    // (each its own score)
+    await expect(reading.page.getByRole('heading', { level: 1, name: /lendo/ })).toBeVisible({ timeout: 40_000 });
+    await slip.getByRole('button', { name: T.openIt, exact: true }).click({ timeout: 40_000 });
+    await expect(inLine.page.getByRole('heading', { level: 1, name: /na fila/ })).toBeVisible({ timeout: 30_000 });
+    expect(sends()).toEqual(Array(4).fill('POST /jobs'));
+    expect(service!.jobs.all.size).toBe(2);
+    expect(kept()).toEqual([]);
+    await reading.done();
+    await inLine.done();
+  });
+
+  test('the service restarts as soon as the files are there, and again while they go: the same choices, and one conversion (item L63)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const on = await open();
+    const { page, dialog, question } = on;
+    const said = await heard(page);
+    const N = INSTRUMENT_NAMES.pt;
+    await expect.poll(() => requests.includes('GET /limits')).toBe(true);
+    await choose(on, wav('music chose=used sleep=1000', 'quarteto.wav'));
+    await dialog.getByRole('radio', { name: T.sourceOther }).check();
+    await dialog.getByRole('button', { name: T.insAsk }).click();
+    await dialog.getByRole('checkbox', { name: N.violin, exact: true }).check();
+    const forms: string[] = [];
+    const field = (body: Buffer, name: string) => new RegExp(`name="${name}"\r\n\r\n([^\r]*)`).exec(body.toString('latin1'))?.[1];
+    let down: Promise<void> | null = null;
+    between = async ({ body, n, pass, answer }) => {
+      forms.push(`${field(body, 'engine')} ${field(body, 'instruments')} ${field(body, 'bytes')}`);
+      const real = await pass(body);
+      // (the first: there, and gone; the second: a page in place of the answer, though it came; the third is the second again)
+      if (n === 2) return answer(502, '<!doctype html><title>Bad gateway</title>');
+      answer(real.status, real.body);
+      if (n === 1) down = goDown(502);
+    };
+    await convert(on);
+    await expect.poll(() => !!down, { timeout: 20_000 }).toBe(true);
+    await down;
+    comeBack();
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 60_000 });
+    await expect(question).toHaveCount(0);
+    expect(sends()).toEqual(['POST /jobs', 'POST /jobs', 'POST /jobs?again=1']);
+    expect(new Set(forms)).toEqual(new Set([`mt3 violin ${forms[0].split(' ')[2]}`]));
+    expect(service!.jobs.all.size).toBe(1);
+    expect(said).toContain(T.sendingLost);
+    expect(said).toContain(T.reconnecting);
+    await on.done();
+  });
+
+  test('given up while the service is away, nothing goes when it is back; away for too long, it is said, and Retry sends (item L63)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    await page.clock.install();
+    const begin = async (name: string) => {
+      requests = [];
+      if (!(await dialog.isVisible())) await command(page);
+      await choose(on, pdf('music sleep=5000', name));
+      await convert(on);
+      await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    };
+    const quiet = async () => {
+      await page.clock.fastForward(60_000);
+      await page.waitForTimeout(1500);
+      expect(asksFor('POST /jobs')).toBe(1);
+      expect(kept()).toEqual([]);
+    };
+    // While it is asked how it goes
+    await begin('um.pdf');
+    await goDown();
+    await expect(status(on)).toHaveText(T.reconnecting, { timeout: 20_000 });
+    await cancel(on);
+    comeBack();
+    await quiet();
+
+    // Once it is known to be lost, and the files wait to go again (the POST does not get there: one try, and no job)
+    await begin('dois.pdf');
+    await page.route(`https://${HOST}/jobs*`, (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()));
+    let tries = 0;
+    page.on('request', (r) => void (r.method() === 'POST' && r.url().includes('/jobs') && (tries += 1)));
+    await goDown();
+    comeBack();
+    await expect(status(on)).toHaveText(T.reconnecting, { timeout: 20_000 });
+    await expect.poll(() => tries, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+    await cancel(on);
+    await page.unroute(`https://${HOST}/jobs*`);
+    await quiet();
+
+    // Ten minutes with nobody there: said as today, with the file and Retry
+    await begin('tres.pdf');
+    tries = 0;
+    await goDown();
+    comeBack();
+    await page.route(`https://${HOST}/jobs*`, (route) => (route.request().method() === 'POST' ? route.abort() : route.fallback()));
+    await expect.poll(() => tries, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+    await expect(async () => {
+      await page.clock.fastForward(20_000);
+      await expect(question).toContainText(T.offlineT, { timeout: 300 });
+    }).toPass({ timeout: 60_000 });
+    // (each wait longer than the one before: some 30 tries in ten minutes, and not 200)
+    expect(tries).toBeLessThan(45);
+    await page.unroute(`https://${HOST}/jobs*`);
+    await question.getByRole('button', { name: T.retry }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /tres/ })).toBeVisible({ timeout: 40_000 });
+    expect(service!.jobs.all.size).toBe(1);
+    await on.done();
+  });
+
+  test('what ended in another way does not go again by itself: failed, no music, stopped on the service, forgotten after an hour, no more today (item L63)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    await page.clock.install();
+    const begin = async (does: string, reads = true) => {
+      requests = [];
+      if ((await dialog.getAttribute('data-page')) === 'chosen') {
+        await dialog.getByRole('button', { name: T.back }).click();
+        await question.getByRole('button', { name: T.yesBack }).click();
+        await expect(dialog).toHaveAttribute('data-page', 'select');
+      }
+      await choose(on, pdf(does));
+      await convert(on);
+      if (reads) await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    };
+    const ends = async (text: string, times = 1) => {
+      await expect(question).toContainText(text, { timeout: 30_000 });
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await page.clock.fastForward(60_000);
+      await page.waitForTimeout(1000);
+      expect(sends()).toEqual(Array(times).fill('POST /jobs'));
+      await expect(dialog.locator('.cv-file')).toHaveCount(1);
+    };
+    await begin('exit=1', false);
+    await ends('Algo deu errado na conversão');
+    await begin('exit=2', false);
+    await ends('Não conseguimos converter');
+    await begin('music sleep=60000');
+    const { jobs, server } = service!;
+    const { id } = [...(jobs.all as Map<string, Job>).values()].find((j) => j.state === 'running') as Job;
+    if (!server.listening) await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/jobs/${id}`, { method: 'DELETE' });
+    await ends('se perdeu');
+    // An hour asleep: it may have ended long ago, and been forgotten
+    await begin('music sleep=60000');
+    await goDown();
+    await page.clock.fastForward(61 * 60_000);
+    comeBack();
+    await ends('se perdeu');
+    // Lost, and what the service then refuses is said, and not asked for again
+    await begin('pages=1 music sleep=60000');
+    await goDown();
+    comeBack({ DAILY_UNITS_PER_DEVICE: '0' });
+    await ends(T.dailyT, 2);
+    await on.done();
+  });
+
   test('the internet gone while it converts: said, and the score still comes when it is back', async () => {
     test.setTimeout(120_000);
     serve({ TIMEOUT_MIN_S: '60' });
@@ -950,15 +1179,20 @@ test.describe('light version, Convert file with the service', () => {
     await convert(on);
     await expect(question).toContainText('se perdeu', { timeout: 40_000 });
     await question.getByRole('button', { name: T.retry }).click();
-    // Sent again as it was, without choosing nor photographing anything again; and the service restarts in the middle
+    // Sent again as it was, without choosing nor photographing anything again; and the service restarts in the middle: it goes
+    // again by itself, once (item L63), and the second time it is said
     await expect.poll(posted, { timeout: 20_000 }).toBe(2);
     // (only once it converts: the photos still being read, their folder gone, would be refused as files that do not open)
     await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 20_000 });
-    await service!.close();
-    const old = work;
-    serve();
-    rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await goDown();
+    comeBack();
+    await expect.poll(posted, { timeout: 20_000 }).toBe(3);
+    await expect(question).toBeHidden();
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 20_000 });
+    await goDown();
+    comeBack();
     await expect(question).toContainText('se perdeu', { timeout: 40_000 });
+    expect(sends()).toEqual(Array(3).fill('POST /jobs'));
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
     await expect(dialog.locator('.cv-file')).toHaveCount(2);

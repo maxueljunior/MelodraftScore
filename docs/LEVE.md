@@ -75,7 +75,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L57. No Desenhar, ir para os lados sem dar zoom, no tablet e no celular [Opus, high]**: hoje os dois dedos movem e dão zoom no mesmo gesto. Dois dedos que andam juntos só movem, e para o lado, reto; o zoom só com a pinça clara; e um jeito de travar o zoom. Com a impeccable (registro, idem).
 - [ ] **L58. Um espaço nas letras sem ir à próxima nota [Opus]**: no MuseScore é Ctrl+Espaço (Alt no Mac), e Shift+Espaço volta à sílaba anterior. Provar que o Ctrl+Espaço funciona aqui, dizê-lo onde se escreve a letra, e um botão no tablet e no celular (registro, "Pedidos de 2026-12-29").
 - [ ] **L56. Auditoria do Desenhar [Opus, high]**: com a impeccable (audit e critique), em computador, tablet e celular, com caneta, dedo e mouse; a lista por gravidade, e cada problema corrigido ou como item (registro, idem).
-- [ ] **L63. A conversão que o reinício perde [Opus]**: mandar de novo sozinho (registro, L54).
 - [ ] **L46. As novidades de cada versão [Opus, high]**: um popup na 1ª vez em cada versão, o histórico em Ajuda > Novidades e o número da barra (registro, L46).
 - [ ] **L23y. A letra da música na foto e no PDF [Opus, xhigh, ultracode]**: o homr só lê as notas; cada sílaba na nota certa.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
