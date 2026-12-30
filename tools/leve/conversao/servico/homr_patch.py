@@ -8668,6 +8668,18 @@ def _is_chords(words: list[str]) -> bool:
     return sum(bool(CHORD.fullmatch(w)) for w in said) > 0.4 * len(said) or sum(bool(re.search(r"[A-G][#b]?(m|maj|sus|dim)?\d", w)) for w in said) >= 2  # noqa: PLR2004
 
 
+def _is_latin(row: list[Syllable]) -> bool:
+    """Whether the words are in the Latin alphabet: the others were not proved with this, and are left out."""
+    letters = [c for one in row for c in one.text if c.isalpha()]
+    return 2 * sum(c < "\u0250" or "\u1e00" <= c < "\u1f00" for c in letters) > len(letters)
+
+
+def _is_told(row: list[Syllable], is_direction: "callable") -> bool:  # type: ignore[valid-type]
+    """Whether a line is of what a score says to the players: a third of its words, or more, for sure."""
+    words = [re.sub(r"^[\W\d_]+", "", one.text) for one in row]
+    return 3 * sum(bool(is_direction(word)) for word in words) >= len(words)
+
+
 def _is_plain(row: list[Syllable], tall: float) -> bool:
     """Whether a line is a plain one, with its words one space apart, as at the foot of a page: words that are sung are where the notes are."""
     gaps = [b.left - a.right for a, b in zip(row, row[1:], strict=False)]
@@ -8727,7 +8739,7 @@ def read_rows(image: NDArray, reader: RapidOCR, staffs: list[Staff], boxes: list
             one.y = float(maps[1][maps[1].shape[0] // 2, middle])
             for every in (one, *one.parts):
                 every.left, every.right, every.start, every.line = (float(maps[0][0, 0]) + v if v else 0.0 for v in (every.left, every.right, every.start, every.line))
-    rows_read = [row for row in result.values() if row.syllables and not _is_chords([one.text for one in row.syllables]) and not _is_plain(row.syllables, row.tall)]
+    rows_read = [row for row in result.values() if row.syllables and not _is_chords([one.text for one in row.syllables]) and not _is_plain(row.syllables, row.tall) and _is_latin(row.syllables) and not _is_told(row.syllables, is_direction)]
     _tell_sizes(rows_read)
     for row in rows_read:
         row.y = float(np.median([one.y for one in row.syllables]))
@@ -8832,7 +8844,7 @@ def _syllables(letters: list, marks: _Marks, left: int, right: int, tall: float)
     cuts, soft = [0], []
     for k in range(1, len(read)):
         (before, a, *_), (after, b, _, space), (gap, _) = read[k - 1], read[k], gaps[k]
-        between = any(a < (l + r) / 2 < b for l, r in (*dashes, *marks.ties))
+        between = any(a < (l + r) / 2 < b for l, r in dashes) or (gap > 0.35 * tall and any(a < (l + r) / 2 < b for l, r in marks.ties))
         if between or gap > 0.3 * tall or (space and gap > max(0.08 * tall, 1.3 * usual)) or (before in ",;:!?" and after.isalpha()) or (before.islower() and after.isupper()):
             cuts.append(k)
         elif space or gap > max(1, 1.2 * usual):
@@ -8857,10 +8869,14 @@ def _syllables(letters: list, marks: _Marks, left: int, right: int, tall: float)
             r = min(stop, gaps[k + 1][1] if k + 1 < end and gaps[k + 1][0] else int(read[k][1] + 0.15 * tall) + 1)
             rows = np.flatnonzero(ink[:, l:r].any(1)) if r > l else []
             highs.append((int(rows[-1]) - int(rows[0]) + 1) / tall if len(rows) else 0.0)
+        # (how tall the first letter is by its left side, which nothing beside it reaches)
+        side = np.flatnonzero(ink[:, start : start + max(2, int(0.2 * tall))].any(1))
+        foot = np.flatnonzero(ink[:, start : start + max(2, int(0.35 * tall))].any(1))
+        rise = (int(foot[-1]) - int(side[0]) + 1) / tall if len(side) else 0.0
         # (something thin, taller than a point, before the first letter)
         lead = bool(runs) and len(runs) > 1 and runs[0][1] - runs[0][0] < 0.25 * tall and low + runs[0][1] < a - 0.15 * tall and int(np.ptp(np.flatnonzero(ink[:, low + runs[0][0] : low + runs[0][1]].any(1)))) > 0.4 * tall
         one = Syllable(_as_written("".join(c for c, *_ in read[first:end]), highs), start, stop, 0.0, float(np.mean([v for *_, v, _ in read[first:end]])))
-        one.highs, one.lead = highs, lead  # type: ignore[attr-defined]
+        one.highs, one.lead, one.rise = highs, lead, rise  # type: ignore[attr-defined]
         one.xs = [x for _, x, *_ in read[first:end]]  # type: ignore[attr-defined]
         return one
 
@@ -8882,6 +8898,15 @@ def _tell_sizes(rows: list[Row]) -> None:
     """A letter by itself which is drawn the same large and small ("O", "o") is told by how tall the small letters of the page are;
     and the Spanish mark before an exclamation, which the reader does not know, by the one after it."""
     ones = [one for row in rows for one in row.syllables]
+    # (in a photo the reader takes the wave of a tilde, or two points, for a line)
+    said = "".join(one.text for one in ones).lower()
+    points, waves = sum(said.count(c) for c in "\u00f6\u00fc\u00df"), sum(said.count(c) for c in "\u00e3\u00f5\u00e7\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa\u00e0\u00ea\u00f4")
+    lines = str.maketrans("\u0101\u014d\u016b\u0100\u014c\u01ce\u01d2", "\u00e4\u00f6\u00fc\u00c4\u00d6\u00e4\u00f6" if points > waves else "\u00e3\u00f5\u00fc\u00c3\u00d5\u00e3\u00f5")
+    if waves > 2 and not points:  # noqa: PLR2004
+        lines |= str.maketrans("\u00e4\u00c4", "\u00e3\u00c3")
+    for one in ones:
+        for each in (one, *one.parts):
+            each.text = each.text.translate(lines)
     small = [high for one in ones for c, high in zip(one.text, one.highs, strict=False) if len(one.text) == len(one.highs) and c in SMALL and high]  # type: ignore[attr-defined]
     if not small:
         return
@@ -8889,6 +8914,8 @@ def _tell_sizes(rows: list[Row]) -> None:
     for one in ones:
         if one.text.lower() in SAME and one.highs[0]:  # type: ignore[attr-defined]
             one.text = one.text.upper() if one.highs[0] > 1.25 * usual else one.text.lower()  # type: ignore[attr-defined]
+        elif len(one.text) == len(one.highs) > 1 and one.text[0] in "vwxz" and one.text[1].islower() and one.rise > 1.3 * usual:  # type: ignore[attr-defined]
+            one.text = one.text[0].upper() + one.text[1:]
         if cries and one.lead and one.text[0].isupper():  # type: ignore[attr-defined]
             one.text = "\u00a1" + one.text
         elif cries and re.match(r"[i!][A-Z\u00c0-\u00de][a-z\u00e0-\u00ff]", one.text):
@@ -8909,13 +8936,14 @@ def _put_signs(row: list[Syllable], marks: _Marks, tall: float) -> None:
 def _as_written(text: str, highs: list[float]) -> str:
     """The letters which are drawn the same large and small are told by the ones beside them."""
     text = unicodedata.normalize("NFKC", text)
-    if re.fullmatch(r"I{2,3}\.?", text):
+    if re.fullmatch(r"I[Il1|]{1,2}", text):
         return "Il"
+    text = re.sub(r"(?<=[^\W\d])0|0(?=[^\W\d])", "o", text)
     letters = [c for c in text if c.isalpha()]
     if len(letters) > 1 and all(c.isupper() for c in letters if c.lower() not in SAME) and any(c.lower() not in SAME for c in letters):
         return text  # (all in capitals)
     result = [c.lower() if k and c.isupper() and c.lower() in SAME and text[k - 1].isalpha() else c for k, c in enumerate(text)]
-    if len(letters) > 1 and text[0].isupper() and text[0].lower() in SAME and result[1] in SMALL and highs[1] and highs[0] < 1.2 * highs[1]:
+    if len(letters) > 1 and text[0].isupper() and text[0].lower() in SAME and result[1] in SMALL and highs[1] and highs[0] < 1.12 * highs[1]:
         result[0] = text[0].lower()
     return "".join(result)
 
@@ -8937,8 +8965,8 @@ def _with_numbers(syllables: list[Syllable], tall: float) -> list[Syllable]:
             one.text, number = glued[2], (one, glued[1])
         if not _letters(one.text) or one.text in LOUD:
             continue
-        if one.text == "l":
-            one.text = "I"
+        if one.text in ("l", "I"):
+            one.text = "Il" if one.right - one.left > 0.4 * tall else "I"  # (two strokes)
         if number:
             one.text = one.text[0].upper() + one.text[1:]
         if number and one.left - number[0].right < 1.5 * tall:
@@ -8952,6 +8980,7 @@ def _with_numbers(syllables: list[Syllable], tall: float) -> list[Syllable]:
 class _Note:
     def __init__(self, x: float, symbols: list):
         self.x, self.symbols = x, symbols
+        self.guessed = False  # homr did not see where it is, only between which ones
 
 
 def _notes_of(lane: object) -> list[_Note]:
@@ -8971,7 +9000,51 @@ def _notes_of(lane: object) -> list[_Note]:
         those = [i for i in group if i in where and symbols[i].rhythm.startswith("note") and "G" not in symbols[i].rhythm.split("_")[-1] and symbols[i].pitch not in "._"]
         if those:
             notes.append(_Note(float(np.median([where[i] for i in those])), [symbols[i] for i in those]))
-    return sorted(notes, key=lambda note: note.x)
+    return notes
+
+
+def _in_order(notes: list[_Note], unit: float, late: bool) -> list[_Note]:
+    """The notes as they are read, from left to right. A few are said to be where another one is: those go between the ones beside
+    them. late: of two at one place, the second is the one which is there."""
+    if not notes:
+        return []
+    # the most of them which go on to the right
+    size, longest, before = len(notes), [1] * len(notes), [-1] * len(notes)
+    for j in range(size):
+        for i in range(max(0, j - 40), j):
+            if notes[j].x - notes[i].x > 0.4 * unit and (longest[i] + 1 > longest[j] or late and longest[i] + 1 == longest[j]):  # noqa: PLR2004
+                longest[j], before[j] = longest[i] + 1, i
+    top = max(longest)
+    ends = [j for j in range(size) if longest[j] == top]
+    kept, j = [], ends[-1] if late else ends[0]
+    while j >= 0:
+        kept.append(j)
+        j = before[j]
+    kept.reverse()
+    result = []
+    for i, note in enumerate(notes):
+        if i in kept:
+            result.append(note)
+            continue
+        a, b = max((k for k in kept if k < i), default=None), min((k for k in kept if k > i), default=None)
+        if a is None or b is None:
+            continue
+        new = _Note(notes[a].x + (notes[b].x - notes[a].x) * (i - a) / (b - a), note.symbols)
+        new.guessed = True
+        result.append(new)
+    return result
+
+
+def _fit(row: Row, notes: list[_Note], unit: float) -> tuple[list, float, list[Syllable], list[_Note]]:
+    """The syllables of a row put at the notes of a staff (_put), and these notes."""
+    ways = []
+    for late in (False, True):
+        order = _in_order(notes, unit, late)
+        put, usual, ones = _put(row, order, unit)
+        ways.append((len(put) - 0.4 * sum(d for _, _, d in put), (put, usual, ones, order)))
+        if not any(note.guessed for note in order) and len(order) == len(notes):
+            break
+    return max(ways, key=lambda way: way[0])[1]
 
 
 def _put(row: Row, notes: list[_Note], unit: float) -> tuple[list[tuple[Syllable, int, float]], float, list[Syllable]]:
@@ -8980,11 +9053,12 @@ def _put(row: Row, notes: list[_Note], unit: float) -> tuple[list[tuple[Syllable
     if not notes or not ones:
         return [], 99.0, ones
     xs = np.array([note.x for note in notes])
+    known = np.array([0.6 if note.guessed else 1.0 for note in notes])
 
     def off(one: Syllable) -> NDArray:
         # (a syllable which is held begins at its note)
-        away = np.abs(xs - one.center) / unit
-        return np.minimum(away, np.abs(xs - one.start - 0.6 * unit) / unit + 0.25) if one.line or one.joined else away
+        away = known * np.abs(xs - one.center) / unit
+        return np.minimum(away, known * np.abs(xs - one.start - 0.6 * unit) / unit + 0.25) if one.line or one.joined else away
 
     ones = _parted(_tied(ones), xs, unit)
     away = [off(one) for one in ones]
@@ -9069,8 +9143,8 @@ def _parted(ones: list[Syllable], xs: NDArray, unit: float) -> list[Syllable]:
 class Sung:
     """A row of words and the staff it is of."""
 
-    def __init__(self, lane: object, row: Row, above: bool, put: list, usual: float, ones: list[Syllable]):
-        self.lane, self.row, self.above, self.put, self.usual, self.ones = lane, row, above, put, usual, ones
+    def __init__(self, lane: object, row: Row, above: bool, put: list, usual: float, ones: list[Syllable], notes: list[_Note]):
+        self.lane, self.row, self.above, self.put, self.usual, self.ones, self.notes = lane, row, above, put, usual, ones, notes
         at = sum(d < AT for _, _, d in put)
         self.count, self.share = at, at / max(1, len(ones))
         self.verse = 1
@@ -9089,9 +9163,9 @@ def find_sung(lanes: list, rows: list[Row]) -> list[Sung]:
         under = min((lane for lane in here if lane.top(x) > row.y), key=lambda lane: lane.top(x), default=None)
         ways = []
         if over is not None and row.y - over.bottom(x) < FAR * over.unit:
-            ways.append(Sung(over, row, False, *_put(row, notes[id(over)], over.unit)))
+            ways.append(Sung(over, row, False, *_fit(row, notes[id(over)], over.unit)))
         if under is not None and under.top(x) - row.y < 6 * under.unit and (over is None or over.system != under.system):
-            ways.append(Sung(under, row, True, *_put(row, notes[id(under)], under.unit)))
+            ways.append(Sung(under, row, True, *_fit(row, notes[id(under)], under.unit)))
         ways = [way for way in ways if way.put]
         if ways:
             # (the words are under their staff, unless they are plainly of the one below)
@@ -9155,7 +9229,7 @@ def _as_it_is_now(one: Sung, image: NDArray) -> None:
     lane = one.lane
     row = _Row(lane.row.staff, lane.row.symbols, lane.row.lean)  # type: ignore[attr-defined]
     one.lane = straighten([Lane(lane.system, row, lane.hand)], image)[0]  # type: ignore[attr-defined]
-    one.put, _, one.ones = _put(one.row, _notes_of(one.lane), one.lane.unit)
+    one.put, _, one.ones, one.notes = _fit(one.row, _notes_of(one.lane), one.lane.unit)
 
 
 def put_sung(rows: list[Sung], image: NDArray) -> int:
@@ -9164,7 +9238,7 @@ def put_sung(rows: list[Sung], image: NDArray) -> int:
     for one in rows:
         if not all(symbol is now for symbol, now in zip(one.symbols, one.lane.row.symbols, strict=False)) or len(one.symbols) != len(one.lane.row.symbols):  # type: ignore[attr-defined]
             _as_it_is_now(one, image)
-        notes, unit, order = _notes_of(one.lane), one.lane.unit, one.ones  # type: ignore[attr-defined]
+        notes, unit, order = one.notes, one.lane.unit, one.ones  # type: ignore[attr-defined]
         said: dict[int, list[Syllable]] = {}
         for syllable, j, away in one.put:
             others = [abs(note.x - syllable.center) / unit for k, note in enumerate(notes) if k != j]
@@ -9182,7 +9256,10 @@ def put_sung(rows: list[Sung], image: NDArray) -> int:
                 if held:
                     extend = "start"
                     _give(notes[held[-1]], (one.verse, "", "", "stop", one.above, one.lane.hand))  # type: ignore[attr-defined]
-            _give(notes[j], (one.verse, "\u203f".join(s.text for s in those), syllabic, extend, one.above, one.lane.hand))  # type: ignore[attr-defined]
+            words = "".join(
+                s.text if not k else f"\u203f{s.text}" if those[k - 1].tied else s.text if s.left - those[k - 1].right < 0.45 * unit else f" {s.text}" for k, s in enumerate(those)
+            )
+            _give(notes[j], (one.verse, words, syllabic, extend, one.above, one.lane.hand))  # type: ignore[attr-defined]
             count += len(those)
     if rows:
         eprint("The words that are sung:", count, "syllables, and", left_out, "left out")
