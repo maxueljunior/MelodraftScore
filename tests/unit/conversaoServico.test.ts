@@ -150,7 +150,7 @@ describe('how far a conversion is (item L27)', () => {
     expect((await (await call('/limits')).json()).progress).toBe(true);
     const { id } = await (await send([[png('tells sleep=1500'), 'a.png']])).json();
     let told;
-    for (let i = 0; i < 100 && told?.step !== 'read'; i++) {
+    for (let i = 0; i < 100 && !(told?.step === 'read' && told.staff); i++) {
       told = (await (await call(`/jobs/${id}`)).json()).progress;
       await new Promise((r) => setTimeout(r, 20));
     }
