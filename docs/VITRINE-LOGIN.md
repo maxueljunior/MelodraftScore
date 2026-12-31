@@ -1,6 +1,6 @@
 # Vitrine: ligar Google, Hotmail e os outros jeitos de entrar
 
-**Trava, por ordem do usuário (2026-12-31): nada da Vitrine vai ao ar enquanto isto não estiver feito.** Não enviar o branch `claude/jolly-hypatia-uc2q66` ao `main`, não ligar `INDEX=1`, não pôr o link no app nem no site. O ok que ele tinha dado para o `main` ficou suspenso.
+**A trava caiu em 2026-12-31:** Google e Microsoft funcionam e o usuário deu o ok para abrir, sem o Discord e sem o código por e-mail, que ficam para depois. Falta publicar: `docs/VITRINE.md`, "Para quem publicar".
 
 **Quem faz:** o Claude, num navegador do computador do usuário em que ele mesmo entrou nas contas: a extensão do Chrome ou o navegador de dentro do app do Claude para computador (não precisa de extensão). No computador em que ele tentou em 2026-12-31, a extensão não funcionou. Uma sessão na nuvem não serve: o usuário não vê o navegador dela. **O usuário não quer fazer nada.** Ler a skill `chrome-browser` ou `built-in-browser` antes do primeiro passo.
 
@@ -70,19 +70,14 @@ Serve para qualquer e-mail. Pela Cloudflare, mandar a qualquer pessoa só no pla
 - [ ] A privacidade da Vitrine e a do site citam cada empresa ligada, nas 7 línguas.
 - [ ] `npm run test:vitrine`, `npm test` e `npm run check:exposed`.
 
-## 8. Só então abrir
+## 8. Abrir
 
-Mostrar a tela ao usuário e **pedir o ok dele**. Com o ok:
-
-1. Trazer o `main` para o branch, rodar os testes e enviar ao `main` (publica o app 4.11.0 e o site com o link). Se outra versão já tiver usado o 4.11.0, subir o número.
-2. Conferir o item "Vitrine" no app e o link no site.
-3. Ligar `INDEX=1`, para o Google achar a página.
-4. Tirar a trava daqui, de `docs/VITRINE.md` e de `docs/LANDING.md`.
+O ok do usuário já foi dado. Os passos estão em `docs/VITRINE.md`, "Para quem publicar".
 
 ## Estado em 2026-12-31
 
-- O app e o site estão prontos no branch, já juntos com a 4.10.0.
+- O app e o site estão no `main`, na 4.11.0, ainda não publicados.
 - `https://vitrine.melodraft.com` responde a quem souber o endereço, mas sem link em lugar nenhum e fechada ao Google. O banco tem um perfil de uma pessoa de verdade: não mexer.
 - **Google e Microsoft funcionam:** o usuário entrou de verdade com os dois em 2026-12-31, e cada um criou a sua conta no banco. Os IDs estão no Worker (`GOOGLE_ID`, `MICROSOFT_ID`).
-- **A confirmar antes de abrir:** se o aplicativo do Google está "Em produção" (passo 2, item 5). Em teste, o dono entra e os outros não.
-- **Falta decidir e fazer:** Discord (passo 4) e o código por e-mail (passo 5).
+- O aplicativo do Google está "Em produção" (confirmado pelo usuário), então qualquer pessoa entra.
+- **Para depois:** Discord (passo 4) e o código por e-mail (passo 5).

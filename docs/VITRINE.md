@@ -134,12 +134,12 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 ## Onde estamos
 
-- **TRAVADA por ordem do usuário (2026-12-31): nada vai ao ar (nem `main`, nem `INDEX=1`) enquanto Google, Hotmail e os outros jeitos de entrar não funcionarem.** Quem liga é o Claude, pela extensão do Chrome. O passo a passo é `docs/VITRINE-LOGIN.md`: **continuar por ele.**
+- **Está no `main`, sem publicar** (2026-12-31, pedido do usuário): sai junto com a próxima publicação do app, feita por outra sessão. O usuário já deu o ok para abrir. Leia "Para quem publicar", logo abaixo.
 - **O visual é o Mural, escolhido pelo usuário em 2026-12-31** entre cinco versões desenhadas (https://claude.ai/artifact/7JT3qQSNKAATZmAMrajwST, privado). A primeira, a loja de discos com o caixote, "não ficou incrível" e saiu; o que este arquivo diz dela acima ("A página incrível") é história. Regras do Mural: `.impeccable/surfaces/vitrine.md`. A busca responde enquanto se digita e procura também na frase; quem não tem foto escolhe um de 14 desenhos (`vitrine/src/art.ts`). O usuário não quer configurar nada, só ver o resultado.
 - **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
 - **Código:** em `vitrine/`. `npm run dev:vitrine` abre aqui, com perfis de exemplo; `npm run test:vitrine` testa o servidor e as páginas (8 tamanhos, 7 línguas); `npm run build:vitrine` faz `dist-vitrine/worker.js`.
 - **A página responde em https://vitrine.melodraft.com** desde 2026-12-31, já com o Mural (migração `0002_art.sql` aplicada), sem link em lugar nenhum e fechada ao Google. Conferido lá: a página, a busca ao digitar, o perfil, a tela de entrar; antes, a estrela, a denúncia e a chegada do e-mail dela. Já houve um perfil de teste publicado por uma pessoa de verdade, então criar conta com a chave do aparelho funciona. **Esse perfil é dela: não apagar sem pedir.** Não conferido: Firefox e Safari.
-- **No app e no site (4.11.0, só no branch; o ok para o `main` está suspenso):** o item no Início, o link no rodapé, os textos de privacidade e cookies, a novidade e a busca. O app só deve ir ao ar com a Vitrine já no ar.
+- **No app e no site (4.11.0):** o item no Início, o link no rodapé, os textos de privacidade e cookies, a novidade e a busca. O app só deve ir ao ar com a Vitrine já no ar.
 - **O nome fica "Vitrine", dito como "Vitrine do Melodraft"**, com uma explicação ao lado nas línguas em que a palavra não diz nada (inglês, japonês, chinês).
 - **Os ganchos, construídos no branch em 2026-12-31** (o usuário escolheu a versão A do site; os desenhos estão em `.impeccable/mocks/vitrine-ganchos/`):
   - **Página inicial do site** (`landing/src/components/Vitrine.astro`), depois de "Quem usa e aprova": a pessoa escreve o nome, escolhe o que é e se vê no mural. O nome vai para a Vitrine depois do `#` do endereço, que nenhum navegador envia a servidor, e só no clique: o link da página nunca o tem, para o Analytics não o ler.
@@ -150,6 +150,16 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 - **A Vitrine é a 4.11.0:** a 4.10.0 saiu com o vídeo no Conversor. O `main` até `4.10.0` já está junto no branch.
 - **Se o D1 não bastar:** o usuário tem um PostgreSQL próprio e ofereceu usá-lo (2026-12-31). O D1 grátis dá 5 milhões de linhas lidas e 100 mil escritas por dia, e 500 MB. Trocar é mexer em `Database` (`vitrine/src/env.ts`) e nas consultas, com o Hyperdrive no meio.
+
+## Para quem publicar
+
+1. **Nada a juntar:** o código já está no `main`. O próximo envio que publica o app e o site leva a Vitrine junto, porque `publish.yml` compara com a última publicação que deu certo.
+2. **O número:** a Vitrine é a 4.11.0, em `landing/src/version.ts` e no topo de `leve/src/news/news.ts`. Se outra versão sair na mesma publicação, juntar as novidades numa só ou pôr a outra depois dela. Nunca um número menor.
+3. **O que não rodou na nuvem:** os testes que pedem os sons, o Firefox e o Safari. A publicação de 2026-12-31 foi cancelada antes de eles terminarem, então é nela que a Vitrine passa por eles pela primeira vez.
+4. **Depois de no ar:** conferir o item "Vitrine" no Início do app, o aviso depois de exportar, a seção "Apareça na Vitrine" e o rodapé do site.
+5. **Só então**, pelo conector da Cloudflare, pôr a variável `INDEX` em `1` no Worker `vitrine` (as outras ficam, com `inherit`), para o Google achar a página. Avisar o usuário: ele espera isso para mandar um convite.
+
+O Worker `vitrine` já está com o código do `main`: não precisa publicar de novo.
 
 ## Como cuidar dela
 
