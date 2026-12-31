@@ -1678,7 +1678,7 @@ test.describe('light version, Convert file with the service', () => {
       if (height < 500) {
         // (a phone on its side has no height for the row and a staff over the pen's bar)
         await expect(row, at).toBeHidden();
-        await page.locator('#draw-mode button').first().click();
+        await page.locator('#write').click();
         await expect(row, at).toBeVisible();
       } else {
         const box = row.getByRole('checkbox');

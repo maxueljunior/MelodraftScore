@@ -13,6 +13,7 @@ import { ASK_TEXTS, type AskText } from './askTexts';
 import { AskWords } from './askWords';
 import type { Lang } from '../languages';
 import type { MenuEntry } from '../menuData';
+import { onPhone } from '../phone';
 
 export interface AskHost {
   lang: Lang;
@@ -62,8 +63,6 @@ const long = (text: string): boolean => (/[\u3041-\u9fff]/.test(text) ? text.len
 const narrow = matchMedia('(max-width: 1100px)');
 const phone = matchMedia('(max-width: 600px)');
 const coarse = matchMedia('(pointer: coarse)');
-/** Without the bottom bar, as style.css has it: what is in it is in the menu button, and the note bar comes with the pencil */
-const noBottomBar = matchMedia('(max-width: 600px), (min-width: 601px) and (max-height: 500px) and (pointer: coarse)');
 
 export class AskPanel {
   private readonly host: AskHost;
@@ -247,7 +246,7 @@ export class AskPanel {
 
   /** The place by touch, when it is another ('☰': only in the menu button) */
   private place(entry: AskEntry): Both<string[]> {
-    return entry.touch && (entry.touch.pt[0] === '☰' ? noBottomBar.matches : coarse.matches || phone.matches) ? entry.touch : entry.path;
+    return entry.touch && (entry.touch.pt[0] === '☰' ? onPhone.matches : coarse.matches || phone.matches) ? entry.touch : entry.path;
   }
   private way(entry: AskEntry): string[] {
     const place = this.place(entry);
@@ -256,7 +255,8 @@ export class AskPanel {
     if (first[0] === '☰') return steps.slice(1);
     // (a palette the person has already added is in the panel)
     if (first[1] === 'Adicionar paletas' && first.length > 2 && this.host.hasPalette(paletteOf(entry.path.en))) return steps.filter((_, i) => i !== 1);
-    if (first[0] === 'Barra de notas' && noBottomBar.matches) return [this.t.pencil, ...steps];
+    // (a phone: the note bar comes with the pencil, and Draw is in the pencil itself, item L73)
+    if (first[0] === 'Barra de notas' && onPhone.matches) return [this.t.pencil, ...(entry.id === 'b-desenhar' ? steps.slice(-1) : steps)];
     if (first[0] === 'Layout' && phone.matches) return [this.t.more, ...steps];
     return steps;
   }
@@ -321,7 +321,7 @@ export class AskPanel {
     const inMenu = entry.menu && entry.whole;
     const lead = !inMenu ? '' : !asked || long(asked) ? t.menuName : fold(asked) === fold(name) ? t.menuSame : t.menuCalls(asked);
     const foot = asked === undefined ? null : this.others(others);
-    const key = asked === undefined ? '' : [entry.id, narrow.matches, coarse.matches, noBottomBar.matches, this.host.hasScore()].join();
+    const key = asked === undefined ? '' : [entry.id, narrow.matches, coarse.matches, onPhone.matches, this.host.hasScore()].join();
     // The same answer while the person still types: only the sentence and the others change
     if (key && key === this.shown) {
       const line = this.answer.querySelector('.ask-lead');

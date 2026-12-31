@@ -4,6 +4,7 @@
 // uiable/toggle-group-animated-toolbar, and the outline that fills from henriquegpb/microkit-progress-ring-check.
 import './inkPanel.css';
 import { menuButton, type MenuNode } from '../menus';
+import { onPhone } from '../phone';
 import { svg } from './inkLayer';
 import type { ReadNote, ReadRest, Sign } from './inkRead';
 import { it, type InkText } from './inkTexts';
@@ -235,8 +236,9 @@ export class InkPanel {
     const { settings, hooks } = this;
     const waits: [Wait, InkText][] = [['short', 'waitShort'], ['normal', 'waitNormal'], ['long', 'waitLong']];
     // (where the bar is as wide as the screen there is only over or under)
-    const sides: [PanelSettings['side'], InkText][] = this.way.offsetParent ? [['top', 'top'], ['center', 'bottom']] : [['left', 'left'], ['center', 'center'], ['right', 'right'], ['top', 'top']];
-    const side = this.way.offsetParent && settings.side !== 'top' ? 'center' : settings.side;
+    const across = onPhone.matches || !!this.way.offsetParent;
+    const sides: [PanelSettings['side'], InkText][] = across ? [['top', 'top'], ['center', 'bottom']] : [['left', 'left'], ['center', 'center'], ['right', 'right'], ['top', 'top']];
+    const side = across && settings.side !== 'top' ? 'center' : settings.side;
     const none = !hooks.drawings();
     // (a phone has no room for its button)
     const redo: MenuNode[] = this.redo.offsetParent ? [] : [{ label: it('redo'), disabled: !hooks.canRedo(), run: () => hooks.redo() }, 'sep'];
@@ -319,21 +321,31 @@ export class InkPanel {
     this.words.hidden = !text;
     if (text) {
       this.heard.textContent = text;
-      this.sayTimer = window.setTimeout(() => this.say(''), Math.max(3500, text.length * 75));
+      this.sayTimer = window.setTimeout(() => this.say(''), this.stay(text));
     }
+  }
+  /** As long as it takes to read. On a phone (item L73) it lies on the score, so no longer than a look at it */
+  private stay(text: string): number {
+    return Math.min(Math.max(3500, text.length * 75), onPhone.matches ? 9000 : Infinity);
+  }
+  /** How much of the score's foot (or of its top, with the bar there) is under the bar and what it says: on a phone the bar has
+   *  a row of its own */
+  get covers(): number {
+    return onPhone.matches ? (this.words.hidden ? 0 : this.words.offsetHeight + 6) : this.el.offsetHeight;
   }
   /** Only for the screen reader */
   hear(text: string): void {
     this.heard.textContent = text;
   }
 
-  /** The first time: what to do, and that this is still in testing, until the first stroke */
+  /** The first time: what to do, and that this is still in testing, until the first stroke (on a phone, for as long as it takes
+   *  to read: "What the fingers do" and "What it knows" say it again) */
   teach(pen: boolean): void {
     const text = it(this.settings.how === 'bar' ? 'teachBar' : this.settings.how === 'hand' ? 'teachHand' : pen || !touches() ? 'teachPen' : 'teachFinger');
     // (a phone on its side, or the narrowest, has no room for more under the staff)
     const room = !matchMedia(this.settings.how === 'bar' ? '(max-height: 500px), (max-width: 345px)' : '(max-width: 345px)').matches;
     this.say([text, ...(touches() && room ? [this.moves()] : []), it('beta')].join('\n'));
-    clearTimeout(this.sayTimer);
+    if (!onPhone.matches) clearTimeout(this.sayTimer);
   }
 
   /** Beside the ink not understood: what is the matter with it, what it may be (to choose), or what was read of it. `acts`:

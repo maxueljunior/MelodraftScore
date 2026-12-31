@@ -51,6 +51,8 @@
 <symbol id="i-drum" viewBox="0 0 20 20"><ellipse cx="10" cy="7.5" rx="6.5" ry="2.5"/><path d="M3.5 7.5v6c0 1.4 2.9 2.5 6.5 2.5s6.5-1.1 6.5-2.5v-6M6 9.8v5.6M14 9.8v5.6M10 10v6M13.5 2.5 9.6 6.6"/></symbol>
 <symbol id="i-braille" viewBox="0 0 20 20"><path d="M6.5 3.5h7v13h-7z"/><circle cx="8.6" cy="6.4" r="1.25" fill="currentColor"/><circle cx="11.4" cy="6.4" r="1.25" fill="currentColor"/><circle cx="8.6" cy="10" r="1.25" fill="currentColor"/><circle cx="11.4" cy="13.6" r="0.6"/><circle cx="8.6" cy="13.6" r="0.6"/><circle cx="11.4" cy="10" r="0.6"/></symbol>
 <symbol id="i-pencil" viewBox="0 0 20 20"><path d="M4 16l1-4 8.5-8.5 3 3L8 15zM11.5 5.5l3 3"/></symbol>
+	<symbol id="i-write-click" viewBox="0 0 20 20"><path d="M2.500 13.500l1-4L11 2l3 3-7.500 7.500zM9 4l3 3"/><ellipse cx="12.600" cy="16" rx="2.600" ry="1.900" transform="rotate(-22 12.600 16)" fill="currentColor"/><path d="M15 15.300V8.500"/></symbol>
+	<symbol id="i-write-draw" viewBox="0 0 20 20"><path d="M2.500 13.500l1-4L11 2l3 3-7.500 7.500zM9 4l3 3"/><path d="M4 17.500c2.500-3 4-3 4-1.200s1.700 1.700 3.200-.600 3.300-2.300 3.300-.400 1.300 1.500 3 .200"/></symbol>
 <symbol id="i-check" viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></symbol>
 <symbol id="i-close" viewBox="0 0 20 20"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></symbol>
 <symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 8l4 4 4-4"/></symbol>
@@ -166,7 +168,8 @@
               <span class="vh" data-t="tempo"></span><svg class="i" aria-hidden="true"><use href="#i-n4" /></svg><span id="play-bpm">= –</span><span class="speed-pct" id="play-pct" hidden></span>
             </button>
           </div>
-          <button class="b ic p-only" type="button" data-a="note-input" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-pencil" /></svg></button>
+          <!-- Item L73: on a phone the pencil writes the way it was last written, and shows the ways there are (#draw-mode) -->
+          <button class="b ic p-only" type="button" id="write" data-a="note-input" aria-pressed="false" aria-expanded="false" aria-controls="draw-mode"><svg class="i" aria-hidden="true"><use href="#i-write-click" /></svg></button>
         </div>
         <div class="undo score-only" role="toolbar" data-t-label="undoRedo">
           <button class="b ic" type="button" data-a="action://notation/undo" aria-disabled="true"><svg class="i" aria-hidden="true"><use href="#i-undo" /></svg></button>
@@ -182,10 +185,11 @@
       <!-- The note input toolbar (item L9c): its buttons are MuseScore's (NOTE_INPUT_BAR, actionData.ts), made by main.ts -->
       <div class="note score-only">
         <div class="notes" role="toolbar" data-t-label="noteInput" id="notes"></div>
-        <!-- docs/CANETA.md: to click the notes in, or to draw them with the pen (leve/src/ink/, downloaded when chosen) -->
+        <!-- docs/CANETA.md: to click the notes in, or to draw them with the pen (leve/src/ink/, downloaded when chosen). On a
+             phone main.ts puts it under the pencil of the playback toolbar (item L73). One button for each way to write -->
         <div class="draw-mode" role="group" data-t-label="drawMode" id="draw-mode">
-          <button class="b" type="button" aria-pressed="true"><span data-t="drawClick"></span></button>
-          <button class="b" type="button" aria-pressed="false" data-t-title="drawTitle"><span data-t="drawDraw"></span><small data-t="cvbBeta"></small></button>
+          <button class="b" type="button" data-write="click" aria-pressed="true"><span data-t="drawClick"></span></button>
+          <button class="b" type="button" data-write="draw" aria-pressed="false" data-t-title="drawTitle"><span data-t="drawDraw"></span><small data-t="cvbBeta"></small></button>
         </div>
         <!-- Item L10c2: while a text is edited, its formatting (the Properties panel's text section in MuseScore: the font,
              the size, text-b to text-s, text-sub and text-sup) takes the note input toolbar's place -->
@@ -276,7 +280,7 @@
           </div>
         </div>
         <p class="note-tip" id="note-tip" hidden>
-          <span class="tip-keys" data-t="noteInputTip"></span><span class="tip-touch" data-t="noteInputTipTouch"></span>
+          <span class="tip-keys" data-t="noteInputTip"></span><span class="tip-touch" data-t="noteInputTipTouch"></span><span class="tip-phone" data-t="noteInputTipPhone"></span>
           <button class="b ic" type="button" id="note-tip-hide" data-t-label="noteInputTipHide" data-t-title="noteInputTipHide"><svg class="i" aria-hidden="true"><use href="#i-close" /></svg></button>
         </p>
       </div>
