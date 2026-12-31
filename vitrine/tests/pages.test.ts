@@ -166,11 +166,11 @@ describe('the wall', () => {
     await page.waitForTimeout(700);
     await page.locator('.star').first().click();
     await page.locator('.star:not([aria-busy])[aria-pressed=true]').waitFor();
-    await page.locator('[name=order]').selectOption('new');
-    await page.waitForURL(/order=new/);
+    await page.locator('[name=lang]').selectOption('pt-br');
+    await page.waitForURL(/lang=pt-br/);
     await page.goBack();
-    await page.waitForFunction(() => !location.search.includes('order'));
-    await expect.poll(async () => page.locator('[name=order]').inputValue()).toBe('featured');
+    await page.waitForFunction(() => !location.search.includes('lang'));
+    await expect.poll(async () => page.locator('[name=lang]').inputValue()).toBe('');
     expect(faults).toEqual([]);
     await close();
   });

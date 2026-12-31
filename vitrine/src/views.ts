@@ -1,7 +1,7 @@
 // The pages.
 import { byEmail, providers, type ProviderName } from './account';
 import { artUrl, FIRST } from './art';
-import { ARTS, KINDS, ORDERS, REASONS, SLEEVES, type Env, type Kind, type Sleeve } from './env';
+import { ARTS, KINDS, REASONS, SLEEVES, type Env, type Kind, type Sleeve } from './env';
 import { fit } from './fit';
 import { data, html, raw, type Raw } from './html';
 import { down, flag, key, left, letter, mark, pictureIcon, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
@@ -159,7 +159,6 @@ function address(locale: Locale, query: Query, change: Partial<Query>): string {
   if (next.kind) out.set('kind', next.kind);
   if (next.q) out.set('q', next.q);
   if (next.lang) out.set('lang', next.lang);
-  if (next.order !== 'featured') out.set('order', next.order);
   if (next.page > 1) out.set('page', String(next.page));
   const text = out.toString();
   return `${path(locale)}${text ? `?${text}` : ''}`;
@@ -192,7 +191,6 @@ export function home(view: View, query: Query, profiles: Profile[], more: boolea
       : html`<div class="filters">
     <nav class="kinds" aria-label="${t.form.kind}"><ul>${pick(null, t.home.everyone)}${KINDS.map((kind) => pick(kind, t.kinds[kind][1]))}</ul></nav>
     <label><span class="sr-only">${t.home.language}</span><select name="lang" form="find" data-key="lang"><option value="">${t.home.anyLanguage}</option>${LOCALES.map((l) => html`<option value="${l}"${query.lang === l && raw(' selected')}>${NAMES[l]}</option>`)}</select></label>
-    <label><span class="sr-only">${t.home.order}</span><select name="order" form="find" data-key="order">${ORDERS.map((o) => html`<option value="${o}"${query.order === o && raw(' selected')}>${t.home.orders[o]}</option>`)}</select></label>
   </div>
   <div class="found" id="found">
     <p class="sr-only" role="status">${profiles.length ? `${t.home.wall}: ${profiles.length}${more ? '+' : ''}` : t.home.nothing}</p>

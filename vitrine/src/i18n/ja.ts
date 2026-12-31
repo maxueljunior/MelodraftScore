@@ -11,8 +11,6 @@ const ja: Dict = {
     search: '名前、楽器、都市',
     go: '検索',
     everyone: 'すべて',
-    order: '並び順',
-    orders: { featured: '注目', stars: '星が多い順', new: '新着' },
     anyLanguage: 'すべての言語',
     language: 'プロフィールの言語',
     more: 'もっと見る',

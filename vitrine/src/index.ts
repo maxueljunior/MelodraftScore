@@ -3,7 +3,7 @@ import CSS from 'page:style';
 import JS from 'page:script';
 import * as account from './account';
 import { digest, fromBase64Url } from './crypto';
-import { DAY, KINDS, ORDERS, type Context, type Env, type Kind, type Order } from './env';
+import { DAY, KINDS, type Context, type Env, type Kind } from './env';
 import { BROWSER, cookie, cookies, json, LANGUAGE, OAUTH, page, redirect, Refusal, secure, SESSION } from './http';
 import { isLocale, LOCALES, path, preferred, words, type Locale } from './i18n';
 import { FAVICON } from './icons';
@@ -237,11 +237,9 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     const asked = url.searchParams;
     const kind = asked.get('kind') as Kind;
     const lang = asked.get('lang') ?? '';
-    const order = asked.get('order') as Order;
     const query: profiles.Query = {
       kind: KINDS.includes(kind) ? kind : null,
       lang: isLocale(lang) ? lang : null,
-      order: ORDERS.includes(order) ? order : 'featured',
       q: (asked.get('q') ?? '').trim().slice(0, 60),
       page: Math.min(200, Math.max(1, Math.floor(Number(asked.get('page')) || 1))),
     };

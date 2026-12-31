@@ -1539,7 +1539,7 @@ fieldset > [data-field] + [data-field] {
     max-width: none;
   }
 
-  /* The kinds, the language and the order in one row that slides under the finger. */
+  /* The kinds and the language in one row that slides under the finger. */
   .filters {
     flex-wrap: nowrap;
     overflow-x: auto;

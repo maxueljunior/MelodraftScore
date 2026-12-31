@@ -2,7 +2,7 @@
 import type { Account } from './account';
 import { clean, draft, fold, photo, slugOf, type Draft } from './check';
 import { digest, random, toBase64Url } from './crypto';
-import { DAY, now, REASONS, URGENT, type Env, type Kind, type Order, type Reason, type Sleeve } from './env';
+import { DAY, now, REASONS, URGENT, type Env, type Kind, type Reason, type Sleeve } from './env';
 import { BROWSER, cookie, cookies, Refusal } from './http';
 import { words, type Locale } from './i18n';
 import { connection, count, human, limit } from './limits';
@@ -33,7 +33,6 @@ const add = (a: number, b: number): number => Math.max(a, b) + Math.log2(1 + 2 *
 const heat = (time: number): number => time / WEEK;
 
 export interface Query {
-  order: Order;
   kind: Kind | null;
   lang: Locale | null;
   q: string;
@@ -47,16 +46,15 @@ export async function list(env: Env, query: Query): Promise<{ profiles: Profile[
   if (query.lang) values.push(query.lang), where.push(`lang = ?${values.length}`);
   // Every word, in any order: "violino recife".
   for (const word of fold(query.q).split(' ').filter(Boolean).slice(0, 6)) values.push(word), where.push(`instr(search, ?${values.length}) > 0`);
-  const order = { featured: 'hot DESC', stars: 'stars DESC, published DESC', new: 'published DESC' }[query.order];
   const select = (by: string, size: number, skip: number) =>
     env.DB.prepare(`SELECT * FROM profiles WHERE ${where.join(' AND ')} ORDER BY ${by} LIMIT ${size} OFFSET ${skip}`)
       .bind(...values)
       .all<Profile>();
-  const { results } = await select(order, PAGE + 1, (query.page - 1) * PAGE);
+  const { results } = await select('hot DESC', PAGE + 1, (query.page - 1) * PAGE);
   const more = results.length > PAGE;
   const profiles = results.slice(0, PAGE);
   // Places kept for who has just arrived, so that the first ones do not hold the top for ever.
-  if (query.order === 'featured' && query.page === 1 && more) {
+  if (query.page === 1 && more) {
     const shown = new Set(profiles.map(({ id }) => id));
     const fresh = (await select('published DESC', 4, 0)).results.filter(({ id }) => !shown.has(id));
     fresh.forEach((profile, i) => profiles.splice(3 + i * 5, 0, profile));

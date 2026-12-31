@@ -54,8 +54,6 @@ export const REASONS = ['scam', 'sexual', 'minor', 'hate', 'impersonation', 'cop
 export type Reason = (typeof REASONS)[number];
 export const URGENT: readonly string[] = ['scam', 'sexual', 'minor'];
 
-export const ORDERS = ['featured', 'stars', 'new'] as const;
-export type Order = (typeof ORDERS)[number];
 
 export const now = (): number => Math.floor(Date.now() / 1000);
 export const DAY = 86400;

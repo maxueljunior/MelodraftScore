@@ -138,7 +138,7 @@ addEventListener('keydown', (event) => {
   }
 });
 
-// The wall. It answers while the person types, and when a kind, a language or an order is chosen: the server draws the
+// The wall. It answers while the person types, and when a kind or a language is chosen: the server draws the
 // same page as ever, and only the wall and the filters are taken from it.
 
 const find = one<HTMLFormElement>('#find');

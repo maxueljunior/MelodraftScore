@@ -11,8 +11,6 @@ const zhCn: Dict = {
     search: '姓名、乐器或城市',
     go: '搜索',
     everyone: '全部',
-    order: '排序',
-    orders: { featured: '推荐', stars: '星最多', new: '最新' },
     anyLanguage: '所有语言',
     language: '主页语言',
     more: '查看更多',

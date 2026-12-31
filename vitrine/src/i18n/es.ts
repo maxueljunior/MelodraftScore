@@ -11,8 +11,6 @@ const es: Dict = {
     search: 'Nombre, instrumento o ciudad',
     go: 'Buscar',
     everyone: 'Todos',
-    order: 'Orden',
-    orders: { featured: 'Destacados', stars: 'Más estrellas', new: 'Nuevos' },
     anyLanguage: 'Todos los idiomas',
     language: 'Idioma del perfil',
     more: 'Ver más',

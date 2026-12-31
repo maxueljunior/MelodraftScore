@@ -1,4 +1,4 @@
-import type { Art, Kind, Order, Reason, Sleeve } from '../env';
+import type { Art, Kind, Reason, Sleeve } from '../env';
 import de from './de';
 import en from './en';
 import es from './es';
@@ -32,8 +32,6 @@ export interface Dict {
     search: string;
     go: string;
     everyone: string;
-    order: string;
-    orders: Record<Order, string>;
     anyLanguage: string;
     language: string;
     more: string;

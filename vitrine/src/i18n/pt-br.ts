@@ -11,8 +11,6 @@ const ptBr: Dict = {
     search: 'Nome, instrumento ou cidade',
     go: 'Buscar',
     everyone: 'Todos',
-    order: 'Ordem',
-    orders: { featured: 'Em destaque', stars: 'Mais estrelas', new: 'Novos' },
     anyLanguage: 'Todas as línguas',
     language: 'Língua do perfil',
     more: 'Ver mais',
