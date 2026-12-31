@@ -173,7 +173,7 @@ html[data-invert] .live-svg {
   accent-color: var(--accent-ink);
 }
 .live-hint {
-  flex-basis: 100%;
+  flex: 1 1 24em;
   max-width: 72ch;
   margin: 0;
   color: var(--ink-soft);

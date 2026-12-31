@@ -567,6 +567,7 @@ const japanese: AskOther = {
     whereMenu: '場所: ここから始めます',
     menuButton: 'メニュー',
     pencil: '鉛筆(上)',
+    pencilEnd: '鉛筆(バーの右端)',
     more: 'その他',
     useNow: '今すぐ使う',
     openPalette: 'パレットを開く',

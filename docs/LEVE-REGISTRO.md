@@ -11063,7 +11063,7 @@ Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se
 
 ## L71. Tocar e escrever: o que ficou pronto (2026-12-30)
 
-**Pronto, só no branch.** "Tocar e escrever" é o terceiro botão de Clicar | Desenhar, no fim da barra de notas (abaixo de 1360 px, só o ícone de piano), e um item em Adicionar > Notas. Um painel no pé da partitura tem a velocidade, a contagem, uma ou duas pautas, a menor figura e, em "Mais opções", a nota que divide as mãos (ou aperta-se a tecla), tercinas, ouvir o metrônomo e as teclas, e o atraso do teclado. Tudo fica guardado no aparelho. Clica-se num compasso (ou em "Começar no compasso N"), ele conta, cada tecla aparece na hora como cabeça de nota no lugar, e no fim do compasso saem as figuras e as pausas. Segue sozinho pelos sistemas e páginas e acrescenta compassos no fim. Clique, Espaço, Enter ou Esc para; um Desfazer tira tudo.
+**Pronto, só no branch.** "Tocar e escrever" é o terceiro botão de Clicar | Desenhar, no fim da barra de notas (onde não cabe, no lápis: L71c), e um item em Adicionar > Notas. Um painel no pé da partitura tem a velocidade, a contagem, uma ou duas pautas, a menor figura e, em "Mais opções", a nota que divide as mãos (ou aperta-se a tecla), tercinas, ouvir o metrônomo e as teclas, e o atraso do teclado. Tudo fica guardado no aparelho. Clica-se num compasso (ou em "Começar no compasso N"), ele conta, cada tecla aparece na hora como cabeça de nota no lugar, e no fim do compasso saem as figuras e as pausas. Segue sozinho pelos sistemas e páginas e acrescenta compassos no fim. Clique, Espaço, Enter ou Esc para; um Desfazer tira tudo.
 
 **Como é feito** (`leve/src/live/`, baixado só ao ligar). `liveRhythm.ts` lê o compasso inteiro de uma vez: testa os ritmos possíveis de cada tempo e fica com o mais simples que explica a hora das teclas, seguindo quem adianta ou atrasa. `liveFigures.ts` reparte em figuras, `liveWrite.ts` grava pela interface dos plugins (**o motor não mudou**), `liveClick.ts` é o metrônomo, `liveLayer.ts` o desenho por cima da página, `liveMode.ts` junta tudo. O relógio é o do próprio teclado (a hora de cada mensagem MIDI), então nem a página ocupada nem o som atrasado empurram uma nota.
 
@@ -11094,7 +11094,7 @@ Com a saída de som dizendo 250 ms de atraso, nada disso muda: o metrônomo sai 
 
 **Peso.** A página que abre baixa os mesmos 3,78 MB com Brotli (cerca de 1 KB a mais) e usa a mesma memória com `triumph.mscz` (159 MB; eram de 158 a 179). O modo é um pedaço à parte, de 20 KB (19,4 de código e textos, 1,0 de estilo), baixado só ao ligar.
 
-**A busca.** Função nova `b-tocar-escrever` nas sete línguas, e "Teclado MIDI" e "gravar" reescritas para apontar para ela. Os seis modelos foram ensinados (`acrescenta.mjs`; no alemão, `acrescenta.py`). Das frases de prova da função nova, aparecem na tela 6 de 7 em português e inglês, 4 de 4 em espanhol, francês, alemão e japonês e 3 de 4 em chinês (antes, 0 a 2). Nas frases de antes, o que aparece na tela ficou igual; no alemão, uma a mais e uma a menos. No português, o `acrescenta.py` tirava três frases de antes, e por isso ficou o `acrescenta.mjs`.
+**A busca** (os números de agora estão no L71c: os modelos foram ensinados de novo sobre os do `main`)**.** Função nova `b-tocar-escrever` nas sete línguas, e "Teclado MIDI" e "gravar" reescritas para apontar para ela. Os seis modelos foram ensinados (`acrescenta.mjs`; no alemão, `acrescenta.py`). Das frases de prova da função nova, aparecem na tela 6 de 7 em português e inglês, 4 de 4 em espanhol, francês, alemão e japonês e 3 de 4 em chinês (antes, 0 a 2). Nas frases de antes, o que aparece na tela ficou igual; no alemão, uma a mais e uma a menos. No português, o `acrescenta.py` tirava três frases de antes, e por isso ficou o `acrescenta.mjs`.
 
 **Novidades.** Versão 4.10.0, só neste branch (`leve/src/news/news.ts` e `landing/src/version.ts`), porque a 4.9.0 saiu sem isto: "Toque seu teclado MIDI, e as notas se escrevem" e "As duas mãos, cada uma na sua pauta", nas sete línguas. São duas porque o teste pede ao menos duas numa versão com função nova.
 
@@ -11113,6 +11113,48 @@ Com a saída de som dizendo 250 ms de atraso, nada disso muda: o metrônomo sai 
 - O nome do Finale não aparece na tela, só nas frases da busca.
 
 **Sobras:** L71b, em "Os ignorados".
+
+## L71c. Tocar e escrever no arranjo do L73 (2026-12-31)
+
+**Pronto, só no branch; falta publicar no site de teste.** Junta a 4.9.2 e a 4.9.3 (L73, L48c, L43b), e "Tocar e escrever" vira o terceiro jeito da troca do L73. A função não mudou.
+
+**Onde ficam os três jeitos** (`placeWays()` mede a barra, sem largura fixa; vale para qualquer língua e para a barra personalizada):
+1. Cabem todos os botões da barra e os três nomes: os nomes (de 1366 px em diante, menos em alemão).
+2. Não cabem os nomes: o terceiro vira o ícone de piano (1280).
+3. Ainda não cabe: um lápis só, no fim da barra, com os três pendurados embaixo (900, 1024 e 1180). Um toque nele escreve do último jeito, como no celular.
+
+Sem mouse (celular, tablet), sem Web MIDI ou com menos de 900 px, são dois jeitos, e tudo fica como no `main`. No tablet, portanto, a terceira opção não aparece.
+
+**Altura da partitura à vista, em px** (`main` de verdade, compilado e medido do mesmo jeito; "livre" desconta o painel que fica por cima do pé):
+
+| Tela | Lendo | Clicar | Desenhar | Tocar | Tocar, livre: antes → agora | Botões da barra à vista: `main` → agora |
+|---|---|---|---|---|---|---|
+| 900×700 | 499 = 499 | 450 = 450 | 499 = 499 | 499 | 241 → 361 | 14 → 17 de 28 |
+| 1024×768 | 567 = 567 | 518 = 518 | 567 = 567 | 567 | 309 → 429 | 17 → 20 |
+| 1180×820 | 657 = 657 | 620 = 620 | 657 = 657 | 657 | 440 → 540 | 27 → 28 |
+| 1280×800 | 637 = 637 | 600 = 600 | 637 = 637 | 637 | 420 → 520 | 28 = 28 |
+| 1600×1000 | 837 = 837 | 800 = 800 | 837 = 837 | 837 | 660 → 723 | 28 = 28 |
+| 820×1180, toque | 930 = 930 | 881 = 881 | 979 = 979 | não tem | | 12 = 12 |
+| 1180×820, toque | 608 = 608 | 559 = 559 | 657 = 657 | não tem | | 20 = 20 |
+| 1024×768, toque | 518 = 518 | 469 = 469 | 567 = 567 | não tem | | 17 = 17 |
+| 390×664, celular | 498 = 498 | 305 = 305 | 445 = 445 | não tem | | 8 = 8 |
+| 750×342, celular | 246 = 246 | 197 = 197 | 195 = 195 | não tem | | 7 = 7 |
+
+"Antes" é o L71 no site de teste. A tabela é em português; nas sete línguas, a altura da partitura é a mesma em todas as telas, e o "livre" em francês e alemão a 900 é 344. Tocando, sobram 491 de 567 a 1024. As sete figuras mais usadas estavam à vista em toda tela de computador e tablet. No tablet, o fim da barra ainda rola por baixo da troca de dois, como no `main`.
+
+**O painel** cobria perto do dobro: o que ele diz ("Clique num compasso…", "2 compassos escritos…") saiu de cima da partitura para a última linha dele, e "Menor figura" foi para "Mais opções". Só o que impede de tocar (sem teclado, sem permissão) ainda sai por cima. Com menos de 820 px de painel, o nome do teclado some, porque virava "T…". "Mais opções" aberto ainda cobre bastante numa janela de 900 (sobram 197 de 499): abre-se por querer e fecha ao começar.
+
+**Achado pelos testes e corrigido:** no celular, o lápis traz a barra de notas, e a medida nova da barra fechava na hora os jeitos que ele tinha acabado de abrir. A corrida de tempo do L73 também valia aqui: "Tocar e escrever" pedido logo depois do lápis espera `selectionQueue` (teste novo, 6 de 6).
+
+**A pianista simulada, de novo** (prova, 12 execuções, 42.540 notas por nível): os mesmos números do L71. Bem 99,7 / 97,7 / 0,2; médio 99,3 / 97,0 / 0,3; mal 95,3 / 90,6 / 1,2 (nota no tempo, figura certa, pausas a mais por 100).
+
+**Tentado e deixado de fora:** a colcheia seguida de pausa de colcheia, que sai semínima. Seguir o costume de quem toca (o quanto segura cada nota) levou, nas peças de ajuste, de 97,5 para 97,6 em quem toca bem, igual no médio, e no mal piorou: 91,1 para 91,0, com mais pausas falsas (0,9 para 1,1). Fica como estava.
+
+**A busca.** Os modelos são os do `main`, ensinados de novo com a função nova. Frases de prova dela na tela, antes → agora: português e inglês 1 → 6 de 7; espanhol 1 → 4, francês 0 → 4, alemão 1 → 4 e japonês 1 → 4, de 4; chinês 2 → 3 de 4. Os grupos de antes ficaram iguais, **menos um: no alemão, a prova `val` foi de 125 para 124 de 129** (e a lista subiu de 127 para 128). Quatro jeitos de ensinar deram 123 ou 124; não se insistiu, porque escolher pela prova a estraga. As perguntas de músicos de verdade, em português e inglês, ficaram iguais às do L48c: 110 (70) de 123 e 98 (69) de 119. O caminho, na janela em que os três estão no lápis, diz "Barra de notas › Lápis (no fim da barra) › Tocar e escrever", nas sete línguas, porque a barra tem outro lápis no começo. "Usar agora" conferido em 1600×1000, 1024×768, 820×1180, 390×844 e 844×390; "Mostrar no menu" não aparece nessas duas funções, porque o lugar delas é a barra.
+
+**Novidades:** o bloco da 4.10.0 continua verdadeiro e não mudou.
+
+**Testes:** Tocar 14 de 14 (dois novos: os três jeitos em seis telas, nas sete línguas em 1024 e 1280; e a corrida de tempo). Novidades, busca e o Desenhar numa partitura convertida, 48 de 48. Desenhar, 45: na primeira vez, 43; as duas que faltaram foram a do lápis no celular (o defeito acima, corrigido) e a dos dois dedos no WebKit, que passou de 4 minutos numa rodada longa e, sozinha, passou em 34 s, sem mudança para ela. Depois do conserto, repetiram-se só as do celular e a dos dois dedos, e não as 45. `npm test`, 1940. Nenhum aviso do detector da impeccable, que nesses arquivos só lê o código; o resto foi visto nas capturas.
 
 ## L73. Clicar e Desenhar no celular, sem atrapalhar (2026-12-31)
 

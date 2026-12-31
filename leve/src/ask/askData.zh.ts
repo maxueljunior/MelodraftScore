@@ -565,6 +565,7 @@ const chinese: AskOther = {
     whereMenu: '在哪里：从这里开始',
     menuButton: '菜单',
     pencil: '铅笔（在上方）',
+    pencilEnd: '铅笔（在工具栏末尾）',
     more: '更多',
     useNow: '马上使用',
     openPalette: '打开面板',

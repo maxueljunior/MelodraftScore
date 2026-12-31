@@ -550,6 +550,7 @@ const french: AskOther = {
     whereMenu: 'Où c’est : commencez dans',
     menuButton: 'Menu',
     pencil: 'Crayon (en haut)',
+    pencilEnd: 'Crayon (au bout de la barre)',
     more: 'Plus',
     useNow: 'Utiliser maintenant',
     openPalette: 'Ouvrir la palette',

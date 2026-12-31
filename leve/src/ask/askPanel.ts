@@ -257,8 +257,8 @@ export class AskPanel {
     // (a palette the person has already added is in the panel)
     if (first[1] === 'Adicionar paletas' && first.length > 2 && this.host.hasPalette(paletteOf(entry.path.en))) return steps.filter((_, i) => i !== 1);
     // (a phone: the note bar comes with the pencil, and Draw is in the pencil itself, item L73)
-    // (and Play and write, where the three ways hang from the pencil at the end of the bar: item L71c)
-    if (inPencil() && (entry.id === 'b-desenhar' || entry.id === 'b-tocar-escrever')) return [this.t.pencil, ...steps.slice(-1)];
+    // (with the three ways, that pencil may be at the end of the note bar, which has another at its start: item L71c)
+    if (inPencil() && (entry.id === 'b-desenhar' || entry.id === 'b-tocar-escrever')) return [...steps.slice(0, -1), this.t.pencilEnd, ...steps.slice(-1)];
     if (first[0] === 'Barra de notas' && onPhone.matches) return [this.t.pencil, ...(entry.id === 'b-desenhar' ? steps.slice(-1) : steps)];
     if (first[0] === 'Layout' && phone.matches) return [this.t.more, ...steps];
     return steps;

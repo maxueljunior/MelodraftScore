@@ -547,6 +547,7 @@ const german: AskOther = {
     whereMenu: 'Wo es ist: Beginnen Sie bei',
     menuButton: 'Menü',
     pencil: 'Stift (oben)',
+    pencilEnd: 'Stift (am Ende der Leiste)',
     more: 'Mehr',
     useNow: 'Jetzt benutzen',
     openPalette: 'Palette öffnen',

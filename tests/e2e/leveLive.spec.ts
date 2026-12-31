@@ -431,6 +431,13 @@ test.describe('light version, play and write', () => {
     await page.locator('#want-dlg').getByText('Tocar e escrever', { exact: true }).first().click();
     await expect(page.locator('#want-dlg .ask-name')).toHaveText('Tocar e escrever');
     await expect(page.locator('.ask-path li')).toHaveText(['Barra de notas', 'Tocar e escrever']);
+    // (in a window where the three do not fit, the pencil that holds them is told from the one at the start of the bar)
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.locator('#ask-text').fill('tocar e escrever');
+    await expect(page.locator('.ask-path li')).toHaveText(['Barra de notas', 'Lápis (no fim da barra)', 'Tocar e escrever']);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.locator('#ask-text').fill('Tocar e escrever');
+    await expect(page.locator('.ask-path li')).toHaveText(['Barra de notas', 'Tocar e escrever']);
     await page.getByRole('button', { name: 'Usar agora' }).click();
     await expect(panel).toBeVisible();
     await page.getByRole('button', { name: /^Desenhar/ }).click();

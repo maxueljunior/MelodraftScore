@@ -550,6 +550,7 @@ const spanish: AskOther = {
     whereMenu: 'Dónde está: empieza en',
     menuButton: 'Menú',
     pencil: 'Lápiz (arriba)',
+    pencilEnd: 'Lápiz (al final de la barra)',
     more: 'Más',
     useNow: 'Usar ahora',
     openPalette: 'Abrir la paleta',
