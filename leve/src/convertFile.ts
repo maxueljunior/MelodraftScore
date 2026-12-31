@@ -604,10 +604,11 @@ function render(): void {
 
 function focusPage(): void {
   const d = dialog!;
-  // (on a phone, the next page's photo, and not the name, whose keyboard would cover it)
+  // (on a phone, the next page's photo, what plays in the audio or Convert, and not the name, whose keyboard would cover them)
   const target =
     page === 'chosen'
-      ? (d.body.querySelector<HTMLElement>('.cv-shoot:not(:disabled)') ?? saveAsField)
+      ? (d.body.querySelector<HTMLElement>('.cv-shoot:not(:disabled)') ??
+        (hasCamera() ? (d.body.querySelector<HTMLElement>('input[name="cv-source"]') ?? d.foot.querySelector<HTMLElement>('.btn.primary')) : saveAsField))
       : page === 'select'
         ? d.body.querySelector<HTMLElement>('.cv-shoot, .cv-select')
         : page === 'record'

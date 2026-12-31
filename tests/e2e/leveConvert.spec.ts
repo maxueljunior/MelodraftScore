@@ -850,6 +850,9 @@ test.describe('light version, Convert file with the service', () => {
           await choose(on, video(file, `IMG ${file}`));
           await expect(dialog.getByRole('listitem').filter({ hasText: `IMG ${file}` })).toBeVisible();
           await expect(dialog).toContainText(T.videoNote);
+          // (on a phone, what plays in it is asked in view, and no keyboard comes up over it for the name)
+          await expect(dialog.getByRole('radio').first()).toBeFocused();
+          await expect(dialog.getByRole('listitem').first()).toBeInViewport();
           await dialog.getByRole('radio').first().check();
           await convert(on);
           await expect(page.getByRole('heading', { level: 1, name: new RegExp(`IMG ${file.split('.')[0]}`) })).toBeVisible({ timeout: 40_000 });
