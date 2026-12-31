@@ -129,7 +129,7 @@ export default {
       score: 'Partitur',
       youtube: {
         heading: 'Aus einem YouTube-Video? Einen Link zum Einfügen gibt es nicht.',
-        steps: ['Wählen Sie eine Audiodatei, die Sie schon haben.', 'Oder nehmen Sie den Ton des Video-Tabs auf, in Chrome oder Edge auf einem Computer.'],
+        steps: ['Wählen Sie eine Audio- oder Videodatei, die Sie schon haben.', 'Oder nehmen Sie den Ton des Video-Tabs auf, in Chrome oder Edge auf einem Computer.'],
       },
       fine: 'Foto, PDF und Audio gehen an den Konvertierungsdienst von Melodraft und trainieren keine KI. Sie werden nach der Konvertierung gelöscht, es sei denn, Sie senden uns eine Datei, um bei der Verbesserung zu helfen. In Chrome und Edge auf einem Computer kann ein Foto oder ein PDF stattdessen im Browser konvertiert werden.',
       privacy: 'Was gesendet wird, und wie lange es bleibt',
@@ -429,7 +429,7 @@ export default {
         lead: 'Die KI hört die Aufnahme und schreibt die Noten: ein erster Entwurf zum Korrigieren, Abspielen und Drucken.',
         link: 'Audio in Noten umwandeln',
         facts: [
-          { term: 'Nimmt', value: 'MP3, WAV, FLAC' },
+          { term: 'Nimmt', value: 'MP3, WAV, FLAC und Video' },
           { term: 'Länge', value: 'Bis 10 min' },
           { term: 'Preis', value: 'Kostenlos' },
           { term: 'Anmeldung', value: 'Keine' },
@@ -443,7 +443,7 @@ export default {
             heading: 'So geht es',
             steps: [
               'Öffnen Sie Melodraft und drücken Sie „Eine Datei umwandeln“.',
-              'Drücken Sie „Auswählen“ und nehmen Sie eine MP3-, WAV- oder FLAC-Datei von höchstens 10 Minuten.',
+              'Drücken Sie „Auswählen“ und nehmen Sie eine MP3-, WAV- oder FLAC-Datei oder ein Video als MP4, MOV, M4V oder WEBM, höchstens 10 Minuten lang.',
               'Sagen Sie, was darin zu hören ist, „Klavier“, „Gesang“ oder „Andere Instrumente“, und drücken Sie „Konvertieren“. Die Partitur öffnet sich in einem neuen Tab.',
             ],
           },
@@ -464,14 +464,14 @@ export default {
           {
             heading: 'Wohin Ihre Datei geht',
             body: [
-              'An den Konvertierungsdienst von Melodraft. Dort wird sie nach der Konvertierung gelöscht, es sei denn, Sie senden sie uns, um bei der Verbesserung zu helfen. Sie trainiert keine KI.',
+              'An den Konvertierungsdienst von Melodraft. Dort wird sie nach der Konvertierung gelöscht, es sei denn, Sie senden sie uns, um bei der Verbesserung zu helfen. Sie trainiert keine KI. Von einem Video wird nur der Ton gesendet: Das Bild bleibt auf Ihrem Gerät.',
               'Es gibt kein Konto und nichts zu bezahlen, nur eine Grenze für Konvertierungen pro Tag.',
             ],
           },
         ],
         question: {
           q: 'Kann ich ein YouTube-Video in Noten umwandeln?',
-          a: 'Einen Link zum Einfügen gibt es nicht. Nehmen Sie eine Audiodatei, die Sie schon haben, oder in Chrome oder Edge auf einem Computer „Tab aufnehmen“: Damit nehmen Sie den Ton des Tabs auf, in dem das Video läuft.',
+          a: 'Einen Link zum Einfügen gibt es nicht. Nehmen Sie eine Audio- oder Videodatei, die Sie schon haben, oder in Chrome oder Edge auf einem Computer „Tab aufnehmen“: Damit nehmen Sie den Ton des Tabs auf, in dem das Video läuft.',
         },
       },
       online: {
@@ -808,7 +808,7 @@ export default {
     convert: {
       heading: 'Eine Datei zu Partitur konvertieren',
       body: [
-        'In der App macht Datei › Convert file aus einem Foto, einem PDF oder einer Audiodatei eine Partitur. Dafür geht die gewählte Datei an den Konvertierungsdienst von Melodraft unter convert.melodraft.com: ein Programm auf einem Server, den die für diese Website verantwortliche Person bei Hostinger mietet, ausgeliefert über Cloudflare. Die KI, die sie liest oder hört, läuft auf demselben Server: Die Datei geht an keinen anderen KI-Dienst. Jedes Audio geht dorthin, ob Klavier oder ein anderes Instrument oder Gesang, ebenso der Klang eines Tabs, aufgenommen mit „Tab aufnehmen“ (in Chrome und Edge auf einem Computer), der zuerst zu einer Audiodatei wird. Nur in Chrome und Edge auf einem Computer kann ein Foto oder ein PDF stattdessen im Browser selbst konvertiert werden, wenn das schneller geht oder der Dienst es nicht annehmen kann; dann verlässt es Ihr Gerät nicht, es sei denn, Sie senden es uns mit Ihrer Rückmeldung, wie unten erklärt.',
+        'In der App macht Datei › Convert file aus einem Foto, einem PDF oder einer Audiodatei eine Partitur. Dafür geht die gewählte Datei an den Konvertierungsdienst von Melodraft unter convert.melodraft.com: ein Programm auf einem Server, den die für diese Website verantwortliche Person bei Hostinger mietet, ausgeliefert über Cloudflare. Die KI, die sie liest oder hört, läuft auf demselben Server: Die Datei geht an keinen anderen KI-Dienst. Jedes Audio geht dorthin, ob Klavier oder ein anderes Instrument oder Gesang, ebenso der Klang eines Tabs, aufgenommen mit „Tab aufnehmen“ (in Chrome und Edge auf einem Computer), der zuerst zu einer Audiodatei wird. Aus einem Video holt die App zuerst den Ton heraus, auf Ihrem Gerät, und nur der Ton wird gesendet, auch wenn Sie uns die Datei senden: Das Bild verlässt Ihr Gerät nicht. Nur in Chrome und Edge auf einem Computer kann ein Foto oder ein PDF stattdessen im Browser selbst konvertiert werden, wenn das schneller geht oder der Dienst es nicht annehmen kann; dann verlässt es Ihr Gerät nicht, es sei denn, Sie senden es uns mit Ihrer Rückmeldung, wie unten erklärt.',
         'Was Sie zum Konvertieren senden, wird gelöscht, sobald die Konvertierung endet oder Sie sie abbrechen. Es wird nicht zum Training einer KI verwendet. Die entstandene Partitur wird gelöscht, sobald die App sie herunterlädt, oder 30 Minuten nachdem sie fertig ist, wenn die App das nicht tut. Es gibt kein Konto und keinen Namen. Um zu begrenzen, wie viele Konvertierungen jede Person am Tag macht, sendet die App mit der Datei eine auf Ihrem Gerät ausgeloste Zahl, die jeden Tag durch eine andere ersetzt wird: Sie sagt nicht, wer Sie sind, und verbindet keinen Tag mit dem nächsten. Der Dienst behält diese Zahl und Ihre IP-Adresse nur als unkenntlich gemachte Codes, im Arbeitsspeicher und nie auf der Festplatte, und vergisst sie am nächsten Tag. Sein Protokoll enthält nur den Konverter, die Zahl der Seiten oder Sekunden der Datei, die Dauer und den benutzten Speicher: nichts darüber, wer was gesendet hat.',
         'Der Dienst behält außerdem Summen für jeden Tag: wie viele Geräte ihn genutzt haben, wie viele Konvertierungen von Fotos, PDFs und Audio begonnen haben, fertig wurden, fehlgeschlagen sind oder abgebrochen wurden und warum, wie viele Dateien abgelehnt wurden und warum (bei einem nicht unterstützten Format auch die Dateiendung, etwa „docx“, nie der Dateiname) und wie lange in der Schlange gewartet wurde. Es sind nur Summen, die nicht sagen, wer jemand ist; deshalb zählen sie alle, auch wer die Cookies ablehnt.',
         'Nach einer Konvertierung fragt die App, wie Ihre Partitur aussieht. Wenn Sie Schlecht antworten, können Sie in einem Feld schreiben, was schiefgelaufen ist; der Text wird nur gesendet, wenn Sie auf Rückmeldung senden drücken. Dieser Text geht an den Konvertierungsdienst, mit dem Tag (nicht der Uhrzeit), der Art der Datei, dem verwendeten Konverter und der Sprache der App: kein Name und keine IP-Adresse. Die Datei und die Partitur gehen nur mit, wenn Sie die unten beschriebene Option ankreuzen. Der Text wird auf diesem Server aufbewahrt, um die Konvertierung zu verbessern, und die Texte jedes Monats werden 12 Monate nach dem Ende dieses Monats gelöscht. Schreiben Sie nichts hinein, das verrät, wer Sie sind.',
