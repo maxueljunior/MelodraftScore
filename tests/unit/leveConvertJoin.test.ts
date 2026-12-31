@@ -49,6 +49,13 @@ describe('the pieces of a long PDF made into one score (L43c)', () => {
     expect(joinPieces([])).toBeNull();
   });
 
+  it('counts on every mark of a sheet with two pages (item L60)', () => {
+    const two = (xml: string) => xml.replace(/(<measure number="2">)(?=<note)/g, '$1<!-- imgpage: 0 9 2 3 4 -->');
+    const sheet = two(homr([{ pages: [[full, full]], attributes: key(1) + time('4/4') + G }]));
+    const [part] = partsOf(joinPieces([piece(sheet), piece(sheet)])!);
+    expect(pagesIn(part.measures)).toBe('1:0 2:0 3:1 4:1');
+  });
+
   it('writes again only what changes at the seam, counts the measures and the pages on, and keeps the marks', () => {
     const tempo = '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>90</per-minute></metronome></direction-type><sound tempo="90" /></direction>';
     const soft = '<direction><direction-type><dynamics><p /></dynamics></direction-type></direction>';

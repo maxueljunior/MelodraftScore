@@ -8,7 +8,7 @@
 # measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
 # L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
 # L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; L23y's,
-# the words that are sung; and L23w2's, the staffs found twice):
+# the words that are sung; L23w2's, the staffs found twice; and L60's, two pages on one sheet):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -9626,6 +9626,265 @@ def share_with_clefs("""),
 """),
 ]
 
+# Item L60: a sheet with two pages side by side (an open book, two pages printed on a sheet, or on a screen) was read as one
+# page: the systems of the left page went on in those of the right one, and of 125 measures 68 came out. Now such a sheet is
+# cut before anything else, and each page is read as a page of its own, the left one first. For the app both are the same
+# page of the original: <!-- imgpage --> has its number twice, each time with the corner of its half
+# (docs/LEVE-REGISTRO.md, L60).
+MARK_L60 = '# Melodraft L60'
+
+TWO_PAGES = r'''# Melodraft L60: two pages side by side on one sheet (docs/LEVE-REGISTRO.md, L60)
+"""
+An open book on a scanner, two pages printed on a sheet, or shown side by side on a screen: read as one page, the staffs of
+the left one went on in those of the right one, and half of the measures were lost. The staffs say it: near the middle of a
+sheet wider than tall, a strip from the top to the bottom crosses no line of a staff and nothing else that is printed, and
+there are staffs on both sides. A space between two pages is as wide as their margins, or has the fold in it. One page has
+no such strip: its staffs, its title or its texts cross the middle. Doubt means one page.
+"""
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from homr.autocrop import even_light, lines_run_down, straighten_page, turn_crop, turn_page
+from homr.simple_logging import eprint
+from homr.type_definitions import NDArray
+
+WIDE = 2000  # how wide the sheet is looked at: the lines of 12 staffs on a page are still apart
+SHEET = 1.1  # how much wider than tall a sheet of two pages is, at least
+MIDDLE = 0.08  # how far from the middle of the staffs the space may be, in parts of their width
+LEANS = np.arange(-0.08, 0.081, 0.01)  # how much the fold may lean, across for each pixel down
+FEWEST = 5  # the lines of a staff
+
+
+@dataclass
+class Gap:
+    """The strip without staffs: from and to, at half the height, and how it leans, in the image looked at."""
+
+    start: int
+    end: int
+    lean: float
+    unit: int  # the space between two lines of a staff
+    clean: tuple[int, int]  # the widest part of it with nothing printed
+    fold: tuple[int, int] | None  # the dark band, or the shadow of the fold
+    outer: float  # the margins on the other sides of the staffs, together
+    off: float  # how far from the middle of the staffs, in parts of their width
+    rows: tuple[int, int]  # how many lines there are on each side
+    systems: tuple[int, int]  # how many begin on each side
+
+
+def _runs(on: NDArray) -> list[tuple[int, int]]:
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(int), [0]))))
+    return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2], strict=True)]
+
+
+def _unit(lines: NDArray) -> int:
+    """How far apart the lines of a staff are."""
+    height, width = lines.shape
+    step, much = max(1, width // 40), np.zeros(60)
+    for left in range(0, width - step, step):
+        row = (lines[:, left : left + step].sum(1) > step // 2).astype(np.float32)
+        if row.sum() >= FEWEST:
+            for apart in range(3, min(60, height)):
+                much[apart] += row[:-apart] @ row[apart:]
+    # (the staffs are all as far apart too, and that may be found more often: the first peak)
+    peaks = [d for d in range(3, 59) if much[d] >= max(much[d - 1], much[d + 1], 0.4 * much.max())]
+    return peaks[0] if peaks else 3
+
+
+def _systems(ink: NDArray, x: float, unit: int) -> int:
+    """How many systems begin here: the lines of a staff, and the staffs joined by a line at their beginning."""
+    begins = ink[:, max(0, round(x - unit)) : round(x + 1.5 * unit)].max(1, initial=0)
+    joined = cv2.morphologyEx(begins[:, None], cv2.MORPH_CLOSE, np.ones((round(1.4 * unit) | 1, 1), np.uint8))[:, 0]
+    return sum(end - start >= 3.5 * unit for start, end in _runs(joined))
+
+
+def find_gap(gray: NDArray) -> Gap | None:
+    """The widest strip near the middle of the sheet (gray, about WIDE across) that no staff crosses."""
+    height, width = gray.shape
+    near = max(9, round(width / 130)) | 1
+    paper = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, np.ones((near, near), np.uint8))
+    ink = (paper.astype(np.float32) - gray > 0.12 * paper + 2).astype(np.uint8)
+    lines = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, max(12, round(0.015 * width))), np.uint8))
+    edge = round(0.03 * height)  # (of the sheet itself, in a photo)
+    lines[:edge] = lines[height - edge :] = 0
+    y, x = np.nonzero(lines)
+    if len(x) < width:
+        return None
+    left, right = np.percentile(x, (0.5, 99.5))
+    across, found = right - left, None
+    for lean in LEANS:
+        at = np.round(x - lean * (y - height / 2)).astype(int)
+        free = np.bincount(np.clip(at, 0, width - 1), minlength=width) <= 2  # noqa: PLR2004 (a stain, a short line of the text)
+        for start, end in _runs(free):
+            if abs((start + end - left - right) / 2) < 0.2 * across and (found is None or end - start > found[1] - found[0]):
+                found = start, end, float(lean)
+    if found is None:
+        return None
+    start, end, lean = found
+    at = x - lean * (y - height / 2)
+    rows = []
+    for side in (at < start, at >= end):
+        if not side.any():
+            return None
+        long = np.bincount(y[side], minlength=height) > 0.25 * np.ptp(at[side])
+        rows.append(len(_runs(long)))
+    upright = np.float32([[1, lean, -lean * height / 2], [0, 1, 0]])
+    how = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+    strip = cv2.warpAffine(gray, upright, (width, height), flags=how, borderMode=cv2.BORDER_REPLICATE)
+    ink = cv2.warpAffine(ink, upright, (width, height), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP)
+    marks = ink[:, start:end]
+    # how light the paper is down the strip, of the paper beside it, where it is lightest of four parts of the height
+    light = np.max([
+        np.median(part[:, start:end], axis=0)
+        / max(1.0, min(np.percentile(part[:, int(left) : start], 60), np.percentile(part[:, end : int(right) + 1], 60)))
+        for part in np.array_split(strip, 4)
+    ], axis=0)
+    solid = (strip[:, start:end] < 0.7 * np.percentile(strip, 60)).mean(0) >= 0.97  # noqa: PLR2004 (from edge to edge: no bar line)
+    clean = max(_runs((marks.sum(0) <= 1) | solid), key=lambda run: run[1] - run[0], default=(0, 0))
+    inside = light[clean[0] : clean[1]]
+    dark = max(_runs(inside < 0.9), key=lambda run: float(1 - inside[run[0] : run[1]].min()), default=None)  # noqa: PLR2004
+    dark = dark and (clean[0] + dark[0], clean[0] + dark[1])
+    unit = _unit(lines)
+    return Gap(
+        start, end, lean, unit, (start + clean[0], start + clean[1]), dark and (start + dark[0], start + dark[1]),
+        float(left + width - right), float(((start + end) - (left + right)) / 2 / across), (rows[0], rows[1]),
+        (_systems(ink, np.percentile(at, 0.5), unit), _systems(ink, end, unit)),
+    )
+
+
+def are_two(gap: Gap, shape: tuple[int, int]) -> bool:
+    """Whether the strip is the space between two pages."""
+    height, width = shape
+    if width < SHEET * height or abs(gap.off) > MIDDLE or min(gap.rows) < FEWEST:
+        return False
+    wide, clean = (gap.end - gap.start) / gap.unit, (gap.clean[1] - gap.clean[0]) / gap.unit
+    if gap.fold:
+        return wide >= 3 and clean >= 1  # noqa: PLR2004
+    if wide < 8 or clean < 4 or gap.end - gap.start < 0.5 * gap.outer:  # noqa: PLR2004
+        return False
+    # one system with a space in it (before a coda) is as wide open: two pages of one system each have the names of the
+    # instruments beside the second one too
+    several = gap.systems[1] > 1 or (gap.systems[0] > 1 and gap.rows[0] > 1.3 * gap.rows[1])  # noqa: PLR2004
+    return several or (gap.end - gap.clean[1]) / gap.unit >= 2  # noqa: PLR2004
+
+
+# How each image was turned to look at it, for main.py not to look again
+SIDES: dict[str, int] = {}
+
+
+def split_sheet(path: str, crop: tuple[int, int, int, int]) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """The two pages of a sheet, the first one first: their files and where each is on the sheet (as pdf_utils.py's
+    PAGE_CROPS); nothing for one page. crop: the image's own, zeros for a photo."""
+    sheet = cv2.imread(path)
+    if sheet is None or min(sheet.shape[:2]) < 100:  # noqa: PLR2004
+        return []
+    side = SIDES[path] = int(lines_run_down(sheet))
+    seen = turn_page(sheet, side)
+    if crop[2] and seen.shape[1] < SHEET * seen.shape[0]:  # (a page of a PDF is its own sheet)
+        return []
+    flat, back = straighten_page(seen)
+    height, width = flat.shape[:2]
+    if width < SHEET * height:
+        return []
+    scale = min(1.0, WIDE / width)
+    small = cv2.resize(flat, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA)
+    gap = find_gap(cv2.cvtColor(even_light(small), cv2.COLOR_BGR2GRAY))
+    if gap is None or not are_two(gap, small.shape[:2]):
+        return []
+    eprint("Two pages on one sheet:", gap)
+    middle = (gap.clean[0] + gap.clean[1]) / 2
+    # (what is dark between the pages is of neither)
+    edges = gap.fold if gap.fold else (middle, middle)
+    result, tall = [], seen.shape[0]
+    for i, edge in enumerate(edges):
+        ends = [back(((edge + gap.lean * (y - small.shape[0] / 2)) / scale, y / scale)) for y in (0, small.shape[0])]
+        (x0, y0), (x1, y1) = ends
+        line = np.clip(np.round(x0 + (np.arange(tall) - y0) * (x1 - x0) / (y1 - y0)), 1, seen.shape[1] - 2).astype(int)
+        start, end = (0, int(line.max())) if i == 0 else (int(line.min()), seen.shape[1])
+        page = seen[:, start:end].copy()
+        for y, x in enumerate(line - start):  # (the corner of the other page, painted as the paper beside it)
+            if i == 0:
+                page[y, x:] = page[y, max(0, x - 1)]
+            else:
+                page[y, :x] = page[y, min(page.shape[1] - 1, x)]
+        # as the sheet was sent, for the page to be turned and placed as any other
+        x, y, *size = turn_crop((start, 0, seen.shape[1], tall), tall, end - start, (4 - side) % 4)
+        name = f"{path.rsplit('.', 1)[0]}_{'ab'[i]}.png"
+        cv2.imwrite(name, turn_page(page, (4 - side) % 4))
+        result.append((name, (crop[0] + x, crop[1] + y, crop[2] or size[0], crop[3] or size[1])))
+    return result
+'''
+
+MAIN_L60 = [
+    ("from homr.type_definitions import NDArray\n", "from homr.two_pages import SIDES, split_sheet  # Melodraft L60\nfrom homr.type_definitions import NDArray\n"),
+    ("def detect_upright_staffs(image_path: str, config: ProcessingConfig) -> SingleStaffs:  # Melodraft L23o3\n", '''FOUND: dict[str, SingleStaffs] = {}  # Melodraft L60: the staffs of a page looked at already
+
+
+def pages_of(image_path: str, config: ProcessingConfig) -> list[str]:  # Melodraft L60
+    \"\"\"The image, or the images of the two pages on it, in their order.\"\"\"
+    try:
+        pages = split_sheet(image_path, PAGE_CROPS.get(image_path, (0, 0, 0, 0)))
+    except (cv2.error, ValueError, ArithmeticError, IndexError) as e:
+        eprint("Not looked at for two pages:", repr(e))
+        return [image_path]
+    if not pages:
+        return [image_path]
+    PAGE_CROPS.update(pages)
+    names = [name for name, _ in pages]
+    try:
+        FOUND[names[0]] = detect_upright_staffs(names[0], config)
+    except NoStaffDetectedError:
+        return names
+    # upside down, the page on the right comes first
+    return names[::-1] if PAGE_TURNS[names[0]][0] >= 2 else names  # noqa: PLR2004
+
+
+def detect_upright_staffs(image_path: str, config: ProcessingConfig) -> SingleStaffs:  # Melodraft L23o3
+'''),
+    ('''    image = cv2.imread(image_path)
+    side = int(image is not None and lines_run_down(image))
+''', '''    if image_path in FOUND:  # Melodraft L60
+        return FOUND.pop(image_path)
+    image = cv2.imread(image_path)
+    side = SIDES.pop(image_path, None)  # Melodraft L60
+    if side is None:
+        side = int(image is not None and lines_run_down(image))
+'''),
+    ('''    for page, image_file in enumerate(images):  # Melodraft L23n
+        eprint("=========================================")
+        progress(step="page", page=page + 1, pages=len(images))  # Melodraft L27
+''', '''    todo = [(page, one, 1, 1) for page, one in enumerate(images)]  # Melodraft L60
+    halves: list[str] = []
+    looked: set[int] = set()
+    while todo:  # Melodraft L23n
+        page, image_file, part, parts = todo.pop(0)
+        eprint("=========================================")
+        progress(step="page", page=page + 1, pages=len(images), part=part, parts=parts)  # Melodraft L27, L60
+        if page not in looked:  # Melodraft L60
+            looked.add(page)
+            both = pages_of(image_file, config)
+            if len(both) > 1:
+                cast.several = True
+                todo[:0] = [(page, one, i + 1, len(both)) for i, one in enumerate(both)]
+                halves.extend(both)
+                continue
+'''),
+    ('''    if not xml_paths:
+        raise NoStaffDetectedError("No staffs found on any page")
+''', '''    for path in halves:  # Melodraft L60
+        if os.path.exists(path):
+            os.remove(path)
+    if not xml_paths:
+        raise NoStaffDetectedError("No staffs found on any page")
+'''),
+]
+
+# (a sheet with two pages of parts is left out once)
+PARTS_AFTER_L60 = [
+    ('''{' '.join(map(str, self.left))}''', '''{' '.join(map(str, dict.fromkeys(self.left)))}'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -9739,6 +9998,9 @@ STEPS = [
     ('staff_detection.py', MARK_L23W2, STAFF_DETECTION_L23W2),
     ('relieur.py', 'staffsgone', RELIEUR_L23W2),
     ('main.py', MARK_L23W2, MAIN_L23W2),
+    ('two_pages.py', MARK_L60, TWO_PAGES),
+    ('main.py', MARK_L60, MAIN_L60),
+    ('parts_after.py', 'dict.fromkeys(self.left)', PARTS_AFTER_L60),
 ]
 
 

@@ -8,6 +8,9 @@ export interface Told {
   total?: number;
   page?: number;
   pages?: number;
+  /** item L60: which of the pages on the sheet, when there are two */
+  part?: number;
+  parts?: number;
   /** the quarters, counterclockwise, the page was turned to be read */
   turn?: number;
   /** the staffs each reading counts for (a grand staff, 2), and where each is: x, y, x, y... in parts of the page */
