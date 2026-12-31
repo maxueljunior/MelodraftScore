@@ -239,7 +239,7 @@ const en = {
         },
         {
           q: 'Is Melodraft free?',
-          a: 'Yes. Melodraft is free and open source, under the GPL-3.0. There is no sign-up, no account and no paid plan.',
+          a: 'Yes. Melodraft is free and open source, under the GPL-3.0. There is no sign-up, no account and no paid plan. Only those who publish a profile in the Vitrine, its page for musicians, make an account there.',
         },
         {
           q: 'Do I need to install anything?',
@@ -806,7 +806,7 @@ const en = {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them.',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them. It also records that the Vitrine was opened (vitrine_open).',
         'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
@@ -866,6 +866,7 @@ const en = {
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website’s own address.',
         'The app works with your scores on your own device: they open from it and save back to it, and opening and saving upload nothing. The app sends a file only when you convert one, and sends us the file and its score to study only if you choose to after answering Bad, or the file alone when telling us about a conversion that gave no score, as described above.',
+        'The Vitrine, at vitrine.melodraft.com, where musicians publish a profile of their own, is a separate service. The website and the app only link to it, and send it nothing. An account exists only there, only for those who publish, and its own privacy page says what it keeps.',
       ],
     },
     policy: 'Read the cookie policy',
@@ -949,7 +950,7 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the page about supporting, the Pix code copied, the link to Ko-fi opened, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, or choose to tell us why none came out, the app can also send the comment you write and, only if you choose to, the file and the score, if there is one: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the page about supporting, the Pix code copied, the link to Ko-fi opened, the Vitrine opened, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, or choose to tell us why none came out, the app can also send the comment you write and, only if you choose to, the file and the score, if there is one: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',

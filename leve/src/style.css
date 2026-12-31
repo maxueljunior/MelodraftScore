@@ -953,6 +953,7 @@ input {
   white-space: normal;
   text-align: center;
   line-height: 1.05;
+  text-decoration: none;
 }
 /* (item L30: a Japanese name of two lines breaks between phrases, not inside a word) */
 .rb:lang(ja) {

@@ -3,7 +3,11 @@
 - **Mode:** Experience on the list and on a profile; Operate on sign-in, the profile form and the report.
 - **World:** the one of DESIGN.md, "A capa do disco". The Vitrine is the record shop: the walls (cobalt, ink, paper,
   tangerine) are Melodraft's; the records are other people's. Direction chosen by the agent on 2026-12-31, because the
-  owner asked to see only the finished result.
+  owner asked to see only the finished result ("Eu so quero ver o resultado final"). No direction roll was made: the
+  world is inherited from DESIGN.md and pinned, so there was no new one to choose.
+- **Thesis:** a record shop where every record is a person. **Own world:** sleeves, dividers, a gatefold, liner notes.
+  **Story:** flip, stop at someone, open the sleeve, give a star or write to them; then print your own.
+  **Form:** crate, shelf, open sleeve, all in Archivo condensed on flat ink.
 - **First view:** a crate of records on the cobalt ground. Divider cards, one for each kind of person, stand between the
   sleeves, as in a shop: with no profile yet the crate is still full and true, and every divider filters the shelf.
 - **Departure from the Two Inks Rule:** a person picks the stock of their own sleeve among six (cobalt, ink, cream,

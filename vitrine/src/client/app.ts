@@ -141,7 +141,7 @@ if (crate) {
     label.href = link.href;
     label.replaceChildren(
       Object.assign(document.createElement('strong'), { textContent: next.dataset.name }),
-      Object.assign(document.createElement('span'), { textContent: next.dataset.note }),
+      ...[next.dataset.note, next.dataset.place].filter(Boolean).map((text) => Object.assign(document.createElement('span'), { textContent: text })),
     );
   };
   const step = (time: number) => {
@@ -218,6 +218,12 @@ if (crate) {
   });
   paint();
 }
+
+// On a phone the kinds scroll sideways: the chosen one is brought into sight.
+
+const kinds = one('.kinds');
+const chosen = kinds && one('[aria-current]', kinds);
+if (kinds && chosen) kinds.scrollLeft = chosen.offsetLeft - (kinds.clientWidth - chosen.offsetWidth) / 2;
 
 // The filters answer as soon as they are chosen.
 
@@ -537,6 +543,7 @@ if (profile) {
       tell(one('[data-done-text]'), first ? words.live : words.saved);
       one<HTMLAnchorElement>('[data-done-link]')!.href = `${words.base}p/${slug}`;
       one('[data-field=agree]')?.remove();
+      button.textContent = button.dataset.save!;
       photo = null;
       gone = false;
       done.hidden = false;

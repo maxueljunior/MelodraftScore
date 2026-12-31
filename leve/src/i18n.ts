@@ -200,6 +200,7 @@ const en = {
   // Item L46: Help > What's new (news/)
   newsMenu: 'What’s new',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  vitrineHint: 'See who plays, teaches and builds, and publish your profile. Opens in a new tab.',
   supportLink: 'Support us',
   supportTitle: 'Support Melodraft',
   supportStrip: 'Help keep Melodraft free',
@@ -820,6 +821,7 @@ const pt: Record<Key, string> = {
   scAction: 'Ação:',
   newsMenu: 'Novidades',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  vitrineHint: 'Veja quem toca, ensina e constrói, e publique o seu perfil. Abre em outra aba.',
   supportLink: 'Apoiar',
   supportTitle: 'Apoie o Melodraft',
   supportStrip: 'Ajude a manter o Melodraft grátis',

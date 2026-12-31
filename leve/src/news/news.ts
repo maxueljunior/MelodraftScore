@@ -23,6 +23,55 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.10.0',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-disc',
+        title: {
+          pt: 'Vitrine: apareça para outros músicos',
+          en: 'Vitrine: be found by other musicians',
+          es: 'Vitrine: que otros músicos te encuentren',
+          fr: 'Vitrine : faites-vous connaître',
+          de: 'Vitrine: von anderen gefunden werden',
+          ja: 'Vitrine：音楽家どうしが出会う場所',
+          zh: 'Vitrine：让其他音乐人找到你',
+        },
+        text: {
+          pt: 'Publique de graça o seu perfil, a sua banda ou a sua escola, e conheça quem toca, ensina e constrói. Fica no Início. Só quem publica cria uma conta: o editor continua sem nenhuma.',
+          en: 'Publish yourself, your band or your school for free, and meet people who play, teach and build. It is on Home. Only those who publish make an account: the editor needs none.',
+          es: 'Publica gratis tu perfil, tu banda o tu escuela, y conoce a quienes tocan, enseñan y construyen. Está en Inicio. Solo quien publica crea una cuenta: el editor sigue sin pedirla.',
+          fr: 'Publiez gratuitement votre profil, votre groupe ou votre école. C’est dans l’Accueil. Seul qui publie crée un compte : l’éditeur n’en demande toujours aucun.',
+          de: 'Veröffentlichen Sie kostenlos Ihr Profil, Ihre Band oder Ihre Schule. Zu finden auf der Startseite. Nur wer veröffentlicht, braucht ein Konto: der Editor weiterhin keines.',
+          ja: '自分やバンド、教室のプロフィールを無料で公開し、演奏する人、教える人、楽器をつくる人に出会えます。ホームから開けます。アカウントが必要なのは公開する人だけで、エディターには今までどおり必要ありません。',
+          zh: '免费发布你自己、你的乐队或学校的资料，认识演奏、教学和制作乐器的人。入口在主页。只有发布的人才需要创建账号，编辑器仍然不需要。',
+        },
+      },
+      {
+        icon: 'i-heart',
+        title: {
+          pt: 'Uma estrela para quem você gosta',
+          en: 'A star for the ones you like',
+          es: 'Una estrella para quien te guste',
+          fr: 'Une étoile pour ceux que vous aimez',
+          de: 'Ein Stern für alle, die Ihnen gefallen',
+          ja: '気に入った人に星をひとつ',
+          zh: '给你喜欢的人一颗星',
+        },
+        text: {
+          pt: 'Na Vitrine, cada pessoa dá uma estrela a cada perfil, com ou sem conta. As estrelas ajudam os outros a encontrá-lo, e quem acabou de chegar também tem o seu lugar.',
+          en: 'In the Vitrine each person gives one star to each profile, with or without an account. Stars help others find it, and those who have just arrived have their place too.',
+          es: 'En la Vitrine cada persona da una estrella a cada perfil, con o sin cuenta. Las estrellas ayudan a que otros lo encuentren, y quien acaba de llegar también tiene su lugar.',
+          fr: 'Dans la Vitrine, chacun donne une étoile à chaque profil, avec ou sans compte. Les étoiles aident les autres à le trouver, et les nouveaux venus ont aussi leur place.',
+          de: 'In der Vitrine gibt jede Person jedem Profil einen Stern, mit oder ohne Konto. Sterne helfen anderen, es zu finden, und auch wer neu ist, hat dort seinen Platz.',
+          ja: 'Vitrineでは、アカウントがあってもなくても、ひとつのプロフィールに一人ひとつ星を送れます。星が多いほど見つけてもらいやすくなり、来たばかりの人にも場所があります。',
+          zh: '在 Vitrine，无论有没有账号，每个人都可以给每份资料一颗星。星星能让更多人找到它，刚加入的人也有自己的位置。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.9.3',
     month: '2026-12',
     main: [

@@ -93,7 +93,7 @@ const grooves = raw(
   `<svg class="grooves" viewBox="0 0 200 200" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".7">${[98, 90, 82, 74, 66, 58, 50, 42, 34].map((r) => `<circle cx="100" cy="100" r="${r}"/>`).join('')}</g></svg>`,
 );
 export const disc = raw(
-  '<span class="disc"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="#0d1120"/><g fill="none" stroke="#d2dbf4" stroke-opacity=".28" stroke-width=".7"><circle cx="100" cy="100" r="94"/><circle cx="100" cy="100" r="87"/><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="73"/><circle cx="100" cy="100" r="66"/><circle cx="100" cy="100" r="59"/><circle cx="100" cy="100" r="52"/><circle cx="100" cy="100" r="45"/></g><circle cx="100" cy="100" r="36" fill="#ff7a33"/><path d="M76 100h48" stroke="#0d1120" stroke-width="3"/><circle cx="100" cy="100" r="4" fill="#0d1120"/></svg></span>',
+  '<span class="disc"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="#0d1120"/><g fill="none" stroke="#d2dbf4" stroke-opacity=".28" stroke-width=".7"><circle cx="100" cy="100" r="94"/><circle cx="100" cy="100" r="87"/><circle cx="100" cy="100" r="80"/><circle cx="100" cy="100" r="73"/><circle cx="100" cy="100" r="66"/><circle cx="100" cy="100" r="59"/><circle cx="100" cy="100" r="52"/><circle cx="100" cy="100" r="45"/></g><circle cx="100" cy="100" r="36" fill="#1f3e9e"/><path d="M76 100h48" stroke="#fff" stroke-width="3"/><circle cx="100" cy="100" r="4" fill="#fff"/></svg></span>',
 );
 
 export const photoUrl = (profile: Pick<Profile, 'id' | 'photo'>): string => `/photo/${profile.id}/${profile.photo}`;
@@ -140,6 +140,7 @@ function crate(view: View, profiles: Profile[]): Raw {
     href: string;
     name: string;
     note: string;
+    place?: string;
     first?: boolean;
   }
   const slots: Slot[] = [];
@@ -157,7 +158,8 @@ function crate(view: View, profiles: Profile[]): Raw {
         body: html`${disc}${sleeve(printed(profile, profile === profiles[0]))}`,
         href: path(locale, `p/${profile.slug}`),
         name: profile.name,
-        note: [t.kinds[kind][0], where(t, profile)].filter(Boolean).join(' · '),
+        note: t.kinds[kind][0],
+        place: where(t, profile),
         first: profile === profiles[0],
       });
     if (!own.length)
@@ -175,12 +177,12 @@ function crate(view: View, profiles: Profile[]): Raw {
     <div class="crate__stage">
       <ul class="crate__items">${slots.map((slot, i) => {
         const depth = i - start;
-        return html`<li class="crate__item ${depth < 0 ? 'gone' : depth > 9 ? 'deep' : `d${depth}`}" data-name="${slot.name}" data-note="${slot.note}"><a href="${slot.href}" tabindex="${depth ? -1 : 0}" aria-label="${slot.name}, ${slot.note}">${slot.body}</a></li>`;
+        return html`<li class="crate__item ${depth < 0 ? 'gone' : depth > 9 ? 'deep' : `d${depth}`}" data-name="${slot.name}" data-note="${slot.note}" data-place="${slot.place ?? ''}"><a href="${slot.href}" tabindex="${depth ? -1 : 0}" aria-label="${[slot.name, slot.note, slot.place].filter(Boolean).join(', ')}">${slot.body}</a></li>`;
       })}</ul>
     </div>
     <div class="crate__front">
       <button type="button" class="crate__turn" data-turn="-1" aria-label="${t.home.previous}">${left}</button>
-      <a class="crate__label" href="${front.href}" tabindex="-1" aria-live="polite"><strong>${front.name}</strong><span>${front.note}</span></a>
+      <a class="crate__label" href="${front.href}" tabindex="-1" aria-live="polite"><strong>${front.name}</strong><span>${front.note}</span>${front.place && html`<span>${front.place}</span>`}</a>
       <button type="button" class="crate__turn" data-turn="1" aria-label="${t.home.next}">${right}</button>
     </div>
   </section>`;
@@ -376,7 +378,7 @@ export function mePage(view: View, profile: Profile | null, hasPasskey: boolean)
     ${field('lang', f.lang, html`<select id="f-lang" name="lang">${LOCALES.map((l) => html`<option value="${l}"${(profile?.lang ?? locale) === l && raw(' selected')}>${NAMES[l]}</option>`)}</select>`)}
     ${!profile && html`<div data-field="agree"><label class="check"><input type="checkbox" name="agree" value="1" id="f-agree" required><span>${before}<a href="${path(locale, 'rules')}" target="_blank">${within(locale, t.footer.rules)}</a>${after}</span></label><p class="problem" id="e-agree" hidden></p></div>`}
     <p class="problem" data-problem role="alert" hidden></p>
-    <button class="button button--sticker button--main">${profile ? f.save : f.publish}</button>
+    <button class="button button--sticker button--main" data-save="${f.save}">${profile ? f.save : f.publish}</button>
   </form>
   </div>
   <section class="account"><h2>${f.account}</h2>

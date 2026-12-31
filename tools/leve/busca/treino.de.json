@@ -2704,5 +2704,20 @@
 ["Hand auf dem Bildschirm ablegen", "b-desenhar", "dic"],
 ["Stiftleiste oben", "b-desenhar", "dic"],
 ["Linkshänder", "b-desenhar", "dic"],
-["was man zeichnen kann", "b-desenhar", "dic"]
+["was man zeichnen kann", "b-desenhar", "dic"],
+["Vitrine", "a-vitrine", "dic"],
+["Werbung für mich machen", "a-vitrine", "dic"],
+["meine Band bekannt machen", "a-vitrine", "dic"],
+["Profil veröffentlichen", "a-vitrine", "dic"],
+["Musiklehrer finden", "a-vitrine", "dic"],
+["Musiker finden", "a-vitrine", "dic"],
+["ich will als Musiker bekannt werden", "a-vitrine", "meu"],
+["Werbung für meinen Gitarrenunterricht", "a-vitrine", "meu"],
+["wo trage ich meine Musikschule ein", "a-vitrine", "meu"],
+["Klavierlehrer suchen", "a-vitrine", "meu"],
+["einen Geigenbauer finden", "a-vitrine", "meu"],
+["eine Band für die Hochzeit buchen", "a-vitrine", "meu"],
+["mein Musikerprofil zeigen", "a-vitrine", "meu"],
+["einen Geiger engagieren", "a-vitrine", "meu"],
+["Verzeichnis von Musikern", "a-vitrine", "meu"]
 ]

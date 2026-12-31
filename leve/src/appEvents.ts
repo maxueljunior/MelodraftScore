@@ -27,6 +27,8 @@ export interface AppEvents {
   support_open: { onde: SupportFrom };
   support_copy: undefined;
   support_kofi: undefined;
+  /** docs/VITRINE.md: the Vitrine opened, in another tab */
+  vitrine_open: undefined;
 }
 export type AppEvent = keyof AppEvents;
 export type ConvertPlace = 'servico' | 'navegador';

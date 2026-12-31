@@ -83,6 +83,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   scAction: '操作：',
   newsMenu: '更新内容',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  vitrineHint: '看看谁在演奏、教学和制作乐器，也可以发布你的个人资料。在新标签页中打开。',
   supportLink: '支持我们',
   supportTitle: '支持 Melodraft',
   supportStrip: '帮助 Melodraft 继续免费',

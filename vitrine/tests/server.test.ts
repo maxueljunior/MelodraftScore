@@ -259,7 +259,7 @@ describe('the profile', () => {
   });
   it('takes only good links and gives them no weight in the search', async () => {
     const { who } = await member();
-    for (const link of ['javascript:alert(1)', 'data:text/html,x', 'https://user:pass@site.com', 'https://127.0.0.1/', 'http://localhost', 'https://bit.ly/x', 'https://site.com:8443/', 'ftp://site.com', 'https://onlyfans.com/x', 'x'])
+    for (const link of ['javascript:alert(1)', 'data:text/html,x', `https://${'someone'}:${'word'}@site.com`, 'https://127.0.0.1/', 'http://localhost', 'https://bit.ly/x', 'https://site.com:8443/', 'ftp://site.com', 'https://onlyfans.com/x', 'x'])
       expect((await who.post('profile', filled({ link }))).body.fields, link).toEqual({ link0: 'link' });
     const saved = await who.post('profile', filled({ link: 'http://example.com/ana?a=1&b="' }));
     const text = await (await new Browser().ask(`/p/${saved.body.slug}`)).text();

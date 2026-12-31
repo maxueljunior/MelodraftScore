@@ -14,6 +14,7 @@ import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
 import { appEvent, formatOf, pluginName } from './appEvents';
 import { startSupport, stripClosed, type SupportFrom } from './support';
+import { openVitrine, startVitrine } from './vitrine';
 import { PLUGINS } from './pluginCatalog';
 import { startConsent } from './consent';
 import { CATALOG_NUMBER, MELODRAFT_VERSION } from '../../landing/src/version';
@@ -3099,6 +3100,7 @@ function openSupport(onde: SupportFrom): void {
   showHomePage('support');
   if (onde !== 'barra') page.querySelector('h1')!.focus();
 }
+startVitrine();
 const supportStrip = startSupport(openSupport, $('#new-score'));
 /** Item L10q: Plugins > Manage plugins… (ExtensionsUiActions' "manage-plugins": Home > Plugins, the home page shown). */
 function managePlugins(): void {
@@ -7728,6 +7730,7 @@ async function openAsk(): Promise<void> {
       open: (place, palette) => {
         if ('support' in place) openSupport('barra');
         else if ('news' in place) void openNews();
+        else if ('vitrine' in place) openVitrine();
         else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
         else {
           setArea('score');

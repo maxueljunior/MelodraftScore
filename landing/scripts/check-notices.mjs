@@ -197,7 +197,7 @@ for (const locale of LOCALES) {
     expect(where + ' convert', '-', page, [...d.privacy.convert.body, SEND_FILE_TOO[locale]]);
     expect(where + ' support', '-', page, [d.privacy.support.heading, ...d.privacy.support.body, d.privacy.support.kofi]);
     // The app's events about the support (docs/LEVE-REGISTRO.md, L39 and L39b), printed in a build with Analytics.
-    for (const event of ['support_open', 'support_copy', 'support_kofi']) if (!d.privacy.analytics.body.join(' ').includes(event)) problems.push(`${where}, support: the event ${event} is not told`);
+    for (const event of ['support_open', 'support_copy', 'support_kofi', 'vitrine_open']) if (!d.privacy.analytics.body.join(' ').includes(event)) problems.push(`${where}, support: the event ${event} is not told`);
     if (!page.html.includes(`<time datetime="${PRIVACY_UPDATED}"`)) problems.push(`${where}: no date of the last update`);
   }
 
