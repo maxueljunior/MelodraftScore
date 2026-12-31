@@ -123,7 +123,17 @@ Rever após um mês inteiro no ar. De 1 a 3 lugares com a palavra "Patrocinado",
 - **Landing:** `npm run build`, `check:seo`, `check:notices`, `check:consent`.
 - `security-review` do que foi feito e `npm run check:exposed` antes de cada push. Tudo no branch `claude/jolly-hypatia-uc2q66`. Ir ao `main` publica: só com o ok do usuário.
 
+## Reserva: o PostgreSQL do usuário
+
+Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente, a Vitrine passa para o PostgreSQL que o usuário já tem.
+
+- **Quando trocar:** perto de 5 milhões de linhas lidas ou 100.000 escritas por dia, ou de 500 MB. Não antes: o D1 é grátis e não expõe o banco do usuário à internet.
+- **Como:** pelo Hyperdrive da Cloudflare, que liga o Worker a um PostgreSQL que já existe. No plano grátis são 100.000 consultas por dia, **menos folga que o D1**, então para crescer de verdade a troca vem junto com o plano pago da Cloudflare, que não tem esse limite. A senha do banco fica só na Cloudflare.
+- **O que muda no código:** só `account.ts`, `limits.ts`, `mail.ts`, `profiles.ts` e `index.ts` falam com o banco, sempre por `env.DB` (a interface `Database` de `vitrine/src/env.ts`). Uma camada com a mesma interface resolve quase tudo; à mão ficam `INSERT OR IGNORE`, `instr`, `MAX(a, b)` e os `?` dos parâmetros.
+- **O que confirmar antes:** se o banco aceita conexão de fora com TLS, e um usuário só para a Vitrine, em um esquema separado do resto.
+
 ## Onde estamos
 
-- **V0 (os desenhos):** espera as ferramentas do 21st.dev. Em 2026-12-31 os dois conectores estavam ligados na conta do usuário, mas não tinham carregado na sessão que fez o plano. Numa sessão nova: procurar as ferramentas do 21st e da Cloudflare, e começar pelas três direções.
-- **V1 a V3 (o servidor):** em andamento, em `vitrine/`.
+- **Mudou em 2026-12-31, a pedido do usuário:** ele não quer configurar nem escolher nada, só ver o resultado. A direção (loja de discos, com o caixote) foi escolhida pelo agente: `.impeccable/surfaces/vitrine.md`, com os componentes do 21st.dev usados como referência.
+- **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
+- **Código:** em `vitrine/`.

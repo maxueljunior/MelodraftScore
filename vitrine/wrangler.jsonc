@@ -1,0 +1,17 @@
+// The Vitrine: a Worker of its own, on an address of its own, so that what a stranger publishes never runs where the scores
+// are. The secrets live only at Cloudflare: SECRET, MAIL_TO, TURNSTILE_SECRET and, when they exist, GOOGLE_*, MICROSOFT_*,
+// DISCORD_* and RESEND_KEY (docs/VITRINE.md).
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "vitrine",
+  "main": "../dist-vitrine/worker.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "vitrine.melodraft.com", "custom_domain": true }],
+  "triggers": { "crons": ["17 6 * * *"] },
+  "keep_vars": true,
+  "vars": { "ORIGIN": "https://vitrine.melodraft.com", "MAIL_FROM": "vitrine@melodraft.com" },
+  "d1_databases": [{ "binding": "DB", "database_name": "vitrine", "database_id": "", "migrations_dir": "migrations" }],
+  "send_email": [{ "name": "EMAIL" }]
+}
