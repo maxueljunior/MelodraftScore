@@ -8614,3 +8614,40 @@ none at another one; the 538 the same when opened by the engine and after saving
 
 none1 and song2 on the service are of the only round they had. Chrome's peak, on a first visit: 2270 MB before (none1), 2244 (none1) and 2264 (hymn3) after. homr.zip: 383,484 bytes. The browser gives the same notes as before, and 486 of the 493 syllables of these four
 pages right and at the note.
+
+### L23w2: a good staff taken for one found twice (2026-12-31)
+
+homr called two staffs the same when the boxes around them touched. Now their middle lines are compared, column by column (`homr_patch.py`, block L23w2). Of the 2180 readings on the list, 830 had an old homr log with no staff
+touching another (checked on 199 of them: no exception), 823 were searched again, and about 525 variations of L36's photos were not. The choice changes on 178; those, and 2 more where only the rule of the flat page
+might, were read whole before and after. 161 of the 180 have a truth. "Right" is by `leitores_eval.py`, the share of each page times its notes:
+
+| set | pages | notes | read right before | after | aligned before | after |
+|---|---|---|---|---|---|---|
+| L23y | 7 | 1132 | 1105 | 1127 | 1005 | 1027 |
+| L32b | 15 | 4867 | 4606 | 4750 | 4395 | 4608 |
+| L35b | 2 | 289 | 289 | 289 | 289 | 289 |
+| L36 | 10 | 1643 | 1541 | 1562 | 1541 | 1562 |
+| L42c | 24 | 4609 | 4422 | 4553 | 4394 | 4553 |
+| L42 | 31 | 7388 | 6823 | 7098 | 6710 | 7079 |
+| L44b | 7 | 471 | 465 | 470 | 465 | 470 |
+| L44 | 25 | 10297 | 10044 | 10141 | 9870 | 9965 |
+| L50 | 15 | 11884 | 11784 | 11831 | 11784 | 11831 |
+| L59 | 25 | 16740 | 16478 | 16619 | 16478 | 16619 |
+| all | 161 | 59320 | 57557 (97.0%) | 58440 (98.5%) | 56931 (96.0%) | 58003 (97.8%) |
+
+82 pages are better and 3 worse, by 0.9, 1.9 and 0.7 notes. No set is worse, nor any of the 36 smaller ones they are made of.
+An earlier version of the rule lost half of a page (`23_Reunion1`, 98.7% to 54.6%): the staff it joined made the photo look more complete than the flat page. A small piece is no longer counted as a staff there; that page is back at
+98.7%, and `38_piano1` went from 9.5% to 100%. The rule was changed for it before the proof was read.
+
+The proof (`juntas_make.py`, seed "L23w2 proof": 42 scores of ours, each as a PDF, a photo and a scan), read once with the rule finished. The search went through 125 of the 126; the choice changes on 23. Those and the one left were read
+whole, the other 102 were not. Notes in their own measure of their own part:
+
+| form | files | notes | right before | after |
+|---|---|---|---|---|
+| PDF | 15 | 3107 | 2980 (95.9%) | 3045 (98.0%) |
+| photo | 5 | 1086 | 1079 (99.4%) | 1079 (99.4%) |
+| scan | 4 | 878 | 848 (96.6%) | 874 (99.5%) |
+
+8 are better, 16 the same, none worse. In 4 orchestra PDFs the fourth staff of the second system is missing both before and after, with no warning; in the one looked into, homr never finds that staff, which is another fault.
+A good staff is still thrown away on 1 of the 125 (`choir6_photo`: homr mixed the lines of
+two staffs into one; 204 of 231 notes, before and after), and there the warning (`staffsgone`) comes up. It came up on none of the 180 readings of the older sets. homr.zip: 383,484 to 386,155 bytes. Time and memory were not measured.
