@@ -1499,8 +1499,9 @@ test.describe('light version, Convert file with the service', () => {
       return downloaded(() => go.getByRole('button', { name: 'Exportar…' }).click());
     };
 
-    // Asked for while it is converted, with a pickup: number 1 is the first whole measure. The score opens so
-    await choose(on, png('dotted=0 pickup sleep=3000'));
+    // Asked for while it is converted, with a pickup: number 1 is the first whole measure; and the fifth, cut in two by a
+    // repeat, is counted once (item L49b). The score opens so
+    await choose(on, png('dotted=0 pickup halfway sleep=3000'));
     await convert(on);
     await expect(dialog).toHaveAttribute('data-page', 'progress');
     const early = dialog.getByRole('checkbox', { name: NUMBER });
@@ -1524,11 +1525,11 @@ test.describe('light version, Convert file with the service', () => {
     await page.keyboard.press('Control+Shift+z');
     await expect(box).toBeChecked();
 
-    // Exported, with the pickup as MusicXML says it
+    // Exported, with the pickup and the second half as MusicXML says them
     const pdfTexts = textsOf(await exported('pdf'));
     for (const n of range(1, 10)) expect(pdfTexts).toContain(String(n));
     const xml = (await exported('musicxml')).toString('utf8');
-    expect([...xml.matchAll(/<measure number="(\w+)"( implicit="yes")?/g)].map(([, n, out]) => n + (out ? '*' : ''))).toEqual(['0*', ...range(1, 10).map(String)]);
+    expect([...xml.matchAll(/<measure number="(\w+)"( implicit="yes")?/g)].map(([, n, out]) => n + (out ? '*' : ''))).toEqual(['0*', ...range(1, 5).map(String), 'X1*', ...range(6, 10).map(String)]);
     // Saved and opened again: numbered, as any score; the option is of what was just converted
     const { mscz } = await numbered(page);
     await page.locator('#file').setInputFiles({ name: 'salva.mscz', mimeType: 'application/octet-stream', buffer: mscz });

@@ -8563,6 +8563,21 @@ texts and glyphs of their pages (also two pages of exercises, with fingerings an
 
 **Cost:** 2.4 KB with Brotli, downloaded with a conversion; the main script goes from 66,975 to 67,188 bytes. A press takes 0.3 to 0.5 s in the concerto and 0.8 to 1.0 s in the concerto grosso (33 pages), until the engine has the new style.
 
+### L49b: a measure cut in two is counted once (2026-12-31)
+
+1166 stored readings (`l23y/o/N_*`, `pf/proof`, `d11/dev`, `l23w2/o/NF`) of 536 scores with a MusicXML truth, each reading's measures aligned to the truth's by their notes. A cut in the truth: two neighbours, both short in all parts, which fill the time signature.
+
+| | cuts |
+|---|---|
+| in the truth | 186, less 7 of `ia-b1037274x-p4` (its truth says 4/4, the page is in 2/4), plus 4 the truth has wrong: 183 |
+| out of the count before | 0 |
+| out of the count now | 121: 113 aligned, 4 not aligned for octave errors (`synoct`, `synoct2`, `synthree`), the 4 the truth has wrong (`ia-1915henry90258goodbye-p3` twice, `ia-b88148981-p5`, `ia-b10000446-p2`, seen on the page) |
+| wrongly out of the count | 0 |
+
+Tried and left out: equal halves with no note or rest of a quarter in either, 23 more, all right here and all of our own pages; but two measures read twice as short are the same thing, as in `tests/fixtures/odd-measures` (its first two were made one, which is wrong). With any barline between the halves, 15 more, all of `own-mister-gallagher-and-mister-shean-p1`, and two of `guitar2`, a measure the reading split by itself. Four older runs of L42's pages (`l42/o/before`, `l42/o/final4`, `l50/o/b51_l42`, `l35b/o/f_l42`) gave the same marks as the first version of the rule (144) and none wrong.
+
+47 readings with a text truth (`l31/ref/111.txt`, `112.txt` and others): 26 marks, at three places of two pages, all as the truth has them.
+
 ### L23y: the lyrics of a photo or a PDF (2026-12-30)
 
 Our own pages (`letra_make.py`, words of our own or in the public domain): a voice, a lead sheet with chords, two voices on a staff, hymns with 2 to 4 verses, a choir of four staffs, a song with piano,
