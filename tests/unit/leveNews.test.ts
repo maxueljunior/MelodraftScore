@@ -38,6 +38,13 @@ describe('what is new in each version', () => {
     }
   });
 
+  it('says each thing once', () => {
+    for (const { version, main, more } of NEWS) {
+      const said = [...main.map(({ title }) => title.pt), ...main.map(({ text }) => text.pt), ...more.map(({ pt }) => pt)];
+      expect(said.filter((text, i) => said.indexOf(text) !== i), version).toEqual([]);
+    }
+  });
+
   it('is written in the seven languages, short, without MuseScore\'s name', () => {
     for (const said of [...every, ...(['version', 'also', 'all'] as const).map((key) => Object.fromEntries(LANGS.map((l) => [l, NEWS_TEXTS[l][key]])) as Record<Lang, string>)]) {
       expect(Object.keys(said).sort(), said.pt).toEqual([...LANGS].sort());
