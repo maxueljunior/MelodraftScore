@@ -11138,3 +11138,28 @@ Da resposta, 140 ms são a espera de propósito pela próxima letra. O freio do 
 **Decisões:** sem linha nas Novidades: a melhora é pequena para quem usa. A frase do musescore.org fica reescrita no Git; a medida "como foi escrito" usou as originais, que não foram guardadas. Três gabaritos poderiam ser mais largos ("add notes to a chord using the mouse" também é Adicionar ao acorde): ficaram como foram decididos.
 
 **Testes:** `npm test`, 1917; `leveAsk.spec.ts`, 36 de 36.
+
+## L43b. Quem não recebe a partitura lê por quê e pode contar o que houve (2026-12-31)
+
+**Pronto no app e no código do serviço; falta a imagem nova do serviço.** O pedido está em "L43 e L43b".
+
+**O que mudou**
+- **"Contar o que houve"**, um link dentro da mensagem de falha ou de recusa e na tira de quem fechou a janela. Abre um campo por cima da mensagem, que continua embaixo com os seus botões: "Tentar de novo" e "Tentar outro arquivo" seguem a um toque. Esc não joga fora o que foi escrito, e o texto fica se a pessoa fecha e abre de novo.
+- **A opção de mandar o arquivo** (`FILE_HELPS`) só aparece quando ele ajuda a achar o erro: nenhuma música, demorou demais, quebrou, não deu para ler. Vem desmarcada, com o mesmo prazo e o mesmo código do "Ruim", e só se o serviço diz `no_score` em `/limits`. No recusado pelo tipo, pelo tamanho ou pelas páginas não há opção, e o texto diz que o arquivo não vai.
+- **O motivo vai junto do texto** (`falha`, da lista `FAILURES` em `feedback.mjs`), e o campo diz isso antes do envio. `respostas.mjs` mostra.
+- **As mensagens.** "Erro ao processar a partitura" virou "Nenhuma música encontrada", com o que o Converter lê e o que conferir, na página e no áudio. Serviço fora do ar e aparelho sem internet têm textos separados. Fila cheia oferece "Tentar de novo"; PDF ou áudio recusado, "Tentar outro arquivo".
+- **Privacidade:** a política do site ganhou um parágrafo, nas sete línguas. `keptData.ts` não mudou: nada novo fica no navegador.
+
+**Decisões**
+- Sem o link quando não há o que contar: tipos misturados, vários PDFs, arquivos demais, uma segunda conversão, a gravação da aba. Também sem ele quando o serviço não responde ou não há internet: o texto não chegaria.
+- As fotos recusadas continuam escolhidas: pode ser só uma delas, e as da câmera não estão em outro lugar.
+- Quem cancela não é perguntado.
+
+**Achado e corrigido**
+- Na tira, com o terceiro botão, o X de fechar saía da tela a 390 px, e em alemão e francês o botão do meio também. O link tem agora uma linha só dele.
+- Deitado (750×342), o "Enviar comentário" ficava cortado: o campo tinha 347 px em 324. Agora 321.
+- Já existia: fechar a janela no instante em que o PDF é lido, logo depois de Converter, perguntava se a pessoa queria perder a escolha, e a conversão começava por baixo. Agora fecha, e a conversão segue na tira.
+
+**Medido:** o Converter vai de 68,5 para 71,7 KB (Brotli), baixado só por quem o abre. A primeira tela fica igual.
+
+**Testes:** `npm test`, 1919; `leveConvert.spec.ts`, 47 de 47, contra o serviço de verdade no computador, com conversores de mentira; busca, novidades, apoio e consentimento, 70 de 70; `leve.spec.ts`, só os 54 de conversão, diálogos e salvar. Dois destes, os do conversor no navegador, falharam primeiro: o `homr.zip` do `.cache/leve/homr` deste computador era de antes do L59 (`convert_pdf()` com um argumento a menos), e o app passava calado para o serviço. Com o arquivo refeito, passam. A publicação monta o dela sozinha a cada mudança do `homr_patch.py`; neste computador, é preciso rodar `node tools/leve/homr-files.mjs`.

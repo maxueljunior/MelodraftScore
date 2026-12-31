@@ -2295,6 +2295,7 @@ test.describe('light version, Convert file with the service', () => {
     const locked = { name: 'fechado.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/locked.pdf') };
     await dialog.locator('input[type=file][multiple]').setInputFiles(locked);
     await expect(question).toContainText(T.lockedT, { timeout: 15_000 });
+    await expect(question.getByRole('button', { name: T.tell })).toBeVisible();
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     await expect(dialog).toHaveAttribute('data-page', 'select');
     expect(posted()).toBe(0);
