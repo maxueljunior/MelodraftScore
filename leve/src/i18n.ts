@@ -663,6 +663,7 @@ const en = {
   drawNotes: 'Draw the notes',
   drawTitle: 'Draw with the pen or a finger, and it becomes notes. Still in testing: check them.',
   drawHint: 'You can also write by hand: choose Draw, over the score.',
+  drawHintPhone: 'You can also write by hand: tap the pencil at the top and choose Draw.',
   drawFailed: 'Drawing could not be opened. Check the connection and choose Draw again.',
   drawKept: '%1 pen strokes were not converted. They are kept in Draw.',
   // Item L10c5: the dynamics popup (DynamicPopup.qml's "Dynamics popup") and its arrows
@@ -673,6 +674,7 @@ const en = {
   noteKeys: 'Note input keys',
   chordMode: 'Add to chord',
   noteInputTipTouch: 'Choose a duration on the toolbar, then tap the note’s letter, C to B, or tap the staff where it goes; hold a note to delete it. The pencil ends note input.',
+  noteInputTipPhone: 'Choose a duration, then tap a letter or the staff.',
   noteInputNoParts: 'The score has no instruments to write on.',
   tupletNeedsNoteRest: 'Select a note or rest first, or start note input.',
   // Edit > Preferences (item L4e): the texts MuseScore's dialog has are in preferencesData.ts; these are the app's
@@ -1252,6 +1254,7 @@ const pt: Record<Key, string> = {
   drawNotes: 'Desenhar as notas',
   drawTitle: 'Desenhe com a caneta ou o dedo, e vira nota. Ainda em testes: confira.',
   drawHint: 'Também dá para escrever à mão: escolha Desenhar, em cima da partitura.',
+  drawHintPhone: 'Também dá para escrever à mão: toque no lápis, no alto, e escolha Desenhar.',
   drawFailed: 'Não foi possível abrir o desenho. Confira a conexão e escolha Desenhar de novo.',
   drawKept: '%1 traços ficaram sem converter. Eles estão guardados em Desenhar.',
   dynPopup: 'Popup de dinâmicas',
@@ -1260,6 +1263,7 @@ const pt: Record<Key, string> = {
   noteKeys: 'Teclas da entrada de notas',
   chordMode: 'Adicionar ao acorde',
   noteInputTipTouch: 'Escolha a duração na barra e toque na letra da nota, de C a B, ou toque na pauta onde ela vai; segure uma nota para apagá-la. O lápis termina a inserção de notas.',
+  noteInputTipPhone: 'Escolha a duração e toque numa letra ou na pauta.',
   noteInputNoParts: 'A partitura não tem instrumentos onde escrever.',
   tupletNeedsNoteRest: 'Selecione antes uma nota ou pausa, ou comece a entrada de notas.',
 };
