@@ -1,0 +1,336 @@
+---
+// The way to the Vitrine (docs/VITRINE.md, the user's choice of 2026-12-31): whoever reads writes a name and sees it on the
+// wall, among the drawings the Vitrine itself uses. White, and with the wall's round tiles: a window onto that place, on
+// the jacket's paper.
+import { t, type Locale } from '../i18n';
+import { words } from '../../../vitrine/src/i18n';
+import { MAX } from '../../../vitrine/src/check';
+import { vitrineUrl } from '../vitrine';
+import { PEOPLE, WALL } from '../vitrineArt';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const text = t(locale).home.vitrine;
+const theirs = words(locale);
+const people = PEOPLE.map((person) => ({ ...person, label: theirs.kinds[person.kind][0] }));
+const [first] = people;
+---
+
+<section class="vitrine" id="vitrine" aria-labelledby="vitrine-heading" data-vitrine>
+  <div class="vitrine__inner">
+    <div class="vitrine__say">
+      <h2 class="vitrine__heading" id="vitrine-heading">{text.heading}</h2>
+      <p class="vitrine__lead">{text.lead}</p>
+      {/* Shown by its script: without it, the button alone is enough. */}
+      <form class="vitrine__form" hidden>
+        <label class="vitrine__name">{text.label}<input type="text" maxlength={MAX.name} placeholder={text.placeholder} autocomplete="off" enterkeyhint="go" /></label>
+        <fieldset class="vitrine__kinds">
+          <legend>{text.kind}</legend>
+          {people.map(({ kind, art, sleeve, label }, i) => (
+            <label><input type="radio" name="kind" value={kind} data-art={art} data-sleeve={sleeve} data-label={label} checked={!i} /><span>{label}</span></label>
+          ))}
+        </fieldset>
+      </form>
+      <a class="vitrine__go" href={`${vitrineUrl(locale)}enter`} target="_blank" rel="noopener" data-publish>{theirs.home.publish}</a>
+      <p class="vitrine__small">{text.small}</p>
+    </div>
+    <div class="vitrine__wall" aria-hidden="true">
+      {WALL.map((file, i) => <div class={`vitrine__tile vitrine__tile--${i + 1}`}><img src={`/art/${file}.svg`} width="800" height="1000" alt="" loading="lazy" decoding="async" /></div>)}
+      <div class="vitrine__tile vitrine__tile--you" data-you>
+        <img src={`/art/${first!.art}-${first!.sleeve}.svg`} width="800" height="1000" alt="" loading="lazy" decoding="async" />
+        <p class="vitrine__tag"><b>{text.name}</b> <span>{first!.label}</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import '../scripts/vitrine';
+</script>
+
+<style>
+  .vitrine {
+    position: relative;
+    z-index: 1;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .vitrine__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(28px, 5vw, 84px);
+    align-items: center;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding-left: clamp(20px, 4vw, 56px);
+  }
+
+  .vitrine__say {
+    min-width: 0;
+    padding: clamp(44px, 5vw, 76px) 0;
+  }
+
+  .vitrine__heading {
+    font-size: clamp(54px, 7.2vw, 108px);
+    line-height: 0.92;
+    font-weight: 900;
+    font-stretch: 62%;
+    text-transform: uppercase;
+    text-wrap: balance;
+  }
+
+  :global(:is(:lang(de), :lang(fr), :lang(ja), :lang(zh))) .vitrine__heading {
+    font-size: clamp(46px, 5.4vw, 84px);
+  }
+
+  :global(:is(:lang(ja), :lang(zh))) .vitrine__heading {
+    font-size: clamp(38px, 4.4vw, 68px);
+    line-height: 1.12;
+  }
+
+  .vitrine__lead {
+    max-width: 34ch;
+    margin-top: 18px;
+    font-size: clamp(19px, 1.6vw, 23px);
+    line-height: 1.3;
+    font-weight: 600;
+    font-stretch: 88%;
+  }
+
+  .vitrine__form {
+    display: grid;
+    gap: 16px;
+    margin-top: 26px;
+  }
+
+  .vitrine__form[hidden] {
+    display: none;
+  }
+
+  .vitrine__form,
+  .vitrine__go,
+  .vitrine__small {
+    max-width: 480px;
+  }
+
+  .vitrine__name {
+    font-weight: 700;
+  }
+
+  .vitrine__name input {
+    display: block;
+    width: 100%;
+    min-height: 54px;
+    margin-top: 6px;
+    padding: 10px 16px;
+    border: 2px solid var(--ink);
+    border-radius: 0;
+    background: #fff;
+    color: var(--ink);
+    font: 600 19px/1.2 var(--font);
+  }
+
+  .vitrine__name input::placeholder {
+    color: #5f6578;
+    opacity: 1;
+  }
+
+  .vitrine__kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .vitrine__kinds legend,
+  .vitrine__kinds input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .vitrine__kinds label {
+    position: relative;
+  }
+
+  .vitrine__kinds span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 1.5px solid rgb(13 17 32 / 0.5);
+    font-size: 16px;
+    line-height: 1.2;
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  .vitrine__kinds span:hover {
+    background: var(--on-jacket-soft);
+  }
+
+  .vitrine__kinds :checked + span {
+    border-color: var(--jacket);
+    background: var(--jacket);
+    color: #fff;
+  }
+
+  .vitrine__kinds :focus-visible + span {
+    outline: 3px solid var(--jacket);
+    outline-offset: 3px;
+  }
+
+  .vitrine__go {
+    display: grid;
+    place-items: center;
+    min-height: 56px;
+    margin-top: 16px;
+    padding: 8px 26px;
+    background: var(--sticker);
+    color: var(--ink);
+    font-size: 19px;
+    line-height: 1.1;
+    font-weight: 800;
+    font-stretch: 88%;
+    text-align: center;
+    text-decoration: none;
+    transition: background-color 0.2s;
+  }
+
+  .vitrine__go:hover {
+    background: #ff8d50;
+  }
+
+  .vitrine__small {
+    margin-top: 14px;
+    color: var(--ink-soft);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  /* The wall runs off the page on three sides: there is more of it. */
+  .vitrine__wall {
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: 0.8fr 1fr 1fr 0.8fr;
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    min-height: 640px;
+    margin: -40px -60px -40px 0;
+  }
+
+  .vitrine__tile {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--on-jacket-soft);
+  }
+
+  .vitrine__tile img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .vitrine__tile--you {
+    grid-area: 2 / 2 / 6 / 4;
+    border-radius: 24px;
+  }
+
+  .vitrine__tile--1 { grid-area: 1 / 1 / 3 / 2; }
+  .vitrine__tile--2 { grid-area: 3 / 1 / 6 / 2; }
+  .vitrine__tile--3 { grid-area: 6 / 1 / 7 / 2; }
+  .vitrine__tile--4 { grid-area: 1 / 2 / 2 / 3; }
+  .vitrine__tile--5 { grid-area: 1 / 3 / 2 / 4; }
+  .vitrine__tile--6 { grid-area: 1 / 4 / 4 / 5; }
+  .vitrine__tile--7 { grid-area: 4 / 4 / 7 / 5; }
+  .vitrine__tile--8 { grid-area: 6 / 2 / 7 / 3; }
+  .vitrine__tile--9 { grid-area: 6 / 3 / 7 / 4; }
+
+  .vitrine__tag {
+    position: absolute;
+    inset: auto 10px 10px;
+    padding: 14px 18px 16px;
+    border-radius: 14px;
+    background: #fff;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  .vitrine__tag b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    font-size: clamp(26px, 2.5vw, 38px);
+    line-height: 1.08;
+    font-weight: 750;
+    font-stretch: 88%;
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
+  }
+
+  .vitrine__tag span {
+    color: var(--ink-soft);
+  }
+
+  @media (max-width: 860px) {
+    .vitrine__inner {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding: 0;
+    }
+
+    .vitrine__say {
+      order: 2;
+      padding: 26px 20px 44px;
+    }
+
+    .vitrine__form,
+    .vitrine__go,
+    .vitrine__small {
+      max-width: 560px;
+    }
+
+    .vitrine__wall {
+      grid-template-columns: 0.42fr 1fr 1fr 0.42fr;
+      gap: 8px;
+      height: 400px;
+      min-height: 0;
+      margin: -20px -46px 0;
+    }
+
+    .vitrine__tile {
+      border-radius: 16px;
+    }
+
+    .vitrine__tile--you {
+      grid-area: 1 / 2 / 7 / 4;
+      margin-top: 32px;
+    }
+
+    .vitrine__tile:is(.vitrine__tile--4, .vitrine__tile--5, .vitrine__tile--8, .vitrine__tile--9) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .vitrine__go {
+      transition: none;
+    }
+  }
+</style>

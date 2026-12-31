@@ -9,6 +9,7 @@
 // personalization are switched off in the config).
 
 import { CONSENT_COOKIE, CONSENT_SECONDS, CONSENT_STORAGE } from '../cookies';
+import { VITRINE_URL } from '../vitrine';
 
 type Choice = 'granted' | 'denied';
 
@@ -185,12 +186,14 @@ function init(banner: HTMLElement, id: string) {
   window.addEventListener('pageshow', (event) => event.persisted && refresh());
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
 
-  // The one click that is counted: a link that opens the app, and only after Accept. No detail goes with it.
+  // The two clicks that are counted: a link that opens the app or the Vitrine, and only after Accept. No detail goes with
+  // them.
   const app = banner.dataset.appUrl;
   const countOpening = (event: MouseEvent) => {
     if (current !== 'granted' || (event.type === 'auxclick' && event.button !== 1)) return;
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
     if (link && link.href.replace(/\/+$/, '') === app) window.gtag?.('event', 'open_app');
+    else if (link?.href.startsWith(VITRINE_URL)) window.gtag?.('event', 'vitrine_open');
   };
   document.addEventListener('click', countOpening);
   document.addEventListener('auxclick', countOpening);

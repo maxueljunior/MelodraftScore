@@ -4,7 +4,7 @@ import { artUrl, FIRST } from './art';
 import { ARTS, KINDS, ORDERS, REASONS, SLEEVES, type Env, type Kind, type Sleeve } from './env';
 import { fit } from './fit';
 import { data, html, raw, type Raw } from './html';
-import { down, flag, key, left, letter, mark, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
+import { down, flag, key, left, letter, mark, pictureIcon, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
 import { LOCALES, NAMES, path, TAGS, words, type Dict, type Locale, type Text } from './i18n';
 import { MAX } from './check';
 import type { Profile, Query } from './profiles';
@@ -89,7 +89,7 @@ ${head.image && html`<meta property="og:image" content="${env.ORIGIN}${head.imag
   <p class="foot__links"><a href="${app(locale)}">${t.nav.editor}</a> <a href="${site(locale)}">melodraft.com</a> <a href="${path(locale, 'rules')}">${t.footer.rules}</a> <a href="${path(locale, 'privacy')}">${t.footer.privacy}</a> <a href="mailto:contato@melodraft.com">contato@melodraft.com</a></p>
   <p class="foot__legal">${t.footer.legal}</p>
 </footer>
-<script type="application/json" id="words">${data({ errors, copied: t.profile.copied, star: t.profile.star, starred: t.profile.starred, thanks: t.report.thanks, checking: t.enter.checking, live: t.form.live, saved: t.form.saved, passkeyAdded: t.form.passkeyAdded, turnstile: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE ?? '') : '', base: path(locale) })}</script>
+<script type="application/json" id="words">${data({ errors, copied: t.profile.copied, star: t.profile.star, starred: t.profile.starred, thanks: t.report.thanks, checking: t.enter.checking, live: t.form.live, saved: t.form.saved, passkeyAdded: t.form.passkeyAdded, story: { one: t.form.storyOne, many: t.form.storyMany }, ready: t.enter.ready, turnstile: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE ?? '') : '', base: path(locale) })}</script>
 </body>
 </html>`.text;
 }
@@ -221,6 +221,11 @@ function linkList(profile: Profile): Raw | false {
   );
 }
 
+/** The picture for a story, made in the browser (client/story.ts), for whoever owns the profile. */
+const story = (t: Dict, kind?: Kind): Raw =>
+  html`<div class="story" data-story${kind && raw(` data-kind="${kind}"`)}><button type="button" class="button" data-story-make>${pictureIcon}<span>${t.form.story}</span></button>
+  <div class="story__ready" data-story-ready hidden><img alt="${t.form.story}" width="1080" height="1920"><div class="story__do"><button type="button" class="button button--main" data-story-share hidden>${t.profile.share}</button><a class="button" data-story-save download="melodraft-vitrine.png">${t.form.storySave}</a></div></div><p class="problem" role="alert" hidden></p></div>`;
+
 export function profilePage(view: View, profile: Profile, own: boolean, on: boolean): string {
   const { env, locale } = view;
   const t = words(locale);
@@ -251,6 +256,7 @@ ${own && profile.state !== 'public' && html`<p class="notice">${stateNote(t, pro
       <button type="button" class="button" data-share hidden>${share}<span>${t.profile.share}</span></button>
       ${own && html`<p class="person__stars">${t.profile.stars}: ${profile.stars}</p>`}
     </div>
+    ${own && profile.state === 'public' && story(t, profile.kind)}
   </div>
 </article>
 ${
@@ -322,7 +328,7 @@ export function mePage(view: View, profile: Profile | null, hasPasskey: boolean)
     html`<div class="me">
   <h1>${profile ? f.again : f.first}</h1>
   ${profile && profile.state !== 'public' && html`<p class="notice">${stateNote(t, profile)}</p>`}
-  <div class="done" data-done tabindex="-1" hidden><p data-done-text></p><a class="button button--main" data-done-link href="${profile ? path(locale, `p/${profile.slug}`) : ''}">${f.see}</a><button type="button" class="button" data-share hidden>${t.profile.share}</button></div>
+  <div class="done" data-done tabindex="-1" hidden><p data-done-text></p><a class="button button--main" data-done-link href="${profile ? path(locale, `p/${profile.slug}`) : ''}">${f.see}</a><button type="button" class="button" data-share hidden>${t.profile.share}</button>${story(t)}</div>
   <div class="me__desk">
   <aside class="me__preview" aria-label="${f.preview}"><p class="hint">${f.preview}</p><div class="tile" data-preview><span class="tile__picture"><img src="${profile?.photo ? photoUrl(profile) : artUrl(art, color)}" alt="" width="640" height="640"></span><div class="tag"><div><h2>${profile?.name ?? f.name}</h2><p></p></div>${starIcon}</div></div></aside>
   <form class="me__form" method="post" action="/api/profile" enctype="multipart/form-data" data-profile novalidate>

@@ -8,6 +8,7 @@ import Mark from '../../components/Mark.astro';
 import SiteNav from '../../components/SiteNav.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import Supporters from '../../components/Supporters.astro';
+import Vitrine from '../../components/Vitrine.astro';
 import Convert from '../../components/Convert.astro';
 import Support from '../../components/Support.astro';
 import { APP_URL, SOURCE_URL } from '../../config';
@@ -206,6 +207,9 @@ const [noteHead, noteLast] = noteMatch ? [noteMatch[1], noteMatch[2]] : [home.co
 
   {/* Right after the first screen, so it is seen: who supports the project (user request of 2026-12-17). */}
   <Supporters locale={locale} />
+
+  {/* The Vitrine: one writes a name and sees it on the wall (the user's choice of 2026-12-31). */}
+  <Vitrine locale={locale} />
 
   {/* Convert file (task L63, the user's choice of 2026-12-21): an insert of its own, with the line to drag. Its stamp is the
       sticker's face, so it is written here; it opens the app's Home, where the Convert file band is. */}

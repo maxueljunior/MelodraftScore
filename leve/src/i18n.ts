@@ -201,6 +201,9 @@ const en = {
   newsMenu: 'What’s new',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'See who plays, teaches and builds, and publish your profile. Opens in a new tab.',
+  vitrineOfferTitle: 'Your score is ready! Now show yourself.',
+  vitrineOffer: 'Put your name in the Vitrine: students, bands and other musicians find you there. It is free.',
+  vitrineOfferGo: 'Publish a profile',
   supportLink: 'Support us',
   supportTitle: 'Support Melodraft',
   supportStrip: 'Help keep Melodraft free',
@@ -822,6 +825,9 @@ const pt: Record<Key, string> = {
   newsMenu: 'Novidades',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'Veja quem toca, ensina e constrói, e publique o seu perfil. Abre em outra aba.',
+  vitrineOfferTitle: 'Partitura pronta! Agora mostre você.',
+  vitrineOffer: 'Ponha seu nome na Vitrine: alunos, bandas e outros músicos encontram você. É grátis.',
+  vitrineOfferGo: 'Publicar perfil',
   supportLink: 'Apoiar',
   supportTitle: 'Apoie o Melodraft',
   supportStrip: 'Ajude a manter o Melodraft grátis',

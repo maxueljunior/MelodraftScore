@@ -66,8 +66,8 @@ jobs:
           if [ "$EVENT" != push ] || [ "$GITHUB_REF" != refs/heads/main ]; then base=""; fi
           if [ -n "$base" ]; then
             changed() { ! git diff --quiet "$base" HEAD -- "$@"; }
-            changed leve tools/leve landing/src/support.ts landing/src/vitrine.ts landing/src/version.ts tools/engine-probe/overlay package.json package-lock.json .github/workflows/publish.yml || app=false
-            changed landing .github/workflows/publish.yml || landing=false
+            changed leve tools/leve landing/src/support.ts landing/src/vitrine.ts vitrine/src/art.ts vitrine/src/env.ts landing/src/version.ts tools/engine-probe/overlay package.json package-lock.json .github/workflows/publish.yml || app=false
+            changed landing vitrine/src .github/workflows/publish.yml || landing=false
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
           echo "landing=$landing" >> "$GITHUB_OUTPUT"

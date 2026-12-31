@@ -1840,12 +1840,12 @@ body.mnemonics .menubar u {
 }
 
 /* Messages: over the bands under the score (--dock, their height: Drumset tools, the piano keyboard and the Timeline),
-   the slip of a conversion (--slip, convertTray.ts), the one that asks how it went (--rate, convertFile.ts) and the one
+   the slip of a conversion (--slip, convertTray.ts), the one that asks how it went (--rate, convertFile.ts), the invitation after an export (--offer, vitrineOffer.ts) and the one
    that stays (--notice, notice.ts) */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--offer, 0px) + var(--notice, 0px));
   z-index: 30;
   max-width: min(520px, calc(100vw - 32px));
   padding: 10px 14px;
@@ -1866,7 +1866,7 @@ body.mnemonics .menubar u {
 .slow-open {
   position: fixed;
   left: 50%;
-  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
+  bottom: calc(48px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--offer, 0px) + var(--notice, 0px));
   z-index: 31;
   width: min(480px, calc(100vw - 32px));
   display: grid;
@@ -3040,7 +3040,7 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
+    bottom: calc(76px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--offer, 0px) + var(--notice, 0px));
   }
 }
 /* A narrow phone: the words say what the search is for, the magnifier alone does not; the score's name needs its room, and
@@ -3133,7 +3133,7 @@ body.mnemonics .menubar u {
   }
   .toast,
   .slow-open {
-    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--notice, 0px));
+    bottom: calc(12px + var(--dock, 0px) + var(--slip, 0px) + var(--rate, 0px) + var(--offer, 0px) + var(--notice, 0px));
   }
   /* (over the keys, a message would hide them) */
   body:has(.app[data-writing]) :is(.toast, .notice) {

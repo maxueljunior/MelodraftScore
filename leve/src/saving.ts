@@ -8,6 +8,7 @@ import { savedType } from './fileAccept';
 import { msText, t } from './i18n';
 import { VIDEO_RESOLUTIONS, type AudioFormat, type ExportRow, type VideoOptions, type VideoResolution, type WriteFormat, type WrittenFile } from './protocol';
 import { mscVersionOf } from './scoreVersion';
+import { offerVitrine } from './vitrine';
 
 export { mscVersionOf };
 
@@ -1118,6 +1119,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
         progress.close();
         host.tell(sink.done());
         appEvent('export', { formato: formatOf(write) });
+        offerVitrine();
       } catch (error) {
         progress.close();
         await dropPicked();
@@ -1170,6 +1172,7 @@ export async function openExport(host: ExportHost, opener: HTMLElement | null): 
       // (item L22: the format alone, once for each export, whatever the parts and pages)
       appEvent('export', { formato: formatOf(write) });
       dialog.el.close();
+      offerVitrine();
     } catch (error) {
       host.tell(t('exportFailed', name, error instanceof Error ? error.message : String(error)));
     } finally {

@@ -453,6 +453,8 @@ The Vitrine is a surface of its own, chosen by the owner on 2026-12-31 among fiv
 
 The rest is in `.impeccable/surfaces/vitrine.md`.
 
+Where the site shows a piece of it (the home page's "Apareça na Vitrine"), that piece is a window onto the wall: white ground, round tiles and the Vitrine's drawings, while the field, the choices and the button beside it stay square, as on the rest of the site. In the app's notice after an export and at the end of the guides only the drawing comes along, on the card or the cobalt.
+
 ### Navigation
 - **Full** (on the sleeve, and as the header of the other pages): ink, 16px 600, underline on hover and on the current page; the language picker is a `details` with a caret that turns 180deg.
 - **The link to who uses it** ("Who uses it") is in every compact menu and, from 900px up, in the header of the other pages. The sleeve's full menu leaves it out: the paper beside the jacket has no room for a fourth link in six of the seven languages, and the section comes right after that screen.

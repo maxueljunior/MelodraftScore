@@ -22,6 +22,8 @@ const APP = [
   'leve',
   'tools/leve',
   'landing/src/support.ts',
+  'landing/src/vitrine.ts',
+  'vitrine/src/art.ts',
   VERSION_FILE,
   'tools/engine-probe/overlay',
   ':(exclude,glob)**/*.md',

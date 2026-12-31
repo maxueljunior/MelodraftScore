@@ -327,3 +327,59 @@ describe("the check that there is a person (Cloudflare's, played by a stand-in h
     }
   }, 60_000);
 });
+
+describe('a profile that comes filled in', () => {
+  const invitation = new URLSearchParams([['name', 'Rabeca & Cia'], ['kind', 'teacher'], ['art', 'violin'], ['sleeve', 'wine'], ['city', 'Olinda'], ['online', '1'], ['phrase', 'Aulas de rabeca, "ao vivo" <b>e</b> online.'], ['link', 'https://exemplo.org/'], ['link', 'instagram.com/rabeca'], ['agree', '1'], ['id', 'x']]);
+  it('is shown at the way in, waits for the account, never goes to the server by itself, and gives the picture for a story', async () => {
+    const { page, faults, close } = await open('/', { viewport: { width: 390, height: 844 } });
+    const sent: string[] = [];
+    page.on('request', (request) => sent.push(request.url()));
+    const device = await page.context().newCDPSession(page);
+    await device.send('WebAuthn.enable');
+    await device.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    await page.goto(`${origin}/pt-br/enter#${invitation}`);
+    expect(await page.locator('.tag__name').textContent()).toBe('Rabeca & Cia');
+    expect(await page.locator('.enter__picture img').getAttribute('src')).toBe('/art/violin-wine.svg');
+    expect(await page.locator('.enter__lead').textContent()).toContain('já está preenchido');
+    expect(page.url()).toBe(`${origin}/pt-br/enter`);
+    expect(await broken(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Criar minha conta' }).click();
+    await page.waitForURL(/\/pt-br\/me$/);
+    const values = await page.locator('[data-profile]').evaluate((form: HTMLFormElement) => [...new FormData(form)].filter(([, value]) => typeof value === 'string'));
+    expect(values).toEqual([['art', 'violin'], ['sleeve', 'wine'], ['name', 'Rabeca & Cia'], ['kind', 'teacher'], ['city', 'Olinda'], ['online', '1'], ['phrase', 'Aulas de rabeca, "ao vivo" <b>e</b> online.'], ['link', 'https://exemplo.org/'], ['link', 'instagram.com/rabeca'], ['link', ''], ['link', ''], ['lang', 'pt-br']]);
+    // The rules are theirs to accept, and publishing is theirs to do.
+    expect(await page.locator('#f-agree').isChecked()).toBe(false);
+    expect(await page.locator('[data-preview] h2').textContent()).toBe('Rabeca & Cia');
+    expect(sent.filter((url) => /abeca/.test(decodeURIComponent(url)))).toEqual([]);
+
+    await page.locator('#f-agree').check();
+    await page.locator('[data-save]').click();
+    await page.locator('[data-done]:not([hidden])').waitFor();
+    for (const place of ['me', 'profile']) {
+      if (place === 'profile') await page.locator('[data-done-link]').click();
+      await page.locator('[data-story-make]').click();
+      const picture = page.locator('[data-story-ready]:not([hidden]) img');
+      await picture.waitFor();
+      expect(await picture.evaluate((x: HTMLImageElement) => [x.naturalWidth, x.naturalHeight])).toEqual([1080, 1920]);
+      expect(await page.locator('[data-story-save]').getAttribute('href')).toMatch(/^blob:/);
+      expect(await broken(page)).toEqual([]);
+    }
+    // A stranger is offered no picture.
+    const visitor = await open(new URL(page.url()).pathname);
+    expect(await visitor.page.locator('[data-story]').count()).toBe(0);
+    await visitor.close();
+    // Used once: the next new profile in this tab starts empty.
+    expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+    expect(faults).toEqual([]);
+    await close();
+  }, 60_000);
+
+  it('takes only what the form itself could be given', async () => {
+    const { page, faults, close } = await open('/enter#name=' + 'x'.repeat(900) + '&kind=king&art=../../x&sleeve=%22%3E&lang=xx&link=javascript:alert(1)');
+    expect(((await page.locator('.tag__name').textContent()) ?? '').length).toBe(48);
+    expect(await page.locator('.enter__picture img').getAttribute('src')).toBe('/art/voices-cobalt.svg');
+    expect(await broken(page)).toEqual([]);
+    expect(faults).toEqual([]);
+    await close();
+  });
+});

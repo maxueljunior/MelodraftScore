@@ -1358,6 +1358,52 @@ fieldset > [data-field] + [data-field] {
   font-weight: 750;
 }
 
+.story {
+  flex: 1 0 100%;
+}
+
+.story [hidden] {
+  display: none;
+}
+
+.story__ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+}
+
+.story__ready img {
+  width: min(190px, 46%);
+  height: auto;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgb(13 17 32 / 0.16);
+}
+
+.story__do {
+  display: grid;
+  flex: 0 1 230px;
+  gap: 10px;
+}
+
+.person .story {
+  flex: none;
+  margin-top: 14px;
+}
+
+.enter__picture .tag {
+  inset: auto 16px 16px;
+}
+
+.tag .tag__name {
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 750;
+  font-stretch: 90%;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
 .account {
   margin-top: clamp(48px, 6vw, 80px);
   padding-top: 28px;

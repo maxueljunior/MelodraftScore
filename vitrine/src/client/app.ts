@@ -1,6 +1,10 @@
 // What the page does by itself: the search while one types, the star without reloading, the profile's form, the passkey.
 // Without it the wall, the search, the profiles, the star and the report still work, as plain links and forms.
+import { drawStory } from './story';
+
 interface Words {
+  story: { one: string; many: string };
+  ready: string;
   errors: Record<string, string>;
   copied: string;
   star: string;
@@ -291,6 +295,47 @@ every<HTMLButtonElement>('[data-share]').forEach((button) => {
   });
 });
 
+// The picture for a story: shown first, so what one shares is what one saw.
+
+const story = one('[data-story]');
+if (story) {
+  const make = one<HTMLButtonElement>('[data-story-make]', story)!;
+  const [picture, pass, save] = [one<HTMLImageElement>('img', story)!, one<HTMLButtonElement>('[data-story-share]', story)!, one<HTMLAnchorElement>('[data-story-save]', story)!];
+  const problem = one('.problem', story);
+  let file: File | null = null;
+  make.addEventListener('click', async () => {
+    make.disabled = true;
+    tell(problem, '');
+    try {
+      const form = one<HTMLFormElement>('[data-profile]');
+      const link = one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
+      const text = (selector: string) => one(selector)?.textContent!.trim() ?? '';
+      const kind = form ? one<HTMLSelectElement>('#f-kind', form)!.value : story.dataset.kind!;
+      const blob = await drawStory({
+        title: ['band', 'school', 'studio', 'shop'].includes(kind) ? words.story.many : words.story.one,
+        name: text(form ? '[data-preview] h2' : 'h1'),
+        line: form ? text('[data-preview] .tag p') : [text('.person__kind'), text('.person__place')].filter(Boolean).join(', '),
+        address: decodeURI(link).replace(/^https?:\/\//, ''),
+        picture: one<HTMLImageElement>(form ? '[data-preview] img' : '.person__picture img')!.src,
+        lang: document.documentElement.lang,
+      });
+      file = new File([blob], 'melodraft-vitrine.png', { type: 'image/png' });
+      URL.revokeObjectURL(picture.src);
+      picture.src = save.href = URL.createObjectURL(blob);
+      await picture.decode();
+      pass.hidden = !navigator.canShare?.({ files: [file] });
+      one('[data-story-ready]', story)!.hidden = false;
+      make.hidden = true;
+      (pass.hidden ? save : pass).focus();
+    } catch (error) {
+      tell(problem, say(error));
+    } finally {
+      make.disabled = false;
+    }
+  });
+  pass.addEventListener('click', () => void navigator.share({ files: [file!] }).catch(() => {}));
+}
+
 // Reporting.
 
 const report = one<HTMLFormElement>('[data-report]');
@@ -426,6 +471,41 @@ if (ask && answer) {
   });
 }
 
+// A profile that comes filled in: from the wall of melodraft.com, or in an invitation. It is after the address's "#", so it
+// is never sent: it waits in this tab until there is an account, and only the person publishes it.
+
+const START = 'vitrine.start';
+const FIELDS = ['name', 'kind', 'city', 'online', 'phrase', 'art', 'sleeve', 'lang', 'link'];
+let start = new URLSearchParams(location.hash.slice(1));
+if (one('[data-enter], [data-profile]')) {
+  try {
+    if (FIELDS.some((field) => start.has(field))) {
+      sessionStorage.setItem(START, start.toString());
+      history.replaceState(null, '', location.pathname + location.search);
+    } else start = new URLSearchParams(sessionStorage.getItem(START) ?? '');
+  } catch {
+    // (nothing is kept here: the form starts empty)
+  }
+}
+const coming = one('[data-enter]') && one<HTMLImageElement>('.enter__picture img');
+if (coming && start.get('name')) {
+  if (/^[a-z]+$/.test(start.get('art') ?? '') && /^[a-z]+$/.test(start.get('sleeve') ?? '')) {
+    const drawn = coming.src;
+    coming.onerror = () => {
+      coming.onerror = null;
+      coming.src = drawn;
+    };
+    coming.src = `/art/${start.get('art')}-${start.get('sleeve')}.svg`;
+  }
+  const tag = Object.assign(document.createElement('div'), { className: 'tag' });
+  const inner = document.createElement('div');
+  inner.append(Object.assign(document.createElement('p'), { className: 'tag__name', textContent: start.get('name')!.slice(0, 48) }));
+  tag.append(inner);
+  coming.after(tag);
+  // An invitation has the whole profile; from the site it is only the name.
+  if (start.get('phrase')) one('.enter__lead')!.textContent = words.ready;
+}
+
 // The profile's form, with the sleeve beside it changing as one writes.
 
 /** Draws the middle square again, small. What the camera wrote in the file, the place included, does not come along. */
@@ -541,6 +621,14 @@ if (profile) {
       tell(one('[data-done-text]'), first ? words.live : words.saved);
       one<HTMLAnchorElement>('[data-done-link]')!.href = `${words.base}p/${slug}`;
       one('[data-field=agree]')?.remove();
+      try {
+        sessionStorage.removeItem(START);
+      } catch {
+        // (nothing was kept)
+      }
+      // (the profile may have changed since the picture was made)
+      one('[data-story-ready]')!.hidden = true;
+      one('[data-story-make]')!.hidden = false;
       button.textContent = button.dataset.save!;
       photo = null;
       gone = false;
@@ -557,5 +645,17 @@ if (profile) {
       button.disabled = false;
     }
   });
+  if (document.getElementById('f-agree')) {
+    // Each field takes only what it could be given by hand, and the server looks at it again.
+    const links = start.getAll('link');
+    for (const field of profile.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('[name]')) {
+      const value = field.name === 'link' ? links.shift() : start.get(field.name);
+      if (!value || !FIELDS.includes(field.name)) continue;
+      if (field instanceof HTMLInputElement && /radio|checkbox/.test(field.type)) field.checked = field.type === 'checkbox' || field.value === value || field.checked;
+      else if (!(field instanceof HTMLSelectElement)) field.value = value.slice(0, field.maxLength);
+      else if ([...field.options].some((option) => option.value === value)) field.value = value;
+    }
+    if (!start.get('art')) one<HTMLInputElement>(`[name=art][value=${kind.selectedOptions[0]!.dataset.art}]`, profile)!.checked = true;
+  }
   preview();
 }

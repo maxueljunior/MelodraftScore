@@ -68,6 +68,7 @@ export const down = stroke('<path d="M6 9.5l6 6 6-6"/>');
 export const search = stroke('<path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5l5 5"/>');
 export const plus = stroke('<path d="M12 5v14M5 12h14"/>');
 export const pin = stroke('<path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>');
+export const pictureIcon = stroke('<rect x="6" y="3" width="12" height="18" rx="2.5"/><circle cx="12" cy="10" r="2.6"/><path d="M9 17h6"/>');
 export const share = stroke('<path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v7h14v-7"/>');
 export const flag = stroke('<path d="M6 21V4h11l-2 4 2 4H6"/>');
 export const letter = stroke('<path d="M3.5 6h17v12.5h-17zM4 6.5l8 6.5 8-6.5"/>');

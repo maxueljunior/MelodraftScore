@@ -49,6 +49,8 @@ export interface Dict {
     title: string;
     lead: string;
     create: string;
+    /** Above the ways in, for whoever came by an invitation with the whole profile. */
+    ready: string;
     have: string;
     note: string;
     with: string;
@@ -89,6 +91,11 @@ export interface Dict {
     live: string;
     saved: string;
     see: string;
+    story: string;
+    /** What the picture for a story says: of one person, and of a band, a school, a studio or a brand. */
+    storyOne: string;
+    storyMany: string;
+    storySave: string;
     review: string;
     blocked: string;
     hidden: string;

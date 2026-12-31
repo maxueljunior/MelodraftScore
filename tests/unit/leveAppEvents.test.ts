@@ -41,6 +41,8 @@ describe("the app's events", () => {
     appEvent('support_open', { onde: 'boa' });
     appEvent('support_copy');
     appEvent('support_kofi');
+    appEvent('vitrine_offer');
+    appEvent('vitrine_open', { onde: 'exportar' });
     expect(sent).toEqual([
       ['score_new', {}],
       ['score_open', { formato: 'musicxml' }],
@@ -54,6 +56,8 @@ describe("the app's events", () => {
       ['support_open', { onde: 'boa' }],
       ['support_copy', {}],
       ['support_kofi', {}],
+      ['vitrine_offer', {}],
+      ['vitrine_open', { onde: 'exportar' }],
     ]);
   });
 
