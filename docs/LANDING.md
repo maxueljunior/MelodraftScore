@@ -24,7 +24,7 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **A L69 (três páginas novas para as buscas: foto e PDF, áudio, e escrever online) foi feita em 2026-12-27** (ver "Estado"). Não há tarefa na fila: a próxima sai de um pedido novo do usuário.
 
-**A Vitrine (2026-12-31, `docs/VITRINE.md`), só no branch até o ok do usuário para o `main`:** link no rodapé, e os textos de privacidade, de cookies e de "é grátis?" dizem que a conta existe só para publicar nela.
+**A Vitrine (2026-12-31, `docs/VITRINE.md`), só no branch, travada até os logins funcionarem, `docs/VITRINE-LOGIN.md`:** link no rodapé, e os textos de privacidade, de cookies e de "é grátis?" dizem que a conta existe só para publicar nela.
 
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 

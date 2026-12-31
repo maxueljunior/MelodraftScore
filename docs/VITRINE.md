@@ -134,11 +134,12 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 ## Onde estamos
 
+- **TRAVADA por ordem do usuário (2026-12-31): nada vai ao ar (nem `main`, nem `INDEX=1`) enquanto Google, Hotmail e os outros jeitos de entrar não funcionarem.** Quem liga é o Claude, pela extensão do Chrome. O passo a passo é `docs/VITRINE-LOGIN.md`: **continuar por ele.**
 - **Mudou em 2026-12-31, a pedido do usuário:** ele não quer configurar nem escolher nada, só ver o resultado. A direção (loja de discos, com o caixote) foi escolhida pelo agente: `.impeccable/surfaces/vitrine.md`, com os componentes do 21st.dev usados como referência.
 - **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
 - **Código:** em `vitrine/`. `npm run dev:vitrine` abre aqui, com perfis de exemplo; `npm run test:vitrine` testa o servidor e as páginas (8 tamanhos, 7 línguas); `npm run build:vitrine` faz `dist-vitrine/worker.js`.
-- **No ar em https://vitrine.melodraft.com** desde 2026-12-31. Conferido lá: a página, a estrela, a denúncia e a chegada do e-mail dela. Não conferido: criar conta, porque o Turnstile barra o navegador automático (certo, e não se contorna); no teste local passa. Também não: Firefox e Safari.
-- **No app e no site (4.10.0, com o ok do usuário para o `main` em 2026-12-31):** o item no Início, o link no rodapé, os textos de privacidade e cookies, a novidade e a busca. O app só deve ir ao ar com a Vitrine já no ar.
+- **A página responde em https://vitrine.melodraft.com** desde 2026-12-31, sem link em lugar nenhum e fechada ao Google. Conferido lá: a página, a estrela, a denúncia e a chegada do e-mail dela. Não conferido: criar conta, porque o Turnstile barra o navegador automático (certo, e não se contorna); no teste local passa. Também não: Firefox e Safari.
+- **No app e no site (4.10.0, só no branch; o ok para o `main` está suspenso):** o item no Início, o link no rodapé, os textos de privacidade e cookies, a novidade e a busca. O app só deve ir ao ar com a Vitrine já no ar.
 - **Se o D1 não bastar:** o usuário tem um PostgreSQL próprio e ofereceu usá-lo (2026-12-31). O D1 grátis dá 5 milhões de linhas lidas e 100 mil escritas por dia, e 500 MB. Trocar é mexer em `Database` (`vitrine/src/env.ts`) e nas consultas, com o Hyperdrive no meio.
 
 ## Como cuidar dela
