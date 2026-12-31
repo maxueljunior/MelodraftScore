@@ -1002,6 +1002,17 @@ function setImportOptions(prefs: ImportOptions): void {
   engine!.ccall('leve_set_import_option', 'number', ['string', 'string'], ['import/style/styleFile', prefs.style !== undefined ? IMPORT_STYLE : '']);
 }
 
+/** Item L45b: the instruments of a MIDI, MEI or MNX file MuseScore wrote, just read, known by all the file tells of
+ *  them. Should that fail, the score is read again as the importer leaves it. */
+function knowAgain(known: typeof import('./knownInstruments') | null, file: string, suffix: string, bytes: ArrayBuffer): void {
+  try {
+    known?.knowInstruments(engine!, suffix, new Uint8Array(bytes), instrumentTexts);
+  } catch (error) {
+    console.warn('the instruments of the file were not known again', error);
+    if (engine!.ccall('leve_open', 'number', ['string'], [file]) !== 1) throw error;
+  }
+}
+
 async function openScore(
   name: string,
   bytes: ArrayBuffer,
@@ -1036,7 +1047,9 @@ async function openScore(
       engine.FS.writeFile(`${SCORE_DIR}/${parts.join('/')}`, other.bytes);
     }
   }
-  engine.FS.writeFile(file, new Uint8Array(bytes));
+  // Item L45b: downloaded only for these; without it, the instruments are the importer's
+  const known = /^(midi?|kar|mei|mnx|json)$/i.test(suffix) ? await import('./knownInstruments').catch(() => null) : null;
+  engine.FS.writeFile(file, known ? known.wholeParts(suffix, new Uint8Array(bytes)) : new Uint8Array(bytes));
   // The engine waits for each data file it opens, one after the other. So the files are downloaded before,
   // all at once: first what every score reads (and the part that reads this format), then what this one will.
   await Promise.all([loadAhead([...OPEN_FILES, ...readFirst(suffix, new Uint8Array(bytes), folder)]), loadPart(OPEN_PARTS[suffix]), mixer ? loadPart('playback') : null]);
@@ -1065,6 +1078,7 @@ async function openScore(
   const mixerChanged = engine.ccall('leve_open_mixer_changed', 'number') === 1;
   // The score shown first is marked open, as the desktop's (item L5l13): one the file had not open is not saved
   const markedOpen = engine.ccall('leve_open_marked_open', 'number') === 1;
+  knowAgain(known, file, suffix, bytes);
   const workTitle = text(engine.ccall('leve_meta_tag', 'number', ['string'], ['workTitle'])) ?? '';
   // What the desktop app would have said in a window while it read the file (item L4l)
   const warnings = JSON.parse(text(engine.ccall('leve_open_warnings', 'number')) ?? '[]') as OpenWarning[];
@@ -1072,7 +1086,11 @@ async function openScore(
   const displayName = await displayNameOf(name, new Uint8Array(bytes), name);
   opened = { key, file, pageCount: 0, workTitle };
   const main = mainSizes();
-  await putBack(parts, mixer, () => engine!.ccall('leve_open', 'number', ['string'], [file]) === 1, name);
+  await putBack(parts, mixer, () => {
+    if (engine!.ccall('leve_open', 'number', ['string'], [file]) !== 1) return false;
+    knowAgain(known, file, suffix, bytes);
+    return true;
+  }, name);
   return { ...shown(), workTitle, mainSizes: main, warnings, mixerChanged, markedOpen, displayName, held: held() };
 }
 

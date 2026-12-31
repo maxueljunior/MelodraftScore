@@ -3618,7 +3618,8 @@ test.describe('light version', () => {
   // Item L45, a user's report (2026-12-26): the marching percussion exported as .mxl and opened again played with other
   // sounds, since the file does not say which instrument a drumset is of. Our own score of the same four parts, in
   // Portuguese as theirs: what is played asks for the same samples of the sound font, before and after.
-  test('marching percussion exported as .mxl and opened again plays with the same sounds', async ({ browser }) => {
+  // Item L45b: and the formats that say less of an instrument, each of which the page knows again; not a change to undo.
+  for (const format of ['mxl', 'mid', 'mei', 'mnx'] as const) test(`marching percussion exported as .${format} and opened again plays with the same sounds`, async ({ browser }) => {
     test.setTimeout(180_000);
     test.skip(!built('audio/MuseAudio.js'), 'the audio engine is not built (bash tools/leve/setup.sh)');
     /** The pieces of the sound font a page has downloaded once the score plays */
@@ -3628,20 +3629,22 @@ test.describe('light version', () => {
       return names.map((name) => name.split('/').pop()!).sort();
     };
     const parts = ['Caixa', 'Surdo', 'Bumbo', 'Pratos'];
-    const strips = async (page: Page) => {
+    const strips = async (page: Page, names = parts) => {
       await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
       const panel = page.getByRole('complementary', { name: 'Mixer' });
-      for (const name of parts) await expect(panel.getByRole('region', { name, exact: true })).toBeVisible();
+      for (const name of names) await expect(panel.getByRole('region', { name, exact: true })).toBeVisible();
     };
     const page = await downloadingPage(browser);
     await openShort(page, 'tests/fixtures/playback/battery.mscz');
     await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Exportar' });
-    await dialog.getByLabel('Formato:').selectOption('musicxml');
-    await dialog.getByLabel('Tipo de arquivo:').selectOption('mxl');
-    await dialog.getByRole('radio', { name: 'Todos os layouts' }).check();
-    const mxl = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
-    expect(mxl.name).toBe('battery.mxl');
+    await dialog.getByLabel('Formato:').selectOption(format === 'mxl' ? 'musicxml' : format);
+    if (format === 'mxl') {
+      await dialog.getByLabel('Tipo de arquivo:').selectOption('mxl');
+      await dialog.getByRole('radio', { name: 'Todos os layouts' }).check();
+    }
+    const file = await downloaded(page, () => dialog.getByRole('button', { name: 'Exportar…' }).click());
+    expect(file.name).toBe(`battery.${format}`);
     await strips(page);
     const before = await pieces(page);
     expect(before.length).toBeGreaterThan(0);
@@ -3650,8 +3653,10 @@ test.describe('light version', () => {
     const context = await browser.newContext({ locale: 'pt-BR' });
     const again = await context.newPage();
     await start(again);
-    await openShort(again, { name: mxl.name, mimeType: 'application/octet-stream', buffer: mxl.bytes });
-    await strips(again);
+    await openShort(again, { name: file.name, mimeType: 'application/octet-stream', buffer: file.bytes });
+    await expect(again.getByRole('button', { name: 'Desfazer' }).first()).toBeDisabled();
+    // (MuseScore names a MIDI's part after its instrument and its track)
+    await strips(again, format === 'mid' ? parts.map((name) => `${name}, ${name}`) : parts);
     expect(await pieces(again)).toEqual(before);
     await context.close();
   });
