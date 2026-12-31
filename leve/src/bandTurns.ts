@@ -12,6 +12,9 @@ type Band = (typeof LINE)[number];
 const CHECKS: readonly Band[] = ['odd-measures', 'doubts'];
 /** A score just opened: its bands come one by one, and the first of the line is not always the first there */
 const SETTLE_MS = 400;
+/** A band that comes in another's place has its buttons under the finger that closed the other: the second touch of a quick
+ *  pair is not an answer to it. A key always is. */
+const UNSEEN_MS = 400;
 /** What is said to a screen reader goes, so it is not found again at the end of the page */
 const SAID_MS = 8000;
 
@@ -30,6 +33,8 @@ export class BandTurns {
   private turn: Band | null = null;
   private timer = 0;
   private saying = 0;
+  /** The band that just came in another's place, and until when a touch in it is not for it */
+  private unseen: { el: HTMLElement; until: number } | null = null;
 
   constructor(host: TurnsHost) {
     this.host = host;
@@ -38,6 +43,13 @@ export class BandTurns {
     host.app.append(this.said);
     // (what the bands change by themselves, and the slip that comes and goes, before the screen is painted)
     this.watch.observe(host.app, { childList: true });
+    for (const type of ['mousedown', 'click'] as const) {
+      host.app.addEventListener(type, (event) => {
+        if (!event.detail || !this.unseen || performance.now() > this.unseen.until || !this.unseen.el.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
+    }
     host.app.addEventListener('focusout', () => setTimeout(() => this.update()));
     // (turned on its side, or a window made narrow, what was there is there: nothing to wait for, nor to say)
     onPhone.addEventListener('change', () => (this.on ? this.give(this.there()[0], false) : this.update()));
@@ -94,6 +106,7 @@ export class BandTurns {
   private give(to: { id: Band; el: HTMLElement } | undefined, aloud = true): void {
     clearTimeout(this.timer);
     this.timer = 0;
+    this.unseen = to && aloud && this.turn && to.id !== this.turn ? { el: to.el, until: performance.now() + UNSEEN_MS } : null;
     this.turn = to?.id ?? null;
     for (const { id, el } of this.there()) el.toggleAttribute('data-waits', id !== this.turn);
     if (to && aloud) this.say(to.el);

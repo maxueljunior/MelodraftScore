@@ -1264,8 +1264,9 @@ test.describe('light version', () => {
     const phone = await open({ width: 390, height: 844 }, true);
     await phone.convert('duvida.png', xml(true));
     const there = phone.page.getByRole('region', { name: 'Notas para conferir' });
-    // (one notice at a time: item L76)
+    // (one notice at a time, and the next one takes no touch as it comes: item L76)
     await phone.page.locator('#cv-rate').getByRole('button', { name: 'Fechar' }).tap();
+    await phone.page.waitForTimeout(500);
     await there.getByRole('button', { name: 'Próxima nota para conferir' }).tap();
     await there.getByRole('button', { name: 'Próxima nota para conferir' }).tap();
     await expect(there).toContainText('Nota 2 de 3 para conferir, compasso 2');

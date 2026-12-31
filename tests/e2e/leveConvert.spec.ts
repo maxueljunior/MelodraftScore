@@ -165,7 +165,11 @@ test.describe('light version, Convert file with the service', () => {
   };
   const convert = ({ dialog }: Opened) => dialog.getByRole('button', { name: T.convert, exact: true }).click();
   /** Item L76: on a phone the notices come one at a time, and "How does your score look?" is the first */
-  const rated = (page: Page) => page.locator('#cv-rate').getByRole('button', { name: T.close, exact: true }).tap({ timeout: 60_000 });
+  const rated = async (page: Page) => {
+    await page.locator('#cv-rate').getByRole('button', { name: T.close, exact: true }).tap({ timeout: 60_000 });
+    // (the next one takes no touch as it comes: bandTurns.ts)
+    await page.waitForTimeout(500);
+  };
   const status = ({ dialog }: Opened) => dialog.getByRole('status').first();
   const cancel = async ({ dialog, question }: Opened) => {
     await dialog.getByRole('button', { name: T.cancelConversion }).click();
@@ -1795,8 +1799,10 @@ test.describe('light version, Convert file with the service', () => {
         expect((await row.locator('label').boundingBox())!.height, at).toBeGreaterThanOrEqual(44);
         expect(await row.locator('label span').evaluate((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 1), at).toBe(true);
       }
+      await page.waitForTimeout(500);
       await page.locator(band).getByRole('button', { name: band === '#same-mark' ? 'Está certo' : 'Fechar sem andamento' }).tap();
     }
+    await page.waitForTimeout(500);
     for (const [width, height] of [[844, 390], [390, 844]]) {
       await page.setViewportSize({ width, height });
       const [score, over, label] = await Promise.all(['#score', '#number-all', '#number-all label'].map(async (one) => (await page.locator(one).boundingBox())!));
@@ -1851,6 +1857,8 @@ test.describe('light version, Convert file with the service', () => {
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth), at).toBe(width);
       }
+      // (it takes no touch as it comes)
+      await page.waitForTimeout(500);
     };
     const review = page.locator('#rail-doubts');
     await choose(phone, pdf('oddbars notempo'));
@@ -1927,11 +1935,61 @@ test.describe('light version, Convert file with the service', () => {
     for (const [id, close] of [['tempo-ask', 'Fechar sem andamento'], ['odd-measures', 'Esconder os compassos para conferir'], ['doubts', 'Esconder as notas para conferir'], ['number-all', 'Fechar']]) {
       await expect(other.page.locator(`#${id}`)).toBeVisible();
       for (const one of IDS) if (one !== id) await expect(other.page.locator(`#${one}`), `${id}: ${one}`).toBeHidden();
+      await other.page.waitForTimeout(500);
       await other.page.locator(`#${id}`).getByRole('button', { name: close, exact: true }).tap();
     }
     for (const id of IDS) await expect(other.page.locator(`#${id}`)).toBeHidden();
     await other.done();
   });
+
+  for (const name of ['chromium', 'webkit'] as const) {
+    test(`two quick touches close one notice, not the next that comes under the finger, which looks as it always does, in ${name} (item L76)`, async () => {
+      test.setTimeout(120_000);
+      const own = name === 'webkit' ? await openWebkit() : null;
+      serve();
+      const on = await open(true, own?.safari ?? browser);
+      const { page } = on;
+      await page.setViewportSize({ width: 390, height: 664 });
+      await choose(on, pdf('music notempo'));
+      await convert(on);
+      const [slip, tempo, checks, all] = ['#cv-rate', '#tempo-ask', '#doubts', '#number-all'].map((id) => page.locator(id));
+      await expect(slip).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(600);
+      /** The middle of the band's cross, touched as many times as a finger can */
+      const touch = async (band: typeof slip, times: number) => {
+        const box = (await band.getByRole('button').and(band.locator('.b.ic')).last().boundingBox())!;
+        for (let i = 0; i < times; i += 1) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      };
+      /** The buttons of a band, by their colors, that look as with a mouse over them */
+      const lit = (band: typeof slip) => band.locator('.b, .btn').evaluateAll((buttons) => buttons.filter((b) => (b as HTMLElement).offsetHeight).flatMap((b) => {
+        const plain = b.cloneNode(true) as HTMLElement;
+        plain.style.cssText = 'position:fixed;left:-999px;transition:none';
+        b.parentElement!.append(plain);
+        const [is, was] = [getComputedStyle(b), getComputedStyle(plain)].map((style) => `${style.backgroundColor} ${style.color}`);
+        plain.remove();
+        return is === was ? [] : [`${b.textContent || b.getAttribute('aria-label')}: ${is}, not ${was}`];
+      }));
+      await touch(slip, 2);
+      await expect(tempo).toBeVisible();
+      await page.waitForTimeout(600);
+      await expect.soft(tempo).toBeVisible();
+      expect.soft(await lit(tempo)).toEqual([]);
+      if (process.env.L76_SHOTS) await page.screenshot({ path: join(process.env.L76_SHOTS, `toque-andamento-${name}.png`) });
+      // Later, a touch is an answer; and a key always is
+      if (await tempo.isVisible()) await touch(tempo, 1);
+      await expect(checks).toBeVisible();
+      await page.waitForTimeout(600);
+      expect.soft(await lit(checks)).toEqual([]);
+      if (process.env.L76_SHOTS) await page.screenshot({ path: join(process.env.L76_SHOTS, `toque-conferir-${name}.png`) });
+      await touch(checks, 1);
+      await expect(all).toBeVisible();
+      await all.locator('.b.ic').press('Enter');
+      await expect(all).toBeHidden({ timeout: 300 });
+      // (WebKit complains of a style of its own when a <select> is filled, the tempo's figures, which its list does without)
+      await (own ? on.context.close() : on.done());
+      await own?.close();
+    });
+  }
 
   test('on a computer the beginning of the score is still in view when the original beside it is closed (item L76)', async () => {
     serve();

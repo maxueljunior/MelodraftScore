@@ -54,3 +54,34 @@
     padding-left: 10px;
   }
 }
+/* A finger leaves no hover behind (as on the keys and the rail: style.css): the button of the next band, which comes under
+   the finger that closed the one before, is not lit; a press shows itself instead */
+@media (hover: none) {
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .b:hover:not([aria-pressed='true']) {
+    background: none;
+    color: inherit;
+  }
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn:hover {
+    background: transparent;
+    color: var(--ink);
+  }
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn.go:hover {
+    background: var(--sticker);
+    color: var(--on-sticker);
+  }
+  .dark .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn:hover {
+    color: inherit;
+  }
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn.primary:hover {
+    border-color: var(--ink);
+    background: var(--ink);
+  }
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn.primary:hover,
+  .dark .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn.primary:hover {
+    color: var(--card);
+  }
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .b:active:not([aria-pressed='true'], [aria-disabled='true']),
+  .app > :is(.cv-rate, .same-mark, .tempo-ask, .odd-measures, .doubts, .number-all) .btn:active:not(.go, .primary) {
+    background: var(--rule);
+  }
+}
