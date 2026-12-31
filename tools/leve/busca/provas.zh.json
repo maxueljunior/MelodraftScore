@@ -491,5 +491,7 @@
 ["想要这个 mp4 里的音符", "file-convert-to-score", "L74"],
 ["我教唱歌，想招学生", "a-vitrine", "D"],
 ["有没有地方可以介绍我自己", "a-vitrine", "D"],
-["聚会上需要一个会拉手风琴的人", "a-vitrine", "D"]
+["聚会上需要一个会拉手风琴的人", "a-vitrine", "D"],
+["想把 iphone 语音备忘录变成乐谱", "file-convert-to-score", "L77"],
+["我有一个 m4a 文件，想要谱子", "file-convert-to-score", "L77"]
 ]

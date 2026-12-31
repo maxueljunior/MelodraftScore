@@ -491,5 +491,7 @@
 ["ich will die Noten aus dieser mp4", "file-convert-to-score", "L74"],
 ["ich gebe Gesangsunterricht und suche Schüler", "a-vitrine", "D"],
 ["gibt es einen Ort, wo ich mich vorstellen kann", "a-vitrine", "D"],
-["ich brauche jemanden, der auf einem Fest Akkordeon spielt", "a-vitrine", "D"]
+["ich brauche jemanden, der auf einem Fest Akkordeon spielt", "a-vitrine", "D"],
+["ich will die Noten aus einer Sprachmemo vom iPhone", "file-convert-to-score", "L77"],
+["aus meiner m4a Datei Noten machen", "file-convert-to-score", "L77"]
 ]

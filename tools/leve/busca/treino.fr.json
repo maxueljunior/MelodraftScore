@@ -2632,5 +2632,11 @@
 ["mets de la musique pour danser", "nada", "meu"],
 ["où est la banque", "nada", "meu"],
 ["trouve un médecin", "nada", "meu"],
-["réserve un train pour lyon", "nada", "meu"]
+["réserve un train pour lyon", "nada", "meu"],
+["m4a en partition", "file-convert-to-score", "dic"],
+["convertir un m4a", "file-convert-to-score", "dic"],
+["ouvrir m4a", "file-convert-to-score", "dic"],
+["aac en partition", "file-convert-to-score", "dic"],
+["mémo vocal en partition", "file-convert-to-score", "dic"],
+["enregistrement du téléphone en partition", "file-convert-to-score", "dic"]
 ]

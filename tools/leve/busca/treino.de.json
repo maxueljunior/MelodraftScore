@@ -2727,5 +2727,11 @@
 ["eine Band für die Hochzeit buchen", "a-vitrine", "meu"],
 ["mein Musikerprofil zeigen", "a-vitrine", "meu"],
 ["einen Geiger engagieren", "a-vitrine", "meu"],
-["Verzeichnis von Musikern", "a-vitrine", "meu"]
+["Verzeichnis von Musikern", "a-vitrine", "meu"],
+["m4a in Noten", "file-convert-to-score", "dic"],
+["m4a umwandeln", "file-convert-to-score", "dic"],
+["m4a öffnen", "file-convert-to-score", "dic"],
+["aac in Noten", "file-convert-to-score", "dic"],
+["Sprachmemo in Noten", "file-convert-to-score", "dic"],
+["Handyaufnahme in Noten", "file-convert-to-score", "dic"]
 ]

@@ -27,7 +27,7 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, VIDEO_SUFFIXES, MOST_VIDEO, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, isVideo, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, HERE_SUFFIXES, VIDEO_SUFFIXES, MOST_VIDEO, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, isTakenHere, isVideo, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { FULL, KEPT_MS, againIn, noAnswer, unknownThere } from './convertAgain';
@@ -49,7 +49,7 @@ import { clock, recordRate, recordTab, type RecordEnd, type RecordRefusal, type 
 import { askSupport } from './supportAsk';
 import { tabRecording } from './tabRecording';
 import { lang, langTag, t } from './i18n';
-import { NoSound, wavOfVideo } from './videoSound';
+import { NoSound, wavOfSound } from './videoSound';
 import { allowedName } from './workspaces';
 import { Progress, type Told } from '../../tools/leve/conversao/servico/progress.mjs';
 
@@ -131,7 +131,7 @@ interface Conversion {
   toldInstruments?: boolean;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
   recorded?: boolean;
-  /** the name of the video this sound was taken from (item L74) */
+  /** the name of the video, M4A or AAC this sound was taken from (items L74 and L77) */
   video?: string;
   /** all the measures numbered in the score, chosen while it is converted (item L49) */
   numbered?: boolean;
@@ -235,8 +235,10 @@ const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
 let rest: { file: File; pages: number[]; left?: LongLeft } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
-/** Item L74: the video whose sound is being taken, and what stops it */
+/** Items L74 and L77: the video, M4A or AAC whose sound is being taken, and what stops it */
 let taking: { video: File; stop: AbortController } | null = null;
+/** Item L77: the size of the M4A or AAC a WAV was made of, shown in the place of the WAV's, some ten times it */
+const sizeBefore = new WeakMap<File, number>();
 /** Item L43d: the last sending ended with no answer, and may have come: Retry says so to the service */
 let unsure = false;
 /** the progress page's picture and steps, and the slip shown while the window is closed (items L27 and L27b) */
@@ -673,12 +675,13 @@ function requirements(category: Category | null): HTMLElement {
     sections.push([ct('reqImages'), ['PNG, JPG', ct('maxCombined', sizeText(limits.images.maxBytes)), cn('maxImages', limits.images.maxFiles)]]);
   }
   if (!category || category === 'audio') {
-    const formats = SUFFIXES.audio.map((s) => s.toUpperCase()).join(', ');
+    const formats = [...SUFFIXES.audio, ...HERE_SUFFIXES].map((s) => s.toUpperCase()).join(', ');
     sections.push([
       ct('reqAudio'),
       [ct('format', formats), ct('maxSize', sizeText(limits.audio.maxBytes)), cn('maxMinutes', Math.floor(limits.audio.maxSeconds / 60)), cn('perConversion', limits.audio.maxFiles), ct('soloOnly')],
     ]);
-    sections.push([ct('reqVideo'), [ct('format', VIDEO_SUFFIXES.map((s) => s.toUpperCase()).join(', ')), ct('maxSize', sizeText(MOST_VIDEO)), ct('videoNote')]]);
+    // (of a file of sound alone, nothing about a picture: item L77)
+    if (!category || isVideo(chosen?.video ?? '')) sections.push([ct('reqVideo'), [ct('format', VIDEO_SUFFIXES.map((s) => s.toUpperCase()).join(', ')), ct('maxSize', sizeText(MOST_VIDEO)), ct('videoNote')]]);
   }
   for (const [title, items] of sections) {
     const section = document.createElement('section');
@@ -1057,7 +1060,7 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
     await warn(refusalWarning(checked), all);
     return;
   }
-  if (isVideo(all[0].name)) {
+  if (isTakenHere(all[0].name)) {
     await takeSound(all[0]);
     return;
   }
@@ -1071,9 +1074,9 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
   }
 }
 
-// --- The sound of a video (item L74: videoSound.ts), taken here before the page of the files chosen
+// --- The sound of a video, an M4A or an AAC (items L74 and L77: videoSound.ts), taken here before the page of the files chosen
 
-/** The page while it is taken: which video, how far, and Cancel. */
+/** The page while it is taken: of which file, how far, and Cancel. */
 function renderSound(): void {
   const d = dialog!;
   if (!taking) return;
@@ -1095,17 +1098,18 @@ function renderSound(): void {
   const status = document.createElement('p');
   status.className = 'cv-status';
   status.setAttribute('role', 'status');
-  status.textContent = ct('videoTaking');
+  const film = isVideo(taking.video.name);
+  status.textContent = ct(film ? 'videoTaking' : 'audioTaking');
   const bar = document.createElement('div');
   bar.className = 'dlg-progress';
   bar.setAttribute('role', 'progressbar');
-  bar.setAttribute('aria-label', ct('videoTaking'));
+  bar.setAttribute('aria-label', status.textContent);
   bar.dataset.busy = '';
   bar.append(document.createElement('span'));
   const note = document.createElement('p');
   note.className = 'cv-note';
   note.textContent = ct('videoNote');
-  d.body.append(box, status, bar, note);
+  d.body.append(box, status, bar, ...(film ? [note] : []));
   const cancel = button(ct('cancel'), 'btn');
   cancel.addEventListener('click', () => {
     dropSound();
@@ -1132,7 +1136,7 @@ function dropSound(): void {
   taking = null;
 }
 
-/** A video chosen: its sound becomes a WAV file, chosen as an audio file is. When it has none, or it cannot be read, that is
+/** A video, an M4A or an AAC chosen: its sound becomes a WAV file, chosen as an audio file is. When it has none, or it cannot be read, that is
  *  said, and nothing was sent. */
 async function takeSound(video: File): Promise<void> {
   dropSound();
@@ -1142,7 +1146,7 @@ async function takeSound(video: File): Promise<void> {
   render();
   focusPage();
   try {
-    const wav = await wavOfVideo(video, limits.audio, {
+    const wav = await wavOfSound(video, limits.audio, {
       signal: mine.stop.signal,
       read: (share) => {
         if (taking === mine) showSound(share);
@@ -1150,7 +1154,9 @@ async function takeSound(video: File): Promise<void> {
     });
     if (taking !== mine) return;
     const name = photoName(video.name) || ct('untitled');
-    chosen = { files: [new File([wav], `${baseName(video.name)}.wav`, { type: 'audio/wav' })], category: 'audio', name, video: video.name };
+    const file = new File([wav], `${baseName(video.name)}.wav`, { type: 'audio/wav' });
+    if (!isVideo(video.name)) sizeBefore.set(file, video.size);
+    chosen = { files: [file], category: 'audio', name, video: video.name };
     taking = null;
     page = 'chosen';
     render();
@@ -1160,17 +1166,23 @@ async function takeSound(video: File): Promise<void> {
     taking = null;
     page = 'select';
     render();
-    await warn(soundWarning(error), [video]);
+    await warn(soundWarning(error, video.name), [video]);
     if (page === 'select') focusPage();
   }
 }
-function soundWarning(error: unknown): Warning {
+function soundWarning(error: unknown, name: string): Warning {
   if (error instanceof NotHanded) return notHanded();
   const why = error instanceof NoSound ? error.why : 'unreadable';
-  if (why === 'silent') return { title: ct('videoSilentT'), text: ct('videoSilent') };
-  if (why === 'long') return { title: ct('videoLongT'), text: ct('videoLong', cn('minutes', Math.ceil((error as NoSound).seconds / 60)), cn('minutes', Math.floor(limits.audio.maxSeconds / 60))), code: 'too_long' };
+  const film = isVideo(name);
+  if (why === 'silent') return film ? { title: ct('videoSilentT'), text: ct('videoSilent') } : { title: ct('audioSilentT'), text: ct('audioSilent') };
+  if (why === 'long') return { title: ct(film ? 'videoLongT' : 'tooLongT'), text: ct(film ? 'videoLong' : 'tooLong', cn('minutes', Math.ceil((error as NoSound).seconds / 60)), cn('minutes', Math.floor(limits.audio.maxSeconds / 60))), code: 'too_long' };
+  if (why === 'protected') {
+    countRefused(unsupported(name));
+    return { title: ct('protectedT'), text: ct('protected') };
+  }
   countRefused({ code: 'invalid_file' });
-  return { title: ct('unreadableT'), text: ct('videoUnreadable'), code: 'invalid_file' };
+  if (why === 'lossless') return { title: ct('losslessT'), text: ct('lossless'), code: 'invalid_file' };
+  return { title: ct('unreadableT'), text: ct(film ? 'videoUnreadable' : 'audioUnreadable'), code: 'invalid_file' };
 }
 
 /** Item L23r: a photo's row begins with its small picture, which shows it large. */
@@ -1252,7 +1264,7 @@ function renderChosen(): void {
     }
     const size = document.createElement('span');
     size.className = 'cv-size';
-    size.textContent = sizeText(file.size);
+    size.textContent = sizeText(sizeBefore.get(file) ?? file.size);
     li.append(kind, name, size);
     const move = (by: number) => {
       const files = [...now.files];
@@ -1295,7 +1307,7 @@ function renderChosen(): void {
     }
   });
   box.append(list);
-  if (now.video) {
+  if (now.video && isVideo(now.video)) {
     const note = document.createElement('p');
     note.className = 'cv-note';
     note.textContent = ct('videoNote');
@@ -2721,7 +2733,8 @@ function rate(converted: Converted): void {
     const { height, bottom } = panel.getBoundingClientRect();
     document.documentElement.style.setProperty('--rate', `${height && bottom > innerHeight / 2 ? height + 8 : 0}px`);
   }).observe(panel);
-  document.body.append(panel);
+  // (in the app, where on a phone it takes its turn with the bands under the score: bandTurns.ts)
+  document.querySelector('.app')!.append(panel);
 }
 
 /** After Bad: what went wrong, in words (the desktop's 3000 characters, the count shown in the last 100), and the box that

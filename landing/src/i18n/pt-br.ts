@@ -439,12 +439,12 @@ export default {
       audio: {
         title: 'Transformar áudio em partitura com IA, grátis | Melodraft',
         description:
-          'Transforme uma gravação de piano, voz ou outros instrumentos em partitura editável, com IA, no navegador. MP3, WAV ou FLAC. Grátis, sem cadastro.',
+          'Transforme uma gravação de piano, voz ou outros instrumentos em partitura editável, com IA, no navegador. MP3, WAV, FLAC ou M4A. Grátis, sem cadastro.',
         heading: 'Áudio vira partitura',
         lead: 'A IA ouve a gravação e escreve as notas: um primeiro rascunho para corrigir, tocar e imprimir.',
         link: 'Transformar áudio em partitura',
         facts: [
-          { term: 'Recebe', value: 'MP3, WAV, FLAC e vídeo' },
+          { term: 'Recebe', value: 'MP3, WAV, FLAC, M4A, AAC e vídeo' },
           { term: 'Duração', value: 'Até 10 min' },
           { term: 'Preço', value: 'Grátis' },
           { term: 'Cadastro', value: 'Nenhum' },
@@ -458,7 +458,7 @@ export default {
             heading: 'Como converter',
             steps: [
               'Abra o Melodraft e aperte “Converter um arquivo”.',
-              'Aperte “Selecionar” e escolha um arquivo MP3, WAV ou FLAC, ou um vídeo MP4, MOV, M4V ou WEBM, de até 10 minutos.',
+              'Aperte “Selecionar” e escolha um arquivo MP3, WAV, FLAC, M4A (o do Gravador do iPhone) ou AAC, ou um vídeo MP4, MOV, M4V ou WEBM, de até 10 minutos.',
               'Diga o que toca nele, “Piano”, “Voz” ou “Outros instrumentos”, e aperte “Converter”. A partitura abre numa aba nova.',
             ],
           },
@@ -825,7 +825,7 @@ export default {
         'O que você envia para converter é apagado assim que a conversão termina, ou quando você a cancela. Não é usado para treinar nenhuma IA. A partitura que sai dela é apagada assim que o app a baixa, ou 30 minutos depois de pronta, se o app não a baixar. Não há conta nem nome. Para limitar quantas conversões cada pessoa faz por dia, o app envia junto com o arquivo um número sorteado no seu aparelho, trocado por outro a cada dia: ele não diz quem você é nem liga um dia ao outro. O serviço guarda esse número e o seu endereço IP só como códigos embaralhados, na memória e nunca no disco, e os esquece no dia seguinte. O registro dele guarda só o conversor, quantas páginas ou segundos o arquivo tinha, quanto tempo levou e a memória usada: nada sobre quem enviou o quê.',
         'O serviço também guarda totais de cada dia: quantos aparelhos o usaram, quantas conversões de foto, PDF e áudio começaram, terminaram, falharam ou foram canceladas e por quê, quantos arquivos foram recusados e por quê (quando o formato não é aceito, também a extensão do arquivo, como “docx”, nunca o nome dele) e quanto se esperou na fila. São só números somados, que não dizem quem é ninguém; por isso contam todos, também quem recusa os cookies.',
         'Depois de uma conversão, o app pergunta como ficou a sua partitura. Se você responder Ruim, uma caixa deixa escrever o que deu errado; o texto só é enviado se você apertar Enviar comentário. Esse texto vai ao serviço de conversão com o dia (não a hora), o tipo de arquivo, o conversor usado e o idioma do app: nada de nome nem de endereço IP. O arquivo e a partitura só vão junto se você marcar a opção descrita abaixo. O texto fica guardado naquele servidor para melhorar a conversão, e os textos de cada mês são apagados 12 meses depois do fim desse mês. Não escreva nada que diga quem você é.',
-        'Nesse mesmo quadro pode aparecer a opção “Enviar também o arquivo, para ajudar a melhorar”, que vem sempre desmarcada. Só se você a marcar e enviar, vão também o arquivo que você converteu (todas as páginas, se forem várias) e a partitura que saiu, para encontrarmos a causa do erro e melhorarmos a conversão. O nome do arquivo não vai. Das fotos e imagens, o app tira antes o local, a data e os outros dados que a câmera guarda nelas; um PDF ou um áudio vai como está, com o que estiver escrito dentro dele. Os arquivos ficam no mesmo servidor alugado da Hostinger que faz a conversão, só o responsável por este site pode abri-los, e eles não são usados para treinar nenhuma IA. Podem ser copiados para o computador dele para estudar o erro, e essa cópia segue o mesmo prazo. Não envie um arquivo que você não possa compartilhar.',
+        'Nesse mesmo quadro pode aparecer a opção “Enviar também o arquivo, para ajudar a melhorar”, que vem sempre desmarcada. Só se você a marcar e enviar, vão também o arquivo que você converteu (todas as páginas, se forem várias) e a partitura que saiu, para encontrarmos a causa do erro e melhorarmos a conversão. O nome do arquivo não vai. Das fotos e imagens, o app tira antes o local, a data e os outros dados que a câmera guarda nelas; um PDF ou um áudio em MP3, WAV ou FLAC vai como está, com o que estiver escrito dentro dele; de um áudio em M4A ou AAC vai só o som. Os arquivos ficam no mesmo servidor alugado da Hostinger que faz a conversão, só o responsável por este site pode abri-los, e eles não são usados para treinar nenhuma IA. Podem ser copiados para o computador dele para estudar o erro, e essa cópia segue o mesmo prazo. Não envie um arquivo que você não possa compartilhar.',
         'O arquivo e a partitura são apagados em até 90 dias; o texto, no prazo dele, dito acima. Para apagar tudo antes, escreva para o endereço de contato desta página com o código que o app mostra depois do envio. Sem o código não sabemos quais arquivos são os seus, porque não registramos quem os enviou. O servidor também faz cópias de segurança automáticas: depois que algo é apagado dele, no fim do prazo ou a seu pedido, essas cópias ainda podem guardá-lo por até três semanas.',
         'Se uma conversão não der partitura, ou se o app não puder aceitar o arquivo que você escolheu, a mensagem que diz o motivo tem um link, “Contar o que houve”. Nada é enviado se você não escrever ali e apertar Enviar comentário. Esse texto vai como o de cima e fica guardado pelo mesmo tempo, com uma coisa a mais: o motivo que o app mostrou, de uma lista fixa (como nenhuma música encontrada ou arquivo grande demais). Quando ver o arquivo pode mostrar a causa, a mesma opção, sempre desmarcada, deixa enviá-lo junto com o texto, com as mesmas regras e os mesmos 90 dias; não há partitura para ir com ele. Um arquivo que o app recusou pelo tipo ou pelo tamanho não é enviado.',
       ],

@@ -491,5 +491,7 @@
 ["je veux les notes de ce mp4", "file-convert-to-score", "L74"],
 ["je donne des cours de chant et je cherche des élèves", "a-vitrine", "D"],
 ["y a-t-il un endroit pour me promouvoir", "a-vitrine", "D"],
-["il me faut quelqu'un qui joue de l'accordéon à une fête", "a-vitrine", "D"]
+["il me faut quelqu'un qui joue de l'accordéon à une fête", "a-vitrine", "D"],
+["je veux les notes de mon dictaphone", "file-convert-to-score", "L77"],
+["j’ai un fichier m4a de ma chorale, je veux la partition", "file-convert-to-score", "L77"]
 ]

@@ -71,7 +71,7 @@ def chosen(item, folders, joined, names, target):
     notes = [tuple(n) for n in outros.midi_notes(os.path.join(joined, file), drums=True)]
     if not notes:
         return
-    notes = choose.give(notes, [raw_theirs, raw_mine] if by == 'both' else [raw_mine], names)
+    notes = choose.give(notes, [raw_theirs, raw_mine] if by == 'both' else [notes] if by == 'named' else [raw_mine], names)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     mt3_run.write_midi(both_run.sequence(notes), target, chosen=True)
 

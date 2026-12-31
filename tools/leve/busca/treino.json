@@ -5917,5 +5917,19 @@
 ["hire a band for a wedding", "a-vitrine", "meu"],
 ["show my musician profile", "a-vitrine", "meu"],
 ["hire a violinist", "a-vitrine", "meu"],
-["directory of musicians", "a-vitrine", "meu"]
+["directory of musicians", "a-vitrine", "meu"],
+["m4a em partitura", "file-convert-to-score", "dic"],
+["converter m4a", "file-convert-to-score", "dic"],
+["abrir m4a", "file-convert-to-score", "dic"],
+["aac em partitura", "file-convert-to-score", "dic"],
+["gravação do celular em partitura", "file-convert-to-score", "dic"],
+["converter a gravação do gravador", "file-convert-to-score", "dic"],
+["memo de voz em partitura", "file-convert-to-score", "dic"],
+["m4a to score", "file-convert-to-score", "dic"],
+["m4a to sheet music", "file-convert-to-score", "dic"],
+["convert m4a", "file-convert-to-score", "dic"],
+["open m4a", "file-convert-to-score", "dic"],
+["aac to score", "file-convert-to-score", "dic"],
+["voice memo to sheet music", "file-convert-to-score", "dic"],
+["convert a voice memo", "file-convert-to-score", "dic"]
 ]

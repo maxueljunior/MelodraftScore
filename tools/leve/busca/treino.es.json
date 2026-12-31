@@ -21,5 +21,11 @@
 ["reserva un hotel", "nada", "meu"],
 ["pon música para bailar", "nada", "meu"],
 ["dónde queda el banco", "nada", "meu"],
-["encuentra un médico", "nada", "meu"]
+["encuentra un médico", "nada", "meu"],
+["m4a a partitura", "file-convert-to-score", "dic"],
+["convertir m4a", "file-convert-to-score", "dic"],
+["abrir m4a", "file-convert-to-score", "dic"],
+["aac a partitura", "file-convert-to-score", "dic"],
+["nota de voz a partitura", "file-convert-to-score", "dic"],
+["grabación del celular a partitura", "file-convert-to-score", "dic"]
 ]

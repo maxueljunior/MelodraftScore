@@ -10,7 +10,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync, unzlibSync } from 'fflate';
-import { chromium, expect, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, firefox, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
@@ -164,6 +164,12 @@ test.describe('light version, Convert file with the service', () => {
     await expect(dialog).toHaveAttribute('data-page', 'chosen');
   };
   const convert = ({ dialog }: Opened) => dialog.getByRole('button', { name: T.convert, exact: true }).click();
+  /** Item L76: on a phone the notices come one at a time, and "How does your score look?" is the first */
+  const rated = async (page: Page) => {
+    await page.locator('#cv-rate').getByRole('button', { name: T.close, exact: true }).tap({ timeout: 60_000 });
+    // (the next one takes no touch as it comes: bandTurns.ts)
+    await page.waitForTimeout(500);
+  };
   const status = ({ dialog }: Opened) => dialog.getByRole('status').first();
   const cancel = async ({ dialog, question }: Opened) => {
     await dialog.getByRole('button', { name: T.cancelConversion }).click();
@@ -790,7 +796,7 @@ test.describe('light version, Convert file with the service', () => {
   // --- Item L43d: a sending that comes broken, as one person's iPad did, in WebKit and in Chromium
 
   /** WebKit has no way to be told where an address is, so it goes by a proxy which only knows this one. */
-  async function openWebkit(): Promise<{ safari: Browser; close(): Promise<void> }> {
+  async function openWebkit(kind = webkit): Promise<{ safari: Browser; close(): Promise<void> }> {
     const { port } = https.address() as { port: number };
     const proxy = createHttp((_, res) => res.writeHead(502).end());
     proxy.on('connect', (req, socket) => {
@@ -803,7 +809,7 @@ test.describe('light version, Convert file with the service', () => {
       to.on('error', () => socket.destroy());
     });
     await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
-    const safari = await webkit.launch({ proxy: { server: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`, bypass: '127.0.0.1,localhost' } });
+    const safari = await kind.launch({ proxy: { server: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`, bypass: '127.0.0.1,localhost' } });
     return {
       safari,
       async close() {
@@ -944,6 +950,141 @@ test.describe('light version, Convert file with the service', () => {
     }
     expect(posted()).toBe(0);
     await on.done();
+  });
+
+  // Item L77: an M4A as a phone's voice recorder writes it (recorder.m4a, the sound of phone.mp4 as it is) and an AAC alone
+  // (loose.aac, its frames) go the same way; one in Apple Lossless too, where the browser decodes it.
+  const sound = (name: string, called = name): Given => ({ name: called, mimeType: name.endsWith('aac') ? 'audio/aac' : 'audio/mp4', buffer: readFileSync(`tests/fixtures/video-sound/${name}`) });
+  for (const name of ['webkit', 'firefox', 'chromium'] as const) {
+    test(`an M4A of a voice recorder and an AAC become a score, in ${name} (item L77)`, async () => {
+      test.setTimeout(180_000);
+      test.skip(name === 'firefox' && !existsSync(firefox.executablePath()), 'Firefox is not installed here');
+      const own = name === 'chromium' ? null : await openWebkit(name === 'webkit' ? webkit : firefox);
+      serve({ DAILY_JOBS_PER_DEVICE: '20' });
+      const bodies: Buffer[] = [];
+      between = ({ body, pass, answer }) => {
+        bodies.push(body);
+        void pass(body).then((from) => answer(from.status, from.body));
+      };
+      // (Playwright's Firefox has no phone)
+      const on = await open(name !== 'firefox', own?.safari ?? browser);
+      const { page, dialog, question } = on;
+      const sounds = await page.evaluate(() => typeof OfflineAudioContext === 'function');
+      // (on Windows, an antivirus may stop Firefox at the certificate made here: there it goes as far as Convert)
+      const reached = process.platform !== 'win32' || (await page.evaluate((host) => fetch(`https://${host}/limits`).then((a) => a.ok, () => false), HOST));
+      let read = 0;
+      if (sounds) {
+        await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: MIDI }));
+        for (const [file, called] of [['recorder.m4a', 'Nova Gravação 7.m4a'], ['loose.aac', 'coro.AAC'], ['lossless.m4a', 'sem perdas.m4a']]) {
+          const title = called.replace(/\.\w+$/, '');
+          if (!(await dialog.isVisible())) await command(page);
+          await dialog.locator('input[type=file][multiple]').setInputFiles(sound(file, called));
+          await expect(page.locator('#convert-dlg[data-page=chosen], #ask-dlg[open]').first()).toBeVisible();
+          // (Apple Lossless, where the browser does not have it)
+          if (file === 'lossless.m4a' && (await question.isVisible())) {
+            await expect(question).toContainText(T.losslessT);
+            await expect(question).toContainText(T.lossless);
+            break;
+          }
+          await expect(dialog.getByRole('listitem').filter({ hasText: called })).toBeVisible();
+          // (what is said of a picture is only of a video)
+          await expect(dialog).not.toContainText(T.videoNote);
+          read += 1;
+          if (!reached) {
+            await dialog.getByRole('button', { name: `${T.remove}: ${called}` }).click();
+            await question.getByRole('button', { name: T.yesBack }).click();
+            await expect(dialog).toHaveAttribute('data-page', 'select');
+            continue;
+          }
+          await dialog.getByRole('radio').first().check();
+          await convert(on);
+          await expect(page.getByRole('heading', { level: 1, name: new RegExp(title) })).toBeVisible({ timeout: 40_000 });
+          const body = bodies.at(-1)!;
+          expect(body.includes(`filename="${title}.wav"`), file).toBe(true);
+          expect(body.includes('ftyp'), file).toBe(false);
+          const wav = soundOf(body);
+          expect([wav.channels, wav.bits, wav.rate], file).toEqual([1, 16, 44100]);
+          expect(Math.abs(wav.seconds - 3), file).toBeLessThan(0.3);
+          expect(Math.abs(wav.tones[0] - 0.15), file).toBeLessThan(0.02);
+          expect(Math.abs(wav.tones[1] - 0.1), file).toBeLessThan(0.02);
+          expect(wav.tones[2], file).toBeLessThan(0.02);
+        }
+        expect(read).toBeGreaterThanOrEqual(2);
+        expect(bodies).toHaveLength(reached ? read : 0);
+        console.log(`item L77, ${name}: Apple Lossless ${read === 3 ? 'read' : 'not read, and said'}`);
+      }
+      await on.done();
+      await own?.close();
+      test.skip(!sounds, 'this WebKit has no Web Audio');
+    });
+  }
+
+  test('an M4A or an AAC that cannot be converted is said before anything is sent (item L77)', async () => {
+    serve({ TRANSKUN_MAX_SECONDS: '1' });
+    const on = await open();
+    const { page, dialog, question } = on;
+    await expect.poll(() => requests.includes('GET /limits')).toBe(true);
+    const input = dialog.locator('input[type=file][multiple]');
+    const said = async (file: Given, title: string, text: string) => {
+      await input.setInputFiles(file);
+      await expect(question).toContainText(title);
+      await expect(question).toContainText(text);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(dialog).toHaveAttribute('data-page', 'select');
+    };
+    for (const file of ['recorder.m4a', 'loose.aac']) await said(sound(file), T.tooLongT, '1 minuto');
+    await said({ ...sound('recorder.m4a'), buffer: sound('recorder.m4a').buffer.subarray(0, 9000) }, T.unreadableT, T.audioUnreadable);
+    await said({ ...sound('loose.aac'), buffer: Buffer.from('a letter by the name of an audio') }, T.unreadableT, T.audioUnreadable);
+    await said({ ...sound('recorder.m4a'), buffer: Buffer.alloc(0) }, T.notHandedT, T.notHanded);
+    const locked = sound('recorder.m4a', 'comprada.m4p');
+    locked.buffer.write('drms', locked.buffer.indexOf('mp4a', locked.buffer.indexOf('stsd')), 'latin1');
+    await said(locked, T.protectedT, T.protected);
+    const large = await page.evaluate(() => {
+      const file = new File(['x'], 'grande.m4a', { type: 'audio/mp4' });
+      Object.defineProperty(file, 'size', { value: 51 * 1024 ** 2 });
+      const event = new DragEvent('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [file], types: ['Files'] } });
+      return document.querySelector('#convert-dlg')!.dispatchEvent(event);
+    });
+    expect(large).toBe(false);
+    await expect(question).toContainText(T.tooLargeT);
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(question).toHaveCount(0);
+
+    // The formats, where they are said; and the picker's, with the photo, the PDF and the video still in it
+    await dialog.getByRole('button', { name: T.requirements }).click();
+    await expect(dialog.locator('.cv-req-list')).toContainText('MP3, WAV, FLAC, M4A, AAC');
+    expect(await input.getAttribute('accept')).toBe('.pdf,.png,.jpg,.jpeg,.mp3,.wav,.flac,.m4a,.aac,.mp4,.mov,.m4v,.webm');
+
+    // While it is read: what of, and nothing about a picture
+    await page.evaluate(() => {
+      const slow = new File(['x'.repeat(100)], 'lento.m4a', { type: 'audio/mp4' });
+      const never = new File(['x'.repeat(100)], 'x');
+      never.arrayBuffer = () => new Promise(() => {});
+      Object.defineProperty(slow, 'slice', { value: () => never });
+      const event = new DragEvent('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [slow], types: ['Files'] } });
+      document.querySelector('#convert-dlg')!.dispatchEvent(event);
+    });
+    await expect(dialog).toHaveAttribute('data-page', 'sound');
+    await expect(status(on)).toHaveText(T.audioTaking);
+    await expect(dialog.getByRole('progressbar', { name: T.audioTaking })).toBeVisible();
+    await expect(dialog).not.toContainText(T.videoNote);
+    await dialog.getByRole('button', { name: T.cancel, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    expect(posted()).toBe(0);
+    await on.done();
+
+    // Silence from its beginning to its end
+    await service!.close();
+    serve();
+    const again = await open();
+    await again.dialog.locator('input[type=file][multiple]').setInputFiles({ ...sound('recorder.m4a', 'mudo.m4a'), buffer: video('mute.mp4').buffer });
+    await expect(again.question).toContainText(T.audioSilentT);
+    await expect(again.question).toContainText(T.audioSilent);
+    expect(posted()).toBe(0);
+    await again.done();
   });
 
   for (const name of ['webkit', 'chromium'] as const) {
@@ -1535,6 +1676,7 @@ test.describe('light version, Convert file with the service', () => {
     await choose(phone, pdf('music notempo'));
     await convert(phone);
     const there = phone.page.locator(asks);
+    await rated(phone.page);
     await expect(there).toBeVisible({ timeout: 40_000 });
     for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
       await phone.page.setViewportSize({ width, height });
@@ -1612,6 +1754,7 @@ test.describe('light version, Convert file with the service', () => {
     await choose(phone, png('dotted=37'));
     await convert(phone);
     const there = phone.page.locator('#same-mark');
+    await rated(phone.page);
     await expect(there).toContainText('Quase todas as notas têm staccato.', { timeout: 40_000 });
     for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
       await phone.page.setViewportSize({ width, height });
@@ -1746,7 +1889,7 @@ test.describe('light version, Convert file with the service', () => {
     await bare.done();
   });
 
-  test('every measure of an audio numbered, and on a phone the option beside each of the bands there may be (item L49)', async () => {
+  test('every measure of an audio numbered, and on a tablet the option beside each of the bands there may be, on a phone after them (items L49 and L76)', async () => {
     test.setTimeout(150_000);
     serve();
     const heard = await open();
@@ -1764,17 +1907,24 @@ test.describe('light version, Convert file with the service', () => {
     await expect.poll(async () => (await numbered(heard.page)).numbers).toEqual([]);
     await heard.done();
 
-    // On a phone: the row and the band under it are both whole, one over the other, and neither is over the score
+    // On a tablet the row and the band under it are both whole, one over the other, and neither is over the score; on a phone
+    // the row comes after them, alone
     const phone = await open(true);
     const { page } = phone;
     await choose(phone, png('dotted=40 notempo'));
     await convert(phone);
     const row = page.locator('#number-all');
+    await rated(page);
     for (const band of ['#same-mark', '#tempo-ask']) {
       await expect(page.locator(band)).toBeVisible({ timeout: 60_000 });
       for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
         await page.setViewportSize({ width, height });
         const at = `${band} ${width}x${height}`;
+        if (width !== 820) {
+          await expect(row, at).toBeHidden();
+          await expect(page.locator(band), at).toBeVisible();
+          continue;
+        }
         const [score, over, under] = await Promise.all(['#score', '#number-all', band].map(async (one) => (await page.locator(one).boundingBox())!));
         expect(score.y + score.height, at).toBeLessThanOrEqual(over.y + 1);
         expect(over.y + over.height, at).toBeLessThanOrEqual(under.y + 1);
@@ -1784,12 +1934,240 @@ test.describe('light version, Convert file with the service', () => {
         expect((await row.locator('label').boundingBox())!.height, at).toBeGreaterThanOrEqual(44);
         expect(await row.locator('label span').evaluate((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 1), at).toBe(true);
       }
-      if (band === '#same-mark') await page.locator(band).getByRole('button', { name: 'Está certo' }).tap();
+      await page.waitForTimeout(500);
+      await page.locator(band).getByRole('button', { name: band === '#same-mark' ? 'Está certo' : 'Fechar sem andamento' }).tap();
+    }
+    await page.waitForTimeout(500);
+    for (const [width, height] of [[844, 390], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const [score, over, label] = await Promise.all(['#score', '#number-all', '#number-all label'].map(async (one) => (await page.locator(one).boundingBox())!));
+      expect(score.y + score.height).toBeLessThanOrEqual(over.y + 1);
+      expect(over.x + over.width).toBeLessThanOrEqual(width);
+      expect(label.height).toBeGreaterThanOrEqual(44);
+      expect(await row.locator('label span').evaluate((one) => one.scrollWidth <= one.clientWidth || one.getClientRects().length === 1)).toBe(true);
     }
     await row.locator('label').tap();
     await expect(row.getByRole('checkbox')).toBeChecked();
     await expect.poll(async () => (await numbered(page)).numbers).toEqual(range(1, 10));
     await phone.done();
+  });
+
+  test('on a phone one notice at a time, none lost: "How does your score look?" first, then the next as each is closed or answered; Review goes before them when it is asked for (item L76)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    const IDS = ['cv-rate', 'same-mark', 'tempo-ask', 'odd-measures', 'doubts', 'number-all'];
+    const phone = await open(true);
+    const { page } = phone;
+    await page.setViewportSize({ width: 390, height: 664 });
+    // Every band seen from the moment the score opens, and what is told to a screen reader
+    await page.evaluate((ids) => {
+      const w = window as unknown as { seen: string[]; said: string[] };
+      Object.assign(w, { seen: [], said: [] });
+      const look = () => {
+        const now = ids.filter((id) => document.getElementById(id)?.offsetHeight).join('+');
+        if (now && w.seen.at(-1) !== now) w.seen.push(now);
+        requestAnimationFrame(look);
+      };
+      look();
+      new MutationObserver((changes) => {
+        for (const { target } of changes) if (target instanceof Element && target.matches('.app > .vh[role="status"]') && target.textContent) w.said.push(target.textContent);
+      }).observe(document.body, { childList: true, subtree: true });
+    }, IDS);
+    const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+    /** Only this one, upright and on its side, all of it to touch, under a score that has the most of what is left */
+    const only = async (id: string) => {
+      for (const [width, height, least] of [[750, 342, 190], [390, 664, id === 'odd-measures' ? 290 : 345]]) {
+        await page.setViewportSize({ width, height });
+        const at = `${id} ${width}x${height}`;
+        await expect(page.locator(`#${id}`), at).toBeVisible();
+        for (const other of IDS) if (other !== id) await expect(page.locator(`#${other}`), `${at}: ${other}`).toBeHidden();
+        const [desk, band] = [(await page.locator('#score').boundingBox())!, (await page.locator(`#${id}`).boundingBox())!];
+        expect(desk.height, at).toBeGreaterThan(least);
+        expect(desk.y + desk.height, at).toBeLessThanOrEqual(band.y + 1);
+        for (const one of await page.locator(`#${id} :is(button, label, select, input:not([type=checkbox])):visible`).all()) {
+          const box = (await one.boundingBox())!;
+          expect(Math.min(box.width, box.height), at).toBeGreaterThanOrEqual(44);
+          expect(box.x + box.width, at).toBeLessThanOrEqual(width);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), at).toBe(width);
+      }
+      // (it takes no touch as it comes)
+      await page.waitForTimeout(500);
+    };
+    const review = page.locator('#rail-doubts');
+    await choose(phone, pdf('oddbars notempo'));
+    await convert(phone);
+    await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 60_000 });
+    // (the original's pane closed: the whole view is the score's)
+    await page.locator('#rail-original').tap();
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(1);
+    await only('cv-rate');
+    expect(await seen()).toEqual(['cv-rate']);
+    await expect.poll(said).toEqual([T.rateT]);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('#cv-rate'))).toBe(false);
+
+    // Review, asked for: what there is to check takes the place, and gives it back
+    await expect(review).toHaveAttribute('aria-expanded', 'false');
+    await review.tap();
+    await only('odd-measures');
+    await expect(review).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#odd-measures').getByRole('button', { name: 'Esconder os compassos para conferir' }).tap();
+    await only('doubts');
+    // The note being checked is in view over the band
+    await page.locator('#doubts').getByRole('button', { name: 'Próxima nota para conferir' }).tap();
+    await expect(page.locator('.pages .doubt-ring.at')).toHaveCount(1);
+    for (const [width, height] of [[750, 342], [390, 664]]) {
+      await page.setViewportSize({ width, height });
+      await expect(async () => {
+        const [ring, desk, band] = await Promise.all(['.pages .doubt-ring.at', '#score', '#doubts'].map(async (one) => (await page.locator(one).boundingBox())!));
+        expect(ring.y, `${width}x${height}`).toBeGreaterThanOrEqual(desk.y);
+        expect(ring.y + ring.height, `${width}x${height}`).toBeLessThanOrEqual(Math.min(desk.y + desk.height, band.y));
+      }).toPass({ timeout: 5000 });
+    }
+    await page.locator('#doubts').getByRole('button', { name: 'Esconder as notas para conferir' }).tap();
+    await page.locator('#score').focus();
+    await page.keyboard.press('Escape');
+    await only('cv-rate');
+    await expect(review).toHaveAttribute('aria-expanded', 'false');
+
+    // Answered, the next; the support that "Good" asks for comes after what puts the score right
+    await page.locator('#cv-rate').getByRole('button', { name: T.good, exact: true }).tap();
+    await only('tempo-ask');
+    await page.locator('#tempo-ask').getByRole('button', { name: 'Pôr andamento' }).tap();
+    await expect(page.locator('#cv-rate.cv-support')).toBeVisible();
+    for (const id of IDS.slice(1)) await expect(page.locator(`#${id}`)).toBeHidden();
+    // (the double click's guard: supportAsk.ts)
+    await page.waitForTimeout(600);
+    await page.locator('#cv-rate').getByRole('button', { name: T.close, exact: true }).tap();
+    await only('number-all');
+    // What has the keyboard is not taken away by another: the tempo undone asks again only when it is left
+    const box = page.locator('#number-all').getByRole('checkbox');
+    await box.focus();
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('action://notation/undo'));
+    await expect(page.locator('#tempo-ask')).not.toHaveAttribute('hidden');
+    await expect(box).toBeFocused();
+    await expect(page.locator('#tempo-ask')).toBeHidden();
+    await page.locator('#score').focus();
+    await only('tempo-ask');
+    await page.getByRole('button', { name: 'Fechar sem andamento' }).tap();
+    await only('number-all');
+    await page.locator('#number-all').getByRole('button', { name: 'Fechar' }).tap();
+    for (const id of IDS) await expect(page.locator(`#${id}`)).toBeHidden();
+    expect((await seen()).filter((now) => now.includes('+'))).toEqual([]);
+    await phone.done();
+
+    // The words after "Bad" are alone too, and the rest comes when they are sent
+    const other = await open(true);
+    await choose(other, pdf('oddbars notempo'));
+    await convert(other);
+    await other.page.locator('#cv-rate').getByRole('button', { name: T.bad, exact: true }).tap({ timeout: 60_000 });
+    await expect(other.page.locator('#cv-rate').getByRole('textbox')).toBeFocused();
+    for (const id of IDS.slice(1)) await expect(other.page.locator(`#${id}`)).toBeHidden();
+    await other.page.locator('#cv-rate').getByRole('textbox').fill('Faltaram notas.');
+    await other.page.locator('#cv-rate').getByRole('button', { name: T.submitFeedback }).tap();
+    await expect(other.page.locator('#cv-rate')).toHaveCount(0);
+    for (const [id, close] of [['tempo-ask', 'Fechar sem andamento'], ['odd-measures', 'Esconder os compassos para conferir'], ['doubts', 'Esconder as notas para conferir'], ['number-all', 'Fechar']]) {
+      await expect(other.page.locator(`#${id}`)).toBeVisible();
+      for (const one of IDS) if (one !== id) await expect(other.page.locator(`#${one}`), `${id}: ${one}`).toBeHidden();
+      await other.page.waitForTimeout(500);
+      await other.page.locator(`#${id}`).getByRole('button', { name: close, exact: true }).tap();
+    }
+    for (const id of IDS) await expect(other.page.locator(`#${id}`)).toBeHidden();
+    await other.done();
+  });
+
+  for (const name of ['chromium', 'webkit'] as const) {
+    test(`two quick touches close one notice, not the next that comes under the finger, which looks as it always does, in ${name} (item L76)`, async () => {
+      test.setTimeout(120_000);
+      const own = name === 'webkit' ? await openWebkit() : null;
+      serve();
+      const on = await open(true, own?.safari ?? browser);
+      const { page } = on;
+      await page.setViewportSize({ width: 390, height: 664 });
+      await choose(on, pdf('music notempo'));
+      await convert(on);
+      const [slip, tempo, checks, all] = ['#cv-rate', '#tempo-ask', '#doubts', '#number-all'].map((id) => page.locator(id));
+      await expect(slip).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(600);
+      /** The middle of the band's cross, touched as many times as a finger can */
+      const touch = async (band: typeof slip, times: number) => {
+        const box = (await band.getByRole('button').and(band.locator('.b.ic')).last().boundingBox())!;
+        for (let i = 0; i < times; i += 1) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      };
+      /** The buttons of a band, by their colors, that look as with a mouse over them */
+      const lit = (band: typeof slip) => band.locator('.b, .btn').evaluateAll((buttons) => buttons.filter((b) => (b as HTMLElement).offsetHeight).flatMap((b) => {
+        const plain = b.cloneNode(true) as HTMLElement;
+        plain.style.cssText = 'position:fixed;left:-999px;transition:none';
+        b.parentElement!.append(plain);
+        const [is, was] = [getComputedStyle(b), getComputedStyle(plain)].map((style) => `${style.backgroundColor} ${style.color}`);
+        plain.remove();
+        return is === was ? [] : [`${b.textContent || b.getAttribute('aria-label')}: ${is}, not ${was}`];
+      }));
+      await touch(slip, 2);
+      await expect(tempo).toBeVisible();
+      await page.waitForTimeout(600);
+      await expect.soft(tempo).toBeVisible();
+      expect.soft(await lit(tempo)).toEqual([]);
+      if (process.env.L76_SHOTS) await page.screenshot({ path: join(process.env.L76_SHOTS, `toque-andamento-${name}.png`) });
+      // Later, a touch is an answer; and a key always is
+      if (await tempo.isVisible()) await touch(tempo, 1);
+      await expect(checks).toBeVisible();
+      await page.waitForTimeout(600);
+      expect.soft(await lit(checks)).toEqual([]);
+      if (process.env.L76_SHOTS) await page.screenshot({ path: join(process.env.L76_SHOTS, `toque-conferir-${name}.png`) });
+      await touch(checks, 1);
+      await expect(all).toBeVisible();
+      await all.locator('.b.ic').press('Enter');
+      await expect(all).toBeHidden({ timeout: 300 });
+      // (WebKit complains of a style of its own when a <select> is filled, the tempo's figures, which its list does without)
+      await (own ? on.context.close() : on.done());
+      await own?.close();
+    });
+  }
+
+  test('on a phone the invitation to the Vitrine, after an export, comes in the place of the notes to check, which come back after it (item L76)', async () => {
+    test.setTimeout(120_000);
+    serve();
+    const phone = await open(true);
+    const { page } = phone;
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.evaluate(() => Object.assign(window, { showSaveFilePicker: undefined, showDirectoryPicker: undefined }));
+    await choose(phone, pdf('music'));
+    await convert(phone);
+    const [slip, checks, offer] = ['#cv-rate', '#doubts', '#vitrine-offer'].map((id) => page.locator(id));
+    await expect(slip).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(600);
+    await slip.locator('.b.ic').tap();
+    await expect(checks).toBeVisible();
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-export'));
+    await Promise.all([page.waitForEvent('download'), page.locator('dialog[open] .btn.primary').click()]);
+    await expect(offer).toBeVisible();
+    for (const [width, height] of [[750, 342], [390, 664]]) {
+      await page.setViewportSize({ width, height });
+      if (process.env.L76_SHOTS) await page.screenshot({ path: join(process.env.L76_SHOTS, `convite-${width}.png`) });
+      await expect.soft(checks, `${width}x${height}`).toBeHidden();
+      await expect.soft(offer, `${width}x${height}`).toBeVisible();
+    }
+    await offer.locator('.b').tap();
+    await expect(offer).toHaveCount(0);
+    await expect(checks).toBeVisible();
+    await phone.done();
+  });
+
+  test('on a computer the beginning of the score is still in view when the original beside it is closed (item L76)', async () => {
+    serve();
+    const on = await open();
+    const { page } = on;
+    await choose(on, pdf('music'));
+    await convert(on);
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(1, { timeout: 60_000 });
+    const sheet = async () => (await page.locator('.pages canvas.page').first().boundingBox())!;
+    const beside = await sheet();
+    await page.locator('#rail-original').click();
+    await expect(async () => expect((await sheet()).width).toBeGreaterThan(beside.width * 1.5)).toPass({ timeout: 5000 });
+    expect((await sheet()).y).toBeGreaterThanOrEqual((await page.locator('#score').boundingBox())!.y);
+    await on.done();
   });
 
   /** The long black lines there are in a strip of the screen, as the pages are drawn */
@@ -1823,6 +2201,11 @@ test.describe('light version, Convert file with the service', () => {
       await convert(on);
       const at = `${width}x${height}`;
       const row = page.locator('#number-all');
+      // (on a phone the row is the last of the notices, one at a time: item L76)
+      if (width < 600 || height < 500) {
+        await rated(page);
+        await page.getByRole('button', { name: 'Fechar sem andamento' }).tap();
+      }
       await expect(row, at).toBeVisible({ timeout: 60_000 });
       const before = (await numbered(page)).numbers;
       await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('draw-on'));
@@ -2026,6 +2409,7 @@ test.describe('light version, Convert file with the service', () => {
     await choose(phone, pdf('oddbars'));
     await convert(phone);
     const touch = phone.page.locator(band);
+    await rated(phone.page);
     await expect(touch).toBeVisible({ timeout: 40_000 });
     for (const [width, height] of [[820, 1180], [844, 390], [390, 844]]) {
       await phone.page.setViewportSize({ width, height });
@@ -2056,6 +2440,7 @@ test.describe('light version, Convert file with the service', () => {
       await choose(on, png('longrests'));
       await convert(on);
       const bar = page.getByRole('region', { name: 'Compassos para conferir' });
+      if (phone) await rated(page);
       await expect(bar).toBeVisible({ timeout: 40_000 });
       // Nine measures, the ones of the rest of 4 too, which is drawn as one
       const { mscz } = await page.evaluate(() => (window as unknown as { leveDump(): Promise<{ mscz: string }> }).leveDump());
@@ -2121,19 +2506,23 @@ test.describe('light version, Convert file with the service', () => {
     }
     expect(lefts.size).toBeGreaterThan(3);
 
-    // On its side, with the band and the slip open: the score between the bars and the slip, and Play free
-    for (const [width, height] of [[750, 342], [844, 390]]) {
-      await page.setViewportSize({ width, height });
-      await expect(page.locator('#doubts')).toBeVisible();
-      const [slip, desk] = [(await page.locator('#cv-rate').boundingBox())!, (await page.locator('#score').boundingBox())!];
-      expect(slip.y - desk.y, `${width}x${height}`).toBeGreaterThan(120);
-      expect(slip.y + slip.height).toBeLessThanOrEqual(desk.y + desk.height);
-      const free = (selector: string) => page.locator(selector).evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-      });
-      for (const selector of ['#play', '#doubts .doubt-right']) expect(await free(selector), selector).toBe(true);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    // On its side, with the slip and then with the band (item L76): the score between the bars and it, and Play free
+    for (const band of ['#cv-rate', '#doubts']) {
+      for (const [width, height] of [[750, 342], [844, 390]]) {
+        await page.setViewportSize({ width, height });
+        await expect(page.locator(band)).toBeVisible();
+        await expect(page.locator(band === '#doubts' ? '#cv-rate' : '#doubts')).toBeHidden();
+        const [under, desk] = [(await page.locator(band).boundingBox())!, (await page.locator('#score').boundingBox())!];
+        expect(desk.height, `${width}x${height}`).toBeGreaterThan(180);
+        expect(desk.y + desk.height).toBeLessThanOrEqual(under.y + 1);
+        const free = (selector: string) => page.locator(selector).evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        for (const selector of ['#play', `${band} button:not([aria-disabled="true"])`]) expect(await free(`${selector} >> nth=0`), selector).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
+      if (band === '#cv-rate') await rated(page);
     }
     // (a note gone to: its keys come under the band, and the score stays in view)
     await page.locator('#doubts').getByRole('button', { name: 'Próxima nota para conferir' }).tap();

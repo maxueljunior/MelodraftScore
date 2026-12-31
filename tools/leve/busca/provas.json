@@ -826,5 +826,9 @@
 ["preciso de alguém que toque sanfona numa festa", "a-vitrine", "D", "pt"],
 ["how can i get students for my singing lessons", "a-vitrine", "D", "en"],
 ["is there a page to put my band on", "a-vitrine", "D", "en"],
-["i need someone to play cello at an event", "a-vitrine", "D", "en"]
+["i need someone to play cello at an event", "a-vitrine", "D", "en"],
+["quero as notas de uma gravação que fiz no gravador do celular", "file-convert-to-score", "L77", "pt"],
+["o arquivo do gravador do iphone é m4a, dá para virar partitura?", "file-convert-to-score", "L77", "pt"],
+["turn my voice memos into notes on a staff", "file-convert-to-score", "L77", "en"],
+["i have an aac file and want the score", "file-convert-to-score", "L77", "en"]
 ]

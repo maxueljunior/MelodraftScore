@@ -491,5 +491,7 @@
 ["このmp4の音符がほしい", "file-convert-to-score", "L74"],
 ["歌を教えていて生徒を募集したい", "a-vitrine", "D"],
 ["自分を紹介できる場所はありますか", "a-vitrine", "D"],
-["パーティーでアコーディオンを弾いてくれる人がほしい", "a-vitrine", "D"]
+["パーティーでアコーディオンを弾いてくれる人がほしい", "a-vitrine", "D"],
+["iphoneのボイスメモから音符にしたい", "file-convert-to-score", "L77"],
+["m4aのファイルから楽譜がほしい", "file-convert-to-score", "L77"]
 ]

@@ -2674,5 +2674,11 @@
 ["订一家酒店", "nada", "meu"],
 ["放一首舞曲", "nada", "meu"],
 ["银行在哪里", "nada", "meu"],
-["帮我找医生", "nada", "meu"]
+["帮我找医生", "nada", "meu"],
+["m4a 转乐谱", "file-convert-to-score", "dic"],
+["转换 m4a", "file-convert-to-score", "dic"],
+["打开 m4a", "file-convert-to-score", "dic"],
+["aac 转乐谱", "file-convert-to-score", "dic"],
+["语音备忘录转乐谱", "file-convert-to-score", "dic"],
+["手机录音转乐谱", "file-convert-to-score", "dic"]
 ]

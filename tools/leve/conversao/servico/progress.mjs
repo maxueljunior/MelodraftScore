@@ -3,9 +3,11 @@
 //   homr:   {step:'page',page,pages}  {step:'turn',turn}  {step:'staffs',count:[1|2...],at:[[x,y...]...]}
 //           {step:'read',staff}  {step:'write'}
 //           (a sheet with two pages on it says its page twice more, with part 1 and 2 of parts 2: item L60)
-//   audio:  {step:'listen',done,total}  {step:'beat',long?}  {step:'write'}   (long: by Beat This!, L34)
+//   audio:  {step:'listen',done,total,left_s?}  {step:'beat',long?}  {step:'write'}   (long: by Beat This!, L34)
 //   voice:  {by:'game'} or {by:'basicpitch',why}: which of the two wrote the notes, for the service's log (L40b)
-//   others: {by:'both'} or {by:'mt3',why}: whether YourMT3+'s notes are in it beside MT3's, for the same log (L41)
+//   others: left_s: the seconds left, by the program that knows them: two hear it, each at its own pace (both_run.py, L41c)
+//   others: {by:'both'}, {by:'named'} (both, on MT3's instruments: L41c) or {by:'mt3',why}: whether YourMT3+'s notes are in it
+//           beside MT3's, for the same log (L41)
 //   others: {choice:'used',left_out} or {choice:'aside'}: whether the notes went to the instruments the person chose, and
 //           how many had no place in them (L41b)
 //   audio:  {beats:'beat_this'} or {beats:'before',why}: whether the notes are on the beats Beat This! found (L34)
@@ -76,7 +78,7 @@ export class Progress {
         let m;
         try { m = JSON.parse(line.slice(MARK.length)); } catch { return true; }
         if (typeof m !== 'object' || !m) return true;
-        if (['game', 'basicpitch', 'both', 'mt3'].includes(m.by)) {
+        if (['game', 'basicpitch', 'both', 'named', 'mt3'].includes(m.by)) {
             this.by = { by: m.by, why: /^[\w ]{1,40}$/.test(m.why) ? m.why : undefined };
             return true;
         }
@@ -98,7 +100,7 @@ export class Progress {
             if (a?.pageBegan && !cut) this.pageTimes.push(Math.max(1, (now - a.pageBegan) / 1000 - (this.pageTimes.length ? 0 : OPEN_S * this.pageS / PAGE_S)));
             this.at = { step: 'staffs', page: m.page, pages: m.pages, part: count(m.part) ? Math.min(m.part, parts) : 1, parts, pageBegan: now, turn: 0, count: [], outlines: [], read: [] };
         } else if (m.step === 'listen' && count(m.done) && count(m.total) && m.total) {
-            this.at = { step: 'listen', done: Math.min(m.done, m.total), total: m.total, began: a?.began ?? now, last: now };
+            this.at = { step: 'listen', done: Math.min(m.done, m.total), total: m.total, began: a?.began ?? now, last: now, left: Number.isFinite(m.left_s) ? m.left_s : null };
         } else if (m.step === 'beat') {
             this.at = { step: 'beat', began: now, needs: m.long === true ? LONG_BEAT_S + this.seconds * LONG_BEAT_SHARE : BEAT_S + (a?.step === 'listen' ? (now - a.began) / 1000 : 0) * BEAT_SHARE };
         } else if (m.step === 'write') {
@@ -134,6 +136,7 @@ export class Progress {
         const now = this.now();
         if (a.step === 'listen') {
             if (!a.done) return null;
+            if (a.left !== null) return Math.max(1, a.left - (now - a.last) / 1000);
             const pace = (a.last - a.began) / 1000 / a.done;
             return Math.max(1, (a.total - a.done) * pace - (now - a.last) / 1000);
         }

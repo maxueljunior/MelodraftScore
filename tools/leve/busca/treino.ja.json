@@ -2697,5 +2697,11 @@
 ["結婚式で演奏するバンドを頼みたい", "a-vitrine", "meu"],
 ["演奏家のプロフィールを見せる", "a-vitrine", "meu"],
 ["バイオリニストに依頼する", "a-vitrine", "meu"],
-["音楽家の一覧", "a-vitrine", "meu"]
+["音楽家の一覧", "a-vitrine", "meu"],
+["m4aを楽譜に", "file-convert-to-score", "dic"],
+["m4aを変換", "file-convert-to-score", "dic"],
+["m4aを開く", "file-convert-to-score", "dic"],
+["aacを楽譜に", "file-convert-to-score", "dic"],
+["ボイスメモを楽譜に", "file-convert-to-score", "dic"],
+["スマホの録音を楽譜に", "file-convert-to-score", "dic"]
 ]

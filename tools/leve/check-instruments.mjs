@@ -1,17 +1,19 @@
 // Item L45: every instrument of MuseScore's list, exported to MusicXML and opened again, compared with what it was.
 //   node tools/leve/check-instruments.mjs [--engine <engine dir>] [--language pt] [--read en] [--only id,id]
-//     [--json <file>] [--show N] [--format musicxml|mid|mei|mnx]
+//     [--json <file>] [--show N] [--format musicxml|mid|mei|mnx] [--engine-alone]
 // Each instrument is alone in a score of its own, made as File > New makes it; a percussion one has every note of its
 // drumset, each once, so the file says how each is drawn. The score is exported, that file is opened, and both are
 // read back from their .mscx: the instrument's id, its channels (name, bank, program), its drumset (each pitch's name,
 // notehead, line, voice, stem, and the rest of what the Percussion panel shows), the notes (pitch and head), and what
 // the audio engine is sent (leve_play_dump): the sound to play it with (MuseScore's PlaybackSetupData) and the notes.
 // --language: the app's language when the score is made and exported (pt, es, de, fr, ja, zh; English without it);
-// --read: the one it is opened in, when another. --format: other formats than MusicXML (item L45b), where only percussion
-// tells, since the scores of the others have no notes.
+// --read: the one it is opened in, when another. --format: other formats than MusicXML (item L45b), for
+// which a pitched instrument has a note too, in the middle of its range (a MIDI without notes has no parts), and which
+// the page reads with leve/src/knownInstruments.ts after the engine; --engine-alone: without it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { knowInstruments, wholeParts } from '../../leve/src/knownInstruments.ts';
 import { engineDir, startEngine } from './engine.mjs';
 
 export { engineDir };
@@ -21,9 +23,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /** An engine in one of the app's languages, given the instruments' names as the page gives them. */
 export async function engineIn(language = 'en', dir = engineDir) {
   const leve = await startEngine({ engineDir: dir, quiet: true });
+  let texts = null;
   if (language !== 'en') {
     const source = readFileSync(join(root, `leve/src/locales/instruments.${language}.data.ts`), 'utf8');
-    leve.engine.FS.writeFile('/work/instruments.txt', JSON.parse(source.slice(source.indexOf('export default ') + 15, source.lastIndexOf(';'))));
+    texts = JSON.parse(source.slice(source.indexOf('export default ') + 15, source.lastIndexOf(';')));
+    leve.engine.FS.writeFile('/work/instruments.txt', texts);
     leve.call('leve_instruments_translate', 'number', ['string'], ['/work/instruments.txt']);
   }
   const text = (pointer) => {
@@ -55,6 +59,14 @@ export async function engineIn(language = 'en', dir = engineDir) {
     openContent(name, content) {
       leve.engine.FS.writeFile(`/work/${name}`, content);
       return leve.call('leve_open', 'number', ['string'], [`/work/${name}`]) === 1;
+    },
+    /** As the page opens a file of another format (item L45b): the engine, then the instruments known again */
+    openAsPage(name, content) {
+      const suffix = name.split('.').pop();
+      const bytes = wholeParts(suffix, typeof content === 'string' ? new TextEncoder().encode(content) : content);
+      if (!this.openContent(name, bytes)) return false;
+      this.knownAgain = knowInstruments(leve.engine, suffix, bytes, texts);
+      return true;
     },
   };
 }
@@ -145,11 +157,29 @@ export function stateOf(engine) {
   return { ...instrumentsOf(mscx)[0], notes: notesOf(mscx), sound: track.setup.replace(/primary|secondary/g, ''), played: [track.notes, track.other, track.dynamics] };
 }
 
-/** Leaves open a score of these instruments, percussion with every note of its drumset. */
-export function scoreOf(engine, ids) {
+/** The score open, of one measure, with a whole note in each staff of a pitched instrument: in the middle of its
+ *  range, or on the first string of a tablature. */
+function withNote(engine) {
+  const mscx = engine.mscx();
+  const music = mscx.lastIndexOf('</Part>');
+  const pitches = all(mscx, 'Part').flatMap((part) => {
+    const strings = [...part.matchAll(/<string[^>]*>(\d+)</g)].map((match) => Number(match[1]));
+    const middle = Math.round((Number(tag(part, 'minPitchP') ?? 48) + Number(tag(part, 'maxPitchP') ?? 72)) / 2);
+    return (part.slice(0, part.indexOf('<Instrument ')).match(/<Staff>[\s\S]*?<\/Staff>/g) ?? []).map((staff) => (/group="tablature"/.test(staff) ? [strings.at(-1), true] : [middle, false]));
+  });
+  let at = 0;
+  const withNotes = mscx.slice(music).replace(/<Rest>[\s\S]*?<\/Rest>/g, () => {
+    const [pitch, tab] = pitches[at++];
+    return `<Chord><durationType>whole</durationType><Note><pitch>${pitch}</pitch><tpc>${TPC[pitch % 12]}</tpc>${tab ? '<fret>0</fret><string>0</string>' : ''}</Note></Chord>`;
+  });
+  if (!engine.openContent('note.mscx', mscx.slice(0, music) + withNotes)) throw new Error('the score with its note did not open');
+}
+
+/** Leaves open a score of these instruments, percussion with every note of its drumset; `noted`: the others with a note. */
+export function scoreOf(engine, ids, noted = false) {
   if (!engine.newScore(ids)) throw new Error(`no instrument ${ids}`);
   const drums = Math.max(...instrumentsOf(engine.mscx()).map((instrument) => Object.keys(instrument.drums).length));
-  if (!drums) return;
+  if (!drums) return void (noted && withNote(engine));
   engine.newScore(ids, Math.ceil(drums / 4));
   const mscx = engine.mscx();
   const instruments = instrumentsOf(mscx);
@@ -165,18 +195,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const language = option('--language', 'en');
   const readIn = option('--read', language);
   const format = option('--format', 'musicxml');
+  const alone = process.argv.includes('--engine-alone');
   const show = Number(option('--show', '10'));
   const writer = await engineIn(language, dir);
   const reader = readIn === language ? writer : await engineIn(readIn, dir);
   const ids = option('--only') ? option('--only').split(',') : writer.json('leve_instruments').templates.map((templ) => templ.id);
   const results = {};
   for (const id of ids) {
-    scoreOf(writer, [id]);
+    scoreOf(writer, [id], format !== 'musicxml');
     const before = stateOf(writer);
     const drums = Object.keys(before.drums).length;
     try {
       const file = format === 'musicxml' ? writer.musicXml() : writer.exported(format);
-      results[id] = { drums, differences: reader.openContent(`again.${format}`, file) ? differences(before, stateOf(reader)) : { 'did not open': true } };
+      results[id] = { drums, differences: (alone ? reader.openContent(`again.${format}`, file) : reader.openAsPage(`again.${format}`, file)) ? differences(before, stateOf(reader)) : { 'did not open': true } };
     } catch (error) { // (another format may not take it, or open without a part)
       results[id] = { drums, differences: { 'not written, or no part': error.message } };
     }

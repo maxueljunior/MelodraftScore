@@ -158,6 +158,21 @@ describe('how far a conversion is (item L27)', () => {
     expect(r.tell()).toEqual({ step: 'write', left_s: 3 });
   });
 
+  it('takes the seconds left from the program that knows them, and counts them down (item L41c)', () => {
+    const c = clock();
+    const p = new Progress({ now: c.now });
+    say(p, { step: 'listen', done: 0, total: 1 });
+    c.to(20);
+    say(p, { step: 'listen', done: 8, total: 80, left_s: 63 });
+    expect(p.tell()).toEqual({ step: 'listen', done: 8, total: 80, left_s: 63 }); // (and not nine times the 20 s)
+    c.to(30);
+    expect(p.tell().left_s).toBe(53);
+    c.to(200);
+    expect(p.tell().left_s).toBe(1);
+    say(p, { step: 'listen', done: 16, total: 80, left_s: 'soon' });
+    expect(p.tell().left_s).toBe(800);
+  });
+
   it('comes in the job’s status while it runs, and /limits says so', async () => {
     const { call, send, until } = await start();
     expect((await (await call('/limits')).json()).progress).toBe(true);
@@ -1792,8 +1807,10 @@ drum = (0.0, 0.1, 38, 0, True)
 said = lambda pair: [pair[1], [[round(n[0], 2), n[2], n[3], n[4]] for n in pair[0]]]
 violin = line(40, [60, 62, 64, 65])
 print(json.dumps({
-  'choir': said(join(line(52, [60, 62]) + line(40, [70, 71, 72]), violin)),
-  'piano': said(join(line(0, [60, 62, 64, 65, 67]) + [drum], line(40, [60, 62, 64, 65]))),
+  'choir': said(join(line(52, [60, 50]) + [drum], line(40, [60, 62, 64]))),
+  'choir of a synthesizer': said(join(line(52, [60, 62, 64, 65, 67]) + [drum], violin)),
+  'song': said(join(line(52, [60, 62]) + line(0, [70]) + [drum], violin + [drum])),
+  'piano': said(join(line(0, [60, 62, 64, 65, 67]) + [drum], line(40, [60, 62, 64, 65]) + line(71, [80], 9.0))),
   'piano unlike': said(join(line(0, [50, 51, 52, 60]), violin)),
   'nothing from YourMT3+': said(join(line(48, [60]), [drum])),
   'nothing from MT3': said(join([], violin + [drum])),
@@ -1805,11 +1822,15 @@ print(json.dumps({
 
 describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the notes of MT3 and of YourMT3+ as one (item L41)', () => {
   const run = (code: string, env: Record<string, string> = {}) => JSON.parse(execFileSync(python, ['-B', '-X', 'utf8', '-c', code], { encoding: 'utf8', env: { ...process.env, ...env } }));
-  it('are MT3’s for a choir and for a piano both hear, and otherwise YourMT3+’s with what only MT3 heard and is no mistake of its', () => {
+  it('are YourMT3+’s with what only MT3 heard and is no mistake of its, on MT3’s instruments for a choir and for a piano both hear (item L41c)', () => {
     const violin = [[0, 60, 40, false], [1, 62, 40, false], [2, 64, 40, false], [3, 65, 40, false]];
     expect(run(JOIN)).toEqual({
-      choir: ['mt3', [[0, 60, 52, false], [1, 62, 52, false], [0, 70, 40, false], [1, 71, 40, false], [2, 72, 40, false]]],
-      piano: ['mt3', [[0, 60, 0, false], [1, 62, 0, false], [2, 64, 0, false], [3, 65, 0, false], [4, 67, 0, false], [0, 38, 0, true]]],
+      choir: ['named', [[0, 60, 52, false], [1, 50, 52, false], [1, 62, 52, false], [2, 64, 52, false]]],
+      'choir of a synthesizer': ['mt3', [[0, 60, 52, false], [1, 62, 52, false], [2, 64, 52, false], [3, 65, 52, false], [4, 67, 52, false], [0, 38, 0, true]]],
+      // (two of three notes are voices: until L41c such a song was MT3's alone)
+      song: ['both', [[0, 60, 40, false], [0, 70, 40, false], [1, 62, 40, false], [2, 64, 40, false], [3, 65, 40, false], [0, 38, 0, true]]],
+      // (and the clarinet YourMT3+ hears in it is the piano)
+      piano: ['named', [[0, 60, 0, false], [1, 62, 0, false], [2, 64, 0, false], [3, 65, 0, false], [4, 67, 0, false], [9, 80, 0, false]]],
       // (the notes only the "piano" has go to the violin beside them)
       'piano unlike': ['both', [[0, 50, 40, false], [0, 60, 40, false], [1, 51, 40, false], [1, 62, 40, false], [2, 52, 40, false], [2, 64, 40, false], [3, 60, 40, false], [3, 65, 40, false]]],
       'nothing from YourMT3+': ['mt3', [[0, 60, 48, false]]],
@@ -1820,6 +1841,28 @@ describe.skipIf(spawnSync(python, ['--version']).status !== 0)('the notes of MT3
       // of two instruments on the same note, the one with more notes
       'one sound': ['both', [[0, 60, 40, false], [1, 74, 73, false], [1, 62, 40, false], [2, 64, 40, false], [3, 65, 40, false], [9, 30, 40, false]]],
     });
+  });
+
+  it('say how long is left by the slower of the two, without the time each took to open (item L41c)', () => {
+    expect(run(`
+import json, sys
+sys.path.insert(0, 'tools/leve/conversao/servico')
+from both_run import Heard
+said, now = [], [0]
+h = Heard(lambda **what: said.append([now[0], what['done'], what['total'], what.get('left_s')]), lambda: now[0])
+h.wait_for('ymt3')
+for now[0], who, done, total in [(5, 'mt3', 0, 12), (9, 'mt3', 4, 12), (15, 'ymt3', 0, 40), (23, 'ymt3', 8, 40), (25, 'mt3', 8, 12), (31, 'ymt3', 16, 40)]:
+    h.tell(who, done, total)
+h.without('mt3')
+now[0] = 39
+h.tell('ymt3', 24, 40)
+print(json.dumps(said))`)).toEqual([
+      [0, 0, 1, null], [5, 0, 1, null], [9, 0, 1, null], [15, 0, 40, null],
+      // (8 pieces in 8 s, 32 to go; by the clock of the whole, opening too, it was 92)
+      [23, 8, 40, 32],
+      // (what MT3 says in between moves neither the piece nor the pace of the other)
+      [25, 8, 40, 30], [31, 16, 40, 24], [39, 24, 40, 16],
+    ]);
   });
 
   it('are MT3’s alone when YourMT3+ is not there, breaks, hears nothing or takes too long, and never an error', () => {
@@ -1872,9 +1915,9 @@ taken = []
 import choose
 choose.take_out = lambda target, drums: taken.append(drums)
 drum = (5.5, 5.6, 38, 0, True)
-for how, names, more in [('', 'viola,drums', []), ('hears', 'viola,tuba', [drum]), ('', 'drums', []), ('', 'drums', [drum]), ('', '', [drum]), ('', 'kazoo', []), ('', 'broken', [])]:
+for how, names, more in [('hears', 'voice,violin', []), ('', 'viola,drums', []), ('hears', 'viola,tuba', [drum]), ('', 'drums', []), ('', 'drums', [drum]), ('', '', [drum]), ('', 'kazoo', []), ('', 'broken', [])]:
     os.environ['YMT3_MODEL'], os.environ['INSTRUMENTS'] = how, names if names != 'broken' else 'viola'
-    heard[:] = [(5.0, 6.0, 60, 48, False), *more]
+    heard[:] = [(5.0, 6.0, 60, 52 if 'voice' in names else 48, False), *more]
     said = []
     whole = choose.give
     if names == 'broken': choose.give = None
@@ -1899,6 +1942,8 @@ print(json.dumps(out))
       'hears 0': [0, [[72, 40]], { by: 'both' }],
       'silent 0': [2, null, null],
       'alone 0': [2, null, null],
+      // (item L41c: a choir's notes are all the voice's, also the one which YourMT3+ heard on a violin that was chosen)
+      'chosen voice,violin hears0': [[[72, 52], [60, 52]], { choice: 'used', left_out: 0 }, []],
       'chosen viola,drums 0': [[[60, 41]], { choice: 'used', left_out: 0 }, []],
       'chosen viola,tuba hears1': [[[72, 41], [60, 41]], { choice: 'used', left_out: 0 }, []],
       'chosen drums 0': [[[60, 48]], { choice: 'aside' }, []],

@@ -107,3 +107,10 @@ body:has(
     bottom: calc(8px + var(--dock, 0px));
   }
 }
+/* On a phone, one notice at a time (bandTurns.ts, item L76): the notes to check and the numbers of the measures, which stay
+   as long as nobody closes them, give their place to it, and come back after it */
+@media (max-width: 600px), (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  body:has(.vo):not(:has(#cv-rate, .app :is(.odd-measures, .same-mark, .tempo-ask):not([hidden]))) .app > :is(.doubts, .number-all) {
+    display: none;
+  }
+}
