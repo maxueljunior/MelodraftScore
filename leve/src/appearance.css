@@ -51,8 +51,8 @@ html[data-theme='dark'] {
 html[data-theme='hc-black'] {
   --island-bg: #fff;
 }
-html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
-html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
+html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
+html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
   --ink: #0d1120;
   --ink-soft: #3c4256;
   --rule: rgb(13 17 32 / 22%);
@@ -64,8 +64,8 @@ html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid,
   filter: invert(1) hue-rotate(180deg);
 }
 /* (one inside another is turned once) */
-html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
-html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .g-strip img, .g-pic, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
+html[data-theme='dark'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo),
+html[data-theme='hc-black'] :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) :is(.br-sheet, .cell-ghost, .kit-example, .pal-grid, .mp-canvas-box, .ng-box, .mps-scroll, .perc-pad, .drumset-cells, .thumb, .ink-island, .pd-preview-box, .st-image, .prop-curve, .prop-fret, .logo) {
   background-color: transparent;
   filter: none;
 }

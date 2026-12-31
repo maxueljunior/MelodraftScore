@@ -511,6 +511,32 @@ test.describe('light version, the pen mode', () => {
     await page.context().close();
   });
 
+  test('a p is asked, not written: one answer makes it the note, the other rubs it out', async () => {
+    const { page, pen, errors } = await start(blank(6));
+    const before = music(await mscxOf(page));
+    const p = [line({ x: 5, y: 1.14 }, { x: 5, y: 3.94 }), line(...([[0, 0.4], [0.2, 0.1], [0.5, 0], [0.85, 0.15], [0.95, 0.5], [0.8, 0.9], [0.45, 1.1], [0, 0.9]] as const).map(([x, y]) => ({ x: 5 + 1.4 * x, y: 1 + 1.4 * y })))];
+    const ask = page.locator('.ink-ask');
+    // By itself: the hand is still, and nothing was written
+    await pen.write(await pen.paper(), p);
+    await expect(ask).toContainText('Foi isto que você desenhou?', { timeout: 15000 });
+    await expect(ask.locator('.ink-choice')).toHaveCount(1);
+    await expect(ask).toContainText('ficam nas Paletas');
+    expect(music(await mscxOf(page))).toEqual(before);
+    await ask.locator('.ink-drop').click();
+    await pen.quiet();
+    await expect(ask).toBeHidden();
+    expect((await pen.state())!.doubts).toEqual([]);
+    // Who did mean a note has it in one tap
+    await pen.write(await pen.paper(), p);
+    await expect(ask).toBeVisible({ timeout: 15000 });
+    await ask.locator('.ink-choice').click();
+    await pen.quiet();
+    await expect(ask).toBeHidden();
+    expect(music(await mscxOf(page))[0]).toMatch(/^[248]:\d+ /);
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('slurs and ties on the notes already written, from the head itself, high or over many notes: the notes stay where they are', async () => {
     const { page, pen, errors } = await start(blank(6, undefined, { 1: ['G', 'A', 'A', 'C'].map((step, i) => quarter(step, i === 3 ? 5 : 4)).join('') }));
     const before = music(await mscxOf(page))[0];
@@ -1012,7 +1038,7 @@ test.describe('light version, the pen mode', () => {
     await touch(phone.pen, 3);
     await expect(phone.page.locator('#notes')).toBeVisible();
     await expect(phone.page.locator('.keys')).toBeHidden();
-    await expect(phone.page.locator('#draw-mode')).toBeVisible();
+    await expect(phone.page.locator('#draw-mode')).toBeHidden();
     await phone.page.locator('#notes [data-note="flat"]').click();
     await expect.poll(() => signs(phone.page)).toEqual(['67', '69', '71', '71 Flat']);
     await phone.page.screenshot({ path: test.info().outputPath('phone.png') });
@@ -1091,6 +1117,8 @@ test.describe('light version, the pen mode', () => {
       await page.locator('#ask-open, [data-a="ask"]').first().click();
       await page.locator('#ask-text').fill('desenhar com a caneta');
       await expect(page.locator('.ask-path li').last()).toHaveText('Desenhar');
+      // (on a phone it is in the pencil, item L73)
+      await expect(page.locator('.ask-path li')).toHaveText([width === 390 || height === 390 ? 'Lápis (no alto)' : 'Barra de notas', 'Desenhar']);
       await page.getByRole('button', { name: 'Usar agora' }).first().click();
       await expect(page.locator('.ink-bar')).toBeVisible();
       await expect(page.locator('#draw-mode button').nth(1)).toHaveAttribute('aria-pressed', 'true');
@@ -1099,7 +1127,7 @@ test.describe('light version, the pen mode', () => {
     });
   }
 
-  test('on a phone Draw is in Add > Notes, and beside the note keys', async () => {
+  test('on a phone Draw is in Add > Notes, and in the pencil', async () => {
     const { page, pen, errors } = await start(blank(6), { viewport: { width: 390, height: 844 }, isMobile: true }, false);
     await expect(page.locator('#draw-mode')).toBeHidden();
     await page.locator('.tp [data-a="note-input"]').first().click();
@@ -1109,9 +1137,11 @@ test.describe('light version, the pen mode', () => {
     await expect(page.locator('.keys')).toBeHidden();
     await pen.quiet();
     await expect(page.locator('#toast')).toHaveText('');
-    // The pencil goes back to the notes by touch
+    // The pencil ends it, and the notes by touch are one more tap
     await page.locator('.tp [data-a="note-input"]').first().click();
     await expect(page.locator('.ink-bar')).toBeHidden();
+    await expect(page.locator('.keys')).toBeHidden();
+    await page.locator('#draw-mode button').first().click();
     await expect(page.locator('.keys')).toBeVisible();
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Adicionar' }).click();
@@ -1120,6 +1150,99 @@ test.describe('light version, the pen mode', () => {
     await expect(page.locator('.ink-bar')).toBeVisible();
     expect(errors).toEqual([]);
     await page.context().close();
+  });
+
+  test('on a phone Draw stays on when it is chosen right after the pencil, with the note input still on its way', async () => {
+    const { page, pen, errors } = await start(blank(12), { viewport: { width: 390, height: 844 } }, false);
+    for (let i = 0; i < 6; i += 1) {
+      // (both in one go, as two quick taps on a slow phone)
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>('#write')!.click();
+        document.querySelector<HTMLElement>('#draw-mode [data-write="draw"]')!.click();
+      });
+      await expect.poll(async () => (await pen.state())?.papers.length ?? 0, `${i}`).toBeGreaterThan(0);
+      await page.waitForTimeout(400);
+      await expect(page.locator('.app'), `${i}`).toHaveAttribute('data-draw', '');
+      expect((await pen.state())!.papers.length, `${i}`).toBeGreaterThan(0);
+      // Back to the notes by touch, for the pencil to ask for the note input again
+      await page.locator('#write').click();
+      await page.locator('#draw-mode [data-write="click"]').click();
+      await expect(page.locator('.app')).toHaveAttribute('data-writing', '');
+      await page.locator('#write').click();
+      await expect(page.locator('#write')).toHaveAttribute('aria-pressed', 'false');
+    }
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
+  test('on a phone the ways to write hang from the pencil, and the score keeps its height in each one', async () => {
+    for (const [width, height, click, drawn] of [[390, 664, 300, 420], [750, 342, 190, 190]] as const) {
+      const { page, pen, errors } = await start(blank(6), { viewport: { width, height }, isMobile: true }, false);
+      const at = `${width}x${height}`;
+      const pencil = page.locator('#write');
+      const ways = page.locator('#draw-mode');
+      const tall = (): Promise<number> => page.locator('#score').evaluate((el) => el.getBoundingClientRect().height);
+      const read = await tall();
+      await expect(ways, at).toBeHidden();
+      // One tap writes the notes by touch, with the durations and the rest in view, and says which other way there is
+      await pencil.tap();
+      await expect(page.locator('.input-cursor'), at).toBeVisible();
+      await expect(ways.locator('[data-write="click"]'), at).toHaveAttribute('aria-pressed', 'true');
+      await expect(ways, at).toBeVisible();
+      expect(await tall(), at).toBeGreaterThanOrEqual(click);
+      const box = (await page.locator('#notes').boundingBox())!;
+      for (const code of ['pad-note-16', 'pad-note-8', 'pad-note-4', 'pad-note-2', 'pad-note-1', 'pad-rest']) {
+        const own = (await page.locator(`#notes [data-note="${code}"]`).boundingBox())!;
+        expect(own.x, `${at} ${code}`).toBeGreaterThanOrEqual(box.x - 1);
+        expect(own.x + own.width, `${at} ${code}`).toBeLessThanOrEqual(box.x + box.width + 1);
+        expect(own.width, `${at} ${code}`).toBeGreaterThanOrEqual(44);
+      }
+      // The next touch puts the ways away, and does what it does
+      await page.locator('#note-keys [data-key="c"]').tap();
+      await expect(ways, at).toBeHidden();
+      await expect(page.locator('#note-keys [data-a="action://notation/undo"]'), at).toHaveAttribute('aria-label', /Digitar nota/);
+      // From one way to the other in two taps
+      await pencil.tap();
+      await expect(pencil, at).toHaveAttribute('aria-pressed', 'false');
+      await ways.locator('[data-write="draw"]').tap();
+      await expect(page.locator('.ink-bar'), at).toBeVisible();
+      await expect(ways, at).toBeHidden();
+      await expect(pencil, at).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.keys'), at).toBeHidden();
+      await expect(page.locator('#notes'), at).toBeHidden();
+      await pen.quiet();
+      expect(await tall(), at).toBeGreaterThanOrEqual(drawn);
+      // The bar is under the score, not over it, and what it says goes by itself
+      const score = (await page.locator('#score').boundingBox())!;
+      expect((await page.locator('.ink-bar').boundingBox())!.y, at).toBeGreaterThanOrEqual(score.y + score.height - 1);
+      await expect(page.locator('.ink-say'), at).toBeVisible();
+      await expect(page.locator('.ink-say'), at).toBeHidden({ timeout: 11_000 });
+      // Turned round and back, with Draw on
+      await page.setViewportSize({ width: height, height: width });
+      await expect(page.locator('.ink-bar'), at).toBeVisible();
+      await expect(ways, at).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), at).toBe(0);
+      await page.setViewportSize({ width, height });
+      await expect.poll(tall, at).toBeGreaterThanOrEqual(drawn);
+      // The pencil ends it, and then begins again the way that was last used
+      await pencil.tap();
+      await expect(page.locator('.ink-bar'), at).toHaveCount(0);
+      await expect.poll(tall, at).toBe(read);
+      await pencil.tap();
+      await expect(page.locator('.ink-bar'), at).toBeVisible();
+      // By the keyboard: the ways come after the pencil, and Esc puts them away
+      await page.keyboard.press('Escape');
+      await pencil.focus();
+      await page.keyboard.press('Enter');
+      await expect(pencil, at).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Tab');
+      await expect(ways.locator('button').first(), at).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(pencil, at).toBeFocused();
+      await expect(ways, at).toBeHidden();
+      expect(errors).toEqual([]);
+      await page.context().close();
+    }
   });
 
   test('with Draw off the pen, the finger and the mouse do what they did, and nothing of it is downloaded', async () => {
@@ -1276,7 +1399,7 @@ test.describe('light version, the pen mode', () => {
       };
       await locked();
       // Turned off and on, it is as it was
-      await page.locator('#draw-mode button').nth(0).click();
+      await (phone ? page.locator('#write') : page.locator('#draw-mode button').nth(0)).click();
       await expect(page.locator('.ink-bar')).toHaveCount(0);
       await turnOn(page);
       await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);

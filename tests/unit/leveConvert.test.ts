@@ -283,6 +283,8 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesMisread(score(page(0, 999, 999, 615)))).toEqual([]);
     expect(pagesMisread(score(page(0, 999, 300, 615)))).toEqual([0]);
     expect(pagesMisread(score(page(0, 999, 980), page(1, 700, 800)))).toEqual([1]);
+    // (item L23w2: a staff of the second page was thrown away that may have been a good one)
+    expect(pagesMisread(score(page(0, 999, 980), page(1, 999, 980).replace('-->', '--><!-- staffsgone: 1 -->')))).toEqual([1]);
   });
 });
 

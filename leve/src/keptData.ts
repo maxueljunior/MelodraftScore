@@ -57,7 +57,6 @@ export const NOT_TAKEN: Record<string, string> = {
   'leve.deviceOfDay': 'a number made anew each day (deviceId.ts)',
   'leve.moveNotice': 'the notice of the old address was closed',
   'leve.testBand': 'the band of the test site was closed (testSite.ts)',
-  'leve.guideTest': 'for the browser test',
   'leve.askHintTest': 'for the browser test',
   'leve.newsTest': 'for the browser test',
   'leve.writeRefused': 'what this browser does with a file it gave (saving.ts): found again by the next save',

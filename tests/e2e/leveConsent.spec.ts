@@ -341,24 +341,12 @@ test("the app's own events: none before Accept nor after Decline, each with its 
     }
     await expect(page.locator('.undo [data-a="action://notation/undo"]')).toHaveAttribute('aria-label', /^Undo ‘Add note names/);
   };
-  const guide = async () => {
-    await page.locator('.logo').click();
-    await page.locator('[data-guide-open]').locator('visible=true').first().click();
-    const tip = page.locator('.g-tip');
-    await tip.getByRole('button', { name: 'Start' }).click();
-    // (Next on each step, for who only reads; a step the app finds done goes on by itself)
-    for (let step = 0; step < 15 && (await tip.getAttribute('data-step')) !== 'end'; step++) {
-      await tip.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 3000 }).catch(() => {});
-    }
-    await expect(tip).toHaveAttribute('data-step', 'end');
-    await tip.getByRole('button', { name: 'Finish' }).click();
-  };
 
-  // No answer yet: a score opened, played and exported, the guide; nothing goes
+  // No answer yet: a score opened, played and exported; nothing goes
   await openScore('tests/fixtures/playback/repeats.mscz');
   await page.locator('#play').click();
   await exportPdf();
-  await guide();
+  await page.locator('.logo').click();
   await settle(page);
   expect(out).toEqual([]);
 
@@ -386,7 +374,6 @@ test("the app's own events: none before Accept nor after Decline, each with its 
   for (let press = 0; press < 3; press++) await page.locator('#play').click();
   await exportPdf();
   await runPlugin();
-  await guide();
   const expected = [
     ['score_new', {}],
     ['score_open', { formato: 'modelo' }],
@@ -395,8 +382,6 @@ test("the app's own events: none before Accept nor after Decline, each with its 
     ['play', {}],
     ['export', { formato: 'pdf' }],
     ['plugin_run', { plugin: 'notenames' }],
-    ['guide_start', {}],
-    ['guide_done', {}],
   ];
   await expect.poll(() => appEvents(out).length, { timeout: 15_000 }).toBe(expected.length);
   await settle(page);

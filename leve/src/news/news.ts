@@ -72,6 +72,100 @@ export const NEWS: Release[] = [
     more: [],
   },
   {
+    version: '4.9.3',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Quando a conversão não dá certo',
+          en: 'When a conversion does not work',
+          es: 'Cuando una conversión no sale bien',
+          fr: 'Quand une conversion n’aboutit pas',
+          de: 'Wenn eine Konvertierung nicht klappt',
+          ja: '変換できなかったときに',
+          zh: '转换不成功时',
+        },
+        text: {
+          pt: 'O Converter agora diz melhor por que não saiu partitura e o que você pode tentar. Se quiser, conte para nós o que houve, ali mesmo na mensagem.',
+          en: 'Convert file now says more clearly why no score came out and what you can try. If you like, tell us what happened, right there in the message.',
+          es: 'El conversor ahora dice mejor por qué no salió una partitura y qué puedes probar. Si quieres, cuéntanos qué pasó, ahí mismo en el mensaje.',
+          fr: 'La conversion dit maintenant plus clairement pourquoi il n’y a pas de partition et quoi essayer. Si vous le souhaitez, dites-nous ce qui s’est passé, dans le message même.',
+          de: 'Die Konvertierung sagt jetzt klarer, warum keine Partitur entstanden ist und was Sie versuchen können. Wenn Sie möchten, sagen Sie uns gleich in der Meldung, was passiert ist.',
+          ja: '楽譜ができなかった理由と、試せることが、よりわかりやすく表示されます。何が起きたかを、そのメッセージから知らせることもできます。',
+          zh: '现在会更清楚地说明为什么没有得到乐谱，以及您可以尝试什么。如果愿意，可以直接在消息中告诉我们发生了什么。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
+    version: '4.9.2',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Mais partitura no celular',
+          en: 'More score on a phone',
+          es: 'Más partitura en el celular',
+          fr: 'Plus de partition sur le téléphone',
+          de: 'Mehr Noten auf dem Handy',
+          ja: 'スマホで楽譜が広く見える',
+          zh: '手机上看到更多乐谱',
+        },
+        text: {
+          pt: 'Clicar e Desenhar agora ficam no lápis, no alto: um toque escreve do último jeito usado, e o outro aparece ao lado. As figuras ficam livres, e as barras ocupam menos.',
+          en: 'Click and Draw are now in the pencil at the top: one tap writes the way you last used, and the other shows beside it. The note values are clear, and the bars take less room.',
+          es: 'Hacer clic y Dibujar están ahora en el lápiz de arriba: un toque escribe como la última vez, y la otra forma aparece al lado. Las figuras quedan libres y las barras ocupan menos.',
+          fr: 'Cliquer et Dessiner sont maintenant dans le crayon, en haut\u00a0: une touche reprend la dernière façon d’écrire, et l’autre s’affiche à côté. Les durées sont dégagées, les barres plus petites.',
+          de: 'Klicken und Zeichnen sind jetzt oben im Stift: Ein Tippen schreibt wie zuletzt, die andere Art erscheint daneben. Die Notenwerte sind frei, und die Leisten brauchen weniger Platz.',
+          ja: '「クリック」と「手書き」は上の鉛筆に移りました。1回のタップで前回の方法で書き始め、もう一方も表示されます。音価のボタンが隠れず、バーも小さくなりました。',
+          zh: '“点击”和“手写”现在位于顶部的铅笔中：点一下即以上次的方式书写，另一种方式显示在旁边。时值按钮不再被遮住，工具栏占用的空间也更小。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
+    version: '4.9.1',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-pencil',
+        title: {
+          pt: 'Desenhar pergunta antes de errar',
+          en: 'Draw asks before getting it wrong',
+          es: 'Dibujar pregunta antes de equivocarse',
+          fr: 'Dessiner demande avant de se tromper',
+          de: 'Zeichnen fragt lieber nach',
+          ja: '「手書き」が確認するように',
+          zh: '“手写”会先问您',
+        },
+        text: {
+          pt: 'Um “p”, uma clave de sol ou uma letra desenhados viram nota por engano bem menos vezes: o app pergunta. Claves, dinâmicas e textos continuam nas Paletas.',
+          en: 'A “p”, a treble clef or a letter you draw turns into a note by mistake far less often: the app asks. Clefs, dynamics and text are still in the Palettes.',
+          es: 'Una “p”, una clave de sol o una letra dibujadas se convierten en una nota por error mucho menos: la app pregunta. Claves, matices y textos siguen en las Paletas.',
+          fr: 'Un «\u00a0p\u00a0», une clé de sol ou une lettre dessinés deviennent bien moins souvent une note par erreur\u00a0: l’app demande. Clés, nuances et textes restent dans les Palettes.',
+          de: 'Ein gezeichnetes „p“, ein Violinschlüssel oder ein Buchstabe wird viel seltener versehentlich zur Note: Die App fragt nach. Schlüssel, Dynamik und Text bleiben in den Paletten.',
+          ja: '「p」やト音記号、文字を描いたとき、誤って音符になることがずっと少なくなり、アプリが確認します。音部記号、強弱記号、テキストは引き続きパレットにあります。',
+          zh: '手绘的“p”、高音谱号或字母被误认成音符的情况少了很多：应用会先询问。谱号、力度和文字仍在“符号面板”中。',
+        },
+      },
+    ],
+    more: [
+      {
+        pt: 'O guia “Sua primeira partitura” saiu, e o app abre direto no Início.',
+        en: 'The guide “Your first score” is gone, and the app opens straight on Home.',
+        es: 'La guía “Tu primera partitura” ya no está, y la app se abre directamente en Inicio.',
+        fr: 'Le guide «\u00a0Votre première partition\u00a0» a disparu, et l’app s’ouvre directement sur l’Accueil.',
+        de: 'Der Leitfaden „Ihre erste Partitur“ ist weg, und die App öffnet sich direkt auf der Startseite.',
+        ja: 'ガイド「はじめての楽譜」はなくなり、アプリはすぐにホームで開きます。',
+        zh: '向导“你的第一份乐谱”已移除，应用打开后直接进入主页。',
+      },
+    ],
+  },
+  {
     version: '4.9.0',
     month: '2026-12',
     main: [

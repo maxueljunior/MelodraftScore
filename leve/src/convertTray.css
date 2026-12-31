@@ -78,8 +78,17 @@
 }
 .cvp-slip[data-state='failed'] .cvp-slip-acts {
   grid-column: 2 / -1;
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-top: 10px;
+}
+/* Item L43b: to tell what happened, a line of its own under the sentence: beside the way out it does not fit on a phone */
+.cvp-slip-acts [data-act='tell'] {
+  order: -1;
+  min-width: 100%;
+}
+.cvp-slip[data-state='failed'] .cvp-slip-acts:has([data-act='tell']) {
+  margin-top: 0;
 }
 
 /* (what is read aloud: out of the page's height) */

@@ -10,6 +10,12 @@ frase fala. Ele não escreve nada, não mexe na partitura e roda no aparelho da 
 - **`treino.json`:** as frases que ensinam: `[frase, função, origem]`. A função `nada` é assunto de fora do app.
 - **`provas.json`:** as frases que medem, e que nunca entram no treino: `[frase, funções aceitas, prova, língua]`.
   `tambem.json` tem outras respostas que também servem. As frases foram escritas por IA, não por músicos de verdade.
+- **`reais.json`** (item L48c): 280 perguntas de músicos de verdade: `[frase, funções aceitas, metade, língua, de onde veio]`. Mede-se com
+  `node tools/leve/busca/reais.mjs [língua] [prova] [erros]`. Conserta-se só pela metade `trabalho`; a `prova` já foi lida uma vez, no
+  L48c: para provar um ensino novo, junte frases novas. As do Music Stack Exchange são de lá, com a licença CC BY-SA, encurtadas e sem o
+  nome do programa; as do musescore.org foram reescritas com palavras nossas, porque a licença do fórum não é clara. Sem nomes de pessoas.
+- **O que a pessoa escreve é arrumado antes** (`asAsked`, em `askFold.ts`): sai o nome do programa ("no MuseScore 4") e o que veio todo em
+  maiúsculas fica em minúsculas. Quem cita um VST ou uma soundfont tem sempre a resposta de que o app não abre (`askMix.ts`).
 - **Espanhol, francês, alemão, japonês e chinês** (`es`, `fr`, `de`, `ja`, `zh`) têm cada um a sua busca, para que ensinar uma
   língua nunca mude as respostas de outra. As palavras e os textos ficam em `leve/src/ask/askData.<língua>.ts` (só quem usa o app
   nessa língua baixa), as frases em `treino.<língua>.json` e `provas.<língua>.json`, e o modelo em
@@ -32,7 +38,7 @@ acrescentar algo na IA.
 | nome novo de uma função, menu, paleta ou painel | corrigir em `askData.ts` e no `askData` de cada língua; o nome antigo fica como outra palavra, porque as pessoas ainda o usam |
 | função em outro lugar | corrigir o caminho, no computador, no tablet e no celular (o caminho do toque é outro) |
 | função que faz algo a mais ou de outro jeito | reler a explicação dela e as frases; se já se pede outra coisa com ela, frases novas e ensinar de novo |
-| função retirada | tirar das listas (`askData.ts` e o de cada língua), dos `treino*.json` e das `provas*.json`, e ensinar de novo |
+| função retirada | tirar das listas (`askData.ts` e o de cada língua), dos `treino*.json` e das `provas*.json`, e ensinar de novo; ou, sem ensinar, a seção "Uma função retirada, sem ensinar de novo" |
 | o app passou a fazer algo que a busca diz que ele não faz (`x-...`) | tirar dali e tratar como função nova |
 | barra de cima, menus ou diálogos das telas pequenas | abrir a busca e apertar "Usar agora" e "Mostrar no menu" em 1600×1000, 820×1180, 390×844 e 844×390 |
 
@@ -64,7 +70,7 @@ python ensina.py <pasta do e5> aluno.pt 12 6 professor.pt
 python empacota.py <pasta do e5> aluno.pt ../../../leve/src/models/ask-small.bin
 ```
 
-4. Medir, a cada mudança: `node tools/leve/busca/mede.mjs erros`
+4. Medir, a cada mudança: `node tools/leve/busca/mede.mjs erros` e `node tools/leve/busca/reais.mjs erros`
 
 **Uma função só, sem o modelo original** (item L53; `huggingface.co` pode estar fechado na rede da sessão): os passos 1, 2 e 4,
 e no lugar do 3, em cada língua, um destes. Os dois começam do modelo que está no app:
@@ -80,6 +86,13 @@ node tools/leve/busca/mede.mjs [língua] erros modelo=saida.bin                 
   para `de` (12 épocas), onde a linha sozinha tomava frases das outras funções ("book a flight" virava o Desenhar).
 - Em `treino.json` entram também frases parecidas que são de outra função ("desenha a clave" é a clave) e de assunto de fora.
 - Para várias funções juntas, ou um assunto que o app não tinha, ensine de novo: as frases já estão nos arquivos.
+
+## Uma função retirada, sem ensinar de novo
+
+O modelo continua a responder com a função que saiu. Em `leve/src/ask/askMix.ts`, `GONE` diz quais duas funções entram no lugar
+dela (item L72: `a-guia`, o guia que saiu, vira Nova partitura ou o Manual online; vale a que o dicionário achou primeiro). O
+modelo não muda, e por isso nenhuma outra resposta muda. As frases dela passam, em `askData.ts`, no `askData` de cada língua e nos
+`treino*.json`, para a função que ajuda; nas `provas*.json`, as duas valem. Quando os modelos forem ensinados de novo, tire a linha.
 
 ## Em espanhol, francês, alemão, japonês e chinês
 

@@ -16,10 +16,40 @@ const WEAK = 0.12;
 /** Below this, with nothing from the dictionary, what is shown is only the nearest there is */
 const GUESS = 0.4;
 
-export function mix(text: string, words: AskWords, byWords: AskAnswer, guess: Guess | null): AskAnswer {
+/** What the models learned and the app no longer has, with the functions that help instead (item L72: the guide "Your first
+ *  score"). It goes when the models are taught again (tools/leve/busca/LEIA.md). */
+const GONE: Record<string, [string, string]> = { 'a-guia': ['file-new', 'online-handbook'] };
+/** The guesses with those functions in the place of what is gone: the one the dictionary found first, the other as a second choice */
+function here(guess: Guess, byWords: AskAnswer): Guess {
+  if (!guess.some(([id]) => id in GONE)) return guess;
+  const sum = new Map<string, number>();
+  const add = (id: string, p: number) => sum.set(id, (sum.get(id) ?? 0) + p);
+  for (const [id, p] of guess) {
+    const [first, second] = GONE[id] ?? [id];
+    if (!second) add(first, p);
+    else {
+      const other = byWords.found[0]?.id === second;
+      add(other ? second : first, p);
+      add(other ? first : second, p / 4);
+    }
+  }
+  return [...sum].sort((a, b) => b[1] - a[1]);
+}
+
+/** Sounds from outside: whoever names a VST, a soundfont or Kontakt asks for what a browser does not open, whatever the rest of
+ *  the phrase says ("where can I find a strings soundfont": item L48c) */
+const OUTSIDE_SOUNDS = 'x-vst';
+
+export function mix(text: string, words: AskWords, byWords: AskAnswer, said: Guess | null): AskAnswer {
+  const outside = words.named(OUTSIDE_SOUNDS, text);
+  if (outside) return { kind: 'cannot', found: [outside], model: !!said?.length };
   let answer = byWords;
-  if (!guess?.length || answer.kind === 'empty' || answer.deleting) return answer;
-  const [top, p] = guess[0];
+  if (!said?.length || answer.kind === 'empty' || answer.deleting) return answer;
+  const guess = here(said, byWords);
+  const top = guess[0][0];
+  // (one of the two functions in the place of what is gone is the answer alone only if the dictionary found it too: "learn music
+  // theory" is not a new score)
+  const p = GONE[said[0][0]]?.includes(top) && !GONE[said[0][0]].includes(answer.found[0]?.id) ? Math.min(guess[0][1], SURE - 0.01) : guess[0][1];
   let own: string | undefined = answer.found[0]?.id;
   const same = words.exact(text);
   if (same && (answer.kind === 'sure' || answer.kind === 'cannot') && same.id === own) return answer;

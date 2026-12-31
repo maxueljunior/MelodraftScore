@@ -207,6 +207,7 @@
     grid-template:
       'head' auto
       'tool' auto
+      'pent' auto
       'desk' minmax(0, var(--or-score))
       'orig' minmax(0, var(--or-size))
       'numb' auto
@@ -215,6 +216,7 @@
       'drum' auto
       'piano' auto
       'note' auto
+      'pen' auto
       'rail' auto / minmax(0, 1fr);
   }
 }
@@ -258,13 +260,15 @@
     grid-template:
       'head head head head' auto
       'tool tool tool tool' auto
+      'pent pent pent pent' auto
       'rail panel desk orig' minmax(0, 1fr)
       'rail panel numb numb' auto
       'rail panel find find' auto
       'rail panel time time' auto
       'rail panel drum drum' auto
       'rail panel piano piano' auto
-      'note note note note' auto / var(--rail-w) 0 minmax(0, var(--or-score)) minmax(0, var(--or-size));
+      'note note note note' auto
+      'pen pen pen pen' auto / var(--rail-w) 0 minmax(0, var(--or-score)) minmax(0, var(--or-size));
   }
   /* (with two bands open under the score, the pane is lower than its own head: nothing of it goes over them) */
   .original {

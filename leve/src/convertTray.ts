@@ -180,7 +180,7 @@ export function makeTray(): Tray {
       const held = acts.contains(document.activeElement);
       acts.replaceChildren(
         ...now.acts.map((act) => {
-          const b = act.key === 'dismiss' ? button('', 'b ic') : button(act.label, act.primary ? 'btn primary' : 'btn');
+          const b = act.key === 'dismiss' ? button('', 'b ic') : act.key === 'tell' ? button(act.label, 'cv-tell-go') : button(act.label, act.primary ? 'btn primary' : 'btn');
           if (act.key === 'dismiss') {
             b.innerHTML = useIcon('i-close');
             b.title = act.label;

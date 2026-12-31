@@ -49,15 +49,15 @@ edit-style@Cambia el aspecto de la partitura: letras, distancias, números de co
 page-settings@Cambia el tamaño del papel, los márgenes y el tamaño de los pentagramas.@tamaño de la página;hoja a4;tamaño carta;márgenes;hoja horizontal;apaisado;agrandar las notas;notas más grandes;pentagrama más grande;tamaño de la hoja;papel;borde de la hoja;espacio en los bordes
 measures-per-system@Elige cuántos compases caben en cada línea.@compases por sistema;compases por línea;cuatro compases por línea;compases por renglón
 insert-textframe@Pone un cuadro de texto entre los pentagramas.@cuadro de texto;caja de texto;párrafo;marco de texto;explicación del ejercicio
-file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla
+file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla;cómo empezar;por dónde empiezo;tu primera partitura;mi primera partitura;primeros pasos
 file-open@Abre una partitura guardada en tu dispositivo.@abrir;abrir archivo;abrir partitura;abrir musicxml;abrir midi
 file-save@Guarda la partitura en tu dispositivo.@guardar;guardar el archivo;grabar la partitura;no perder el trabajo;salvar
 file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
 file-save-a-copy@Guarda una copia y deja la original como está.@guardar una copia;duplicar la partitura;copia del archivo
 file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura;convertir en imagen;guardar como imagen
-file-convert-to-score@Lee una foto, un PDF o un audio y escribe la partitura, con la letra que esté impresa. Se pueden elegir las páginas del PDF y los instrumentos del audio. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura;convertir un pdf largo;pdf con muchas páginas;elegir las páginas del pdf;elegir los instrumentos del audio;qué instrumentos suenan en la grabación
+file-convert-to-score@Lee una foto, un PDF o un audio y escribe la partitura, con la letra que esté impresa. Se pueden elegir las páginas del PDF y los instrumentos del audio. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura;convertir un pdf largo;pdf con muchas páginas;elegir las páginas del pdf;elegir los instrumentos del audio;qué instrumentos suenan en la grabación;mp3 a partitura
 print@Imprime la partitura.@imprimir;impresora;pasar al papel;imprimir en papel;sacar en papel;en papel
-parts@Muestra o crea la hoja de cada instrumento.@partes;partichelas;particellas;partitura de cada instrumento;separar por instrumento;hoja de cada músico;parte individual
+parts@Muestra o crea la hoja de cada instrumento.@partes;partichelas;particellas;partitura de cada instrumento;separar por instrumento;hoja de cada músico;parte individual;extraer partes;extraer las partes
 project-properties@Guarda los datos de la obra: título, autor, derechos.@propiedades del proyecto;derechos de autor;copyright;datos de la obra
 action://notation/undo@Vuelve atrás en el último cambio.@deshacer;volver atrás;me equivoqué;ctrl z;cancelar lo que hice
 action://notation/redo@Rehace lo que deshiciste.@rehacer;hacer otra vez lo que deshice;ctrl y
@@ -78,11 +78,11 @@ toggle-braille-panel@Muestra la partitura en braille.@braille;partitura para cie
 toggle-undo-history-panel@Lista todo lo que hiciste, para volver a cualquier punto.@historial;ver lo que hice;volver atrás varias veces
 toggle-selection-filter@Elige qué entra en la selección: solo notas, solo letra.@filtro de selección;seleccionar solo las notas
 manage-plugins@Activa y abre los complementos de la aplicación.@complementos;plugins;administrar complementos;extensiones
-online-handbook@Abre el manual en internet.@manual;manual en línea;ayuda
+online-handbook@Abre el manual en internet.@manual;manual en línea;ayuda;guía;tutorial;clase;aprender a usar;enséñame a usarlo
 p-clave@Cambia la clave: de sol, de fa, de do.@clave;claves;clave de fa;clave de sol;clave de do;cambiar la clave
 p-armadura@Pone los sostenidos o bemoles al comienzo del pentagrama.@armadura;armadura de clave;sostenidos al comienzo del pentagrama;bemoles al comienzo del pentagrama;bemol fijo;sostenido fijo;poner los bemoles una sola vez
 p-formula@Cambia el compás: 4/4, 3/4, 6/8.@indicación de compás;cifra de compás;cambiar el compás;compás de 3 por 4;3 por 4;6 por 8;compás de vals
-p-repeticao@Pone los signos de repetición, D.C., coda y las casillas 1 y 2.@repetición;repetir un pasaje;signo de repetición;barras de repetición;casilla 1 y casilla 2;primera y segunda casilla;coda;da capo;segno;volver al comienzo;barra con puntitos;dos puntitos en la barra
+p-repeticao@Pone los signos de repetición, D.C., coda y las casillas 1 y 2.@repetición;repetir un pasaje;signo de repetición;barras de repetición;casilla 1 y casilla 2;primera y segunda casilla;coda;da capo;segno;volver al comienzo;barra con puntitos;dos puntitos en la barra;dal segno;repetir el compás anterior
 p-barra@Cambia la barra: doble, final, de repetición.@barra de compás;doble barra;barra final;raya gruesa del final;se acabó la música
 p-artic@Pone staccato, acento, tenuto, marcato y las arcadas. Los cuatro primeros también están en la barra de notas.@articulación;staccato;picado;puntito encima de la nota;acento;tenuto;marcato;staccatissimo;arco arriba;arco abajo;arcadas
 b-sustenido@Sube la nota medio tono.@sostenido;poner sostenido;numeral en la nota
@@ -97,7 +97,7 @@ x-junto@Dos personas no pueden trabajar en la misma partitura al mismo tiempo.@t
 x-enviar@Melodraft no envía mensajes. Exportas el archivo y lo envías desde tu aplicación.@mandar por whatsapp;whatsapp;enviar por correo;mandar a alguien;compartir;compartir enlace;publicar
 x-compor@Melodraft no compone. Escribe, toca e imprime la música que tú creas.@componer una canción para mí;hazme una canción;crear música solo;inventar melodía;arreglo automático;música automática
 x-gravar@Melodraft no graba el micrófono. Las notas entran con el ratón, con el dedo o con el teclado, y puedes convertir un audio que ya tengas. Con un teclado MIDI, «Tocar y escribir» escribe lo que tocas.@grabar mi voz;grabar audio;grabarme tocando;grabar el sonido;micrófono
-x-vst@El navegador no abre instrumentos VST ni bibliotecas de sonido de fuera.@vst;vsti;soundfont;instalar sonidos;biblioteca de sonidos;kontakt
+x-vst@El navegador no abre instrumentos VST ni bibliotecas de sonido de fuera.@vst;vsti;soundfont;instalar sonidos;biblioteca de sonidos;kontakt;sf2;usar otra soundfont
 x-link@No hay dónde pegar el enlace de un video. En Chrome o en Edge de la computadora puedes grabar el sonido de la pestaña.@enlace de youtube;link de youtube;youtube;pegar el enlace del video;spotify
 x-conta@Melodraft no tiene cuenta ni contraseña. Solo ábrelo y úsalo.@crear una cuenta;iniciar sesión;entrar en mi cuenta;contraseña;registrarse;registro;olvidé mi contraseña
 menu-file-open@Muestra las últimas partituras que abriste.@abrir recientes;partituras recientes;últimas partituras;archivos recientes
@@ -145,7 +145,7 @@ b-velocidade@Toca más lento o más rápido, sin cambiar el tempo escrito.@veloc
 b-contagem@Da un compás de clics antes de que empiece la música.@cuenta inicial;cuenta regresiva;contar antes de tocar;compás de entrada;claqueta
 b-tocar-escrever@Tocas un teclado MIDI con el metrónomo, y cada nota entra en la partitura con la duración que tocaste. Haz clic en un compás, espera la cuenta y toca; un clic, Espacio o Esc para. Solo en el ordenador, con Chrome, Edge o Firefox.@tocar y escribir;tocar en tiempo real;escribir tocando;tocar el teclado y que aparezcan las notas;tocar y que salga la partitura;entrada de notas en tiempo real;escribir en tiempo real;las notas aparecen mientras toco;tocar con el metrónomo y escribir;hyperscribe;finale hyperscribe
 b-midi@Escribe las notas que tocas en un teclado conectado a la computadora. Con «Tocar y escribir» también se escribe el ritmo.@teclado midi;entrada midi;conectar teclado;teclado controlador;conectar el piano digital
-b-ajustes-tocar@Elige qué suena: repeticiones, acordes y el sonido al editar.@controles de reproducción;tocar repeticiones;tocar los acordes cifrados;sonido al editar;escuchar al editar
+b-ajustes-tocar@Elige qué suena: repeticiones, acordes y el sonido al editar.@controles de reproducción;tocar repeticiones;tocar los acordes cifrados;sonido al editar;escuchar al editar;no toca las repeticiones
 k-mover@Sube o baja la nota elegida: medio tono o, con Ctrl, una octava.@subir la nota;bajar la nota;mover la nota;una octava arriba;una octava abajo;cambiar la altura de la nota
 k-dobrar@Reduce a la mitad o duplica la duración de las notas elegidas.@duplicar la duración;mitad de la duración;notas más largas;notas más cortas
 k-ocultar@Oculta en el papel lo que está seleccionado, sin borrarlo. En la computadora, la tecla V.@ocultar;esconder;hacer invisible;ocultar el silencio;ocultar un elemento;ocultar nota;nota invisible
@@ -177,7 +177,7 @@ p-pedal@Marca dónde pisar y soltar el pedal del piano.@pedal;pedal del piano;pe
 p-linhas@Tiene las líneas que cubren un pasaje: trino, texto, dejar sonar, vibrato.@líneas;línea de trino;línea de texto;línea punteada;dejar sonar;vibrato
 p-adicionar@Muestra las paletas que todavía no están en el panel, crea la tuya y busca un signo.@agregar paletas;más paletas;crear paleta;paleta personalizada;buscar paletas
 d-pauta@Cambia el pentagrama: número de líneas, tablatura, tamaño, nombre del instrumento.@propiedades del pentagrama;tablatura;tab;pentagrama más pequeño;líneas del pentagrama;nombre del instrumento;tipo de pentagrama
-d-compasso@Cambia la duración real del compás, como en la anacrusa, y cómo se cuenta.@propiedades del compás;anacrusa;compás de anacrusa;antecompás;compás irregular;duración del compás;no contar el compás
+d-compasso@Cambia la duración real del compás, como en la anacrusa, y cómo se cuenta.@propiedades del compás;anacrusa;compás de anacrusa;antecompás;compás irregular;duración del compás;no contar el compás;compás más corto;compás con tiempos de más
 d-imagem@Pone una imagen dentro de un marco. Si no hay marco, crea uno en Añadir > Marcos.@imagen;poner imagen;foto en la partitura;logo;dibujo
 d-trocar@Cambia el instrumento de todo el pentagrama por otro.@reemplazar instrumento;cambiar el instrumento;cambiar instrumento;sustituir instrumento
 d-som-acordes@Elige con qué instrumento suenan los símbolos de acorde: piano, órgano, guitarra, el mismo del pentagrama u otro. También en las Propiedades del símbolo de acorde y en el Mezclador.@sonido de los acordes;instrumento de los acordes;cambiar el instrumento de los acordes;cambiar el sonido de los acordes;acordes en el órgano;acordes con sonido de órgano;acordes con otro sonido;cifrados con otro sonido;acordes en la guitarra;tocar los acordes con otro instrumento;los acordes suenan como piano;timbre de los acordes
@@ -201,7 +201,6 @@ f-idioma@Cambia el idioma de Melodraft.@idioma;lengua;cambiar el idioma;poner en
 f-atalhos@Muestra y cambia las teclas de cada función.@atajos;atajos de teclado;teclas rápidas;cambiar atajo
 f-aparencia@Cambia el tema claro u oscuro, los colores y el tamaño de las letras de la aplicación.@tema;tema oscuro;modo oscuro;modo noche;alto contraste;apariencia de la aplicación
 f-autosave@Guarda la partitura solo cada cierto número de minutos.@guardado automático;guardar automáticamente;guardar solo;autoguardado
-a-guia@Enseña, en unos cinco minutos, a crear, escribir, tocar y guardar.@guía;tutorial;clase;cómo empezar;tu primera partitura;aprender a usar
 a-novidades@Cuenta qué cambió en Melodraft en cada versión.@novedades;qué cambió;qué hay de nuevo;nueva versión;versión de la aplicación;historial de versiones;actualizaciones
 a-apoiar@Ayuda a mantener Melodraft en línea, con cualquier valor.@apoyar;donar;donación;contribuir
 a-original@Muestra la foto o el PDF convertido al lado de la partitura.@original;ver la foto original;comparar con el pdf;foto al lado
@@ -489,7 +488,6 @@ App appearance=Apariencia de la aplicación
 Save & publish=Guardar y publicar
 Auto save=Guardado automático
 Help=Ayuda
-Guide: your first score=Guía: tu primera partitura
 Home=Inicio
 What’s new=Novedades
 Support us=Apoyar

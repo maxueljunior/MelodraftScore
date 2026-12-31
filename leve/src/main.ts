@@ -93,12 +93,12 @@ import {
   type PluginAction,
 } from './plugins';
 import { engineAwaited, engineBroken, pieceNews, startNotices } from './notice';
+import { onPhone } from './phone';
 import { ahead, first, piecesTold } from './pieces';
 import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
 import { CSS_PX_PER_UNIT, ScoreView } from './scoreView';
 import { TwoFingers, type Finger } from './twoFingers';
-import type { GuideSignal } from './guide';
 import { modelAhead } from './ask/askAhead';
 import { askShort, askTitle, HINTS } from './ask/askOpen';
 
@@ -125,18 +125,14 @@ const zoomBox = $<HTMLInputElement>('#zoom-level');
 const narrow = matchMedia('(max-width: 1100px)');
 const phone = matchMedia('(max-width: 600px)');
 
-/** Item L11: the guide "Your first score" (guide.ts), once downloaded; what the app does is told to it. */
-let guide: typeof import('./guide') | null = null;
-function guideSignal(signal: GuideSignal): void {
-  guide?.signal(signal);
-}
-
 translate(document);
 
 // --- Messages
 
 let toastTimer = 0;
 function tell(text: string): void {
+  // (item L73: on a phone the pencil and the keys show that the writing began or ended: only for the screen reader there)
+  toast.toggleAttribute('data-quiet', text === t('inputByNoteNameMode') || text === t('normalMode'));
   toast.textContent = text;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 3500);
@@ -937,7 +933,6 @@ async function newScore(): Promise<void> {
     toast.textContent = '';
     await activate(score);
     if (current === score) desk.focus({ preventScroll: true });
-    guideSignal({ type: 'score' });
     // (item L22: a score made from a template counts as one opened, as the template's format)
     if (chosen.fromTemplate) appEvent('score_open', { formato: 'modelo' });
     else appEvent('score_new');
@@ -1967,7 +1962,6 @@ let playWaits = false;
 /** Item L22: the scores Play was pressed in (the event goes once for each) */
 const playCounted = new WeakSet<OpenScore>();
 async function playOnceReady(command: PlayCommand): Promise<void> {
-  guideSignal({ type: 'play' });
   if (current && !playCounted.has(current)) {
     playCounted.add(current);
     appEvent('play');
@@ -2231,7 +2225,6 @@ function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = nam
   renderTabs();
   if (score === current) showTitle(score);
   if (bytesName === name) void putRecentFrom(score, new Blob([bytes.slice()]), modified);
-  guideSignal({ type: 'saved', name });
 }
 
 /** Writes the score as an uncompressed folder: a new one in `where.parent` (Save as), or into the score's own folder
@@ -2550,17 +2543,14 @@ async function exportScore(): Promise<void> {
         const files = await (format === 'png'
           ? writePngs(target.name, options, target.notation ?? -1, target.pages ?? 0)
           : writeScore(format, target.name, options, target));
-        guideSignal({ type: 'exported' });
         return files;
       },
       writeAudio: async (...args) => {
         const files = await writeAudio(...args);
-        guideSignal({ type: 'exported' });
         return files;
       },
       writeVideo: async (...args) => {
         const files = await writeVideo(...args);
-        guideSignal({ type: 'exported' });
         return files;
       },
       tell,
@@ -2908,7 +2898,6 @@ function setArea(area: 'home' | 'score'): void {
   setAreaButtons();
   showPanel();
   resetToolbars();
-  guideSignal({ type: 'state' });
 }
 
 function setAreaButtons(): void {
@@ -3069,7 +3058,7 @@ async function renderRecent(): Promise<void> {
   const noMatch = $('#no-match');
   noMatch.hidden = !(recents.length > 0 && shown.length === 0);
   noMatch.textContent = t('noMatch', $<HTMLInputElement>('#search').value.trim());
-  placeGuideStrip();
+  placeSupportStrip();
 }
 
 async function openRecent(id: string): Promise<void> {
@@ -3095,7 +3084,7 @@ $('#search').addEventListener('input', () => void renderRecent());
 for (const button of $$<HTMLButtonElement>('[data-home-page]')) {
   button.addEventListener('click', () => showHomePage(button.dataset.homePage!));
 }
-/** Shows one of Home's pages (the rail's Scores, Plugins, Learn…). Item L10q: Plugins is built, with its own code and
+/** Shows one of Home's pages (the rail's Scores, Plugins…). Item L10q: Plugins is built, with its own code and
  *  pictures, when first shown. */
 function showHomePage(name: string): void {
   for (const other of $$('[data-home-page]')) {
@@ -3786,8 +3775,101 @@ const kept = (key: string, value?: string): string | null => {
   return null;
 };
 let drawing = kept(DRAW_KEPT) === '1';
-const drawButtons = $$<HTMLButtonElement>('#draw-mode button:not(#live-mode)');
-drawButtons.forEach((button, i) => button.addEventListener('click', () => setDrawing(i === 1)));
+/** The ways to write. Item L73: where there is width the choice is at the end of the note input bar; on a phone it hangs from
+ *  the pencil of the playback toolbar, out of the way of the durations and of the score. A third way is one more button in
+ *  index.html (its data-write), a drawing i-write-<way>, and its case in write() and writingNow(). */
+type Way = 'click' | 'draw' | 'play';
+const ways = $('#draw-mode');
+const wayButtons = [...ways.querySelectorAll<HTMLButtonElement>('[data-write]')];
+const pencil = $<HTMLButtonElement>('#write');
+const WAY_KEPT = 'leve-write';
+/** The way the pencil writes: the last one used */
+let lastWay: Way = drawing || kept(WAY_KEPT) === 'draw' ? 'draw' : 'click';
+const WAY_NAMES = { click: 'drawClick', draw: 'drawDraw', play: 'livePlay' } as const;
+// (item L71, turned on and off by setLive, below)
+let liveOn = false;
+const writingNow = (): Way | null => (drawing ? 'draw' : liveOn ? 'play' : selectionShown?.input && app.dataset.area === 'score' ? 'click' : null);
+/** The pencil and the ways as they are now */
+function showWays(): void {
+  const now = writingNow();
+  // (Play and write is chosen each time: it asks for a keyboard)
+  if (now && now !== 'play' && now !== lastWay) kept(WAY_KEPT, (lastWay = now));
+  // (in the bar one of them is always on: a click or a touch does what it does without Draw)
+  for (const button of wayButtons) button.setAttribute('aria-pressed', String(button.dataset.write === (onPhone.matches ? now : (now ?? 'click'))));
+  pencil.setAttribute('aria-pressed', String(!!now));
+  pencil.querySelector('use')!.setAttribute('href', `#i-write-${now ?? lastWay}`);
+  const name = `${actionTitle('note-input')}: ${t(WAY_NAMES[now ?? lastWay])}`;
+  if (pencil.title !== name) {
+    pencil.title = name;
+    pencil.setAttribute('aria-label', name);
+  }
+}
+async function write(way: Way): Promise<void> {
+  if (way === writingNow()) return way === 'play' ? setLive(false) : undefined;
+  if (way === 'draw') return setDrawing(true);
+  if (way === 'play') return setLive(true);
+  if (liveOn) {
+    setLive(false);
+    await liveTurning;
+  }
+  if (drawing) {
+    setDrawing(false);
+    await inkTurning;
+  }
+  if (onPhone.matches && !inNoteInput()) COMMANDS['note-input'].run();
+}
+let waysTimer = 0;
+/** The ways, for whoever wants another than the one the pencil took: gone at the next touch, or by itself */
+function openWays(open: boolean): void {
+  clearTimeout(waysTimer);
+  ways.toggleAttribute('data-open', open);
+  pencil.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  // (from the pencil's edge, as far as the screen goes)
+  const edge = ways.parentElement!.getBoundingClientRect().right;
+  ways.style.right = `${Math.max(4, Math.min(edge - pencil.getBoundingClientRect().right, edge - ways.offsetWidth - 4))}px`;
+  waysTimer = window.setTimeout(() => (ways.contains(document.activeElement) ? openWays(true) : openWays(false)), 6000);
+}
+function placeWays(): void {
+  openWays(false);
+  if (onPhone.matches) $('.tp').after(ways);
+  else $('#notes').after(ways);
+  showWays();
+}
+onPhone.addEventListener('change', placeWays);
+document.addEventListener('pointerdown', (event) => {
+  const { target } = event;
+  if (ways.hasAttribute('data-open') && target instanceof Node && !ways.contains(target) && !pencil.contains(target)) openWays(false);
+}, true);
+for (const el of [pencil, ways]) {
+  el.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !ways.hasAttribute('data-open')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (ways.contains(document.activeElement)) pencil.focus();
+    openWays(false);
+  });
+}
+pencil.addEventListener('mousedown', (event) => event.preventDefault());
+// One tap writes, or ends the writing, as before; another way is one more
+pencil.addEventListener('click', () => {
+  const command = COMMANDS['note-input'];
+  const now = writingNow();
+  if (!now && command.enabled?.() === false) return tell(command.why?.() ?? t('notYet'));
+  if (now === 'draw') setDrawing(false);
+  else if (now === 'play') setLive(false);
+  else if (now) command.run();
+  else void write(lastWay);
+  openWays(true);
+});
+for (const button of wayButtons) {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    if (ways.contains(document.activeElement) && ways.hasAttribute('data-open')) pencil.focus();
+    openWays(false);
+    void write(button.dataset.write as Way);
+  });
+}
 function setDrawing(on: boolean): void {
   drawing = on;
   kept(DRAW_KEPT, on ? '1' : '0');
@@ -3797,9 +3879,8 @@ function setDrawing(on: boolean): void {
   showDrawing();
 }
 function showDrawing(): void {
-  drawButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(!liveOn && drawing === (i === 1))));
-  liveButton.setAttribute('aria-pressed', String(liveOn));
   if (liveOn && (current !== liveScore || app.dataset.area !== 'score')) setLive(false);
+  showWays();
   app.toggleAttribute('data-draw', drawing);
   if (drawing || ink) inkTurning = inkTurning.then(turnInk).catch(drawFailed);
 }
@@ -3834,6 +3915,8 @@ async function turnInk(): Promise<void> {
   inkView = null;
   if (!wanted) return;
   const { InkMode } = await import('./ink/inkMode');
+  // (the note input the pencil has just asked for, still on its way: arriving after Draw, it would end it)
+  await selectionQueue;
   if (current !== wanted || !drawing) return;
   inkScore = wanted;
   if (inNoteInput()) {
@@ -3892,7 +3975,6 @@ async function turnInk(): Promise<void> {
 // Item L71: "Play and write", the third way in the same switch: a MIDI keyboard played with the metronome, and the notes go in
 // the score by themselves (live/liveMode.ts, downloaded when chosen). Only where the browser has Web MIDI, on a computer.
 let live: import('./live/liveMode').LiveMode | null = null;
-let liveOn = false;
 let liveScore: OpenScore | null = null;
 let liveTurning: Promise<void> = Promise.resolve();
 const liveButton = $<HTMLButtonElement>('#live-mode');
@@ -3902,7 +3984,6 @@ const liveCan = (): boolean => midi.supported() && liveRoom.matches;
 const showLive = (): void => void (liveButton.hidden = !liveCan() && !liveOn);
 liveRoom.addEventListener('change', showLive);
 showLive();
-liveButton.addEventListener('click', () => setLive(!liveOn));
 function setLive(on: boolean): void {
   if (on === liveOn || (on && (!current || !liveCan()))) return;
   if (on && drawing) setDrawing(false);
@@ -3928,6 +4009,8 @@ async function turnLive(): Promise<void> {
   if (!liveOn || live || !score) return;
   const { LiveMode } = await import('./live/liveMode');
   await inkTurning;
+  // (the note input the pencil or a key has just asked for, still on its way)
+  await selectionQueue;
   if (inNoteInput()) await noteAction('action://notation/cancel');
   if (!liveOn || current !== score) return;
   let over = (): void => {};
@@ -3983,7 +4066,7 @@ async function settleWriting(): Promise<void> {
 desk.addEventListener('pointerdown', (event) => {
   if (event.pointerType !== 'pen' || drawing || kept('leve-draw-hint')) return;
   kept('leve-draw-hint', '1');
-  tell(t('drawHint'));
+  tell(t(onPhone.matches ? 'drawHintPhone' : 'drawHint'));
 });
 
 /** The measures of the score shown (the Timeline's), or null with one of its parts shown. */
@@ -4930,7 +5013,6 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // NotationInteraction::showItem, when "Pan score automatically" is on (NotationConfiguration::isAutomaticallyPanEnabled)
   if (selection.show && playSettings.pan) view.showRect(...selection.show);
   if (selection.play) hearSelected();
-  guideSignal({ type: 'state' });
 }
 
 /** Counts the previews asked (item L9r8): only the last one asked is shown. */
@@ -6253,18 +6335,27 @@ async function openCustomize(): Promise<void> {
   });
 }
 
-/** The toolbar's other parts, set up once: the phone's pencil, the touch keys and the tip. */
-function setupNoteKeys(): void {
-  // The phone's pencil in the playback toolbar: Note input (the toolbar shows at the bottom once there is a selection
-  // or note input, item L9i)
-  for (const pencil of $$('.tp [data-a="note-input"]')) {
-    pencil.addEventListener('mousedown', (event) => event.preventDefault());
-    pencil.addEventListener('click', () => {
-      const command = COMMANDS['note-input'];
-      if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
-      else command.run();
-    });
+/** The tip put away, for good. */
+function hideTip(): void {
+  tipHidden = true;
+  try {
+    localStorage.setItem(TIP_STORE, '1');
+  } catch {
+    // no storage here: hidden until the page loads again
   }
+  showNoteBar();
+}
+/** Item L73: a phone's bar as it comes up, from the 16th on: the durations most used, up to the whole note, the dot and the rest
+ *  are in view with no scrolling (the longer row starts with the input modes and the 64th). */
+let durationsSeen = false;
+let wasInput = false;
+function showDurations(): void {
+  durationsSeen = true;
+  const first = ['pad-note-16', 'pad-note-8', 'pad-note-4'].map((code) => noteButtons.get(code)).find((button) => button);
+  if (first && onPhone.matches) noteBar.scrollLeft += first.getBoundingClientRect().left - noteBar.getBoundingClientRect().left - 4;
+}
+/** The toolbar's other parts, set up once: the touch keys and the tip. */
+function setupNoteKeys(): void {
   // Item L9i: the touch keys do what their keys do (a letter, with the chord key on Shift and the letter), by the same
   // commands; Undo and Redo are the toolbar's (undoButtons, below)
   for (const button of noteKeys.querySelectorAll<HTMLButtonElement>('button')) {
@@ -6279,19 +6370,13 @@ function setupNoteKeys(): void {
       const command = COMMANDS[code];
       if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
       else command.run();
+      // (item L73: on a phone the first note written is the end of the tip, whose line goes to the score)
+      if (onPhone.matches && button.closest('.knotes, .kfrets') && inNoteInput() && !tipHidden) hideTip();
     });
   }
   // (the tip's button takes no focus either: the keys typed next still go to the score)
   $('#note-tip-hide').addEventListener('mousedown', (event) => event.preventDefault());
-  $('#note-tip-hide').addEventListener('click', () => {
-    tipHidden = true;
-    try {
-      localStorage.setItem(TIP_STORE, '1');
-    } catch {
-      // no storage here: hidden until the page loads again
-    }
-    showNoteBar();
-  });
+  $('#note-tip-hide').addEventListener('click', hideTip);
 }
 
 /** The toolbar as the engine's last answer says (NoteInputBarModel::updateState): its buttons on while the score has
@@ -6307,17 +6392,20 @@ function showNoteBar(): void {
     if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(!!bar?.checked.includes(code)));
   }
   const inInput = shown && !!selectionShown?.input;
-  for (const pencil of $$('.tp [data-a="note-input"]')) pencil.setAttribute('aria-pressed', String(inInput));
   noteTip.hidden = tipHidden || !inInput;
   // Item L9i: on a phone the toolbar, with the touch keys, while there is a selection or note input (style.css); the
   // keys' notes, rest, arrows and Delete on as the toolbar's buttons are (Undo and Redo have their own state)
   const writing = inInput || (shown && !!selectionShown && !selectionShown.none);
   // (note input asked for with Draw on is to click the notes in)
   if (inInput && drawing && ink) setDrawing(false);
+  if (inInput && liveOn && live) setLive(false);
+  showWays();
   if (app.hasAttribute('data-writing') !== writing) {
     app.toggleAttribute('data-writing', writing);
     resetToolbars();
   }
+  if ((inInput && !wasInput) || (writing && !durationsSeen)) showDurations();
+  wasInput = inInput;
   if (!writing && chordMode) setChordMode(false);
   // Item L9r11: in note input on a tablature the keys are the frets and the strings (the keyboard's contexts,
   // shortcutAllowed), with no chord key: the string moved to and a fret add a note to the chord there
@@ -7033,7 +7121,6 @@ function noteActionNow(code: string, args?: string, pasted?: string, midi = fals
           if (picked) void noteAction('add-image', picked);
         });
     }
-    guideSignal({ type: 'action', code, done: result.done });
     // Item L10e: Edit > Paste into a lyric: what is left of the text, for the next paste (a Ctrl+V's is written in its
     // gesture, by the paste event)
     if (result.systemText !== undefined && code === PASTE && pasted === undefined) putTextLater(Promise.resolve(result.systemText));
@@ -7047,6 +7134,7 @@ function noteActionNow(code: string, args?: string, pasted?: string, midi = fals
 }
 buildNoteBar();
 setupNoteKeys();
+placeWays();
 
 // --- Switched-off controls: they show where each thing goes, and say it is not there yet
 
@@ -7675,12 +7763,10 @@ function topItems(index: number): MenuNode[] {
   }
   const list = (menuData[index].sub as (MenuEntry | 0)[]) ?? [];
   const nodes = toNodes(list);
-  // Item L11: Help > "Guide: your first score", the Melodraft's own item (MuseScore has none), after "Ask for help"
+  // Help's items of the Melodraft's own (MuseScore has none), after "Ask for help": item L46's news
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
-    // (item L46, after the guide)
     nodes.splice(at + 1, 0, { label: t('newsMenu'), run: () => void openNews() });
-    nodes.splice(at + 1, 0, { label: t('guideMenu'), run: () => void openGuide() });
     // Item L48: and "What do you want to do?"
     nodes.splice(at + 1, 0, { label: askTitle(lang), run: () => void openAsk() });
   }
@@ -7758,8 +7844,7 @@ async function openAsk(): Promise<void> {
         else command.run();
       },
       open: (place, palette) => {
-        if ('guide' in place) void openGuide();
-        else if ('support' in place) openSupport('barra');
+        if ('support' in place) openSupport('barra');
         else if ('news' in place) void openNews();
         else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
         else {
@@ -7797,20 +7882,20 @@ askOpen.setAttribute('aria-label', `${askTitle(lang)} ${askShort(lang)}`);
 askOpen.hidden = false;
 notAhead = modelAhead(lang);
 askOpen.addEventListener('click', () => {
-  keepGuideStore({ askHint: HINTS[lang].length });
+  keepVisitStore({ askHint: HINTS[lang].length });
   void openAsk();
 });
-// On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over the guide or a
-// dialog, and, as the guide, not in a browser driven by a test that does not ask for it.
+// On a phone, once a visit and until it is used: the button says what it is for (askHint.ts). Not over a dialog,
+// nor in a browser driven by a test that does not ask for it.
 let hinted = !!navigator.webdriver && !localStorage.getItem('leve.askHintTest');
 view.watch((change) => {
   if (change.kind !== 'show' || hinted) return;
   hinted = true;
   setTimeout(() => {
-    const shown = guideStore().askHint ?? 0;
+    const shown = visitStore().askHint ?? 0;
     const hint = HINTS[lang][shown];
-    if (!hint || !phone.matches || app.dataset.area !== 'score' || document.querySelector('dialog[open], .guide')) return;
-    keepGuideStore({ askHint: shown + 1 });
+    if (!hint || !phone.matches || app.dataset.area !== 'score' || document.querySelector('dialog[open]')) return;
+    keepVisitStore({ askHint: shown + 1 });
     void import('./ask/askHint').then(({ showHint }) => showHint(askOpen, [askTitle(lang), hint]));
   }, 1500);
 });
@@ -8301,89 +8386,35 @@ narrow.addEventListener('change', () => {
   scoreNavigator?.orientationChanged();
 });
 
-// --- Item L11: the guide "Your first score". It opens by itself only on the first visit (no score opened here yet);
-// Skip, the cross and Finish keep it from coming back by itself; Help, Home's strip and the Learn page open it again.
+// --- What this browser remembers of the visits and of what was put away on Home
 
-const GUIDE_STORE = 'leve.guide';
-/** (item L23i: `convertHidden`, Home's band of Convert file hidden by its cross, kept here and not under a key of its own; item L48:
- *  `askHint`, how many times the search's button said what it is for) so what the app keeps in the browser stays as the
- *  cookie policy lists it; item L46: `news`, the last version whose news was seen) */
-type GuideStore = { seen?: 1; stripHidden?: 1; convertHidden?: 1; askHint?: number; news?: string };
-function guideStore(): GuideStore {
+/** (the name is older than its use: item L11's guide "Your first score" had it, until item L72 took the guide out. It stays, for
+ *  what who already uses the app has in it, and so that what the app keeps stays as the cookie policy lists it) */
+const VISIT_STORE = 'leve.guide';
+/** `seen`: somebody has been here before; `news` (item L46): the last version whose news was seen; `convertHidden` (item L23i):
+ *  Home's band of Convert file was closed; `askHint` (item L48): how many times the search's button said what it is for */
+type VisitStore = { seen?: 1; convertHidden?: 1; askHint?: number; news?: string };
+function visitStore(): VisitStore {
   try {
-    return JSON.parse(localStorage.getItem(GUIDE_STORE) ?? '{}') as GuideStore;
+    return JSON.parse(localStorage.getItem(VISIT_STORE) ?? '{}') as VisitStore;
   } catch {
     return {};
   }
 }
-function keepGuideStore(change: GuideStore): void {
+function keepVisitStore(change: VisitStore): void {
   try {
-    localStorage.setItem(GUIDE_STORE, JSON.stringify({ ...guideStore(), ...change }));
+    localStorage.setItem(VISIT_STORE, JSON.stringify({ ...visitStore(), ...change }));
   } catch {
-    // no storage here: it may open by itself again on the next visit
+    // no storage here: each visit is the first
   }
 }
 const noDots = (text: string) => plain(text).replace(/\s*(…|\.\.\.)$/, '');
 
-async function openGuide(): Promise<void> {
-  keepGuideStore({ seen: 1 });
-  const module = await import('./guide');
-  guide = module;
-  // (item L22: once for each opening, also when its end is reached again after Back)
-  let ended = false;
-  appEvent('guide_start');
-  module.openGuide({
-    area: () => app.dataset.area ?? 'home',
-    hasScore: () => !!current,
-    creating: () => creating,
-    inNoteInput,
-    scoreName: () => current?.name ?? '',
-    menu: (index) => {
-      const button = menuBar.buttons[index];
-      return button?.checkVisibility() ? button : $('#menu1');
-    },
-    picture: $<HTMLImageElement>('#guide-strip img').src,
-    words: {
-      file: plain(t('menuFile')),
-      add: plain(t('menuAdd')),
-      help: plain(t('menuHelp')),
-      menu: t('menu'),
-      fileNew: noDots(actionTitle('file-new')),
-      new: t('newScore'),
-      measures: plain(await menuEntryTitle('menu-measures')),
-      append: plain(await menuEntryTitle('append-measure')),
-      save: plain(actionTitle('file-save')),
-      export: noDots(actionTitle('file-export')),
-      yourScore: t('instYourScore'),
-      score: t('score'),
-      guide: t('guideMenu'),
-      mod: 'Ctrl',
-    },
-    closed: () => keepGuideStore({ seen: 1 }),
-    ended: () => {
-      if (!ended) appEvent('guide_done');
-      ended = true;
-    },
-  });
-}
-
-/** Home's strip: under "No recent scores yet", or over the list of recent ones; its cross hides it for good */
-function placeGuideStrip(): void {
-  const strip = $('#guide-strip');
-  strip.hidden = !!guideStore().stripHidden;
-  if (recents.length) $('#recent').before(strip);
-  else $('#no-recent').after(strip);
-  // (item L39: the support, only for who has worked here before; closed, it does not come back)
+/** Item L39: the support, over the recent scores and only for who has worked here before; closed, it does not come back */
+function placeSupportStrip(): void {
   supportStrip.hidden = !recents.length || stripClosed();
   $('#recent').before(supportStrip);
 }
-for (const button of $$('[data-guide-open]')) button.addEventListener('click', () => void openGuide());
-$('#guide-strip-hide').addEventListener('click', () => {
-  keepGuideStore({ stripHidden: 1 });
-  placeGuideStrip();
-  // (the keyboard goes on to the next thing on the page, the drop zone's line has none: the page's own button)
-  $('#new-score').focus();
-});
 
 // Item L23i: Home's band of File > Convert file… (convertBand.ts), over everything else under the heading; its cross
 // hides it for good, and the function stays in the File menu, where the band's line says it is
@@ -8396,10 +8427,10 @@ async function nameConvertPlace(): Promise<void> {
 }
 // (item L23j: the way from YouTube, by what this device can do: record a tab, or only a file)
 $('#cvb-yt').textContent = t(tabRecording() === 'no' ? 'cvbYtPhone' : 'cvbYt');
-convertBand.hidden = !!guideStore().convertHidden || isTestSite();
+convertBand.hidden = !!visitStore().convertHidden || isTestSite();
 $('#cvb-go').addEventListener('click', () => openConvert());
 $('#cvb-hide').addEventListener('click', () => {
-  keepGuideStore({ convertHidden: 1 });
+  keepVisitStore({ convertHidden: 1 });
   convertBand.hidden = true;
   $('#new-score').focus();
 });
@@ -8411,7 +8442,7 @@ convertBandShow = startConvertBand(convertBand, { photo: t('cvbPhoto'), pdf: t('
 async function openNews(): Promise<void> {
   const { makeNewsPage } = await first('news', () => import('./news/newsView'));
   makeNewsPage($('#home'));
-  keepGuideStore({ news: MELODRAFT_VERSION });
+  keepVisitStore({ news: MELODRAFT_VERSION });
   if (app.dataset.area !== 'home') setArea('home');
   showHomePage('news');
   $('[data-home="news"] h1').focus();
@@ -8422,20 +8453,20 @@ catalog.title = t('newsMenu');
 catalog.setAttribute('aria-label', `${CATALOG_NUMBER}: ${t('newsMenu')}`);
 catalog.addEventListener('click', () => void openNews());
 
-/** (as the guide, not by itself in a browser driven by a test that does not ask for it) */
+/** (not by itself in a browser driven by a test that does not ask for it) */
 const newsByItself = !navigator.webdriver || !!localStorage.getItem('leve.newsTest');
 /** Nothing else on the screen, nor on its way: another notice or window, the question about Google Analytics, a score */
 const newsMayOpen = (): boolean =>
-  !busySince() && app.dataset.area === 'home' && !current && !creating && location.origin !== OLD_ADDRESS && $('#notice').hidden && !document.querySelector('dialog[open], .guide, #consent:not([hidden])');
+  !busySince() && app.dataset.area === 'home' && !current && !creating && location.origin !== OLD_ADDRESS && $('#notice').hidden && !document.querySelector('dialog[open], #consent:not([hidden])');
 async function offerNews(): Promise<void> {
-  const before = guideStore().news;
+  const before = visitStore().news;
   if (!newsDue(before) || !newsMayOpen()) return;
   const { showNews } = await ahead(() => import('./news/newsView'));
   if (!newsMayOpen()) return;
-  keepGuideStore({ news: MELODRAFT_VERSION });
+  keepVisitStore({ news: MELODRAFT_VERSION });
   // (a browser that keeps nothing would show it at every visit)
-  if (guideStore().news !== MELODRAFT_VERSION) return;
-  showNews({ all: () => void openNews(), interrupted: () => keepGuideStore({ news: before }) });
+  if (visitStore().news !== MELODRAFT_VERSION) return;
+  showNews({ all: () => void openNews(), interrupted: () => keepVisitStore({ news: before }) });
 }
 
 // --- Start
@@ -8450,20 +8481,11 @@ setAreaButtons();
 workspaces.start();
 /** Whether somebody has worked here before this visit */
 const returning = renderRecent().then(() => {
-  const been = !!guideStore().seen || recents.length > 0;
-  // (item L46: to who comes for the first time nothing is new)
-  if (!been && newsByItself) keepGuideStore({ news: MELODRAFT_VERSION });
-  startGuide();
+  const been = !!visitStore().seen || recents.length > 0;
+  // (item L46: to who comes for the first time nothing is new, nor at the next visit)
+  if (!visitStore().seen) keepVisitStore(been ? { seen: 1 } : { seen: 1, news: MELODRAFT_VERSION });
   return been;
 });
-function startGuide(): void {
-  // The first visit: nobody has opened a score here, nor seen the guide. (A browser driven by a test or a tool is not
-  // a person's first visit: it opens only when the page asks for it, `leve.guideTest`.)
-  const automated = navigator.webdriver && !localStorage.getItem('leve.guideTest');
-  if (guideStore().seen || automated) return;
-  if (recents.length || app.dataset.area !== 'home') keepGuideStore({ seen: 1 });
-  else void openGuide();
-}
 // Item L17 of docs/LEVE.md: the question about Google Analytics, at app.melodraft.com alone
 startConsent({ heading: $('#home [data-home="scores"] .hd'), links: $('#home [data-home="scores"] .fine-links'), next: $('#new-score') });
 // Item L71: a test site says that it is one

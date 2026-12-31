@@ -49,15 +49,15 @@ edit-style@Change l'aspect de la partition : lettres, distances, numéros de mes
 page-settings@Change le format du papier, les marges et la taille des portées.@format de la page;taille de la page;feuille a4;marges;feuille horizontale;paysage;agrandir les notes;notes plus grandes;portée plus grande;taille de la feuille;papier;bord de la feuille
 measures-per-system@Choisit combien de mesures tiennent sur chaque ligne.@mesures par système;mesures par ligne;quatre mesures par ligne;nombre de mesures par ligne;régler les sauts de ligne
 insert-textframe@Met un bloc de texte entre les portées.@cadre de texte;bloc de texte;zone de texte;paragraphe;explication de l'exercice
-file-new@Commence une partition vide ou à partir d'un modèle.@nouveau;nouvelle partition;partir de zéro;partition vierge;créer une partition;modèle
+file-new@Commence une partition vide ou à partir d'un modèle.@nouveau;nouvelle partition;partir de zéro;partition vierge;créer une partition;modèle;comment commencer;par où commencer;votre première partition;ma première partition;premiers pas
 file-open@Ouvre une partition enregistrée sur votre appareil.@ouvrir;ouvrir un fichier;ouvrir une partition;ouvrir un musicxml;ouvrir un midi
 file-save@Enregistre la partition sur votre appareil.@enregistrer;sauvegarder;sauver;enregistrer le fichier;sauvegarder la partition;ne pas perdre mon travail
 file-save-as@Enregistre la partition sous un autre nom ou dans un autre dossier.@enregistrer sous;enregistrer sous un autre nom;changer le nom du fichier;renommer le fichier
 file-save-a-copy@Enregistre une copie et laisse l'original tel quel.@enregistrer une copie;dupliquer la partition;copie du fichier
 file-export@Crée un PDF, une image, un MP3, un MIDI, un MusicXML ou une vidéo.@exporter;enregistrer en pdf;faire un pdf;sortir un pdf;mp3;fichier audio;télécharger la partition;image de la partition;png;exporter en midi;musicxml;vidéo de la partition;convertir en image
-file-convert-to-score@Lit une photo, un PDF ou un enregistrement et écrit la partition, avec les paroles imprimées. On peut choisir les pages du PDF et les instruments de l’enregistrement. Peut se tromper sur quelques notes.@convertir un fichier;photo de la partition;photo en partition;pdf en partition;audio en partition;scanner une partition;numériser;transcrire un enregistrement;passer du papier à l'ordinateur;rendre un pdf modifiable;convertir un long pdf;pdf avec beaucoup de pages;choisir les pages du pdf;choisir les instruments de l'enregistrement;quels instruments jouent dans l'audio
+file-convert-to-score@Lit une photo, un PDF ou un enregistrement et écrit la partition, avec les paroles imprimées. On peut choisir les pages du PDF et les instruments de l’enregistrement. Peut se tromper sur quelques notes.@convertir un fichier;photo de la partition;photo en partition;pdf en partition;audio en partition;scanner une partition;numériser;transcrire un enregistrement;passer du papier à l'ordinateur;rendre un pdf modifiable;convertir un long pdf;pdf avec beaucoup de pages;choisir les pages du pdf;choisir les instruments de l'enregistrement;quels instruments jouent dans l'audio;mp3 en partition
 print@Imprime la partition.@imprimer;imprimante;mettre sur papier;sortir sur papier;impression
-parts@Montre ou crée la feuille de chaque instrument.@parties;parties séparées;matériel d'orchestre;partition de chaque instrument;séparer par instrument;feuille de chaque musicien;partie individuelle;une feuille pour moi, une pour le piano
+parts@Montre ou crée la feuille de chaque instrument.@parties;parties séparées;matériel d'orchestre;partition de chaque instrument;séparer par instrument;feuille de chaque musicien;partie individuelle;une feuille pour moi, une pour le piano;extraire les parties
 project-properties@Garde les informations de l'œuvre : titre, auteur, droits.@propriétés de la partition;droits d'auteur;copyright;informations de l'œuvre
 action://notation/undo@Revient sur la dernière modification.@annuler;revenir en arrière;je me suis trompé;ctrl z;défaire ce que j'ai fait;revenir sur une erreur
 action://notation/redo@Refait ce que vous avez annulé.@rétablir;refaire ce que j'ai annulé;ctrl y
@@ -78,11 +78,11 @@ toggle-braille-panel@Montre la partition en braille.@braille;partition pour aveu
 toggle-undo-history-panel@Liste tout ce que vous avez fait, pour revenir à n'importe quel point.@historique;voir ce que j'ai fait;revenir plusieurs fois en arrière
 toggle-selection-filter@Choisit ce qui entre dans la sélection : seulement les notes, seulement les paroles.@filtre de sélection;sélectionner seulement les notes
 manage-plugins@Active et ouvre les plugins de l'application.@plugins;modules complémentaires;gérer les plugins;extensions
-online-handbook@Ouvre le manuel sur internet.@manuel;manuel en ligne;mode d'emploi;documentation
+online-handbook@Ouvre le manuel sur internet.@manuel;manuel en ligne;mode d'emploi;documentation;guide;tutoriel;leçon;apprendre à utiliser;apprends-moi à l'utiliser
 p-clave@Change la clé : de sol, de fa, d'ut.@clé;clés;clé de fa;clé de sol;clé d'ut;changer la clé;clef
 p-armadura@Met les dièses ou les bémols au début de la portée.@armure;armature;altérations à la clé;dièses au début de la portée;bémols au début de la portée;bémol à la clé;dièse à la clé;mettre les bémols une seule fois;signes avant la première mesure;bémol fixe
 p-formula@Change la mesure : 4/4, 3/4, 6/8.@indication de mesure;chiffrage de mesure;changer la mesure;mesure à 3 temps;3 4;6 8;trois quatre;mesure de valse
-p-repeticao@Met les signes de reprise, D.C., coda et les fins 1 et 2.@reprise;répéter un passage;signe de reprise;barres de reprise;première et deuxième fois;fin 1 et fin 2;coda;da capo;segno;renvoi;revenir au début;barre avec deux points;deux fins;fins différentes;jouer encore une fois
+p-repeticao@Met les signes de reprise, D.C., coda et les fins 1 et 2.@reprise;répéter un passage;signe de reprise;barres de reprise;première et deuxième fois;fin 1 et fin 2;coda;da capo;segno;renvoi;revenir au début;barre avec deux points;deux fins;fins différentes;jouer encore une fois;dal segno;répéter la mesure précédente
 p-barra@Change la barre : double, finale, de reprise.@barre de mesure;double barre;barre finale;gros trait de la fin
 p-artic@Met staccato, accent, tenuto, marcato et les coups d'archet. Les quatre premiers sont aussi dans la barre des notes.@articulation;staccato;piqué;point au-dessus de la note;accent;tenuto;marcato;staccatissimo;poussé;tiré;coups d'archet;notes très courtes;notes courtes
 b-sustenido@Monte la note d'un demi-ton.@dièse;mettre un dièse;dièse sur la note
@@ -97,7 +97,7 @@ x-junto@Deux personnes ne peuvent pas travailler sur la même partition en même
 x-enviar@Melodraft n'envoie pas de messages. Vous exportez le fichier et vous l'envoyez depuis votre application.@envoyer par whatsapp;whatsapp;envoyer par mail;envoyer à quelqu'un;partager;partager un lien;publier;à mon prof par whatsapp
 x-compor@Melodraft ne compose pas. Il écrit, joue et imprime la musique que vous créez.@compose-moi une chanson;fais-moi une chanson;créer de la musique tout seul;inventer une mélodie;arrangement automatique;musique automatique
 x-gravar@Melodraft n'enregistre pas le micro. Les notes entrent à la souris, au doigt ou au clavier, et vous pouvez convertir un enregistrement que vous avez déjà. Avec un clavier MIDI, « Jouer et écrire » écrit ce que vous jouez.@enregistrer ma voix;enregistrer du son;m'enregistrer en train de jouer;enregistrer l'audio;microphone;micro;chanter dans le micro
-x-vst@Le navigateur n'ouvre ni instruments VST ni banques de sons extérieures.@vst;vsti;soundfont;installer des sons;banque de sons;kontakt
+x-vst@Le navigateur n'ouvre ni instruments VST ni banques de sons extérieures.@vst;vsti;soundfont;installer des sons;banque de sons;kontakt;sf2;utiliser une autre soundfont
 x-link@Il n'y a pas d'endroit où coller le lien d'une vidéo. Dans Chrome ou Edge sur ordinateur, vous pouvez enregistrer le son de l'onglet.@lien youtube;youtube;coller le lien de la vidéo;spotify
 x-conta@Melodraft n'a ni compte ni mot de passe. Ouvrez-le et utilisez-le.@créer un compte;se connecter;entrer dans mon compte;mot de passe;s'inscrire;inscription;mot de passe oublié;où s'inscrire;je veux m'inscrire
 menu-file-open@Montre les dernières partitions que vous avez ouvertes.@ouvrir récent;partitions récentes;dernières partitions;fichiers récents
@@ -145,7 +145,7 @@ b-velocidade@Joue plus lentement ou plus vite, sans changer le tempo écrit.@vit
 b-contagem@Donne une mesure de clics avant que la musique commence.@décompte;compte à rebours;compter avant de jouer;mesure pour rien;précompte
 b-tocar-escrever@Vous jouez sur un clavier MIDI avec le métronome, et chaque note entre dans la partition avec la durée jouée. Cliquez sur une mesure, attendez le décompte et jouez ; un clic, Espace ou Échap arrête. Seulement sur ordinateur, avec Chrome, Edge ou Firefox.@jouer et écrire;jouer en temps réel;écrire en jouant;jouer au clavier et les notes apparaissent;jouer et obtenir la partition;saisie des notes en temps réel;écrire en temps réel;les notes apparaissent pendant que je joue;jouer avec le métronome et écrire;hyperscribe;finale hyperscribe
 b-midi@Écrit les notes que vous jouez sur un clavier relié à l'ordinateur. Avec « Jouer et écrire », le rythme s’écrit aussi.@clavier midi;entrée midi;brancher un clavier;clavier maître;brancher le piano numérique
-b-ajustes-tocar@Choisit ce qui sonne : reprises, accords et le son pendant l'édition.@paramètres de lecture;jouer les reprises;jouer les accords chiffrés;son pendant l'édition;entendre pendant l'édition
+b-ajustes-tocar@Choisit ce qui sonne : reprises, accords et le son pendant l'édition.@paramètres de lecture;jouer les reprises;jouer les accords chiffrés;son pendant l'édition;entendre pendant l'édition;les reprises ne sont pas jouées
 k-mover@Monte ou baisse la note choisie : d'un demi-ton ou, avec Ctrl, d'une octave.@monter la note;baisser la note;déplacer la note;une octave plus haut;une octave plus bas;changer la hauteur de la note
 k-dobrar@Réduit de moitié ou double la durée des notes choisies.@doubler la durée;moitié de la durée;notes plus longues;notes plus courtes
 k-ocultar@Masque sur le papier ce qui est sélectionné, sans l'effacer. Sur l'ordinateur, la touche V.@masquer;cacher;rendre invisible;masquer le silence;masquer un élément;cacher une note;note invisible
@@ -177,7 +177,7 @@ p-pedal@Marque où appuyer et relâcher la pédale du piano.@pédale;pédale du 
 p-linhas@Contient les lignes qui couvrent un passage : trille, texte, laisser vibrer, vibrato.@lignes;ligne de trille;ligne de texte;ligne pointillée;laisser vibrer;vibrato
 p-adicionar@Montre les palettes qui ne sont pas encore dans le panneau, crée la vôtre et cherche un signe.@ajouter des palettes;plus de palettes;créer une palette;palette personnalisée;rechercher dans les palettes
 d-pauta@Change la portée : nombre de lignes, tablature, taille, nom de l'instrument.@propriétés de la portée;tablature;tab;portée plus petite;lignes de la portée;nom de l'instrument;type de portée
-d-compasso@Change la durée réelle de la mesure, comme pour l'anacrouse, et la façon de la compter.@propriétés de la mesure;anacrouse;levée;mesure incomplète;mesure irrégulière;durée de la mesure;ne pas compter la mesure
+d-compasso@Change la durée réelle de la mesure, comme pour l'anacrouse, et la façon de la compter.@propriétés de la mesure;anacrouse;levée;mesure incomplète;mesure irrégulière;durée de la mesure;ne pas compter la mesure;mesure plus courte
 d-imagem@Met une image dans un cadre. S'il n'y a pas de cadre, créez-en un dans Ajouter > Cadres.@image;mettre une image;photo dans la partition;logo;dessin
 d-trocar@Remplace l'instrument de toute la portée par un autre.@changer d'instrument;remplacer l'instrument;remplacer un instrument;échanger l'instrument
 d-som-acordes@Choisit avec quel instrument sonnent les symboles d'accord : piano, orgue, guitare, le même que la portée ou un autre. Aussi dans les Propriétés du symbole d'accord et dans le Mélangeur.@son des accords;instrument des accords;changer l'instrument des accords;changer le son des accords;accords à l'orgue;accords avec un son d'orgue;accords avec un autre son;grilles avec un autre son;accords à la guitare;jouer les accords avec un autre instrument;les accords sonnent comme un piano;timbre des accords
@@ -201,7 +201,6 @@ f-idioma@Change la langue de Melodraft.@langue;changer la langue;mettre en fran�
 f-atalhos@Montre et change les touches de chaque fonction.@raccourcis;raccourcis clavier;touches rapides;changer un raccourci
 f-aparencia@Change le thème clair ou sombre, les couleurs et la taille des lettres de l'application.@thème;thème sombre;mode sombre;mode nuit;contraste élevé;apparence de l'application
 f-autosave@Enregistre la partition toute seule à intervalles de quelques minutes.@enregistrement automatique;enregistrer automatiquement;sauvegarde automatique;enregistrer tout seul
-a-guia@Apprend, en cinq minutes environ, à créer, écrire, jouer et enregistrer.@guide;tutoriel;leçon;comment commencer;votre première partition;apprendre à utiliser
 a-novidades@Dit ce qui a changé dans Melodraft à chaque version.@nouveautés;ce qui a changé;quoi de neuf;nouvelle version;version de l’application;historique des versions;mises à jour
 a-apoiar@Aide à garder Melodraft en ligne, avec le montant que vous voulez.@soutenir;faire un don;don;contribuer
 a-original@Montre la photo ou le PDF converti à côté de la partition.@original;voir la photo d'origine;comparer avec le pdf;photo à côté
@@ -490,7 +489,6 @@ App appearance=Apparence de l'application
 Save & publish=Enregistrer et publier
 Auto save=Enregistrement automatique
 Help=Aide
-Guide: your first score=Guide : votre première partition
 Home=Accueil
 What’s new=Nouveautés
 Support us=Soutenir

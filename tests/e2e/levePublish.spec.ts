@@ -320,7 +320,6 @@ test.describe('light version, at the moment of a publishing', () => {
   test('the look of the page and its menus come after it, when they were not there with it', async ({ browser }) => {
     for (const [path, there] of [
       [/^\/assets\/archivo-/, (page) => page.evaluate(() => [...document.fonts].some((face) => face.family.includes('Archivo Variable') && face.status === 'loaded'))],
-      [/^\/assets\/guide-notes-/, (page) => page.evaluate(() => document.querySelector<HTMLImageElement>('#guide-strip img')!.naturalWidth > 0)],
       [/^\/assets\/menuData-/, async (page) => (await page.locator('#cvb-where').textContent()) === 'Também em Arquivo > Convert file'],
     ] as [RegExp, (page: Page) => Promise<boolean>][]) {
       const page = await browser.newPage({ locale: 'pt-BR' });

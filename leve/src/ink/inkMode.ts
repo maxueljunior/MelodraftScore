@@ -3,6 +3,7 @@
 // (inkLayer.ts), the room to write (inkBar.ts), when to convert (inkWhen.ts), the reader (inkRead.ts), the places
 // (inkPlace.ts), the score (inkWrite.ts), the corrections (inkMove.ts) and the pen's bar (inkPanel.ts). Downloaded when the
 // mode is first turned on.
+import { onPhone } from '../phone';
 import type { ScoreView } from '../scoreView';
 import { drawPaper, firstOpen, layPaper, slotsOf, type Paper } from './inkBar';
 import { InkInput, type InkPoint, type Stroke } from './inkInput';
@@ -523,7 +524,7 @@ export class InkMode {
     const [most, to] = desk.clientWidth < 500 ? [0.35, 118] : paper?.open ? [0.3, Math.max(90, desk.clientWidth * 0.14)] : [0.68, Math.max(170, desk.clientWidth * 0.36)];
     const left = near ? 0 : x < Math.min(150, desk.clientWidth * 0.12) || x > desk.clientWidth * most ? x - to : 0;
     // (over the pen's bar; and at first over what it says too. With the bar on top, under both)
-    const bar = first ? this.panel.el.offsetHeight + 6 : 96;
+    const bar = first ? this.panel.covers + 6 : onPhone.matches ? 24 : 96;
     const over = this.settings.side === 'top' ? bar : 0;
     const roomBelow = desk.clientHeight - (over ? 24 : bar);
     const least = first ? Math.max(4, Math.min(16, desk.clientHeight - bar - high - 30)) : 64;
@@ -1055,6 +1056,8 @@ export class InkMode {
     switch (d.why) {
       case 'unsure':
         return it('whichOne');
+      case 'other':
+        return it('isThis');
       case 'bar':
         return it('askBar', ...(d.about ?? []));
       case 'meter':

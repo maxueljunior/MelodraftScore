@@ -35,7 +35,7 @@ add-8va@Sagt, dass die Stelle eine Oktave höher klingt als geschrieben.@8va;Okt
 add-8vb@Sagt, dass die Stelle eine Oktave tiefer klingt als geschrieben.@8vb;Oktave tiefer;eine Oktave tiefer spielen;Oktavlinie nach unten
 add-noteline@Verbindet zwei Noten mit einer geraden Linie.@Linie zwischen zwei Noten;gerade Linie von Note zu Note;verankerte Linie
 note-input@Schaltet das Schreiben ein: Jeder Buchstabe oder Klick wird eine Note.@Noten schreiben;Noten eingeben;Note hinzufügen;Noten hinzufügen;anfangen zu schreiben;Noten setzen;Eingabemodus;Stift
-triplet@Setzt drei Noten in die Zeit von zwei.@Triolen;drei Noten in der Zeit von zwei;drei Noten auf einen Schlag;Achteltriole;drei Achtel mit einer 3;Dreierklammer;drei schnelle Noten;Klammer mit der Drei
+triplet@Setzt drei Noten in die Zeit von zwei.@Triolen;drei Noten in der Zeit von zwei;drei Noten auf einen Schlag;Achteltriole;drei Achtel mit einer 3;Dreierklammer;drei schnelle Noten;Klammer mit der Drei;in Triolen umwandeln
 append-measures@Fügt am Ende so viele Takte hinzu, wie Sie wollen.@Takte hinzufügen;mehr Takte;Partitur verlängern;mehr Platz;ein Takt am Ende;noch ein Takt;Takte am Ende einfügen;Takte anhängen;den Refrain verlängern;das Stück verlängern
 split-measure@Teilt einen Takt an der gewählten Note in zwei.@Takt teilen;Takt trennen;Takt aufspalten;aus einem Takt zwei machen
 join-measures@Macht aus den gewählten Takten einen einzigen.@Takte verbinden;Takte zusammenfügen;Takte vereinigen
@@ -49,15 +49,15 @@ edit-style@Ändert das Aussehen der Partitur: Schrift, Abstände, Taktzahlen.@St
 page-settings@Ändert Papierformat, Ränder und Größe der Notenzeilen.@Seitenformat;Seitengröße;A4;Ränder;Querformat;Seite quer;Noten vergrößern;größere Noten;Notenzeile größer;Blattgröße;Papier;Seitenrand;der Rand ist zu schmal;Platz am Rand;größere Schrift
 measures-per-system@Legt fest, wie viele Takte in jede Zeile passen.@Takte pro System;Takte pro Zeile;vier Takte pro Zeile;Anzahl der Takte pro Zeile;Zeilenumbrüche anpassen;Umbrüche anpassen
 insert-textframe@Setzt einen Textblock zwischen die Notenzeilen.@Textrahmen;Textblock;Textfeld;Absatz;Erklärung der Übung
-file-new@Beginnt eine leere Partitur oder eine nach Vorlage.@neu;neue Partitur;von null anfangen;leere Partitur;Partitur erstellen;Vorlage;neue Noten;Noten für zwei Instrumente
+file-new@Beginnt eine leere Partitur oder eine nach Vorlage.@neu;neue Partitur;von null anfangen;leere Partitur;Partitur erstellen;Vorlage;neue Noten;Noten für zwei Instrumente;wie fange ich an;womit fange ich an;Ihre erste Partitur;meine erste Partitur;erste Schritte
 file-open@Öffnet eine Partitur, die auf Ihrem Gerät gespeichert ist.@öffnen;Datei öffnen;Partitur öffnen;musicxml öffnen;midi öffnen
 file-save@Speichert die Partitur auf Ihrem Gerät.@speichern;sichern;Datei speichern;Partitur speichern;meine Arbeit nicht verlieren
 file-save-as@Speichert die Partitur unter einem anderen Namen oder in einem anderen Ordner.@speichern unter;unter anderem Namen speichern;Dateinamen ändern;Datei umbenennen
 file-save-a-copy@Speichert eine Kopie und lässt das Original, wie es ist.@Kopie speichern;Partitur duplizieren;Kopie der Datei
 file-export@Erzeugt PDF, Bild, MP3, MIDI, MusicXML oder Video.@exportieren;als pdf speichern;pdf machen;pdf erstellen;mp3;Audiodatei;Partitur herunterladen;Bild der Partitur;png;als midi exportieren;musicxml;Video der Partitur;in ein Bild umwandeln
-file-convert-to-score@Liest ein Foto, ein PDF oder eine Aufnahme und schreibt die Noten, samt gedrucktem Liedtext. Die Seiten des PDF und die Instrumente der Aufnahme lassen sich auswählen. Kann sich bei einigen Noten irren.@Datei umwandeln;Foto der Noten;Foto in Noten;pdf in Noten;Audio in Noten;Noten scannen;digitalisieren;Aufnahme transkribieren;vom Papier in den Computer;PDF bearbeitbar machen;bearbeitbar machen;langes PDF umwandeln;PDF mit vielen Seiten;Seiten des PDF auswählen;Instrumente der Aufnahme auswählen;welche Instrumente in der Aufnahme spielen
+file-convert-to-score@Liest ein Foto, ein PDF oder eine Aufnahme und schreibt die Noten, samt gedrucktem Liedtext. Die Seiten des PDF und die Instrumente der Aufnahme lassen sich auswählen. Kann sich bei einigen Noten irren.@Datei umwandeln;Foto der Noten;Foto in Noten;pdf in Noten;Audio in Noten;Noten scannen;digitalisieren;Aufnahme transkribieren;vom Papier in den Computer;PDF bearbeitbar machen;bearbeitbar machen;langes PDF umwandeln;PDF mit vielen Seiten;Seiten des PDF auswählen;Instrumente der Aufnahme auswählen;welche Instrumente in der Aufnahme spielen;mp3 in Noten
 print@Druckt die Partitur.@drucken;Drucker;ausdrucken;auf Papier bringen;Druck
-parts@Zeigt oder erzeugt das Blatt für jedes Instrument.@Auszüge;Einzelstimmen;Stimmen;Stimmenauszug;Noten für jedes Instrument;nach Instrumenten trennen;Blatt für jeden Musiker;Orchesterstimmen;eine Seite für jeden Musiker;ein Blatt für mich, eins fürs Klavier
+parts@Zeigt oder erzeugt das Blatt für jedes Instrument.@Auszüge;Einzelstimmen;Stimmen;Stimmenauszug;Noten für jedes Instrument;nach Instrumenten trennen;Blatt für jeden Musiker;Orchesterstimmen;eine Seite für jeden Musiker;ein Blatt für mich, eins fürs Klavier;Stimmen herausziehen
 project-properties@Bewahrt die Angaben zum Werk: Titel, Autor, Rechte.@Projekteigenschaften;Urheberrecht;Copyright;Angaben zum Werk;Informationen zur Partitur
 action://notation/undo@Nimmt die letzte Änderung zurück.@rückgängig;rückgängig machen;einen Schritt zurück;ich habe mich vertan;Strg Z;zurücknehmen
 action://notation/redo@Macht wieder, was Sie rückgängig gemacht haben.@wiederherstellen;Rückgängiges wiederholen;Strg Y
@@ -78,11 +78,11 @@ toggle-braille-panel@Zeigt die Partitur in Brailleschrift.@Braille;Blindenschrif
 toggle-undo-history-panel@Listet alles auf, was Sie gemacht haben, um zu jedem Punkt zurückzugehen.@Verlauf;sehen, was ich gemacht habe;mehrere Schritte zurück
 toggle-selection-filter@Bestimmt, was in die Auswahl kommt: nur Noten, nur Liedtext.@Auswahlfilter;nur Noten auswählen
 manage-plugins@Aktiviert und öffnet die Plug-Ins der App.@Plugins;Erweiterungen;Plug-Ins verwalten;Zusatzmodule
-online-handbook@Öffnet das Handbuch im Internet.@Handbuch;Online-Handbuch;Bedienungsanleitung;Dokumentation
+online-handbook@Öffnet das Handbuch im Internet.@Handbuch;Online-Handbuch;Bedienungsanleitung;Dokumentation;Anleitung;Tutorial;Einführung;Bedienung lernen;Kurs;bring mir bei, wie man es benutzt
 p-clave@Ändert den Schlüssel: Violin-, Bass-, Altschlüssel.@Schlüssel;Notenschlüssel;Bassschlüssel;Violinschlüssel;Altschlüssel;Schlüssel ändern;Schlüssel wechseln;C-Schlüssel;F-Schlüssel;G-Schlüssel
 p-armadura@Setzt die Kreuze oder b an den Anfang der Notenzeile.@Vorzeichnung;Tonart;Tonartvorzeichen;Generalvorzeichen;Vorzeichen am Anfang;Kreuze am Zeilenanfang;Be am Zeilenanfang;die Vorzeichen nur einmal setzen;vier b;drei Kreuze;das Lied hat zwei b
 p-formula@Ändert die Taktart: 4/4, 3/4, 6/8.@Taktart;Taktangabe;Taktart ändern;Dreivierteltakt;3 4;6 8;Walzertakt;Viervierteltakt;Sechsachteltakt;der Bruch am Anfang;Walzer im Dreiertakt
-p-repeticao@Setzt Wiederholungszeichen, D.C., Coda und die Klammern 1 und 2.@Wiederholung;eine Stelle wiederholen;Wiederholungszeichen;erstes und zweites Mal;Klammer 1 und 2;Voltenklammer;Coda;da capo;Segno;Sprung;zurück zum Anfang;Strich mit zwei Punkten;Haus 1 und Haus 2;zwei Schlüsse;verschiedene Schlüsse;Striche mit Pünktchen
+p-repeticao@Setzt Wiederholungszeichen, D.C., Coda und die Klammern 1 und 2.@Wiederholung;eine Stelle wiederholen;Wiederholungszeichen;erstes und zweites Mal;Klammer 1 und 2;Voltenklammer;Coda;da capo;Segno;Sprung;zurück zum Anfang;Strich mit zwei Punkten;Haus 1 und Haus 2;zwei Schlüsse;verschiedene Schlüsse;Striche mit Pünktchen;dal segno;vorigen Takt wiederholen
 p-barra@Ändert den Taktstrich: Doppelstrich, Schlussstrich, Wiederholung.@Taktstrich;Doppelstrich;Schlussstrich;dicker Strich am Ende
 p-artic@Setzt Staccato, Akzent, Tenuto, Marcato und die Strichzeichen. Die ersten vier stehen auch in der Notenleiste.@Artikulation;Staccato;Punkt über der Note;Akzent;Tenuto;Marcato;Staccatissimo;Aufstrich;Abstrich;Bogenstriche;Betonung;kurze Noten;Noten kurz klingen lassen
 b-sustenido@Erhöht die Note um einen Halbton.@Kreuz setzen;ein Kreuz vor die Note;Note erhöhen
@@ -97,7 +97,7 @@ x-junto@Zwei Personen können nicht gleichzeitig an derselben Partitur arbeiten.
 x-enviar@Melodraft verschickt keine Nachrichten. Sie exportieren die Datei und senden sie mit Ihrer eigenen App.@per WhatsApp senden;WhatsApp;per E-Mail schicken;jemandem schicken;teilen;Link teilen;veröffentlichen
 x-compor@Melodraft komponiert nicht. Es schreibt, spielt und druckt die Musik, die Sie machen.@komponiere mir ein Lied;schreib mir ein Lied;Musik automatisch erzeugen;eine Melodie erfinden;automatisches Arrangement;automatische Musik
 x-gravar@Melodraft nimmt nicht über das Mikrofon auf. Noten geben Sie mit Maus, Finger oder Keyboard ein, und eine fertige Aufnahme können Sie umwandeln. Mit einem MIDI-Keyboard schreibt „Spielen und schreiben“, was Sie spielen.@meine Stimme aufnehmen;Ton aufnehmen;mich beim Spielen aufnehmen;Audio aufnehmen;Mikrofon;aufnehmen
-x-vst@Der Browser öffnet weder VST-Instrumente noch fremde Klangbibliotheken.@vst;vsti;Soundfont;Klänge installieren;Klangbibliothek;Kontakt
+x-vst@Der Browser öffnet weder VST-Instrumente noch fremde Klangbibliotheken.@vst;vsti;Soundfont;Klänge installieren;Klangbibliothek;Kontakt;sf2;andere Soundfont benutzen
 x-link@Es gibt keine Stelle, um den Link eines Videos einzufügen. In Chrome oder Edge am Computer können Sie den Ton des Tabs aufnehmen.@YouTube-Link;YouTube;Link des Videos einfügen;Spotify
 x-conta@Melodraft hat weder Konto noch Passwort. Öffnen und loslegen.@Konto erstellen;einloggen;anmelden;in mein Konto;Passwort;registrieren;Registrierung;Passwort vergessen
 menu-file-open@Zeigt die Partituren, die Sie zuletzt geöffnet haben.@zuletzt geöffnet;letzte Partituren;zuletzt verwendete Dateien;frühere Partituren
@@ -145,8 +145,8 @@ b-velocidade@Spielt langsamer oder schneller ab, ohne das geschriebene Tempo zu 
 b-contagem@Gibt einen Takt Klicks, bevor die Musik beginnt.@Einzähler;einzählen;vorzählen;vor dem Spielen zählen;Vorzähler;Countdown
 b-tocar-escrever@Sie spielen auf einem MIDI-Keyboard zum Metronom, und jede Note kommt mit der gespielten Dauer in die Partitur. Klicken Sie auf einen Takt, warten Sie den Vorzähler ab und spielen Sie; ein Klick, die Leertaste oder Esc stoppt. Nur am Computer, mit Chrome, Edge oder Firefox.@spielen und schreiben;in Echtzeit spielen;beim Spielen schreiben;Keyboard spielen und die Noten erscheinen;spielen und es wird eine Partitur;Noteneingabe in Echtzeit;Echtzeiteingabe;Noten erscheinen während ich spiele;zum Metronom spielen und schreiben;Hyperscribe;Finale Hyperscribe
 b-midi@Schreibt die Noten, die Sie auf einem angeschlossenen Keyboard spielen. Mit „Spielen und schreiben“ wird auch der Rhythmus geschrieben.@MIDI-Keyboard;MIDI-Eingabe;Keyboard anschließen;Masterkeyboard;E-Piano anschließen;Digitalpiano anschließen
-b-ajustes-tocar@Bestimmt, was klingt: Wiederholungen, Akkorde und der Ton beim Bearbeiten.@Wiedergabeeinstellungen;Wiederholungen abspielen;Akkordsymbole abspielen;Ton beim Bearbeiten;beim Schreiben hören
-k-mover@Setzt die gewählte Note höher oder tiefer: einen Halbton oder mit Strg eine Oktave.@Note höher;Note tiefer;Note höher setzen;Note tiefer setzen;Note verschieben;eine Oktave nach oben;eine Oktave nach unten;Tonhöhe ändern
+b-ajustes-tocar@Bestimmt, was klingt: Wiederholungen, Akkorde und der Ton beim Bearbeiten.@Wiedergabeeinstellungen;Wiederholungen abspielen;Akkordsymbole abspielen;Ton beim Bearbeiten;beim Schreiben hören;Wiederholungen werden nicht gespielt
+k-mover@Setzt die gewählte Note höher oder tiefer: einen Halbton oder mit Strg eine Oktave.@Note höher;Note tiefer;Note höher setzen;Note tiefer setzen;Note verschieben;eine Oktave nach oben;eine Oktave nach unten;Tonhöhe ändern;Note ändern
 k-dobrar@Halbiert oder verdoppelt die Länge der gewählten Noten.@Länge verdoppeln;Länge halbieren;längere Noten;kürzere Noten;Noten länger machen;Noten kürzer machen
 k-ocultar@Blendet auf dem Papier aus, was ausgewählt ist, ohne es zu löschen. Am Computer die Taste V.@verstecken;ausblenden;unsichtbar machen;Pause verstecken;Element ausblenden;Note verstecken;unsichtbare Note
 k-repetir@Kopiert die gewählte Stelle und fügt sie gleich danach ein.@Auswahl wiederholen;Takt wiederholen;Stelle verdoppeln;Ausgewähltes wiederholen
@@ -177,7 +177,7 @@ p-pedal@Zeigt, wo das Klavierpedal getreten und losgelassen wird.@Pedal;Klavierp
 p-linhas@Enthält Linien über eine Stelle: Triller, Text, klingen lassen, Vibrato.@Linien;Trillerlinie;Textlinie;gestrichelte Linie;klingen lassen;Vibrato
 p-adicionar@Zeigt die Paletten, die noch nicht im Bedienfeld sind, erstellt Ihre eigene und sucht ein Zeichen.@Paletten hinzufügen;mehr Paletten;eigene Palette;Palette erstellen;in den Paletten suchen
 d-pauta@Ändert die Notenzeile: Anzahl der Linien, Tabulatur, Größe, Name des Instruments.@Eigenschaften der Notenzeile;Tabulatur;Tab;kleinere Notenzeile;Linien der Notenzeile;Instrumentenname;Art der Notenzeile
-d-compasso@Ändert die wirkliche Dauer des Takts, etwa für den Auftakt, und wie er gezählt wird.@Takteigenschaften;Auftakt;unvollständiger Takt;unregelmäßiger Takt;Dauer des Takts;Takt nicht mitzählen
+d-compasso@Ändert die wirkliche Dauer des Takts, etwa für den Auftakt, und wie er gezählt wird.@Takteigenschaften;Auftakt;unvollständiger Takt;unregelmäßiger Takt;Dauer des Takts;Takt nicht mitzählen;kürzerer Takt;Takt mit zu vielen Schlägen
 d-imagem@Setzt ein Bild in einen Rahmen. Gibt es keinen, erstellen Sie einen unter Hinzufügen > Rahmen.@Bild;Bild einfügen;Foto in den Noten;Logo;Zeichnung
 d-trocar@Ersetzt das Instrument der ganzen Notenzeile durch ein anderes.@Instrument ersetzen;Instrument austauschen;Instrument ändern;Instrument tauschen
 d-som-acordes@Wählt, mit welchem Instrument die Akkordsymbole klingen: Klavier, Orgel, Gitarre, wie die Notenzeile oder ein anderes. Auch in den Eigenschaften des Akkordsymbols und im Mischpult.@Klang der Akkorde;Instrument der Akkorde;Instrument der Akkorde ändern;Klang der Akkorde ändern;Akkorde auf der Orgel;Akkorde mit Orgelklang;Akkorde mit anderem Klang;Akkordsymbole mit anderem Klang;Akkorde auf der Gitarre;Akkorde mit einem anderen Instrument spielen;Akkorde klingen wie Klavier;Akkordklang
@@ -201,7 +201,6 @@ f-idioma@Ändert die Sprache von Melodraft.@Sprache;Sprache ändern;auf Deutsch;
 f-atalhos@Zeigt und ändert die Tasten jeder Funktion.@Tastenkürzel;Tastaturkürzel;Tastenkombinationen;Shortcuts;Kürzel ändern
 f-aparencia@Ändert helles oder dunkles Design, Farben und Schriftgröße der App.@Design;dunkles Design;Dunkelmodus;Nachtmodus;Dark Mode;hoher Kontrast;Aussehen der App
 f-autosave@Speichert die Partitur alle paar Minuten von selbst.@automatisch speichern;automatisches Speichern;Autosave;von selbst speichern;Zwischenspeichern
-a-guia@Zeigt in etwa fünf Minuten, wie man erstellt, schreibt, abspielt und speichert.@Anleitung;Tutorial;Einführung;wie fange ich an;Ihre erste Partitur;Bedienung lernen;Kurs
 a-novidades@Sagt, was sich in Melodraft mit jeder Version geändert hat.@Neuigkeiten;was hat sich geändert;was ist neu;neue Version;Version der App;Versionsverlauf;Updates
 a-apoiar@Hilft, Melodraft online zu halten, mit einem Betrag Ihrer Wahl.@unterstützen;spenden;Spende;beitragen
 a-original@Zeigt das umgewandelte Foto oder PDF neben der Partitur.@Original;Originalfoto ansehen;mit dem pdf vergleichen;Foto daneben
@@ -489,7 +488,6 @@ App appearance=Aussehen der App
 Save & publish=Speichern & veröffentlichen
 Auto save=Automatisches Speichern
 Help=Hilfe
-Guide: your first score=Leitfaden: Ihre erste Partitur
 Home=Startseite
 What’s new=Neuigkeiten
 Support us=Unterstützen

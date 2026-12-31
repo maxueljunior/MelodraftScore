@@ -991,7 +991,7 @@ describe('what went wrong, in words (L23g)', () => {
     expect((await t.call('/feedback', { headers: { authorization: 'Bearer errado' } })).status).toBe(404);
     const read = await t.call('/feedback', { headers: { authorization: `Bearer ${token}` } });
     expect((await read.json()).map((r: { motor: string }) => r.motor)).toEqual(['homr', 'audiveris', 'outro']);
-    expect((await (await t.call('/')).json()).limits.feedback).toEqual({ max_chars: 3000, per_day: 2, files: { keep_days: 90, max_bytes: 88 * 1048576 } });
+    expect((await (await t.call('/')).json()).limits.feedback).toEqual({ max_chars: 3000, per_day: 2, files: { keep_days: 90, max_bytes: 88 * 1048576, no_score: true } });
   });
 
   it('keeps no more than its ceiling of bytes, and nobody reads it without a token', async () => {
@@ -1032,7 +1032,7 @@ describe('the file and the score with the words (L30)', { timeout: 30_000 }, () 
     expect([r.status, await r.text()]).toEqual([204, '']);
     expect(fs.readdirSync(dir)).toEqual([`${day(0).slice(0, 7)}.jsonl`]);
     expect(Object.keys((await list(t))[0]).sort()).toEqual(['dia', 'lingua', 'motor', 'texto', 'tipo']);
-    expect((await (await t.call('/limits')).json()).feedback.files).toEqual({ keep_days: 90, max_bytes: 88 * 1048576 });
+    expect((await (await t.call('/limits')).json()).feedback.files).toEqual({ keep_days: 90, max_bytes: 88 * 1048576, no_score: true });
   });
 
   it('keeps every page and the score under names of its own, and gives them back only with the token', async () => {
@@ -1086,6 +1086,24 @@ describe('the file and the score with the words (L30)', { timeout: 30_000 }, () 
     expect((await give(t, to, [[jpg('a'), 'a.jpg']])).status).toBe(201);
     expect(await list(t)).toHaveLength(3);
     expect(fs.readdirSync(path.join(dir, 'arquivos')).filter((n) => n.startsWith('.'))).toEqual([]);
+  });
+
+  it('keeps why there was no score, from its own list, and takes the file alone only then (L43b)', async () => {
+    const dir = folder('feedback-');
+    const t = await start({ FEEDBACK_DIR: dir, FEEDBACK_TOKEN: token });
+    const why = async (falha: unknown) => (await (await write(t, { arquivo: true, falha })).json()).envio as string;
+    const to = await why('dont_recognize_notes');
+    expect((await give(t, to, [[pdf('x'), 'Carta da Maria.pdf']], null)).status).toBe(201);
+    // (something that is no score is refused all the same, and a score that is one is kept)
+    const other = await why('<b>Maria</b>');
+    expect(await said(await give(t, other, [[pdf('x'), 'a.pdf']], Buffer.from('nada')))).toEqual([415, 'unsupported_format']);
+    expect((await give(t, other, [[pdf('x'), 'a.pdf']])).status).toBe(201);
+    // Of an app that says no reason, the score is asked for as before
+    expect(await said(await give(t, await code(t), [[pdf('x'), 'a.pdf']], null))).toEqual([415, 'unsupported_format']);
+    const all = await list(t);
+    expect(all.map((r) => (r as { falha?: string }).falha)).toEqual(['dont_recognize_notes', 'outro', undefined]);
+    expect(all[0].arquivos!.map((f) => f.nome)).toEqual(['original-01.pdf']);
+    expect(JSON.stringify(all)).not.toMatch(/Maria/);
   });
 
   it('gives as many codes as each connection may write, and a code that waited too long is over', async () => {
@@ -1408,6 +1426,8 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
       await t.until(waiting.id!, '203.0.113.1', ['done']);
       expect((await t.post(whole('waits'), true)).id).toBe(waiting.id);
       await (await t.call(`/jobs/${waiting.id}/result`)).text();
+      // (the service notes that it was fetched as the answer ends, which may be just after it is read here)
+      await new Promise((r) => setTimeout(r, 250));
       expect(await t.today()).toMatchObject({ jobs: 2, units: 2 });
       const third = await t.post(whole('waits'), true);
       expect(third.id).not.toBe(waiting.id);

@@ -520,7 +520,6 @@ const en = {
             heading: 'A full editor',
             body: [
               'Tuplets, dynamics, lyrics, chord symbols, tablature and parts, with playback and a mixer. Melodraft is built from the source code of MuseScore Studio 4.7.6, and the menus and shortcuts are the same.',
-              'New to notation? A guide of about five minutes takes you through your first score, in the app itself.',
             ],
           },
           {
@@ -616,7 +615,6 @@ const en = {
             heading: 'A full score editor',
             body: [
               'Notes, tuplets, dynamics, lyrics, chord symbols and parts, with playback and a mixer. The menus and shortcuts are those of MuseScore Studio 4.7.6, the desktop program whose source code Melodraft is built from.',
-              'New to notation? A guide of about five minutes takes you through your first score, in the app itself.',
             ],
           },
           {
@@ -808,7 +806,7 @@ const en = {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, the guide started and finished, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them.',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them.',
         'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
@@ -837,6 +835,7 @@ const en = {
         'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. That text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name and no IP address. The file and the score go with it only if you tick the option described below. The text is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',
         'The same box may offer the option “Also send the file, to help us improve”, which always starts unticked. Only if you tick it and submit do we also receive the file you converted (every page, if there are several) and the score it became, so that we can find what caused the mistake and improve the conversion. The file’s name is not sent. From photos and images, the app first removes the place, the date and the other data a camera keeps in them; a PDF or an audio file goes as it is, with whatever is written inside it. The files stay on the same server rented from Hostinger that does the conversion, only the person responsible for this website can open them, and they are not used to train any AI. They may be copied to that person’s computer to study the mistake, and that copy follows the same time limit. Do not send a file you may not share.',
         'The file and the score are deleted within 90 days; the text, within its own time limit, given above. To have all of it deleted sooner, write to the contact address on this page with the code the app shows after sending. Without the code we cannot tell which files are yours, because we do not record who sent them. The server also makes automatic backup copies: after anything is deleted from it, when its time is up or because you asked, those copies may still hold it for up to three weeks.',
+        'If a conversion gives no score, or the app cannot take the file you chose, the message that says why has a link, “Tell us what happened”. Nothing is sent unless you write there and press Submit feedback. That text goes as the one above and is kept as long, with one thing more: the reason the app gave, from a fixed list (such as no music found or file too large). When seeing the file could show the cause, the same option, always unticked, lets you send it with the text, under the same rules and the same 90 days; there is no score to go with it. A file the app refused for its kind or its size is not sent.',
       ],
       host: 'Hostinger’s privacy policy',
     },
@@ -866,7 +865,7 @@ const en = {
       heading: 'Nothing else',
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website’s own address.',
-        'The app works with your scores on your own device: they open from it and save back to it, and opening and saving upload nothing. The app sends a file only when you convert one, and sends us the file and its score to study only if you choose to after answering Bad, as described above.',
+        'The app works with your scores on your own device: they open from it and save back to it, and opening and saving upload nothing. The app sends a file only when you convert one, and sends us the file and its score to study only if you choose to after answering Bad, or the file alone when telling us about a conversion that gave no score, as described above.',
       ],
     },
     policy: 'Read the cookie policy',
@@ -950,7 +949,7 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the guide, the page about supporting, the Pix code copied, the link to Ko-fi opened, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, the app can also send the comment you write and, only if you choose to, the file and the score: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the page about supporting, the Pix code copied, the link to Ko-fi opened, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, or choose to tell us why none came out, the app can also send the comment you write and, only if you choose to, the file and the score, if there is one: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',

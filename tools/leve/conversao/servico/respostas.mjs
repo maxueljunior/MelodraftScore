@@ -1,6 +1,7 @@
 // Item L23g: reads what people wrote after rating a converted score "Bad" (feedback.mjs), from the service's public
 // addresses (the one in use and the one before, kept in reserve: docs/CONVERSOR.md), with the token of the service. The token is FEEDBACK_TOKEN in ~/.config/notavia/conversao.env (outside the
 // repository, never committed), the same value as the service's.
+// Item L43b: who got no score has why the app said so ("falha") on the first line.
 // Item L30: who also sent the file has a code and the files' names under the words (feedbackFiles.mjs).
 //
 //   node tools/leve/conversao/servico/respostas.mjs                    each record, the newest last
@@ -113,7 +114,7 @@ async function show() {
         const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
         for (const f of all) {
             const files = !f.envio ? '' : `  [${f.envio}] ${f.arquivos?.length ? f.arquivos.map((x) => `${x.nome} (${mb(x.bytes)})`).join(', ') : 'the files did not come, or their 90 days are over'}\n`;
-            console.log(`${f.dia}  ${f.tipo} / ${f.motor} / ${f.lingua}\n  ${f.texto.replace(/\n/g, '\n  ')}\n${files}`);
+            console.log(`${f.dia}  ${f.tipo} / ${f.motor} / ${f.lingua}${f.falha ? ` / no score: ${f.falha}` : ''}\n  ${f.texto.replace(/\n/g, '\n  ')}\n${files}`);
         }
         console.log(`${all.length} kept, ${all.filter((f) => f.arquivos?.length).length} with files`);
     }

@@ -8,6 +8,9 @@
 //   GET    /feedback/files/<code>/<name>   with the token: one of the files (respostas.mjs)
 //   DELETE /feedback/files/<code>          with the token: the files and the words of that code, for who asks
 //
+// Item L43b: of a conversion that gave no score there is no "score" to send: words that said why ("falha") let the files come
+// alone. The app offers it only where /limits says so ("no_score"), since a service from before asks for the score.
+//
 // Kept in a folder each, <day>-<code>, in the volume of the feedback, under names given here (the name the file had is not
 // read): who sent it is not known, and only the code, which the person sees, finds it again. The day is in the folder's
 // name, so what is deleted after keepDays does not depend on the service having run since. The files are never opened here:
@@ -51,7 +54,7 @@ export class FeedbackFiles {
         this.f = settings.feedback.files;
         this.now = now;
         this.log = log;
-        this.waiting = new Map(); // code -> { until, busy, done }: who was given a code and may send the files
+        this.waiting = new Map(); // code -> { alone, until, busy, done }: who was given a code and may send the files
         this.coming = new Map(); // code -> the bytes being received
         this.kept = new Map(); // code -> { folder, day, bytes, files: [{ nome, bytes }] }
         let names = [];
@@ -84,7 +87,7 @@ export class FeedbackFiles {
 
     /** What /limits says of it: nothing when no file would be taken now, and the app then does not offer it. */
     limits() {
-        return this.f.maxBytes > 0 && this.room() ? { keep_days: this.f.keepDays, max_bytes: this.f.bodyMaxBytes } : undefined;
+        return this.f.maxBytes > 0 && this.room() ? { keep_days: this.f.keepDays, max_bytes: this.f.bodyMaxBytes, no_score: true } : undefined;
     }
 
     newCode() {
@@ -93,9 +96,9 @@ export class FeedbackFiles {
         return code;
     }
 
-    /** The words with this code are kept: its files may come, for a while. */
-    expect(code) {
-        this.waiting.set(code, { until: this.now() + this.f.waitS * 1000, busy: false, done: null });
+    /** The words with this code are kept: its files may come, for a while; without a score when there was none (`alone`). */
+    expect(code, alone = false) {
+        this.waiting.set(code, { alone, until: this.now() + this.f.waitS * 1000, busy: false, done: null });
     }
 
     /** The files of a code: read() gives the parts of the form, once there is a place and room for them. */
@@ -115,11 +118,12 @@ export class FeedbackFiles {
             const { files } = checkFiles(parts, this.s.limits);
             const scores = parts.filter(p => p.name === 'score' && p.filename !== undefined);
             const type = scores.length === 1 ? scoreType(scores[0].data) : null;
-            if (!type) throw new ServiceError(415, 'unsupported_format', 'Send the score that came out, in the field "score".');
-            if (scores[0].data.length > this.f.scoreMaxBytes) throw new ServiceError(413, 'body_too_large', 'The files are too large to send.', { max_bytes: this.f.scoreMaxBytes });
+            const none = w.alone && scores.length === 0;
+            if (!type && !none) throw new ServiceError(415, 'unsupported_format', 'Send the score that came out, in the field "score".');
+            if (!none && scores[0].data.length > this.f.scoreMaxBytes) throw new ServiceError(413, 'body_too_large', 'The files are too large to send.', { max_bytes: this.f.scoreMaxBytes });
             await this.keep(code, [
                 ...files.map((x, i) => ({ nome: `original-${String(i + 1).padStart(2, '0')}.${EXT[x.type]}`, data: x.data })),
-                { nome: `partitura.${type}`, data: scores[0].data },
+                ...(none ? [] : [{ nome: `partitura.${type}`, data: scores[0].data }]),
             ]);
             w.done = { envio: code, apagado_em: this.deletedOn(this.kept.get(code).day) };
             return w.done;

@@ -7,6 +7,7 @@ import { THEMES } from '../../leve/src/ask/askData';
 import { askTitle, HINTS } from '../../leve/src/ask/askOpen';
 import { mix, type Guess } from '../../leve/src/ask/askMix';
 import { mayComeAhead } from '../../leve/src/ask/askAhead';
+import { asAsked } from '../../leve/src/ask/askFold';
 import { AskModel } from '../../leve/src/ask/askModel';
 import { AskWords } from '../../leve/src/ask/askWords';
 import { paletteOf, placeOf } from '../../leve/src/ask/askPlaces';
@@ -104,6 +105,28 @@ describe('the sound of the chord symbols, taught to the models after the rest (i
   });
 });
 
+describe('how to begin, now without the guide "Your first score" (item L72)', () => {
+  // The models still know the guide, which the app does not have: what helps comes in its place, never nothing nor a place that is gone
+  const HELP = ['file-new', 'online-handbook'];
+  const WANTED: Record<string, { start: string[]; learn: string[] }> = {
+    pt: { start: ['como começo', 'como começar', 'não sei por onde começar', 'sou iniciante', 'primeira vez aqui'], learn: ['tutorial', 'onde tem um tutorial', 'me ensina', 'me ensina a usar', 'aprender a usar'] },
+    en: { start: ['how do i start', 'getting started', 'i am a beginner'], learn: ['tutorial', 'where is a tutorial', 'teach me to use it'] },
+    es: { start: ['cómo empezar', 'por dónde empiezo', 'soy nuevo'], learn: ['tutorial', 'enséñame a usarlo'] },
+    fr: { start: ['comment commencer', 'par où je commence', 'je suis nouveau'], learn: ['tutoriel', 'apprends-moi à l’utiliser'] },
+    de: { start: ['wie fange ich an', 'womit fange ich an', 'ich bin neu hier'], learn: ['Tutorial', 'bring mir bei, wie man es benutzt'] },
+    ja: { start: ['始め方', 'どこから始める', '初めてです'], learn: ['チュートリアル', '使い方を教えて'] },
+    zh: { start: ['怎么开始', '从哪里开始', '我是新来的'], learn: ['教程', '教我怎么用'] },
+  };
+  it.each(Object.entries(WANTED))('leads to New score or to the handbook: %s', async (lang, { start, learn }) => {
+    const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];
+    const known = other ? new AskWords(buildCatalog(MENUS, undefined, other, titlesIn(lang as keyof typeof OTHERS)), other.words) : words;
+    const model = await AskModel.from(new Blob([readFileSync(`leve/src/models/ask-small${other ? `-${lang}` : ''}.bin`)]));
+    const ask = (text: string) => mix(text, known, known.search(text), model.guess(text)).found.map((entry) => entry.id);
+    for (const text of start) expect(ask(text)[0], text).toBe('file-new');
+    for (const text of learn) expect(HELP, text).toContain(ask(text)[0]);
+  });
+});
+
 describe('the small model', async () => {
   const model = await AskModel.from(new Blob([readFileSync('leve/src/models/ask-small.bin')]));
   const ask = (text: string) => {
@@ -147,6 +170,20 @@ describe('the small model', async () => {
     for (const text of ['receita de bolo de chocolate', 'quem descobriu o brasil', 'previsão do tempo amanhã', 'who was beethoven', 'tell me a joke']) expect(ask(text).kind, text).toBe('none');
     expect(ask('história da bossa nova')).toMatchObject({ kind: 'unsure', weak: true });
     expect(ask('tá alto demais pra eu cantar').weak).toBeFalsy();
+  });
+  it('reads what musicians write in the forums (item L48c): a program\'s name, all in capitals, a sound from outside', () => {
+    const real = (text: string) => ask(asAsked(text));
+    expect(real('COMO OCULTAR PAUSAS NO MUSESCORE 4').found[0].id).toBe('k-ocultar');
+    expect(real('MuseScore 3: how do I write triplets').found.map((entry) => entry.id)).toContain('triplet');
+    for (const text of ['Where can I find a strings soundfont without vibrato', 'usar o Kontakt com o Melodraft', 'Guitar VST problem']) expect(real(text), text).toMatchObject({ kind: 'cannot', found: [{ id: 'x-vst' }] });
+    // Not a promise: the app does not teach theory
+    expect(real('learn music theory').kind).not.toBe('sure');
+    // Click and Draw, that hang from the pencil on a phone (item L73)
+    for (const text of ['modo clicar', 'click mode']) expect(real(text).found[0].id, text).toBe('note-input');
+    for (const text of ['onde fica o Desenhar no celular', 'handwriting on my phone']) expect(real(text).found[0].id, text).toBe('b-desenhar');
+  });
+  it('leaves out only the names of programs', () => {
+    expect(['MuseScore', 'transpor no Sibelius', 'how to add a tie in MuseScore 3?', 'grand finale', 'compasso 4/4 no MuseScore', 'D.C.', 'MIDI'].map(asAsked)).toEqual(['MuseScore', 'transpor', 'how to add a tie ?', 'grand finale', 'compasso 4/4', 'D.C.', 'MIDI']);
   });
   it('knows every function of the catalog', () => {
     const sums = (model as unknown as { meta: { kinds: string[] } }).meta.kinds;

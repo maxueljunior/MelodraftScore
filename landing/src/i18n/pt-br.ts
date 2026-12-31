@@ -504,7 +504,6 @@ export default {
             heading: 'Um editor completo',
             body: [
               'Quiálteras, dinâmicas, letra, cifras, tablatura e partes, com reprodução e mixer. O Melodraft é feito do código-fonte do MuseScore Studio 4.7.6, com os mesmos menus e atalhos.',
-              'Nunca escreveu uma partitura? Um guia de uns cinco minutos leva você pela primeira, dentro do próprio app.',
             ],
           },
           {
@@ -600,7 +599,6 @@ export default {
             heading: 'Um editor de partituras completo',
             body: [
               'Notas, quiálteras, dinâmicas, letras, cifras e partes, com reprodução e mixer. Os menus e os atalhos são os do MuseScore Studio 4.7.6, o programa de computador de cujo código-fonte o Melodraft é feito.',
-              'Nunca escreveu uma partitura? Um guia de uns cinco minutos leva você pela primeira, dentro do próprio app.',
             ],
           },
           {
@@ -788,7 +786,7 @@ export default {
       heading: 'Se você aceitar',
       body: [
         'Este site carrega o Google Analytics 4, um serviço do Google. Ele registra as páginas que você abre aqui e quando, os cliques que abrem o app, o site que trouxe você, o seu idioma, o tipo de aparelho e de navegador, o tamanho da tela, e uma localização aproximada (país e cidade) que o Google calcula a partir do seu endereço IP. O Google Analytics não registra nem guarda endereços IP.',
-        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, o guia começado e concluído, e a conversão de um arquivo em partitura: que começou, terminou ou falhou, só com o tipo do arquivo (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não), onde foi feita (no serviço de conversão ou no navegador), o motivo da falha, de uma lista fixa (como serviço cheio ou nenhuma música encontrada), e o Boa ou Ruim que você der ao resultado. Registra também que a página de apoio foi aberta e de onde (support_open), e que o código Pix foi copiado, em português do Brasil (support_copy), ou o link do Ko-fi foi aberto, nos outros idiomas (support_kofi); não se você pagou, o que o app não sabe. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google: nem o nome, nem o título, nem o conteúdo.',
+        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e a conversão de um arquivo em partitura: que começou, terminou ou falhou, só com o tipo do arquivo (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não), onde foi feita (no serviço de conversão ou no navegador), o motivo da falha, de uma lista fixa (como serviço cheio ou nenhuma música encontrada), e o Boa ou Ruim que você der ao resultado. Registra também que a página de apoio foi aberta e de onde (support_open), e que o código Pix foi copiado, em português do Brasil (support_copy), ou o link do Ko-fi foi aberto, nos outros idiomas (support_kofi); não se você pagou, o que o app não sabe. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google: nem o nome, nem o título, nem o conteúdo.',
         'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem, quantas usam o app e quais funções dele.',
       ],
       google: 'Como o Google usa as informações dos sites que usam os serviços dele',
@@ -814,6 +812,7 @@ export default {
         'Depois de uma conversão, o app pergunta como ficou a sua partitura. Se você responder Ruim, uma caixa deixa escrever o que deu errado; o texto só é enviado se você apertar Enviar comentário. Esse texto vai ao serviço de conversão com o dia (não a hora), o tipo de arquivo, o conversor usado e o idioma do app: nada de nome nem de endereço IP. O arquivo e a partitura só vão junto se você marcar a opção descrita abaixo. O texto fica guardado naquele servidor para melhorar a conversão, e os textos de cada mês são apagados 12 meses depois do fim desse mês. Não escreva nada que diga quem você é.',
         'Nesse mesmo quadro pode aparecer a opção “Enviar também o arquivo, para ajudar a melhorar”, que vem sempre desmarcada. Só se você a marcar e enviar, vão também o arquivo que você converteu (todas as páginas, se forem várias) e a partitura que saiu, para encontrarmos a causa do erro e melhorarmos a conversão. O nome do arquivo não vai. Das fotos e imagens, o app tira antes o local, a data e os outros dados que a câmera guarda nelas; um PDF ou um áudio vai como está, com o que estiver escrito dentro dele. Os arquivos ficam no mesmo servidor alugado da Hostinger que faz a conversão, só o responsável por este site pode abri-los, e eles não são usados para treinar nenhuma IA. Podem ser copiados para o computador dele para estudar o erro, e essa cópia segue o mesmo prazo. Não envie um arquivo que você não possa compartilhar.',
         'O arquivo e a partitura são apagados em até 90 dias; o texto, no prazo dele, dito acima. Para apagar tudo antes, escreva para o endereço de contato desta página com o código que o app mostra depois do envio. Sem o código não sabemos quais arquivos são os seus, porque não registramos quem os enviou. O servidor também faz cópias de segurança automáticas: depois que algo é apagado dele, no fim do prazo ou a seu pedido, essas cópias ainda podem guardá-lo por até três semanas.',
+        'Se uma conversão não der partitura, ou se o app não puder aceitar o arquivo que você escolheu, a mensagem que diz o motivo tem um link, “Contar o que houve”. Nada é enviado se você não escrever ali e apertar Enviar comentário. Esse texto vai como o de cima e fica guardado pelo mesmo tempo, com uma coisa a mais: o motivo que o app mostrou, de uma lista fixa (como nenhuma música encontrada ou arquivo grande demais). Quando ver o arquivo pode mostrar a causa, a mesma opção, sempre desmarcada, deixa enviá-lo junto com o texto, com as mesmas regras e os mesmos 90 dias; não há partitura para ir com ele. Um arquivo que o app recusou pelo tipo ou pelo tamanho não é enviado.',
       ],
       host: 'Política de privacidade da Hostinger',
     },
@@ -839,7 +838,7 @@ export default {
       heading: 'Nada mais',
       body: [
         'Não há cadastro, formulário nem publicidade neste site. As fontes e as imagens vêm do endereço do próprio site.',
-        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e abrir e salvar não envia nada. O app só envia um arquivo quando você converte um, e só nos manda o arquivo e a partitura para estudo se você escolher isso depois de responder Ruim, como dito acima.',
+        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e abrir e salvar não envia nada. O app só envia um arquivo quando você converte um, e só nos manda o arquivo e a partitura para estudo se você escolher isso depois de responder Ruim, ou só o arquivo, ao contar de uma conversão que não deu partitura, como dito acima.',
       ],
     },
     policy: 'Ler a política de cookies',
@@ -919,7 +918,7 @@ export default {
     },
     app: {
       heading: 'O que o app guarda',
-      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, o guia, a página de apoio, o código Pix copiado, o link do Ko-fi aberto, a conversão de um arquivo, como ela terminou e o Boa ou Ruim dado a ela); se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado ao Google. A conversão de arquivos (Convert file) envia o arquivo que você escolhe e o número do dia descrito abaixo ao serviço de conversão do Melodraft, que apaga o arquivo depois de convertido. Se você responder Ruim ao resultado, o app também pode enviar o comentário que você escrever e, só se você escolher, o arquivo e a partitura: a página de privacidade diz mais. Para funcionar, o app guarda estas coisas no seu navegador, no seu aparelho, e, fora esse número, não envia nenhuma delas a lugar nenhum:',
+      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, a página de apoio, o código Pix copiado, o link do Ko-fi aberto, a conversão de um arquivo, como ela terminou e o Boa ou Ruim dado a ela); se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado ao Google. A conversão de arquivos (Convert file) envia o arquivo que você escolhe e o número do dia descrito abaixo ao serviço de conversão do Melodraft, que apaga o arquivo depois de convertido. Se você responder Ruim ao resultado, ou quiser contar por que nenhum saiu, o app também pode enviar o comentário que você escrever e, só se você escolher, o arquivo e a partitura, se houver: a página de privacidade diz mais. Para funcionar, o app guarda estas coisas no seu navegador, no seu aparelho, e, fora esse número, não envia nenhuma delas a lugar nenhum:',
       items: [
         'As últimas 10 partituras que você abriu ou salvou, e as que trouxe do endereço antigo do app: uma cópia de cada arquivo e uma imagem pequena da primeira página.',
         'Uma cópia da partitura com alterações não salvas, a cada 5 minutos, a menos que você mude isso nas Preferências. Ela some quando você salva ou fecha a partitura.',
