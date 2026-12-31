@@ -9586,6 +9586,14 @@ RELIEUR_L23W2 = [
 ]
 
 MAIN_L23W2 = [
+    # A small piece of a staff, found apart, is not one more staff that the flat page would lack
+    ("""    if len(again.staffs) < len(single.staffs) and seen[1] < 1.1 * seen[0]:
+""", """    whole = [  # Melodraft L23w2
+        sum(s.max_x - s.min_x >= 0.5 * np.median([o.max_x - o.min_x for o in found.staffs]) for s in found.staffs)
+        for found in (single, again)
+    ]
+    if len(again.staffs) < len(single.staffs) and seen[1] < 1.1 * seen[0] and whole[1] < whole[0]:
+"""),
     ("""    detect_staff,
 """, """    GONE,
     detect_staff,
@@ -9593,7 +9601,10 @@ MAIN_L23W2 = [
     ("""    staffs = printed_here(staffs, predictions.original)  # Melodraft L23o5
 """, """    gone = list(GONE)  # Melodraft L23w2
     if gone:
-        gone = [staff for staff in printed_here(staffs + gone, predictions.original) if any(staff is one for one in gone)]
+        # by its lines alone: one of the other side of the sheet may lie over the notes of this one
+        gray = cv2.cvtColor(predictions.original, cv2.COLOR_BGR2GRAY)
+        darkest = max(staff_ink(staff, gray)[0] for staff in staffs)
+        gone = [staff for staff in gone if staff_ink(staff, gray)[0] >= THROUGH_LINES * darkest]
         eprint("Staffs thrown away with music which no other has:", len(gone))
     staffs = printed_here(staffs, predictions.original)  # Melodraft L23o5
 """),

@@ -29,6 +29,27 @@ export const NEWS: Release[] = [
       {
         icon: 'i-page',
         title: {
+          pt: 'Menos pautas perdidas ao converter',
+          en: 'Fewer staves lost in a conversion',
+          es: 'Menos pentagramas perdidos al convertir',
+          fr: 'Moins de portées perdues à la conversion',
+          de: 'Weniger verlorene Notenzeilen',
+          ja: '変換で抜ける五線が減りました',
+          zh: '转换时更少丢失谱表',
+        },
+        text: {
+          pt: 'Numa foto ou num PDF com muitas pautas, às vezes faltava uma pauta inteira, ou um pedaço dela. Agora isso acontece bem menos.',
+          en: 'From a photo or PDF with many staves, a whole staff, or a piece of one, was sometimes missing. That now happens much less often.',
+          es: 'En una foto o un PDF con muchos pentagramas, a veces faltaba uno entero o un trozo. Ahora pasa mucho menos.',
+          fr: 'Dans une photo ou un PDF à nombreuses portées, il manquait parfois une portée ou un morceau. Cela arrive maintenant beaucoup moins.',
+          de: 'Aus einem Foto oder PDF mit vielen Notenzeilen fehlte manchmal eine ganze Zeile oder ein Stück davon. Das passiert jetzt viel seltener.',
+          ja: '五線の多い写真やPDFでは、五線が丸ごと、または一部抜けることがありました。今はずっと少なくなりました。',
+          zh: '谱表较多的照片或 PDF，有时会缺少整行或一段谱表。现在这种情况少多了。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
           pt: 'Quando a conversão não dá certo',
           en: 'When a conversion does not work',
           es: 'Cuando una conversión no sale bien',

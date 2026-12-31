@@ -75,7 +75,9 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
-- [ ] **L23w2. A pauta apagada como repetida [Opus]**: o homr às vezes tira uma pauta boa: sobram 14% das notas (registro, L23w).
+- [ ] **L75. O aviso da música pronta no áudio [Opus]**: banda com bateria sai mal, e o app mal avisa. Dizer antes de converter e, no fim, quando a partitura sair cheia demais (registro, R30).
+- [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: voltou dos ignorados com os relatos do R30. Ver antes por qual caminho aquelas três músicas passaram; as duas portas do L41 parecem largas demais (registro, R30, L41 e L40c).
+- [ ] **L74. Converter o som de um mp4 [Opus]**: oito recusados em cinco dias. Aceitar o vídeo e usar só o som (registro, R30).
 - [ ] **L60. Duas páginas lado a lado na mesma folha [Opus]**: perde metade da música, 68 de 125 compassos (R29).
 - [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
@@ -93,7 +95,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **T1. As Paletas também em lista, com ícone e nome (com o usuário: só quando ele pedir) [Opus]**: **só no branch `teste/ideias`, nunca no `main`**, para um usuário testar (registro, "T1 e T2").
 - [ ] **T2. Selecionar notas e letras com um botão no início e no fim (com o usuário: só quando ele pedir) [Opus]**: para copiar, recortar e mover; mesmo branch e mesma regra do T1.
 
-*Ignorados (usuário, 2026-12-30): 15 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
+*Ignorados (usuário, 2026-12-30): 16 sobras de itens já feitos, em `docs/LEVE-REGISTRO.md`, "Os ignorados". Só se fazem quando ele pedir.*
 
 *Adiados pelo usuário em 2026-12-15: 25 itens, parados até ele pedir. Estão em `docs/LEVE-REGISTRO.md`, "A fila adiada"; um item que não seja do Converter entra lá, e um teste que falha às vezes, no L7q de lá.*
 
