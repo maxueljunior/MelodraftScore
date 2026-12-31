@@ -11310,10 +11310,10 @@ Só o app. **Antes de converter**, a nota de "Outros instrumentos" diz "Banda co
 - Sem oferecer "Escolher os instrumentos": a escolha muda de quem são as notas, não quantas são.
 - O texto de antes perdeu "que ele ouvir" para a nota não ficar mais alta.
 
-**Na tela.** @@TELA@@
+**Na tela.** Antes e depois, em português, alemão e francês, contra o app no ar; depois, também nas outras quatro línguas. No celular em pé (390×664), a nota tem as mesmas três linhas e Converter fica no mesmo lugar, sempre à vista (de 608 a 652); deitado (750×342), de 269 a 313, igual; o tablet e o computador também não mudaram de altura. A mensagem do fim é a janela de sempre, com OK: no celular em pé ocupa os 264 px de baixo, e a partitura aparece em cima; fechada, nada fica por cima da partitura. Os modos de escrever não foram tocados.
 
 **Busca (regra 11):** relida a explicação de "Converter arquivo" nas sete línguas ("Pode errar algumas notas"): continua verdadeira, e nenhuma função, nome ou lugar mudou. Nada mudou na busca.
 
-**Peso:** @@PESO@@ A primeira tela não muda.
+**Peso:** o código do Converter, baixado só ao abri-lo, tem 72,6 KB com Brotli (71,7 no L43b). A primeira tela não muda.
 
-**Testes:** @@TESTES@@
+**Testes:** `npm test`, 1927; `leveConvert.spec.ts`, 48 de 48 (um novo, no computador e no celular); novidades e busca, 47 de 47; de `leve.spec.ts`, os 24 de conversão e áudio. Dois deles falharam na primeira vez e passam: o do texto antigo da opção, e o do `#medir`, que não aceitava mais de mil blocos de áudio ("1.100"), um defeito do próprio teste.
