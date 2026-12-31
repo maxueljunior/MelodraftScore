@@ -29,16 +29,25 @@ def patience(took, seconds):
 
 
 class Heard:
-    """How far the two are, as one (L27): what both have heard."""
+    """How far the two are, as one (L27): what both have heard, and the seconds left of the one that needs more (L41c). Each is
+    timed from its own first word, which comes once it is open: the seconds a program takes to open are no part of its pace."""
 
-    def __init__(self, say):
-        self.say, self.at, self.lock = say, {}, threading.Lock()
+    def __init__(self, say, now=time.monotonic):
+        self.say, self.now, self.at, self.lock = say, now, {}, threading.Lock()
+
+    def wait_for(self, who):
+        """One that is still opening: nothing is heard by both until it says so."""
+        self.at[who] = (0, 1, None, None)
+        self.say(step='listen', done=0, total=1)
 
     def tell(self, who, done, total):
         with self.lock:
-            self.at[who] = (done, total)
-            done, total = min(self.at.values(), key=lambda a: a[0] / a[1])
-            self.say(step='listen', done=done, total=total)
+            now = self.now()
+            self.at[who] = (done, total, (self.at.get(who) or (0, 0, None))[2] or now, now)
+            heard = min(self.at.values(), key=lambda a: a[0] / a[1])
+            # (unknown until each has heard a piece, and then nothing heard by both is said either)
+            left = max(((total - done) * (last - began) / done - (now - last) for done, total, began, last in self.at.values()), default=0) if heard[0] else None
+            self.say(step='listen', done=heard[0], total=heard[1], **({} if left is None else {'left_s': round(max(1, left), 1)}))
 
     def without(self, who):
         with self.lock:
@@ -54,7 +63,7 @@ class Beside:
         self.heard, self.why, self.last = heard, None, ''
         self.target = os.path.join(folder, 'notes.json')
         np.save(os.path.join(folder, 'audio.npy'), audio)
-        heard.tell('ymt3', 0, 1)  # (MT3 may be done before it says anything)
+        heard.wait_for('ymt3')  # (MT3 may be done before it says anything)
         env = {**os.environ, 'PYTHONPATH': os.environ.get('YMT3_LIB', '/opt/ymt3/lib')}
         self.run = subprocess.Popen([sys.executable, os.path.join(HERE, 'ymt3_run.py'), os.path.join(folder, 'audio.npy'), self.target],
                                     env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors='replace')
@@ -162,11 +171,13 @@ def main(argv):
                 theirs = sequence(notes)
                 mt3_run.write_midi(theirs, os.path.join(folder, 'theirs.mid'))
                 joined, who = join_notes.join(mine, tuples(theirs))
-                if who == 'both':
+                if who != 'mt3':
                     both = sequence(joined)
                     mt3_run.write_midi(both, os.path.join(folder, 'both.mid'))
                     shutil.copyfile(os.path.join(folder, 'both.mid'), target)
-                    mine, as_heard = tuples(both), [notes, *as_heard]  # (as the file has them)
+                    # (as the file has them; on MT3's instruments already when they are "named", and not on those YourMT3+ heard)
+                    mine = tuples(both)
+                    as_heard = [joined] if who == 'named' else [notes, *as_heard]
                 by = who
             except Exception as e:  # (whatever it is, MT3's score is there)
                 why = type(e).__name__
@@ -176,7 +187,7 @@ def main(argv):
             except Exception as e:  # (the score without a choice is there)
                 said = {'choice': 'aside'}
                 print(f'the choice left aside: {type(e).__name__}', file=sys.stderr)
-    if not mine and by != 'both':
+    if not mine and by == 'mt3':
         return 2  # no note
     audio_in.say(by=by, **({'why': why} if why else {}))
     if said:

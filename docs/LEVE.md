@@ -78,7 +78,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L77. M4A e AAC no Converter [Opus]**: o Gravador do iPhone grava em M4A, e o app o recusa; o código do L74 já lê o formato (registro, L76 e L77).
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
-- [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: voltou dos ignorados com os relatos do R30. Ver antes por qual caminho aquelas três músicas passaram; as duas portas do L41 parecem largas demais (registro, R30, L41 e L40c).
 - [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).
