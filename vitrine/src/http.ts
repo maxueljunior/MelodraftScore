@@ -28,13 +28,17 @@ export const LANGUAGE = '__Host-l';
 export const cookie = (name: string, value: string, seconds: number, site: 'Lax' | 'None' = 'Lax'): string =>
   `${name}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=${site}`;
 
-const CSP = [
+/** The Analytics property, or nothing when it is not one. */
+export const analytics = (env: Env): string => (/^G-[A-Z0-9]{4,20}$/.test(env.GA_ID ?? '') ? env.GA_ID! : '');
+
+// Google's addresses are the ones the site allows (landing/scripts/csp.mjs), and nothing is asked of them before the yes.
+const csp = (google: boolean) => [
   "default-src 'none'",
-  "script-src 'self' https://challenges.cloudflare.com",
+  `script-src 'self' https://challenges.cloudflare.com${google ? ' https://www.googletagmanager.com/gtag/js' : ''}`,
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  `connect-src 'self'${google ? ' https://*.google-analytics.com https://www.google.com/g/collect' : ''}`,
   'frame-src https://challenges.cloudflare.com',
   "form-action 'self'",
   "base-uri 'none'",
@@ -46,7 +50,7 @@ export function secure(response: Response, env: Env): Response {
   const set = (name: string, value: string) => {
     if (!out.headers.has(name)) out.headers.set(name, value);
   };
-  set('Content-Security-Policy', CSP);
+  set('Content-Security-Policy', csp(!!analytics(env)));
   set('Strict-Transport-Security', 'max-age=31536000');
   set('X-Content-Type-Options', 'nosniff');
   set('X-Frame-Options', 'DENY');

@@ -63,7 +63,7 @@ O código pelo Resend dispensa os US$ 5 por mês da Cloudflare. Passou de 100 no
 
 **Publicar:** entrar, preencher uma tela só (nome, o que faz, cidade ou "online", uma frase, foto, até 4 links), marcar que tem 18 anos ou mais e aceita as regras, e Publicar. Um perfil por conta. Editar, esconder e apagar a conta na mesma tela; apagar leva tudo na hora.
 
-**Estrela:** um toque dá, outro tira. Uma por conta, ou uma por navegador para quem não entrou. Ninguém dá estrela a si mesmo.
+**Estrela:** um toque dá, outro tira. Uma por pessoa, e a pessoa é a conta, o navegador e o aparelho juntos (`tie()`, `voters()` e `star()` em `profiles.ts`, tabela `devices`, migração 0005; pedido do usuário em 2026-12-31, que achou como dar duas). Quem sai da conta não vira outra pessoa, nem para dar estrela a si mesmo. Quem entra leva para a conta as estrelas que o navegador já tinha dado, e a repetida some. O aparelho é um código da conexão com o tipo de navegador, esquecido em 30 dias: pega a janela anônima e quem apaga os cookies. Só o IP não serve, porque uma escola ou uma casa inteira contaria como uma pessoa. Quem é barrado por ter um aparelho igual ao de outro na mesma rede entra na conta e dá a sua. O que ainda passa: outro navegador ou outra rede, sem conta.
 - Voto sem login sempre pode ser burlado (janela anônima, outro aparelho). Reduzimos com limite por conexão e a verificação Turnstile quando houver exagero; não some de todo.
 - Ordem: sempre por mais estrelas; com o mesmo número, quem chegou por último vem antes. O usuário tirou a escolha de ordem e a "Em destaque" em 2026-12-31. Com filtro por tipo, cidade e língua.
 
@@ -134,7 +134,7 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 ## Onde estamos
 
-- **Está no `main`, sem publicar** (2026-12-31, pedido do usuário): sai junto com a próxima publicação do app, feita por outra sessão. O usuário já deu o ok para abrir. Leia "Para quem publicar", logo abaixo.
+- **Sai na 4.11.0** (publicação da outra sessão, em 2026-12-31). O usuário já deu o ok para abrir. Leia "Para quem publicar", logo abaixo: o que conferir no ar, a variável `INDEX` e o que ficou para a próxima.
 - **O visual é o Mural, escolhido pelo usuário em 2026-12-31** entre cinco versões desenhadas (https://claude.ai/artifact/7JT3qQSNKAATZmAMrajwST, privado). A primeira, a loja de discos com o caixote, "não ficou incrível" e saiu; o que este arquivo diz dela acima ("A página incrível") é história. Regras do Mural: `.impeccable/surfaces/vitrine.md`. A busca responde enquanto se digita e procura também na frase; quem não tem foto escolhe um de 14 desenhos (`vitrine/src/art.ts`). O usuário não quer configurar nada, só ver o resultado.
 - **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
 - **Código:** em `vitrine/`. `npm run dev:vitrine` abre aqui, com perfis de exemplo; `npm run test:vitrine` testa o servidor e as páginas (8 tamanhos, 7 línguas); `npm run build:vitrine` faz `dist-vitrine/worker.js`.
@@ -151,13 +151,54 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 - **A Vitrine é a 4.11.0:** a 4.10.0 saiu com o vídeo no Conversor. O `main` até `4.10.0` já está junto no branch.
 - **Se o D1 não bastar:** o usuário tem um PostgreSQL próprio e ofereceu usá-lo (2026-12-31). O D1 grátis dá 5 milhões de linhas lidas e 100 mil escritas por dia, e 500 MB. Trocar é mexer em `Database` (`vitrine/src/env.ts`) e nas consultas, com o Hyperdrive no meio.
 
+## A foto
+
+Pedido do usuário em 2026-12-31: a pessoa enquadra a imagem como quer, e a imagem não perde qualidade.
+
+- **Enquadrar** (`client/frame.ts`): ao escolher a imagem, ela aparece numa moldura quadrada. A pessoa arrasta com o dedo ou o mouse e aproxima com a barra, dois dedos, a roda ou as teclas. No menor zoom a imagem cabe inteira, sobre a cor dos próprios cantos (um logo no branco) ou o azul claro. Imagem pequena recebe um aviso.
+- **Aparece como foi enquadrada:** a foto é sempre mostrada inteira, em quadrado, no mural, no perfil e na prévia. O nome fica num pé embaixo dela. Só os desenhos ocupam ladrilhos altos.
+- **Dois tamanhos** (migração 0004): 1280 pontos e até 480 KB para o perfil e o ladrilho grande, 640 pontos e até 150 KB para o mural. Antes era um só, de 640 pontos e 98 KB, esticado até o dobro. As fotos de antes continuam aparecendo, mas só ficam nítidas se a pessoa escolher a imagem outra vez, porque o arquivo original nunca foi guardado.
+- **iPhone e Safari:** o navegador escreve notas no JPEG, e o servidor recusa notas (é onde vai o local). `bare()` as tira antes do envio.
+- **Espaço:** cada foto ocupa perto de 0,2 a 0,8 MB do D1, e o banco grátis tem 500 MB. Com mais de 500 fotos, olhar o tamanho e pensar no R2.
+
+## O texto do perfil
+
+"Sobre você" aceita 1.000 caracteres (`MAX.phrase` em `check.ts`; eram 280 até 2026-12-31) e guarda os parágrafos: no máximo uma linha vazia entre dois, e 31 linhas ao todo. O contador fica embaixo do campo. O que passa do limite não é cortado: a página avisa, e só não deixa salvar. No perfil, um texto com mais de 300 caracteres usa letra menor, e no computador a foto acompanha a leitura. O Google e os links compartilhados recebem só o começo, em uma linha.
+
+## O story
+
+O botão "Criar story do Instagram" (`client/story.ts`) desenha uma imagem de 1080 por 1920 no próprio navegador. A foto vai inteira, no quadrado em que a pessoa a enquadrou, e o nome dela é o maior texto; o Melodraft só assina em cima. O alto e o pé ficam livres para os botões do Instagram. Ao compartilhar ou baixar, o link do perfil é copiado, e a página diz como colar na figurinha "Link", porque uma imagem não leva link.
+
+## Números
+
+Pedido do usuário em 2026-12-31: os dois, cada um para quem precisa dele.
+
+- **O dono do perfil** vê em "Meu perfil" as visitas e os cliques nos contatos dos últimos 30 dias (tabela `visits`, migração 0003, `visit()` e `seen()` em `profiles.ts`). Conta com ou sem cookies aceitos: uma pessoa vale uma vez por dia, por um código da conexão com o navegador que a limpeza diária apaga. Não conta o dono (se estiver na conta), robôs conhecidos nem perfil fora do ar. Com menos de 10 visitas aparece o convite para compartilhar, e não o número. Só ele vê; nada em público.
+- **O usuário** vê o total no Google Analytics, pela skill `painel` (que fica fora do Git). É a mesma propriedade do site e do app, `GA_ID` no Worker, e a mesma resposta de cookies (`client/consent.ts`, cookie `melodraft-consent` em `.melodraft.com`). O Google nunca recebe qual perfil foi visto, o que foi procurado nem o que foi escrito: o título e o endereço vão sem isso. A página de decidir denúncia não tem Analytics.
+- **Não conferido:** a chegada dos números ao Analytics de verdade, porque a nuvem não alcança o Google Analytics. Ver no Tempo real do Analytics depois de publicar.
+
+**Para a skill `painel`, uma seção "Vitrine":** filtrar por `hostName` = `vitrine.melodraft.com` e trazer:
+- pessoas e `page_view`, por `pageTitle`: "Vitrine" (o mural), "Vitrine: perfil", "Vitrine: outra página";
+- de onde vieram (`sessionSource`), país e aparelho;
+- eventos `vitrine_publish` (perfil novo), `vitrine_star`, `vitrine_share` e `vitrine_contact`, este com `tipo` (instagram, youtube, whatsapp, facebook, tiktok, spotify, soundcloud, outro);
+- do site e do app: `vitrine_open` (no app, com `onde`: inicio, busca, exportar) e `vitrine_offer`;
+- o evento conta só quem aceitou os cookies. `tipo` e `onde` só aparecem se forem dimensões personalizadas de evento no Analytics e estiverem em `gaDimensoesEventos` do painel.
+
+Metas para decidir, um mês depois de no ar, se vale vender espaço (palpite combinado com o usuário, não regra do mercado): 50 perfis, 100 visitas por dia na Vitrine e gente clicando nos contatos.
+
 ## Para quem publicar
+
+**Ficou para a próxima publicação** (enviado ao `main` enquanto a 4.11.0 saía): os textos de cookies e de privacidade do site e uma frase do aviso de cookies do app, nas sete línguas, que dizem que a resposta vale também para a Vitrine. O contador e o Analytics já estão no ar na Vitrine, então é bom não demorar. A frase muda o app: se sair sozinha, sem outra novidade, `check-version.mjs` pede um commit marcado com `[sem novidade]` (ele diz como); se sair com uma versão nova, não é preciso nada.
+
+O que segue é o roteiro da 4.11.0:
+
 
 1. **Nada a juntar:** o código já está no `main`. O próximo envio que publica o app e o site leva a Vitrine junto, porque `publish.yml` compara com a última publicação que deu certo.
 2. **O número:** a Vitrine é a 4.11.0, em `landing/src/version.ts` e no topo de `leve/src/news/news.ts`. Se outra versão sair na mesma publicação, juntar as novidades numa só ou pôr a outra depois dela. Nunca um número menor.
 3. **O que não rodou na nuvem:** os testes que pedem os sons, o Firefox e o Safari. A publicação de 2026-12-31 foi cancelada antes de eles terminarem, então é nela que a Vitrine passa por eles pela primeira vez.
 4. **Depois de no ar:** conferir o item "Vitrine" no Início do app, o aviso depois de exportar, a seção "Apareça na Vitrine" e o rodapé do site.
 5. **Só então**, pelo conector da Cloudflare, pôr a variável `INDEX` em `1` no Worker `vitrine` (as outras ficam, com `inherit`), para o Google achar a página. Avisar o usuário: ele espera isso para mandar um convite.
+6. **Conferir no Tempo real do Analytics** que as visitas à Vitrine chegam (`vitrine.melodraft.com`), depois de aceitar os cookies nela.
 
 O Worker `vitrine` já está com o código do `main`: não precisa publicar de novo.
 

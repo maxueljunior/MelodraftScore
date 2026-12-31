@@ -16,7 +16,7 @@ export interface Draft {
   links: string[];
 }
 
-export const MAX = { name: 48, city: 60, phrase: 280, link: 200, links: 4 };
+export const MAX = { name: 48, city: 60, phrase: 1000, link: 200, links: 4 };
 
 // Words with no place in a music directory, whole words only and without accents. Short on purpose: a report catches
 // the rest, and a list that is too eager would refuse honest people ("pianista acompanhante").
@@ -53,6 +53,12 @@ export const clean = (value: unknown): string =>
     .replace(/(\p{M}{3})\p{M}+/gu, '$1')
     .trim();
 
+/** The same with its paragraphs: one empty line at most between two, and no more lines than a profile can take. */
+export const lines = (value: unknown): string => {
+  const rows = (typeof value === 'string' ? value : '').split(/\r\n?|\n/).map(clean).join('\n').trim().replace(/\n{3,}/g, '\n\n').split('\n');
+  return [...rows.slice(0, 30), rows.slice(30).filter(Boolean).join(' ')].join('\n').trim();
+};
+
 const long = (text: string): number => [...text].length;
 
 export function link(value: string): string | null {
@@ -76,7 +82,7 @@ export function link(value: string): string | null {
 export function draft(form: FormData): Draft {
   const wrong: Record<string, string> = {};
   const text = (key: 'name' | 'city' | 'phrase', required: boolean): string => {
-    const value = clean(form.get(key));
+    const value = (key === 'phrase' ? lines : clean)(form.get(key));
     if (required && !value) wrong[key] = 'required';
     else if (long(value) > MAX[key]) wrong[key] = 'long';
     else if (/https?:|www\./i.test(value)) wrong[key] = 'link_in_text';
@@ -125,36 +131,37 @@ export const slugOf = (name: string): string =>
     .slice(0, 40)
     .replace(/-+$/, '');
 
-export const PHOTO_BYTES = 100 * 1024;
-const PHOTO_SIDE = 1024;
+/** In bytes: the large photo, for the profile, and the small one, for the wall (src/client/frame.ts draws both). */
+export const PHOTO_BYTES = { large: 480_000, small: 150_000 };
+const PHOTO_SIDE = { large: 1280, small: 640 };
 
 /**
  * The photo arrives already small and redrawn by the page, which leaves out what a camera writes in it (the place, by
  * GPS). Here it is only accepted if that is so: a WebP or a JPEG, small, with no such notes inside.
  */
-export function photo(bytes: Uint8Array): 'image/webp' | 'image/jpeg' {
+export function photo(bytes: Uint8Array, size: 'large' | 'small' = 'large'): 'image/webp' | 'image/jpeg' {
   const bad = () => new Refusal(422, 'fields', { photo: 'photo' });
-  if (bytes.length > PHOTO_BYTES || bytes.length < 64) throw bad();
+  if (bytes.length > PHOTO_BYTES[size] || bytes.length < 64) throw bad();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
-  const fits = (w: number, h: number) => w >= 32 && h >= 32 && w <= PHOTO_SIDE && h <= PHOTO_SIDE;
+  const fits = (w: number, h: number) => w >= 32 && h >= 32 && w <= PHOTO_SIDE[size] && h <= PHOTO_SIDE[size];
   if (tag(0) === 'RIFF' && tag(8) === 'WEBP') {
     let at = 12;
-    let size: [number, number] | null = null;
+    let sides: [number, number] | null = null;
     while (at + 8 <= bytes.length) {
       const kind = tag(at);
       const length = view.getUint32(at + 4, true);
       const body = at + 8;
       if (body + length > bytes.length) throw bad();
       if (!['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP'].includes(kind)) throw bad();
-      if (kind === 'VP8 ' && length > 10) size = [view.getUint16(body + 6, true) & 0x3fff, view.getUint16(body + 8, true) & 0x3fff];
+      if (kind === 'VP8 ' && length > 10) sides = [view.getUint16(body + 6, true) & 0x3fff, view.getUint16(body + 8, true) & 0x3fff];
       if (kind === 'VP8L' && length > 5) {
         const bits = view.getUint32(body + 1, true);
-        size = [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+        sides = [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
       }
       at = body + length + (length & 1);
     }
-    if (!size || !fits(...size)) throw bad();
+    if (!sides || !fits(...sides)) throw bad();
     return 'image/webp';
   }
   if (bytes[0] === 0xff && bytes[1] === 0xd8) {

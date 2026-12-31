@@ -814,14 +814,14 @@ const en = {
       heading: 'Your choice',
       body: [
         'On your first visit, a banner asks whether Google Analytics may set cookies. Accept and Decline are the same size, and nothing is loaded from Google before you answer, in any country.',
-        'Your answer is kept in this browser and serves both this website and the app. Change it here, or with “Cookie settings” at the foot of every page and of the app’s Home. Declining after accepting stops Google Analytics and deletes its cookies.',
+        'Your answer is kept in this browser and serves this website, the app and the Vitrine. Change it here, with “Cookie settings” at the foot of every page and of the app’s Home, or with “Cookies” at the foot of the Vitrine. Declining after accepting stops Google Analytics and deletes its cookies.',
       ],
     },
     analytics: {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app or the Vitrine, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them. It also records that the invitation to the Vitrine appeared after an export (vitrine_offer), and that the Vitrine was opened and from where (vitrine_open).',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them. It also records that the invitation to the Vitrine appeared after an export (vitrine_offer), and that the Vitrine was opened and from where (vitrine_open). In the Vitrine, it records the kind of page opened, and whether someone published, gave a star, shared or opened a contact; never which profile was seen or what was searched for.',
         'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
@@ -915,7 +915,7 @@ const en = {
     choice: {
       heading: 'Your choice',
       body: [
-        'A banner asks on your first visit. Before you answer, neither this website nor the app sets cookies or loads anything from Google, in any country. Accept and Decline are the same size, one click each, and everything works the same either way.',
+        'A banner asks on your first visit. Before you answer, neither this website, the app nor the Vitrine sets Google Analytics cookies or loads anything from it, in any country. Accept and Decline are the same size, one click each, and everything works the same either way.',
         'You can change your mind at any time, here or with “Cookie settings” at the foot of every page and of the app’s Home. Declining after accepting stops Google Analytics at once and deletes its two cookies.',
       ],
     },
@@ -938,7 +938,7 @@ const en = {
         lasts: '2 years from your last visit',
       },
       after: [
-        'All three belong to melodraft.com and the addresses under it, so they serve the app too, at app.melodraft.com: one answer for both. The app uses the same three, with the same rules, and with them it also counts which of its functions are used, never what is in your scores.',
+        'All three belong to melodraft.com and the addresses under it, so they serve the app too, at app.melodraft.com, and the Vitrine, at vitrine.melodraft.com: one answer for all three. The app uses the same three, with the same rules, and with them it also counts which of its functions are used, never what is in your scores. The Vitrine uses the three as well; its other cookies, for those who give a star, report or have an account, are on its own privacy page.',
         'Your browser may shorten these times: Chrome keeps no cookie for more than 400 days, and Safari may delete them after 7 days of use without a visit.',
       ],
       privacy: 'What Google Analytics records',
@@ -1023,7 +1023,7 @@ const en = {
   consent: {
     label: 'Cookies',
     heading: 'Count this visit?',
-    body: 'If you accept, Google Analytics sets cookies to count visits to this website and to the app, the pages read, the clicks that open the app or the Vitrine and which of the app’s functions are used. If you decline, nothing loads from Google.',
+    body: 'If you accept, Google Analytics sets cookies to count visits to this website, the app and the Vitrine, the pages read, the clicks that open the app or the Vitrine and which of the app’s functions are used. If you decline, nothing loads from Google.',
     accept: 'Accept',
     decline: 'Decline',
     settings: 'Cookie settings',

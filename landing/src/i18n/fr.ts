@@ -798,14 +798,14 @@ export default {
       heading: 'Votre choix',
       body: [
         'Lors de votre première visite, un bandeau demande si Google Analytics peut déposer des cookies. Accepter et Refuser ont la même taille, et rien n’est chargé depuis Google avant votre réponse, dans aucun pays.',
-        'Votre réponse est gardée dans ce navigateur et vaut pour ce site et pour l’application. Changez-la ici ou avec « Gérer les cookies », au pied de chaque page et de l’accueil de l’application. Refuser après avoir accepté arrête Google Analytics et supprime ses cookies.',
+        'Votre réponse est gardée dans ce navigateur et vaut pour ce site, pour l’application et pour la Vitrine. Changez-la ici, avec « Cookies » au pied de la Vitrine, ou avec « Gérer les cookies », au pied de chaque page et de l’accueil de l’application. Refuser après avoir accepté arrête Google Analytics et supprime ses cookies.',
       ],
     },
     analytics: {
       heading: 'Si vous acceptez',
       body: [
         'Ce site charge Google Analytics 4, un service de Google. Il enregistre les pages que vous ouvrez ici et quand, les clics qui ouvrent l’application ou la Vitrine, le site qui vous a amené, votre langue, le type d’appareil et de navigateur, la taille de l’écran, et une localisation approximative (pays et ville) que Google déduit de votre adresse IP. Google Analytics n’enregistre ni ne conserve les adresses IP.',
-        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, et la conversion d’un fichier en partition : qu’elle a commencé, abouti ou échoué, avec seulement le type de fichier (image, PDF, fichier audio ou enregistrement d’un onglet ; piano ou non), l’endroit où elle s’est faite (le service de conversion ou le navigateur), la raison d’un échec, tirée d’une liste fixe (comme service complet ou aucune musique trouvée), et le Bon ou Mauvais que vous donnez au résultat. Il enregistre aussi que la page de soutien a été ouverte et d’où (support_open), et que le code Pix a été copié, en portugais du Brésil (support_copy), ou le lien vers Ko-fi ouvert, dans les autres langues (support_kofi) ; pas si vous avez payé, ce que l’application ne sait pas. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions ni des fichiers que vous convertissez n’est envoyé à Google : ni leur nom, ni leur titre, ni leur contenu. Il enregistre aussi que l’invitation à la Vitrine s’est affichée après un export (vitrine_offer), et que la Vitrine a été ouverte et d’où (vitrine_open).',
+        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, et la conversion d’un fichier en partition : qu’elle a commencé, abouti ou échoué, avec seulement le type de fichier (image, PDF, fichier audio ou enregistrement d’un onglet ; piano ou non), l’endroit où elle s’est faite (le service de conversion ou le navigateur), la raison d’un échec, tirée d’une liste fixe (comme service complet ou aucune musique trouvée), et le Bon ou Mauvais que vous donnez au résultat. Il enregistre aussi que la page de soutien a été ouverte et d’où (support_open), et que le code Pix a été copié, en portugais du Brésil (support_copy), ou le lien vers Ko-fi ouvert, dans les autres langues (support_kofi) ; pas si vous avez payé, ce que l’application ne sait pas. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions ni des fichiers que vous convertissez n’est envoyé à Google : ni leur nom, ni leur titre, ni leur contenu. Il enregistre aussi que l’invitation à la Vitrine s’est affichée après un export (vitrine_offer), et que la Vitrine a été ouverte et d’où (vitrine_open). Dans la Vitrine, il enregistre le type de page ouverte, et si quelqu’un a publié, donné une étoile, partagé ou ouvert un contact ; jamais quel profil a été vu ni ce qui a été cherché.',
         'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent, quelles pages elles lisent, combien utilisent l’application et quelles fonctions.',
       ],
       google: 'Comment Google utilise les informations des sites qui utilisent ses services',
@@ -889,7 +889,7 @@ export default {
     choice: {
       heading: 'Votre choix',
       body: [
-        'Lors de votre première visite, un bandeau vous pose la question. Avant votre réponse, ni ce site ni l’application ne déposent de cookie ni ne chargent rien depuis Google, dans aucun pays. Accepter et Refuser ont la même taille, un clic chacun, et tout fonctionne de la même façon dans les deux cas.',
+        'Lors de votre première visite, un bandeau vous pose la question. Avant votre réponse, ni ce site, ni l’application, ni la Vitrine ne déposent de cookie de Google Analytics ni ne chargent rien de lui, dans aucun pays. Accepter et Refuser ont la même taille, un clic chacun, et tout fonctionne de la même façon dans les deux cas.',
         'Vous pouvez changer d’avis à tout moment, ici ou avec « Gérer les cookies », au pied de chaque page et de l’accueil de l’application. Refuser après avoir accepté arrête aussitôt Google Analytics et supprime ses deux cookies.',
       ],
     },
@@ -912,7 +912,7 @@ export default {
         lasts: '2 ans après votre dernière visite',
       },
       after: [
-        'Tous les trois valent pour melodraft.com et les adresses qui en dépendent ; ils servent donc aussi à l’application, sur app.melodraft.com : une seule réponse pour les deux. L’application utilise les trois mêmes, avec les mêmes règles, et compte aussi avec eux quelles fonctions sont utilisées, jamais le contenu de vos partitions.',
+        'Tous les trois valent pour melodraft.com et les adresses qui en dépendent ; ils servent donc aussi à l’application, sur app.melodraft.com, et à la Vitrine, sur vitrine.melodraft.com : une seule réponse pour les trois. L’application utilise les trois mêmes, avec les mêmes règles, et compte aussi avec eux quelles fonctions sont utilisées, jamais le contenu de vos partitions. La Vitrine utilise aussi les trois ; ses autres cookies, pour qui donne une étoile, signale ou a un compte, sont sur sa propre page de confidentialité.',
         'Votre navigateur peut raccourcir ces durées : Chrome ne garde aucun cookie plus de 400 jours, et Safari peut les supprimer après 7 jours d’utilisation sans visite.',
       ],
       privacy: 'Ce que Google Analytics enregistre',
@@ -993,7 +993,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'On compte cette visite ?',
-    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites de ce site et de l’application, les pages lues, les clics qui ouvrent l’application ou la Vitrine et les fonctions utilisées dans l’application. Si vous refusez, rien n’est chargé depuis Google.',
+    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites de ce site, de l’application et de la Vitrine, les pages lues, les clics qui ouvrent l’application ou la Vitrine et les fonctions utilisées dans l’application. Si vous refusez, rien n’est chargé depuis Google.',
     accept: 'Accepter',
     decline: 'Refuser',
     settings: 'Gérer les cookies',

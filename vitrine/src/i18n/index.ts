@@ -69,6 +69,12 @@ export interface Dict {
     pick: string;
     remove: string;
     photoHint: string;
+    frame: {
+      label: string;
+      hint: string;
+      zoom: string;
+      few: string;
+    };
     name: string;
     kind: string;
     city: string;
@@ -90,10 +96,13 @@ export interface Dict {
     saved: string;
     see: string;
     story: string;
+    storyMake: string;
+    storyLinked: string;
     /** What the picture for a story says: of one person, and of a band, a school, a studio or a brand. */
     storyOne: string;
     storyMany: string;
     storySave: string;
+    seen: { title: string; views: string; clicks: string; note: string; few: string };
     blocked: string;
     hidden: string;
     account: string;
@@ -112,6 +121,8 @@ export interface Dict {
   missing: { title: string; lead: string };
   footer: { note: string; rules: string; privacy: string; legal: string };
   rules: Text;
+  /** The question about Google Analytics; "settings" opens it again. */
+  consent: { settings: string; title: string; text: string; policy: string; accept: string; decline: string };
   privacy: Text;
 }
 

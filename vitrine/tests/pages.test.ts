@@ -25,8 +25,10 @@ afterAll(async () => {
   await mf?.dispose();
 });
 
+let people = 0;
 async function open(path: string, options: BrowserContextOptions = {}): Promise<{ page: Page; faults: string[]; close: () => Promise<void> }> {
-  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 }, ...options });
+  // (each person with a browser of their own: the star is one for each device)
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 }, userAgent: `Mozilla/5.0 Chrome/140 Person/${++people}`, ...options });
   const page = await context.newPage();
   const faults: string[] = [];
   page.on('pageerror', (error) => faults.push(error.message));
@@ -44,7 +46,7 @@ const broken = (page: Page) =>
     if (wide > 0) out.push(`the page is ${wide}px too wide`);
     const name = (e: Element) => `${e.tagName}.${e.className} "${e.textContent!.trim().slice(0, 30)}"`;
     const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-    for (const e of document.querySelectorAll<HTMLElement>('h1, h2, p, strong, em, label, .button, .way, .kinds a, .art span, .bar a, .bar summary, .foot a')) {
+    for (const e of document.querySelectorAll<HTMLElement>('.strip span, h1, h2, p, strong, em, label, .button, .way, .kinds a, .art span, .bar a, .bar summary, .foot a')) {
       if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.sr-only, .skip')) continue;
       if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.push(`cut: ${name(e)} ${e.scrollWidth} > ${e.clientWidth}`);
       const box = e.getBoundingClientRect();
@@ -200,6 +202,19 @@ describe('the wall', () => {
   });
 });
 
+/** Someone with a new account, on the page of their profile. */
+const signedIn = async () => {
+  const opened = await open('/pt-br/enter', { viewport: { width: 1440, height: 900 } });
+  const device = await opened.page.context().newCDPSession(opened.page);
+  await device.send('WebAuthn.enable');
+  await device.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  await opened.page.getByRole('button', { name: 'Criar minha conta' }).click();
+  await opened.page.waitForURL(/\/pt-br\/me$/);
+  return opened;
+};
+
 describe('from nobody to a profile that is up', () => {
   it('makes the account with a passkey, fills one screen, publishes, edits, and comes back later', async () => {
     const { page, faults, close } = await open('/pt-br/', { viewport: { width: 390, height: 844 } });
@@ -228,19 +243,29 @@ describe('from nobody to a profile that is up', () => {
     const shown = () => page.locator('[data-preview] img').getAttribute('src');
     await page.locator('#f-kind').selectOption('teacher');
     expect(await shown()).toBe('/art/guitar-cobalt.svg');
-    await page.locator('input[name=art][value=flute]').check({ force: true });
-    await page.locator('input[name=sleeve][value=mustard]').check({ force: true });
+    await page.locator('.art:has([value=flute])').click();
+    await page.locator('.color:has([value=mustard])').click();
     await page.locator('#f-kind').selectOption('school');
     expect(await shown()).toBe('/art/flute-mustard.svg');
     expect(await broken(page)).toEqual([]);
     await page.locator('input[name=picture]').setInputFiles({ name: 'eu.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(picture, 'base64') });
     await page.locator('[data-preview] img[src^=blob]').waitFor();
     expect(await page.locator('[data-drawing]').isVisible()).toBe(false);
+    expect(await broken(page)).toEqual([]);
     await page.locator('#f-name').fill('Conceição da Rabeca');
     expect(await page.locator('[data-preview] h2').textContent()).toBe('Conceição da Rabeca');
     await page.locator('#f-kind').selectOption('musician');
     await page.locator('#f-city').fill('Olinda');
+    // The count follows the text; what is over the limit stays, is told, and is not sent.
+    const count = page.locator('#c-phrase');
+    expect(await count.textContent()).toBe('0 / 1.000');
+    await page.locator('#f-phrase').fill('é'.repeat(1003));
+    expect(await count.textContent()).toBe('1.003 / 1.000');
+    expect(await page.locator('#e-phrase').isVisible()).toBe(true);
+    expect(await broken(page)).toEqual([]);
     await page.locator('#f-phrase').fill('Rabeca, ciranda e coco.');
+    expect(await count.textContent()).toBe('23 / 1.000');
+    expect(await page.locator('#e-phrase').isVisible()).toBe(false);
     await page.locator('#f-link0').fill('instagram.com/conceicao');
     await page.locator('input[name=agree]').check();
     await page.locator('[data-save]').click();
@@ -250,7 +275,7 @@ describe('from nobody to a profile that is up', () => {
     const link = (await page.locator('[data-done-link]').getAttribute('href'))!;
     const visitor = await open(link, { viewport: { width: 390, height: 844 } });
     expect(await visitor.page.locator('h1').textContent()).toBe('Conceição da Rabeca');
-    expect(await visitor.page.locator('.person__picture img').evaluate((x: HTMLImageElement) => x.decode().then(() => x.naturalWidth))).toBeGreaterThan(300);
+    expect(await visitor.page.locator('.person__picture img').evaluate(async (x: HTMLImageElement) => (await createImageBitmap(await (await fetch(x.src)).blob())).width)).toBe(1200);
     await visitor.page.locator('.star--large').click();
     await visitor.page.locator('.star--large:not([aria-busy])[aria-pressed=true]').waitFor();
     expect(await visitor.page.locator('[data-count]').textContent()).toBe('1');
@@ -330,6 +355,118 @@ describe("the check that there is a person (Cloudflare's, played by a stand-in h
 
 describe('a profile that comes filled in', () => {
   const invitation = new URLSearchParams([['name', 'Rabeca & Cia'], ['kind', 'teacher'], ['art', 'violin'], ['sleeve', 'wine'], ['city', 'Olinda'], ['online', '1'], ['phrase', 'Aulas de rabeca, "ao vivo" <b>e</b> online.'], ['link', 'https://exemplo.org/'], ['link', 'instagram.com/rabeca'], ['agree', '1'], ['id', 'x']]);
+  it('lets the person frame the photo, by the finger, the wheel, the keys and the range, and keeps it sharp', async () => {
+    const { page, faults, close } = await signedIn();
+    // Four colours, each in its corner, and a file larger than what is kept.
+    const file = async (width: number, height: number) => ({
+      name: 'eu.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        await page.evaluate(
+          ([w, h]) => {
+            const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+            const pen = canvas.getContext('2d')!;
+            ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].forEach((color, i) => ((pen.fillStyle = color), pen.fillRect((i % 2) * (w! / 2), i > 1 ? h! / 2 : 0, w! / 2, h! / 2)));
+            return canvas.toDataURL('image/png').split(',')[1]!;
+          },
+          [width, height],
+        ),
+        'base64',
+      ),
+    });
+    const canvas = page.locator('.frame canvas');
+    /** The colours at the four corners of a picture: r, g, b, y, or "-" for the ground. */
+    const corners = (selector: string) =>
+      page.locator(selector).evaluate(async (x) => {
+        if (x instanceof HTMLImageElement) await x.decode();
+        const small = Object.assign(document.createElement('canvas'), { width: 40, height: 40 });
+        const pen = small.getContext('2d')!;
+        pen.drawImage(x as HTMLImageElement, 0, 0, 40, 40);
+        return [[2, 2], [37, 2], [2, 37], [37, 37]]
+          .map(([a, b]) => [...pen.getImageData(a!, b!, 1, 1).data].slice(0, 3).map((v) => (v > 200 ? 1 : v < 70 ? 0 : 2)).join(''))
+          .map((key) => ({ '100': 'r', '010': 'g', '001': 'b', '110': 'y' })[key] ?? '-')
+          .join('');
+      });
+    await page.locator('input[name=picture]').setInputFiles(await file(3000, 2000));
+    await expect.poll(() => corners('.frame canvas')).toBe('rgby');
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+    // Drawn to the right, only the left side is seen; closer, still that corner; and the tile beside it follows.
+    await page.mouse.move(box.x + 60, box.y + 60);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -400), await page.waitForTimeout(40);
+    await expect.poll(async () => Number(await page.locator('.frame input').inputValue())).toBe(100);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 330, box.y + 330, { steps: 5 });
+    await page.mouse.up();
+    await page.mouse.move(box.x + 60, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 330, box.y + 330, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => corners('.frame canvas')).toBe('rrrr');
+    await expect.poll(() => corners('[data-preview] img')).toBe('rrrr');
+    // The whole picture fits too, on a ground; and the keys move it.
+    const range = page.locator('.frame input');
+    await range.focus();
+    await page.keyboard.press('Home');
+    await expect.poll(() => corners('.frame canvas')).toBe('----');
+    await range.evaluate((x: HTMLInputElement) => ((x.value = '100'), x.dispatchEvent(new Event('input', { bubbles: true }))));
+    await canvas.focus();
+    for (let i = 0; i < 40; i++) await page.keyboard.press('Shift+ArrowRight');
+    for (let i = 0; i < 40; i++) await page.keyboard.press('Shift+ArrowDown');
+    await expect.poll(() => corners('.frame canvas')).toBe('yyyy');
+    expect(await page.locator('.frame__few').isVisible()).toBe(true);
+    await range.evaluate((x: HTMLInputElement) => ((x.value = '30'), x.dispatchEvent(new Event('input', { bubbles: true }))));
+    expect(await page.locator('.frame__few').isVisible()).toBe(false);
+    const seen = await corners('.frame canvas');
+
+    // What goes on air is what was in the square, in the two sizes, and whole on the profile and on the wall.
+    await page.locator('#f-name').fill('Foto Exemplo');
+    await page.locator('#f-city').fill('Olinda');
+    await page.locator('#f-phrase').fill('Uma foto bem enquadrada.');
+    await page.locator('input[name=agree]').check();
+    await page.locator('[data-save]').click();
+    await page.locator('[data-done]:not([hidden])').waitFor();
+    const link = (await page.locator('[data-done-link]').getAttribute('href'))!;
+    await page.goto(new URL(link, origin).href);
+    expect(await corners('.person__picture img')).toBe(seen);
+    expect(await page.locator('.person__picture').evaluate((x) => Math.abs(x.clientWidth - x.clientHeight))).toBeLessThan(2);
+    const src = (await page.locator('.person__picture img').getAttribute('src'))!;
+    const wide = (address: string) => page.evaluate(async (a) => (await createImageBitmap(await (await fetch(a)).blob())).width, address);
+    expect([await wide(src), await wide(`${src}/small`)]).toEqual([1280, 640]);
+    // The picture for a story shows the photo whole too, and says that the link was copied.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    await page.locator('[data-story-make]').click();
+    const story = page.locator('[data-story-ready]:not([hidden]) img');
+    await story.waitFor();
+    expect(
+      await story.evaluate((x: HTMLImageElement) => {
+        const large = Object.assign(document.createElement('canvas'), { width: x.naturalWidth, height: x.naturalHeight });
+        const pen = large.getContext('2d')!;
+        pen.drawImage(x, 0, 0);
+        const at = (a: number, b: number) => [...pen.getImageData(a, b, 1, 1).data].slice(0, 3).map((v) => (v > 200 ? 1 : v < 70 ? 0 : 2)).join('');
+        // 20 points from the edges of the square, past its round corners, and the ground just outside it.
+        return [at(180, 332), at(980, 412), at(180, 1212), at(900, 1212), at(180, 300), at(180, 1240)].map((key) => ({ '100': 'r', '010': 'g', '001': 'b', '110': 'y' })[key] ?? '-').join('');
+      }),
+    ).toBe(`${seen}--`);
+    const down = page.waitForEvent('download');
+    await page.locator('[data-story-save]').click();
+    expect((await down).suggestedFilename()).toBe('melodraft-vitrine.png');
+    await page.locator('[data-story-linked]:not([hidden])').waitFor();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+    expect(await broken(page)).toEqual([]);
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${origin}/pt-br/?q=foto+exemplo`);
+      const tile = page.locator('.tile__picture--photo img');
+      expect(await tile.evaluate((x) => Math.abs(x.clientWidth - x.clientHeight)), `${width}`).toBeLessThan(2);
+      // The name lies on the foot and covers little of the photo.
+      expect(await page.locator('.tile .tag').evaluate((x) => (x.closest('.tile')!.querySelector('img')!.getBoundingClientRect().bottom - x.getBoundingClientRect().top) / x.closest('.tile')!.clientWidth), `${width}`).toBeLessThan(0.16);
+      expect(await broken(page), `${width}`).toEqual([]);
+    }
+    expect(faults).toEqual([]);
+    await close();
+  }, 60_000);
   it('is shown at the way in, waits for the account, never goes to the server by itself, and gives the picture for a story', async () => {
     const { page, faults, close } = await open('/', { viewport: { width: 390, height: 844 } });
     const sent: string[] = [];
@@ -382,4 +519,95 @@ describe('a profile that comes filled in', () => {
     expect(faults).toEqual([]);
     await close();
   });
+});
+
+describe('the question about Google Analytics', () => {
+  let ask: any;
+  let at: string;
+  beforeAll(async () => {
+    ask = await start({ bindings: { GA_ID: 'G-TEST000000' } });
+    at = ask.origin;
+    await examples(ask.db, 12);
+  }, 60_000);
+  afterAll(() => ask?.mf.dispose());
+  /** A browser whose requests to Google are answered here, and written down. */
+  const visitor = async (options: BrowserContextOptions = {}) => {
+    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 Chrome/140', ...options });
+    const google: string[] = [];
+    const faults: string[] = [];
+    await context.route(/google/, (route) => {
+      google.push(route.request().url());
+      return route.fulfill({ contentType: 'text/javascript', body: '' });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => faults.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && faults.push(message.text()));
+    const told = () => page.evaluate(() => JSON.stringify(((window as any).dataLayer ?? []).map((x: any) => [...x])));
+    return { context, page, google, faults, told };
+  };
+
+  it('asks for nothing of Google before the yes or after a no, and keeps the answer', async () => {
+    const { context, page, google, faults } = await visitor();
+    await page.goto(at);
+    const box = page.locator('#consent');
+    await box.waitFor();
+    const [yes, no] = await Promise.all(['granted', 'denied'].map((x) => box.locator(`[data-consent-choice=${x}]`).boundingBox()));
+    expect([Math.round(yes!.width), yes!.height]).toEqual([Math.round(no!.width), no!.height]);
+    await box.getByRole('button', { name: 'Decline' }).click();
+    await page.goto(`${at}/p/exemplo-1`);
+    expect(await box.isVisible()).toBe(false);
+    expect(google).toEqual([]);
+    const kept = (await context.cookies()).find((x) => x.name === 'melodraft-consent')!;
+    expect(kept.value).toBe('denied');
+    // Asked again from the foot of the page, and Escape leaves the answer as it was.
+    await page.getByRole('button', { name: 'Cookies' }).click();
+    await page.keyboard.press('Escape');
+    expect(await box.isVisible()).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-consent-open'))).toBe(true);
+    expect(google).toEqual([]);
+    expect(faults).toEqual([]);
+    await context.close();
+  });
+  it('after the yes tells the kind of page and what was done, never who was looked at or searched for; a no stops it', async () => {
+    const { context, page, google, faults, told } = await visitor();
+    await page.goto(`${at}/?q=Exemplo`);
+    await page.getByRole('button', { name: 'Accept' }).click();
+    expect(google).toEqual(['https://www.googletagmanager.com/gtag/js?id=G-TEST000000']);
+    expect(await told()).not.toContain('Exemplo');
+    await page.goto(`${at}/pt-br/p/exemplo-1`);
+    const name = await page.locator('h1').textContent();
+    await page.evaluate(() => document.querySelectorAll('.links a').forEach((a) => a.addEventListener('click', (e) => e.preventDefault())));
+    await page.locator('.links a').first().click();
+    await page.locator('.star').click();
+    await page.waitForFunction(() => [...(window as any).dataLayer].some((x) => x[1] === 'vitrine_star'));
+    const all = await told();
+    expect(all).toContain('["event","vitrine_contact",{"tipo":"instagram"}]');
+    expect(all).toContain(`"page_location":"${at}/pt-br/p/"`);
+    for (const secret of ['exemplo-1', name!]) expect(all).not.toContain(secret);
+    await context.addCookies([{ name: '_ga', value: '1', url: at }]);
+    await page.locator('[data-consent-open]').click();
+    await page.getByRole('button', { name: 'Recusar' }).click();
+    expect((await context.cookies()).map((x) => x.name)).not.toContain('_ga');
+    expect(await page.evaluate(() => (window as any)['ga-disable-G-TEST000000'])).toBe(true);
+    expect(faults).toEqual([]);
+    // The owner's own totals count with or without the yes.
+    await expect.poll(async () => ask.db.prepare("SELECT views, clicks FROM visits WHERE profile_id = 'p1'").first()).toEqual({ views: 1, clicks: 1 });
+    await context.close();
+  });
+  it('fits every size in the seven languages, and is not on the page where a report is decided', async () => {
+    await Promise.all(SIZES.map(async ([width, height]) => {
+      const { context, page } = await visitor({ viewport: { width, height } });
+      for (const locale of LOCALES) {
+        await page.goto(`${at}/${locale}p/exemplo-1`);
+        await page.locator('#consent').waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        expect(await broken(page), `/${locale} ${width}`).toEqual([]);
+        const box = (await page.locator('#consent').boundingBox())!;
+        expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `/${locale} ${width}x${height}`).toBe(true);
+        expect(await page.locator('#consent').evaluate((e) => [...e.querySelectorAll('.button')].filter((b) => b.scrollWidth > b.clientWidth).length)).toBe(0);
+      }
+      await context.close();
+    }));
+    expect(await (await fetch(`${at}/decidir?p=x&e=1&s=x`)).text()).not.toContain('gtag');
+  }, 60_000);
 });

@@ -24,6 +24,8 @@ export interface Env {
   EDGE_CACHE?: string;
   /** Where the font is, at Melodraft's own addresses, separated by spaces: the first that answers is used. */
   FONT_URLS?: string;
+  /** Google Analytics of the site and the app, public: with it the page asks before counting (client/consent.ts). */
+  GA_ID?: string;
   EMAIL?: { send(message: { from: { email: string; name: string }; to: string; subject: string; text: string }): Promise<unknown> };
   MAIL_FROM?: string;
   MAIL_TO?: string;
@@ -53,7 +55,6 @@ export type Art = (typeof ARTS)[number];
 export const REASONS = ['scam', 'sexual', 'minor', 'hate', 'impersonation', 'copyright', 'spam', 'other'] as const;
 export type Reason = (typeof REASONS)[number];
 export const URGENT: readonly string[] = ['scam', 'sexual', 'minor'];
-
 
 export const now = (): number => Math.floor(Date.now() / 1000);
 export const DAY = 86400;

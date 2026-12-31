@@ -1,10 +1,11 @@
 // The Worker with a real local database: what goes in, what is refused, and what the person's rights leave behind.
 // @vitest-environment node
+import { bare } from '../src/client/frame';
 import { createHmac, createSign, generateKeyPairSync, createHash, type KeyObject } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error a plain script
 import { start } from '../tools/local.mjs';
-import { byId, report } from '../src/profiles';
+import { byId, report, sweep } from '../src/profiles';
 
 const SECRET = 'a secret of the tests';
 let mf: any;
@@ -37,9 +38,9 @@ afterAll(() => mf?.dispose());
 /** A browser: keeps its cookies, and has a connection of its own. */
 class Browser {
   jar = new Map<string, string>();
-  constructor(readonly ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`) {}
+  constructor(readonly ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`, readonly agent = `Browser ${Math.random()}`) {}
   async ask(path: string, init: any = {}): Promise<Response> {
-    const headers: Record<string, string> = { 'CF-Connecting-IP': this.ip, 'Accept-Language': 'en', ...init.headers };
+    const headers: Record<string, string> = { 'CF-Connecting-IP': this.ip, 'User-Agent': this.agent, 'Accept-Language': 'en', ...init.headers };
     if (this.jar.size) headers.Cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     const answer = await mf.dispatchFetch(origin + path, { redirect: 'manual', ...init, headers });
     for (const line of answer.headers.getSetCookie()) {
@@ -319,9 +320,10 @@ describe('the account', () => {
     await who.post('star', { id: other.id, on: 1 });
     await new Browser().post('star', { id, on: 1 });
     await new Browser().post('report', { id, reason: 'spam' });
+    await db.prepare('INSERT INTO visits (profile_id, day, views) VALUES (?, 1, 1)').bind(id).run();
     expect((await row(other.id)).stars).toBe(1);
     expect((await who.post('erase', {})).status).toBe(200);
-    for (const [table, column, value] of [['accounts', 'id', profile.account_id], ['passkeys', 'account_id', profile.account_id], ['sessions', 'account_id', profile.account_id], ['profiles', 'id', id], ['stars', 'profile_id', id], ['stars', 'voter', `a:${profile.account_id}`], ['reports', 'profile_id', id], ['photos', 'profile_id', id]])
+    for (const [table, column, value] of [['accounts', 'id', profile.account_id], ['passkeys', 'account_id', profile.account_id], ['sessions', 'account_id', profile.account_id], ['profiles', 'id', id], ['stars', 'profile_id', id], ['stars', 'voter', `a:${profile.account_id}`], ['reports', 'profile_id', id], ['visits', 'profile_id', id], ['devices', 'account_id', profile.account_id], ['photos', 'profile_id', id]])
       expect(await db.prepare(`SELECT 1 FROM ${table} WHERE ${column} = ?`).bind(value).first(), table).toBeNull();
     expect((await row(other.id)).stars).toBe(0);
     expect((await who.ask('/me')).status).toBe(303);
@@ -358,10 +360,18 @@ describe('the profile', () => {
     const { who } = await member();
     expect((await who.post('profile', filled({ name: 'Pórnô grátis' }))).body.fields).toEqual({ name: 'words' });
     expect((await who.post('profile', filled({ phrase: 'veja www.site.com' }))).body.fields).toEqual({ phrase: 'link_in_text' });
-    expect((await who.post('profile', filled({ phrase: 'a'.repeat(281), name: ' \u200b ', city: '' }))).body.fields).toEqual({ phrase: 'long', name: 'required', city: 'required' });
+    expect((await who.post('profile', filled({ phrase: 'a'.repeat(1001), name: ' \u200b ', city: '' }))).body.fields).toEqual({ phrase: 'long', name: 'required', city: 'required' });
     expect((await who.post('profile', filled({ phrase: 'Sou pianista acompanhante', city: '', online: '1' }))).status).toBe(200);
     const { profile } = await published({ name: 'Ana\u202e \n Clara\u0000' });
     expect(profile.name).toBe('Ana Clara');
+    // The text keeps its paragraphs, and a thousand letters fit.
+    const text = `Toco  viola.\r\n\r\n\r\n\r\nAulas em casa.\n${'é'.repeat(900)}`;
+    const { slug } = await published({ phrase: text });
+    const page = await (await new Browser().ask(`/p/${slug}`)).text();
+    expect(page).toContain('>Toco viola.\n\nAulas em casa.\né');
+    expect(/name="description" content="([^"]*)"/.exec(page)![1]).toBe('Toco viola. Aulas em casa.…');
+    const lines = (await published({ phrase: 'a\n'.repeat(400) })).profile.phrase as string;
+    expect(lines.split('\n').length).toBe(31);
   });
   it('has an address even with a Japanese name, and is found without accents', async () => {
     const { slug } = await published({ name: '見本 太郎' });
@@ -411,6 +421,31 @@ describe('the profile', () => {
     form.set('photo', new Blob([new Uint8Array(bytes)]), 'photo');
     return form;
   };
+  it('keeps a photo in two sizes, and an old one, with only one, still shows', async () => {
+    const { who } = await member();
+    const form = withPhoto(webp([vp8(1280, 400_000)]));
+    form.set('photo_small', new Blob([new Uint8Array(webp([vp8(640, 90_000)]))]), 'photo');
+    const { slug } = (await who.post('profile', form)).body;
+    const text = await (await new Browser().ask(`/p/${slug}`)).text();
+    const [, small, large] = /srcset="(\S+) 640w, (\S+) 1280w"/.exec(text)!;
+    const size = async (src: string) => (await (await new Browser().ask(src)).arrayBuffer()).byteLength;
+    expect(await size(large!)).toBe(webp([vp8(1280, 400_000)]).length);
+    expect(await size(small!)).toBe(webp([vp8(640, 90_000)]).length);
+    expect((await new Browser().ask(`${large}/medium`)).status).toBe(404);
+    form.set('photo_small', new Blob([new Uint8Array(webp([vp8(1280)]))]), 'photo');
+    expect((await who.post('profile', form)).body.fields).toEqual({ photo: 'photo' });
+
+    form.delete('photo_small');
+    await who.post('profile', form);
+    const again = /srcset="(\S+) 640w/.exec(await (await new Browser().ask(`/p/${slug}`)).text())![1]!;
+    expect(await size(again)).toBe(webp([vp8(1280, 400_000)]).length);
+  });
+  it('leaves out of a JPEG what some browsers write in it, and nothing else', () => {
+    const part = (marker: number, text: string) => Buffer.concat([Buffer.from([0xff, marker, 0, text.length + 2]), Buffer.from(text)]);
+    const [start, jfif, exif, color, table, scan] = [Buffer.from([0xff, 0xd8]), part(0xe0, 'JFIF'), part(0xe1, 'Exif the place'), part(0xe2, 'ICC'), part(0xdb, 'table'), Buffer.concat([part(0xda, 'scan'), Buffer.from([1, 2, 0xff, 0, 0xff, 0xe1, 3, 0xff, 0xd9])])];
+    const clean = bare(new Uint8Array(Buffer.concat([start, jfif, exif, color, part(0xfe, 'comment'), table, scan])));
+    expect(Buffer.from(clean).equals(Buffer.concat([start, jfif, color, table, scan]))).toBe(true);
+  });
   it('takes a small photo, and refuses a false one, a large one and one that tells the place', async () => {
     const { who } = await member();
     const saved = await who.post('profile', withPhoto(webp([vp8(640)])));
@@ -424,7 +459,7 @@ describe('the profile', () => {
     const bad: Record<string, Buffer> = {
       page: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">'.padEnd(200)),
       wide: webp([vp8(3000)]),
-      heavy: webp([vp8(640, 110_000)]),
+      heavy: webp([vp8(640, 490_000)]),
       gps: webp([vp8(640), ['EXIF', Buffer.alloc(40)]]),
       jpegGps: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 60]), Buffer.alloc(200)]),
     };
@@ -450,6 +485,69 @@ describe('stars', () => {
     expect((await visitor.post('star', { id, on: 0 })).body).toEqual({ stars: 1, on: false });
     expect((await visitor.post('star', { id, on: 0 })).body.stars).toBe(1);
     expect(await (await other.ask('/')).text()).toContain('aria-pressed="true"');
+  });
+  const give = async (who: Browser, id: string, on = 1) => {
+    const { status, body } = await who.post('star', { id, on });
+    return status === 200 ? body.stars : body.error;
+  };
+  it('are not given again by whoever signs out, nor to oneself', async () => {
+    const { who: owner, id } = await published();
+    const { who } = await member();
+    expect(await give(who, id)).toBe(1);
+    await who.post('leave', {});
+    expect(await (await who.ask('/')).text()).toContain('aria-pressed="true"');
+    expect(await give(who, id)).toBe(1);
+    // (and it can still be taken back)
+    expect(await give(who, id, 0)).toBe(0);
+    expect(await give(who, id)).toBe(1);
+    await owner.post('leave', {});
+    expect(await give(owner, id)).toBe('own');
+    // The session ends by itself, or its cookie is erased alone: the page of the profile had already tied the two.
+    const { who: other } = await member();
+    await other.ask('/me');
+    expect(await give(other, id)).toBe(2);
+    other.jar.delete('__Host-s');
+    expect(await give(other, id)).toBe(2);
+    expect((await row(id)).stars).toBe(2);
+  });
+  it('that were given before signing in become the account\'s, and the same one twice is one', async () => {
+    const [{ id }, { id: second }] = [await published(), await published()];
+    // The account gives one at the computer; the telephone, still with no account, gives the same one and another.
+    const { who } = await member();
+    expect(await give(who, id)).toBe(1);
+    const phone = new Browser();
+    expect([await give(phone, id), await give(phone, second)]).toEqual([2, 1]);
+    phone.jar.set('__Host-s', who.jar.get('__Host-s')!);
+    await phone.ask('/me');
+    expect([(await row(id)).stars, (await row(second)).stars]).toEqual([1, 1]);
+    expect(await give(who, second)).toBe(1);
+  });
+  it('are one for a device with no account, also in a private window; and another person there can sign in', async () => {
+    const { who: owner, id } = await published();
+    await owner.ask('/me');
+    const first = new Browser();
+    expect(await give(first, id)).toBe(1);
+    const hidden = new Browser(first.ip, first.agent);
+    expect(await give(hidden, id)).toBe('device');
+    // In the same school, with another browser; and with the same browser, somewhere else.
+    expect(await give(new Browser(first.ip), id)).toBe(2);
+    expect(await give(new Browser(undefined, first.agent), id)).toBe(3);
+    expect(await give(new Browser(owner.ip, owner.agent), id)).toBe('device');
+    // The person signs in: it is still one star. A second person signs in on the same kind of device: two.
+    const signIn = async () => {
+      const { who } = await member();
+      const there = new Browser(first.ip, first.agent);
+      there.jar.set('__Host-s', who.jar.get('__Host-s')!);
+      return there;
+    };
+    expect(await give(await signIn(), id)).toBe(3);
+    expect(await give(await signIn(), id)).toBe(4);
+    const { n } = await db.prepare('SELECT COUNT(*) AS n FROM stars WHERE profile_id = ?').bind(id).first();
+    expect((await row(id)).stars).toBe(n);
+    // After 30 days the device is forgotten.
+    await db.prepare('UPDATE stars SET created = created - 31 * 86400 WHERE profile_id = ?').bind(id).run();
+    await sweep({ DB: db } as any);
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM stars WHERE profile_id = ? AND device IS NOT NULL').bind(id).first()).n).toBe(0);
   });
   it('ask for a person when many come from one connection', async () => {
     const { id } = await published();
@@ -483,6 +581,67 @@ describe('stars', () => {
     expect(await order('?order=new')).toEqual([first.slug, third.slug, second.slug]);
     await visitor.post('star', { id: first.id, on: 0 });
     expect(await order()).toEqual([third.slug, second.slug, first.slug]);
+  });
+});
+
+describe('visits', () => {
+  const UA = 'Mozilla/5.0 (Linux; Android 15; CUBOT NOTE) Chrome/140';
+  const today = () => Math.floor(Date.now() / 86400000);
+  const totals = async (id: string) => (await db.prepare('SELECT SUM(views) AS views, SUM(clicks) AS clicks FROM visits WHERE profile_id = ?').bind(id).first()) as { views: number; clicks: number };
+  /** The count is made after the answer. */
+  const visit = async (who: Browser, id: string, click = false, agent = UA) => {
+    expect((await who.post('visit', { id, click }, { 'User-Agent': agent })).body).toEqual({ ok: true });
+    await new Promise((done) => setTimeout(done, 60));
+  };
+
+  it('count a person once a day, not a robot, not the owner, not a profile that is not up', async () => {
+    const { who, id } = await published();
+    const one = new Browser();
+    for (let i = 0; i < 3; i++) await visit(one, id);
+    expect(await totals(id)).toEqual({ views: 1, clicks: 0 });
+    for (let i = 0; i < 2; i++) await visit(one, id, true);
+    expect(await totals(id)).toEqual({ views: 1, clicks: 1 });
+    await visit(who, id);
+    for (const robot of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'WhatsApp/2.23', 'facebookexternalhit/1.1']) await visit(new Browser(), id, false, robot);
+    await visit(new Browser(), 'nobody');
+    expect(await totals(id)).toEqual({ views: 1, clicks: 1 });
+    // Two people in the same house, each with a browser of their own.
+    await visit(new Browser(one.ip), id, false, 'Mozilla/5.0 (iPhone) Safari');
+    expect((await totals(id)).views).toBe(2);
+    await who.post('show', { on: 0 });
+    await visit(new Browser(), id);
+    expect((await totals(id)).views).toBe(2);
+    expect((await new Browser().ask('/api/visit', { method: 'POST', headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })).status).toBe(403);
+  });
+  it('keep no address and no browser, and the code of the day goes with the daily sweep', async () => {
+    const { id } = await published();
+    const one = new Browser();
+    await visit(one, id);
+    const { results } = await db.prepare("SELECT key FROM limits WHERE key LIKE 'view:%'").all();
+    expect(results.length).toBeGreaterThan(0);
+    expect(JSON.stringify(results)).not.toContain(one.ip);
+    expect(JSON.stringify(results)).not.toMatch(/CUBOT|Mozilla/);
+    await db.prepare("UPDATE limits SET until = 1 WHERE key LIKE 'view:%'").run();
+    await db.prepare('INSERT INTO visits (profile_id, day, views) VALUES (?, ?, 5)').bind(id, today() - 500).run();
+    await sweep({ DB: db } as any);
+    expect((await db.prepare("SELECT key FROM limits WHERE key LIKE 'view:%'").all()).results).toEqual([]);
+    expect((await totals(id)).views).toBe(1);
+  });
+  it('are shown to the owner alone, for 30 days, and only when there are enough to be glad of', async () => {
+    const { who, id, slug } = await published();
+    const mine = async () => (await who.ask('/me')).text();
+    expect(await mine()).toContain('Share the link to get your first visits');
+    const put = (day: number, views: number, clicks: number) => db.prepare('INSERT OR REPLACE INTO visits (profile_id, day, views, clicks) VALUES (?, ?, ?, ?)').bind(id, day, views, clicks).run();
+    await put(today() - 30, 700, 70);
+    await put(today() - 29, 1200, 4);
+    await put(today(), 34, 1);
+    const page = await mine();
+    expect(page).toContain('<dd>1,234</dd>');
+    expect(page).toContain('<dd>5</dd>');
+    expect(page).not.toContain('first visits');
+    for (const at of [`/p/${slug}`, '/']) expect(await (await new Browser().ask(at)).text()).not.toContain('1,234');
+    await who.post('show', { on: 0 });
+    expect(await mine()).not.toContain('1,234');
   });
 });
 

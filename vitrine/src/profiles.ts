@@ -1,7 +1,7 @@
 // Profiles, stars and reports in the database.
 import type { Account } from './account';
-import { clean, draft, fold, photo, slugOf, type Draft } from './check';
-import { digest, random, toBase64Url } from './crypto';
+import { clean, draft, fold, photo, PHOTO_BYTES, slugOf, type Draft } from './check';
+import { digest, random, sign, toBase64Url } from './crypto';
 import { DAY, now, REASONS, URGENT, type Env, type Kind, type Reason, type Sleeve } from './env';
 import { BROWSER, cookie, cookies, Refusal } from './http';
 import { words, type Locale } from './i18n';
@@ -55,8 +55,15 @@ export const byId = (env: Env, id: string) => env.DB.prepare('SELECT * FROM prof
 export const mine = (env: Env, account: Account) =>
   env.DB.prepare('SELECT * FROM profiles WHERE account_id = ?').bind(account.id).first<Profile>();
 
-export const photoOf = (env: Env, id: string) =>
-  env.DB.prepare('SELECT type, bytes FROM photos WHERE profile_id = ?').bind(id).first<{ type: string; bytes: string }>();
+/** The small one, for the wall, when there is one: a photo from before the two sizes is only itself. */
+export const photoOf = (env: Env, id: string, small = false) =>
+  env.DB.prepare(
+    small
+      ? "SELECT CASE small WHEN '' THEN type ELSE small_type END AS type, CASE small WHEN '' THEN bytes ELSE small END AS bytes FROM photos WHERE profile_id = ?"
+      : 'SELECT type, bytes FROM photos WHERE profile_id = ?',
+  )
+    .bind(id)
+    .first<{ type: string; bytes: string }>();
 
 export async function save(env: Env, account: Account, form: FormData, after: (work: Promise<unknown>) => void): Promise<Profile> {
   await limit(env, `save:${account.id}`, 40, 3600);
@@ -70,13 +77,15 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
     throw error instanceof Refusal && error.fields ? new Refusal(error.status, error.code, { ...error.fields, ...agree }) : error;
   }
   if (agree.agree) throw new Refusal(422, 'fields', agree);
-  const file = form.get('photo');
-  let picture: { type: string; bytes: string } | null = null;
-  if (file && typeof file !== 'string' && file.size) {
-    if (file.size > 200_000) throw new Refusal(422, 'fields', { photo: 'photo' });
+  const sent = async (name: string, size: 'large' | 'small') => {
+    const file = form.get(name);
+    if (!file || typeof file === 'string' || !file.size) return null;
+    if (file.size > PHOTO_BYTES[size]) throw new Refusal(422, 'fields', { photo: 'photo' });
     const bytes = new Uint8Array(await file.arrayBuffer());
-    picture = { type: photo(bytes), bytes: toBase64Url(bytes) };
-  }
+    return { type: photo(bytes, size), bytes: toBase64Url(bytes) };
+  };
+  const picture = await sent('photo', 'large');
+  const small = picture && (await sent('photo_small', 'small'));
   const time = now();
   const id = before?.id ?? random(9);
   let slug = before?.slug ?? '';
@@ -101,8 +110,9 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
   if (picture)
     steps.push(
       env.DB.prepare(
-        'INSERT INTO photos (profile_id, type, bytes) VALUES (?1, ?2, ?3) ON CONFLICT (profile_id) DO UPDATE SET type = ?2, bytes = ?3',
-      ).bind(id, picture.type, picture.bytes),
+        `INSERT INTO photos (profile_id, type, bytes, small, small_type) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (profile_id) DO UPDATE SET type = ?2, bytes = ?3, small = ?4, small_type = ?5`,
+      ).bind(id, picture.type, picture.bytes, small?.bytes ?? '', small?.type ?? ''),
     );
   else if (!picked) steps.push(env.DB.prepare('DELETE FROM photos WHERE profile_id = ?').bind(id));
   await env.DB.batch(steps);
@@ -117,7 +127,7 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
 }
 
 export const describe = (env: Env, profile: Profile): string =>
-  [profile.name, `${profile.kind} | ${[profile.city, profile.online ? 'online' : ''].filter(Boolean).join(', ')}`, profile.phrase, ...(JSON.parse(profile.links) as string[]), `${env.ORIGIN}/p/${profile.slug}`].join('\n');
+  [profile.name, `${profile.kind} | ${[profile.city, profile.online ? 'online' : ''].filter(Boolean).join(', ')}`, clean(profile.phrase), ...(JSON.parse(profile.links) as string[]), `${env.ORIGIN}/p/${profile.slug}`].join('\n');
 
 export async function show(env: Env, account: Account, visible: boolean): Promise<void> {
   // Only between the two states that are the person's own: what a report or Melodraft hid stays hidden.
@@ -126,11 +136,46 @@ export async function show(env: Env, account: Account, visible: boolean): Promis
     .run();
 }
 
-// Stars. One for an account, or one for a browser.
+// Stars. One for each person, who is an account, a browser and a device at once: signing out makes nobody somebody new.
 
-export async function voters(request: Request, account: Account | null): Promise<string[]> {
+const browserOf = async (request: Request): Promise<string | null> => {
   const browser = cookies(request).get(BROWSER);
-  return [account ? `a:${account.id}` : '', browser ? `b:${await digest(browser)}` : ''].filter(Boolean);
+  return browser ? `b:${await digest(browser)}` : null;
+};
+/** The connection and the browser together. The connection alone would take a whole school, or a house, for one person. */
+const deviceOf = async (env: Env, request: Request): Promise<string> =>
+  `d:${(await sign(env.SECRET, `device:${await connection(env, request)}:${(request.headers.get('User-Agent') ?? '').slice(0, 400)}`)).slice(0, 22)}`;
+
+/** Everyone the person asking may have been: the account, the browser, and the accounts that were used in this browser. */
+export async function voters(env: Env, request: Request, account: Account | null): Promise<string[]> {
+  const browser = await browserOf(request);
+  const before = browser ? (await env.DB.prepare('SELECT account_id FROM devices WHERE code = ? LIMIT 20').bind(browser).all<{ account_id: string }>()).results : [];
+  return [...new Set([account ? `a:${account.id}` : '', browser ?? '', ...before.map((row) => `a:${row.account_id}`)])].filter(Boolean);
+}
+
+/**
+ * Ties the account to the browser and the device it is used in. The stars this browser gave before are now the account's:
+ * one that the account had also given, or that is on its own profile, goes away. Returns the browser's cookie when it is new.
+ */
+export async function tie(env: Env, request: Request, account: Account): Promise<string | null> {
+  let browser = await browserOf(request);
+  let fresh: string | null = null;
+  if (!browser) {
+    const drawn = random(16);
+    fresh = cookie(BROWSER, drawn, 400 * DAY);
+    browser = `b:${await digest(drawn)}`;
+  }
+  const twice = `SELECT s.profile_id FROM stars s JOIN profiles p ON p.id = s.profile_id
+    WHERE s.voter = ?1 AND (p.account_id = ?2 OR EXISTS (SELECT 1 FROM stars t WHERE t.profile_id = s.profile_id AND t.voter = 'a:' || ?2))`;
+  const seen = env.DB.prepare('INSERT INTO devices (code, account_id, seen) VALUES (?1, ?2, ?3) ON CONFLICT (code, account_id) DO UPDATE SET seen = ?3');
+  await env.DB.batch([
+    seen.bind(browser, account.id, now()),
+    seen.bind(await deviceOf(env, request), account.id, now()),
+    env.DB.prepare(`UPDATE profiles SET stars = MAX(0, stars - 1) WHERE id IN (${twice})`).bind(browser, account.id),
+    env.DB.prepare(`DELETE FROM stars WHERE voter = ?1 AND profile_id IN (${twice})`).bind(browser, account.id),
+    env.DB.prepare("UPDATE stars SET voter = 'a:' || ?2 WHERE voter = ?1").bind(browser, account.id),
+  ]);
+  return fresh;
 }
 
 export async function starred(env: Env, voter: string[], ids: string[]): Promise<Set<string>> {
@@ -154,9 +199,9 @@ export async function star(
 ): Promise<{ stars: number; on: boolean; cookie: string | null }> {
   const profile = await byId(env, id);
   if (!profile || profile.state !== 'public') throw new Refusal(404, 'not_found');
-  if (account && profile.account_id === account.id) throw new Refusal(403, 'own');
-  let who = await voters(request, account);
-  let fresh: string | null = null;
+  let fresh = account && (await tie(env, request, account));
+  let who = await voters(env, request, account);
+  if (on && who.includes(`a:${profile.account_id}`)) throw new Refusal(403, 'own');
   if (!who.length) {
     const browser = random(16);
     fresh = cookie(BROWSER, browser, 400 * DAY);
@@ -164,14 +209,28 @@ export async function star(
   }
   const already = (await starred(env, who, [id])).has(id);
   if (already === on) return { stars: profile.stars, on, cookie: fresh };
-  const time = now();
   if (on) {
+    const device = await deviceOf(env, request);
+    const same = await env.DB.prepare(
+      `SELECT voter FROM stars WHERE profile_id = ?1 AND device = ?2
+       UNION ALL SELECT 'a:' || account_id FROM devices WHERE code = ?2 AND account_id = ?3`,
+    )
+      .bind(id, device, profile.account_id)
+      .all<{ voter: string }>();
+    // A private window, or cookies erased. Two people with the same telephone in one house look the same: each can sign in.
+    if (!account && same.results.length) throw new Refusal(409, 'device');
+    const nameless = same.results.find(({ voter }) => voter.startsWith('b:'))?.voter;
+    if (account && nameless) {
+      // The star this device gave with no account becomes the account's, and the count stays.
+      await env.DB.prepare('UPDATE stars SET voter = ? WHERE profile_id = ? AND voter = ?').bind(`a:${account.id}`, id, nameless).run();
+      return { stars: profile.stars, on, cookie: fresh };
+    }
     const from = await connection(env, request);
     // A school or a house shares one connection, so many stars are first asked to show there is a person, then refused.
     const [here, all] = [await count(env, `star:${from}:${id}`, DAY), await count(env, `star:${from}`, DAY)];
     if (here > 40 || all > 300) throw new Refusal(429, 'slow_down');
     if ((here > 4 || all > 40) && !(await human(env, request, token))) throw new Refusal(403, 'human');
-    const done = await env.DB.prepare('INSERT OR IGNORE INTO stars (profile_id, voter, created) VALUES (?, ?, ?)').bind(id, who[0], time).run();
+    const done = await env.DB.prepare('INSERT OR IGNORE INTO stars (profile_id, voter, created, device) VALUES (?, ?, ?, ?)').bind(id, who[0], now(), device).run();
     if (done.meta.changes)
       await env.DB.prepare('UPDATE profiles SET stars = stars + 1 WHERE id = ?').bind(id).run();
   } else {
@@ -184,6 +243,36 @@ export async function star(
   const { stars } = (await byId(env, id))!;
   return { stars, on, cookie: fresh };
 }
+
+// Visits. The owner sees two totals, and nobody sees who came.
+
+const ROBOT = /(?<!cu)bot\b|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp\/|curl\/|python|^$/i;
+/** A person counts once a day for each profile: the connection and the browser together, as a code that the daily sweep erases. */
+export async function visit(env: Env, request: Request, account: Account | null, id: string, click: boolean): Promise<void> {
+  const agent = (request.headers.get('User-Agent') ?? '').slice(0, 400);
+  if (ROBOT.test(agent)) return;
+  const profile = await byId(env, id);
+  if (!profile || profile.state !== 'public' || profile.account_id === account?.id) return;
+  const from = await connection(env, request);
+  const what = click ? 'click' : 'view';
+  if ((await count(env, `${what}:${(await sign(env.SECRET, `visit:${from}:${agent}`)).slice(0, 22)}:${id}`, DAY)) > 1) return;
+  // The same connection with one browser after another is somebody making the number up. (A school does share one.)
+  if ((await count(env, `${what}:${from}:${id}`, DAY)) > 40) return;
+  const column = click ? 'clicks' : 'views';
+  await env.DB.prepare(`INSERT INTO visits (profile_id, day, ${column}) VALUES (?1, ?2, 1) ON CONFLICT (profile_id, day) DO UPDATE SET ${column} = ${column} + 1`)
+    .bind(id, Math.floor(now() / DAY))
+    .run();
+}
+
+export interface Seen {
+  views: number;
+  clicks: number;
+}
+/** The last 30 days, today included. */
+export const seen = async (env: Env, id: string): Promise<Seen> =>
+  (await env.DB.prepare('SELECT COALESCE(SUM(views), 0) AS views, COALESCE(SUM(clicks), 0) AS clicks FROM visits WHERE profile_id = ? AND day > ?')
+    .bind(id, Math.floor(now() / DAY) - 30)
+    .first<Seen>())!;
 
 // Reports.
 
@@ -211,7 +300,7 @@ export async function report(
   if (!REASONS.includes(reason)) throw new Refusal(422, 'reason');
   const from = await connection(env, request);
   await limit(env, `report:${from}`, 15, DAY);
-  let who = (await voters(request, account))[0];
+  let who = (await voters(env, request, account))[0];
   let fresh: string | null = null;
   if (!who) {
     const browser = random(16);
@@ -270,6 +359,10 @@ export async function sweep(env: Env): Promise<void> {
     on('DELETE FROM sessions WHERE expires < ?', time),
     on('DELETE FROM challenges WHERE expires < ?', time),
     on('DELETE FROM limits WHERE until < ?', time),
+    on("DELETE FROM devices WHERE seen < ? AND code LIKE 'd:%'", time - 30 * DAY),
+    on('DELETE FROM devices WHERE seen < ?', time - 400 * DAY),
+    on('UPDATE stars SET device = NULL WHERE created < ? AND device IS NOT NULL', time - 30 * DAY),
+    on('DELETE FROM visits WHERE day < ?', Math.floor(time / DAY) - 400),
     on('UPDATE reports SET ip = NULL WHERE created < ? AND ip IS NOT NULL', time - 30 * DAY),
   ]);
 }

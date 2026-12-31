@@ -3,6 +3,9 @@
 const encoder = new TextEncoder();
 
 export function toBase64Url(bytes: ArrayBuffer | Uint8Array): string {
+  // The engine's own, when it has it: a photo is half a million bytes.
+  const own = bytes instanceof Uint8Array && (bytes as { toBase64?: (how: object) => string }).toBase64;
+  if (own) return own.call(bytes, { alphabet: 'base64url', omitPadding: true });
   let text = '';
   for (const byte of new Uint8Array(bytes as ArrayBuffer)) text += String.fromCharCode(byte);
   return btoa(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -12,7 +15,10 @@ export function toBase64Url(bytes: ArrayBuffer | Uint8Array): string {
 export function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
   if (!/^[A-Za-z0-9_\-+/]*=*$/.test(text)) return null;
   try {
-    const raw = atob(text.replaceAll('-', '+').replaceAll('_', '/').replace(/=+$/, ''));
+    const plain = text.replaceAll('-', '+').replaceAll('_', '/').replace(/=+$/, '');
+    const own = (Uint8Array as unknown as { fromBase64?: (text: string) => Uint8Array<ArrayBuffer> }).fromBase64;
+    if (own) return own.call(Uint8Array, plain);
+    const raw = atob(plain);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     return bytes;

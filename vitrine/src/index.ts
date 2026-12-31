@@ -33,12 +33,12 @@ async function font(env: Env): Promise<Response> {
 /** Where a form goes back to: only an address of ours. */
 const inside = (value: unknown): string => (typeof value === 'string' && /^\/(?![/\\])[^\s\\]*$/.test(value) && value.length < 400 ? value : '/');
 
-async function photo(env: Env, request: Request, id: string, version: string): Promise<Response> {
+async function photo(env: Env, request: Request, id: string, version: string, size: string): Promise<Response> {
   const profile = await profiles.byId(env, id);
-  if (!profile?.photo || profile.photo !== version) throw new Refusal(404, 'not_found');
+  if (!profile?.photo || profile.photo !== version || (size && size !== 'small')) throw new Refusal(404, 'not_found');
   const open = profile.state === 'public';
   if (!open && (await account.current(env, request))?.id !== profile.account_id) throw new Refusal(404, 'not_found');
-  const file = await profiles.photoOf(env, id);
+  const file = await profiles.photoOf(env, id, size === 'small');
   const bytes = file && fromBase64Url(file.bytes);
   if (!bytes) throw new Refusal(404, 'not_found');
   return new Response(bytes, {
@@ -72,7 +72,7 @@ async function sitemap(env: Env): Promise<Response> {
 async function api(env: Env, request: Request, name: string, context: Context): Promise<Response> {
   // Every change comes from a page of ours: another site cannot send one in the person's name.
   if (request.headers.get('Origin') !== env.ORIGIN) throw new Refusal(403, 'origin');
-  if (Number(request.headers.get('Content-Length') ?? 0) > 300_000) throw new Refusal(413, 'fields', { photo: 'photo' });
+  if (Number(request.headers.get('Content-Length') ?? 0) > 700_000) throw new Refusal(413, 'fields', { photo: 'photo' });
   const type = request.headers.get('Content-Type') ?? '';
   const form = type.includes('form') ? await request.formData() : null;
   const body = form ? null : ((await request.json().catch(() => null)) as Record<string, unknown> | null);
@@ -96,6 +96,10 @@ async function api(env: Env, request: Request, name: string, context: Context): 
       const { cookie: set, ...result } = await profiles.star(env, request, me, String(get('id') ?? ''), on, get('turnstile'));
       return done(result, set);
     }
+    case 'visit':
+      // Whatever happens here, the person's visit goes on.
+      later(profiles.visit(env, request, me, String(get('id') ?? ''), get('click') === true).catch((error) => console.error('visit', error)));
+      return json({ ok: true });
     case 'report': {
       const set = await profiles.report(env, request, me, { id: String(get('id') ?? ''), reason: get('reason'), detail: get('detail') }, later);
       return done({ ok: true }, set);
@@ -108,8 +112,12 @@ async function api(env: Env, request: Request, name: string, context: Context): 
     case 'show':
       await profiles.show(env, signedIn(), String(get('on')) === '1');
       return done({ ok: true });
-    case 'leave':
-      return done({ ok: true }, await account.signOut(env, request));
+    case 'leave': {
+      const browser = me && (await profiles.tie(env, request, me));
+      const answer = done({ ok: true }, await account.signOut(env, request));
+      if (browser) answer.headers.append('Set-Cookie', browser);
+      return answer;
+    }
     case 'erase':
       await account.erase(env, signedIn().id);
       return done({ ok: true }, cookie(SESSION, '', 0));
@@ -146,7 +154,7 @@ async function decide(env: Env, request: Request, url: URL, view: views.View): P
     const back = new URLSearchParams({ p: id, e: String(given.get('e')), s: String(given.get('s')) });
     return redirect(`/decidir?${back}`);
   }
-  const file = profile.photo ? await profiles.photoOf(env, id) : null;
+  const file = profile.photo ? await profiles.photoOf(env, id, true) : null;
   const image = file && `data:${file.type};base64,${file.bytes.replaceAll('-', '+').replaceAll('_', '/')}`;
   const link = { p: id, e: String(given.get('e')), s: String(given.get('s')) };
   return page(views.decidePage(view, profile, await profiles.openReports(env, id), image, link, await account.closed(env)));
@@ -174,7 +182,7 @@ async function signedInAt(env: Env, request: Request, url: URL, name: string): P
 async function route(env: Env, request: Request, context: Context): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split('/').filter(Boolean);
-  const [first = '', second = '', third = ''] = parts;
+  const [first = '', second = '', third = '', fourth = ''] = parts;
   const { css, js } = await names();
 
   if (first === 'api') {
@@ -199,7 +207,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     if (!picture) throw new Refusal(404, 'not_found');
     return new Response(picture, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=604800' } });
   }
-  if (first === 'photo') return photo(env, request, second, third);
+  if (first === 'photo') return photo(env, request, second, third, fourth);
 
   if (first === 'lang' && isLocale(second)) {
     // Someone who chooses a language keeps it: the first page then no longer guesses by the browser.
@@ -248,7 +256,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     const empty = !found.profiles.length && !(await env.DB.prepare("SELECT 1 FROM profiles WHERE state = 'public' LIMIT 1").first());
     const given = await profiles.starred(
       env,
-      await profiles.voters(request, me),
+      await profiles.voters(env, request, me),
       found.profiles.map(({ id }) => id),
     );
     return page(views.home(view, query, found.profiles, found.more, given, empty), 200, shared);
@@ -257,7 +265,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     const profile = await profiles.bySlug(env, rest[1]!);
     const own = !!profile && profile.account_id === me?.id;
     if (!profile || (profile.state !== 'public' && !own)) throw new Refusal(404, 'not_found');
-    const given = await profiles.starred(env, await profiles.voters(request, me), [profile.id]);
+    const given = await profiles.starred(env, await profiles.voters(env, request, me), [profile.id]);
     return page(views.profilePage(view, profile, own, given.has(profile.id)), 200, shared);
   }
   if (rest.length === 1) {
@@ -265,7 +273,12 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     if (rest[0] === 'me') {
       if (!me) return redirect(path(locale, 'enter'));
       const keys = await env.DB.prepare('SELECT 1 FROM passkeys WHERE account_id = ? LIMIT 1').bind(me.id).first();
-      return page(views.mePage(view, await profiles.mine(env, me), !!keys));
+      const mine = await profiles.mine(env, me);
+      const answer = page(views.mePage(view, mine, !!keys, mine?.state === 'public' ? await profiles.seen(env, mine.id) : null));
+      // Every way in ends here: from now on this browser is the account's, for the stars, also after signing out.
+      const browser = await profiles.tie(env, request, me);
+      if (browser) answer.headers.append('Set-Cookie', browser);
+      return answer;
     }
     if (rest[0] === 'rules') return page(views.textPage(view, t.rules), 200, shared);
     if (rest[0] === 'privacy') return page(views.textPage(view, t.privacy), 200, shared);
@@ -297,15 +310,17 @@ interface EdgeCache {
 
 export default {
   async fetch(request: Request, env: Env, context: Context): Promise<Response> {
-    const store = env.EDGE_CACHE === '1' && request.method === 'GET' && !request.headers.has('Cookie') ? (caches as unknown as { default: EdgeCache }).default : null;
+    // The cookies of the whole domain (the answer about Analytics, and Google's own) change nothing in a page: only ours do.
+    const store = env.EDGE_CACHE === '1' && request.method === 'GET' && !(request.headers.get('Cookie') ?? '').includes('__Host-') ? (caches as unknown as { default: EdgeCache }).default : null;
     // The first page depends on the browser's language, so it is never kept.
     const keep = store && new URL(request.url).pathname !== '/' ? store : null;
     try {
-      const kept = await keep?.match(request);
+      const place = new Request(request.url);
+      const kept = await keep?.match(place);
       if (kept) return kept;
       const answer = secure(await route(env, request, context), env);
       if (keep && answer.status === 200 && !answer.headers.has('Set-Cookie') && (answer.headers.get('Cache-Control') ?? '').startsWith('public'))
-        context.waitUntil(keep.put(request, answer.clone()));
+        context.waitUntil(keep.put(place, answer.clone()));
       return answer;
     } catch (error) {
       return secure(await refused(env, request, error), env);

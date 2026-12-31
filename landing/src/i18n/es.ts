@@ -793,14 +793,14 @@ export default {
       heading: 'Tu elección',
       body: [
         'En tu primera visita, un aviso pregunta si Google Analytics puede guardar cookies. Aceptar y Rechazar tienen el mismo tamaño, y no se carga nada de Google antes de que respondas, en ningún país.',
-        'Tu respuesta se guarda en este navegador y vale para este sitio y para la aplicación. Cámbiala aquí o con «Configurar cookies», al pie de cada página y del Inicio de la aplicación. Rechazar después de haber aceptado detiene Google Analytics y borra sus cookies.',
+        'Tu respuesta se guarda en este navegador y vale para este sitio, para la aplicación y para la Vitrine. Cámbiala aquí, con «Configurar cookies», al pie de cada página y del Inicio de la aplicación, o con «Cookies», al pie de la Vitrine. Rechazar después de haber aceptado detiene Google Analytics y borra sus cookies.',
       ],
     },
     analytics: {
       heading: 'Si aceptas',
       body: [
         'Este sitio carga Google Analytics 4, un servicio de Google. Registra las páginas que abres aquí y cuándo, los clics que abren la aplicación o la Vitrine, el sitio que te trajo, tu idioma, el tipo de dispositivo y de navegador, el tamaño de la pantalla, y una ubicación aproximada (país y ciudad) que Google deduce de tu dirección IP. Google Analytics no registra ni guarda direcciones IP.',
-        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Registra también que se abrió la página de apoyo y desde dónde (support_open), y que se copió el código Pix, en portugués de Brasil (support_copy), o se abrió el enlace a Ko-fi, en los demás idiomas (support_kofi); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido. También registra que la invitación a la Vitrine apareció después de una exportación (vitrine_offer), y que se abrió la Vitrine y desde dónde (vitrine_open).',
+        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Registra también que se abrió la página de apoyo y desde dónde (support_open), y que se copió el código Pix, en portugués de Brasil (support_copy), o se abrió el enlace a Ko-fi, en los demás idiomas (support_kofi); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido. También registra que la invitación a la Vitrine apareció después de una exportación (vitrine_offer), y que se abrió la Vitrine y desde dónde (vitrine_open). En la Vitrine, registra el tipo de página abierta, y si alguien publicó, dio una estrella, compartió o abrió un contacto; nunca qué perfil se vio ni qué se buscó.',
         'La publicidad está desactivada: Google signals y la personalización de anuncios están apagados, y no se da ningún consentimiento para anuncios. Las cifras solo muestran cuántas personas visitan, qué páginas leen, cuántas usan la aplicación y qué funciones de ella.',
       ],
       google: 'Cómo usa Google la información de los sitios que utilizan sus servicios',
@@ -884,7 +884,7 @@ export default {
     choice: {
       heading: 'Tu elección',
       body: [
-        'En tu primera visita, un aviso te pregunta. Antes de que respondas, ni este sitio ni la aplicación guardan cookies ni cargan nada de Google, en ningún país. Aceptar y Rechazar tienen el mismo tamaño, un clic cada uno, y todo funciona igual en los dos casos.',
+        'En tu primera visita, un aviso te pregunta. Antes de que respondas, ni este sitio, ni la aplicación, ni la Vitrine guardan cookies de Google Analytics ni cargan nada de él, en ningún país. Aceptar y Rechazar tienen el mismo tamaño, un clic cada uno, y todo funciona igual en los dos casos.',
         'Puedes cambiar de opinión cuando quieras, aquí o con «Configurar cookies», al pie de cada página y del Inicio de la aplicación. Rechazar después de haber aceptado detiene Google Analytics al momento y borra sus dos cookies.',
       ],
     },
@@ -907,7 +907,7 @@ export default {
         lasts: '2 años desde tu última visita',
       },
       after: [
-        'Las tres valen para melodraft.com y las direcciones que dependen de él; por eso, sirven también para la aplicación, en app.melodraft.com: una sola respuesta para los dos. La aplicación usa las mismas tres, con las mismas reglas, y con ellas cuenta también qué funciones se usan, nunca el contenido de tus partituras.',
+        'Las tres valen para melodraft.com y las direcciones que dependen de él; por eso, sirven también para la aplicación, en app.melodraft.com, y para la Vitrine, en vitrine.melodraft.com: una sola respuesta para los tres. La aplicación usa las mismas tres, con las mismas reglas, y con ellas cuenta también qué funciones se usan, nunca el contenido de tus partituras. La Vitrine también usa las tres; sus otras cookies, para quien da una estrella, denuncia o tiene cuenta, están en su propia página de privacidad.',
         'Tu navegador puede acortar estos plazos: Chrome no conserva ninguna cookie más de 400 días, y Safari puede borrarlas tras 7 días de uso sin visitas.',
       ],
       privacy: 'Qué registra Google Analytics',
@@ -988,7 +988,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: '¿Contamos esta visita?',
-    body: 'Si aceptas, Google Analytics guarda cookies para contar las visitas a este sitio y a la aplicación, las páginas leídas, los clics que abren la aplicación o la Vitrine y las funciones usadas en ella. Si rechazas, no se carga nada de Google.',
+    body: 'Si aceptas, Google Analytics guarda cookies para contar las visitas a este sitio, a la aplicación y a la Vitrine, las páginas leídas, los clics que abren la aplicación o la Vitrine y las funciones usadas en la aplicación. Si rechazas, no se carga nada de Google.',
     accept: 'Aceptar',
     decline: 'Rechazar',
     settings: 'Configurar cookies',

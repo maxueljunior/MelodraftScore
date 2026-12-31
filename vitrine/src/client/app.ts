@@ -1,5 +1,7 @@
 // What the page does by itself: the search while one types, the star without reloading, the profile's form, the passkey.
 // Without it the wall, the search, the profiles, the star and the report still work, as plain links and forms.
+import { tally } from './consent';
+import { framer } from './frame';
 import { drawStory } from './story';
 
 interface Words {
@@ -227,6 +229,32 @@ document.addEventListener('click', (event) => {
   if (link && !event.defaultPrevented) one('.tile__picture', link.closest('.tile')!)?.style.setProperty('view-transition-name', 'person');
 });
 
+// The visit to a profile and the opening of a contact, for the totals its owner sees. It waits until somebody can see it, and
+// nothing here ever gets in the way of the page.
+
+const shown = one('.person[data-person]');
+if (shown) {
+  const id = shown.dataset.person!;
+  const note = (click: boolean) =>
+    void fetch('/api/visit', { method: 'POST', keepalive: true, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, click }) }).catch(() => {});
+  const seen = () => {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', seen);
+    note(false);
+  };
+  document.addEventListener('visibilitychange', seen);
+  seen();
+  const KNOWN: Record<string, string> = { 'instagram.com': 'instagram', 'youtube.com': 'youtube', 'youtu.be': 'youtube', 'wa.me': 'whatsapp', 'api.whatsapp.com': 'whatsapp', 'facebook.com': 'facebook', 'tiktok.com': 'tiktok', 'open.spotify.com': 'spotify', 'soundcloud.com': 'soundcloud' };
+  const opened = (event: MouseEvent) => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('.links a');
+    if (!link || (event.type === 'auxclick' && event.button !== 1)) return;
+    note(true);
+    tally('vitrine_contact', { tipo: KNOWN[link.hostname.replace(/^(www|m)\./, '')] ?? 'outro' });
+  };
+  shown.addEventListener('click', opened);
+  shown.addEventListener('auxclick', opened);
+}
+
 // Stars.
 
 document.addEventListener('submit', async (event) => {
@@ -266,6 +294,7 @@ document.addEventListener('submit', async (event) => {
       result = await send('star', { id, on, turnstile: await person(form) });
     }
     show(result.on, String(result.stars));
+    if (result.on) tally('vitrine_star');
   } catch (error) {
     show(!on, old);
     const problem = Object.assign(document.createElement('p'), { className: 'problem', textContent: say(error) });
@@ -283,6 +312,7 @@ every<HTMLButtonElement>('[data-share]').forEach((button) => {
   const label = one('span', button) ?? button;
   const text = label.textContent;
   button.addEventListener('click', async () => {
+    tally('vitrine_share');
     const url = one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return void navigator.share({ title: document.title, url }).catch(() => {});
     try {
@@ -302,28 +332,30 @@ if (story) {
   const make = one<HTMLButtonElement>('[data-story-make]', story)!;
   const [picture, pass, save] = [one<HTMLImageElement>('img', story)!, one<HTMLButtonElement>('[data-story-share]', story)!, one<HTMLAnchorElement>('[data-story-save]', story)!];
   const problem = one('.problem', story);
+  const linked = one('[data-story-linked]', story)!;
+  const address = () => one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
   let file: File | null = null;
   make.addEventListener('click', async () => {
     make.disabled = true;
     tell(problem, '');
     try {
       const form = one<HTMLFormElement>('[data-profile]');
-      const link = one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
       const text = (selector: string) => one(selector)?.textContent!.trim() ?? '';
       const kind = form ? one<HTMLSelectElement>('#f-kind', form)!.value : story.dataset.kind!;
       const blob = await drawStory({
         title: ['band', 'school', 'studio', 'shop'].includes(kind) ? words.story.many : words.story.one,
         name: text(form ? '[data-preview] h2' : 'h1'),
         line: form ? text('[data-preview] .tag p') : [text('.person__kind'), text('.person__place')].filter(Boolean).join(', '),
-        address: decodeURI(link).replace(/^https?:\/\//, ''),
+        site: location.host,
         picture: one<HTMLImageElement>(form ? '[data-preview] img' : '.person__picture img')!.src,
-        lang: document.documentElement.lang,
       });
       file = new File([blob], 'melodraft-vitrine.png', { type: 'image/png' });
       URL.revokeObjectURL(picture.src);
       picture.src = save.href = URL.createObjectURL(blob);
       await picture.decode();
       pass.hidden = !navigator.canShare?.({ files: [file] });
+      save.classList.toggle('button--main', pass.hidden);
+      linked.hidden = true;
       one('[data-story-ready]', story)!.hidden = false;
       make.hidden = true;
       (pass.hidden ? save : pass).focus();
@@ -333,7 +365,19 @@ if (story) {
       make.disabled = false;
     }
   });
-  pass.addEventListener('click', () => void navigator.share({ files: [file!] }).catch(() => {}));
+  // A picture has no link in it: the person pastes this one in the link sticker.
+  const copy = () => {
+    tally('vitrine_share');
+    navigator.clipboard?.writeText(address()).then(
+      () => (linked.hidden = false),
+      () => {},
+    );
+  };
+  pass.addEventListener('click', () => {
+    copy();
+    void navigator.share({ files: [file!] }).catch(() => {});
+  });
+  save.addEventListener('click', copy);
 }
 
 // Reporting.
@@ -508,29 +552,6 @@ if (coming && start.get('name')) {
 
 // The profile's form, with the sleeve beside it changing as one writes.
 
-/** Draws the middle square again, small. What the camera wrote in the file, the place included, does not come along. */
-async function shrink(file: File): Promise<Blob> {
-  const picture = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
-  if (!picture) throw new Problem('photo');
-  const side = Math.min(picture.width, picture.height);
-  for (const [size, quality] of [[640, 0.82], [640, 0.68], [560, 0.6], [420, 0.55], [320, 0.5]] as const) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const pen = canvas.getContext('2d')!;
-    // A cut-out logo lies on the light blue of the page: on white it would have no edge.
-    pen.fillStyle = '#d2dbf4';
-    pen.fillRect(0, 0, size, size);
-    pen.imageSmoothingQuality = 'high';
-    pen.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, size, size);
-    for (const type of ['image/webp', 'image/jpeg']) {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
-      // A browser that cannot write WebP gives a PNG without a word.
-      if (blob?.type === type && blob.size <= 98_000) return blob;
-    }
-  }
-  throw new Problem('photo');
-}
-
 const profile = one<HTMLFormElement>('[data-profile]');
 if (profile) {
   const card = one('[data-preview]')!;
@@ -543,6 +564,17 @@ if (profile) {
   const drop = one<HTMLButtonElement>('[data-photo-remove]')!;
   const file = one<HTMLInputElement>('[name=picture]', profile)!;
   const problem = one('[data-problem]', profile);
+  // The text may be pasted whole and then cut: nothing typed is lost, the count says by how much it is over.
+  const about = one<HTMLTextAreaElement>('#f-phrase', profile)!;
+  const count = document.getElementById('c-phrase')!;
+  const most = Number(count.dataset.most);
+  const figure = new Intl.NumberFormat(document.documentElement.lang);
+  const tooLong = () => {
+    const size = [...about.value.normalize('NFC').trim()].length;
+    count.textContent = `${figure.format(size)} / ${figure.format(most)}`;
+    count.classList.toggle('count--over', size > most);
+    return size > most;
+  };
   const mark = (key: string, code: string) => {
     tell(document.getElementById(`e-${key}`), code && (words.errors[code] ?? words.errors.general!));
     const field = document.getElementById(`f-${key}`);
@@ -552,7 +584,7 @@ if (profile) {
       field.setAttribute('aria-errormessage', `e-${key}`);
     } else field.removeAttribute('aria-invalid');
   };
-  let photo: Blob | null = null;
+  let framed = false;
   let gone = false;
   let shown = '';
   // The drawing goes with the kind of person until they choose one themselves.
@@ -560,6 +592,7 @@ if (profile) {
   let photographed = picture.src.includes('/photo/') ? picture.src : '';
   const draw = (src: string) => {
     photographed = src;
+    picture.parentElement!.classList.toggle('tile__picture--photo', !!src);
     drawing.hidden = !!src;
     drop.hidden = !src;
     preview();
@@ -581,24 +614,48 @@ if (profile) {
     if (event.target === kind && !own) one<HTMLInputElement>(`[name=art][value=${kind.selectedOptions[0]!.dataset.art}]`, profile)!.checked = true;
     preview();
     const key = (event.target as HTMLElement).id.replace('f-', '');
-    if (key) mark(key, '');
+    if (key) mark(key, event.target === about && tooLong() ? 'long' : '');
   });
+  const show = (blob: Blob) => {
+    const before = shown;
+    draw((shown = URL.createObjectURL(blob)));
+    URL.revokeObjectURL(before);
+  };
+  // The tile beside the form follows the square, a moment behind the finger.
+  let soon = 0;
+  let turn = 0;
+  const frame = framer(one('[data-frame]')!, () => {
+    framed = true;
+    clearTimeout(soon);
+    soon = window.setTimeout(
+      async () => {
+        const mine = ++turn;
+        const blob = await frame.look();
+        if (blob && mine === turn) show(blob);
+      },
+      photographed === shown && shown ? 90 : 0,
+    );
+  });
+  const still = () => {
+    clearTimeout(soon);
+    turn++;
+  };
   file.addEventListener('change', async () => {
     const chosen = file.files?.[0];
     file.value = '';
     if (!chosen) return;
     mark('photo', '');
     try {
-      photo = await shrink(chosen);
+      await frame.open(chosen);
       gone = false;
-      URL.revokeObjectURL(shown);
-      draw((shown = URL.createObjectURL(photo)));
     } catch {
       mark('photo', 'photo');
     }
   });
   drop.addEventListener('click', () => {
-    photo = null;
+    still();
+    frame.close();
+    framed = false;
     gone = true;
     draw('');
     file.focus();
@@ -609,14 +666,25 @@ if (profile) {
     if (button.disabled) return;
     const form = new FormData(profile);
     form.delete('picture');
-    if (photo) form.set('photo', photo, 'photo');
-    else if (gone) form.set('photo_remove', '1');
+    if (gone) form.set('photo_remove', '1');
     tell(problem, '');
     ['photo', 'name', 'kind', 'city', 'phrase', 'link0', 'link1', 'link2', 'link3', 'agree'].forEach((key) => mark(key, ''));
     button.disabled = true;
     try {
+      if (tooLong()) throw new Problem('fields', { phrase: 'long' });
+      if (framed) {
+        const taken = await frame.take().catch(() => {
+          throw new Problem('fields', { photo: 'photo' });
+        });
+        form.set('photo', taken.large, 'photo');
+        form.set('photo_small', taken.small, 'photo');
+        // (the picture for a story is made from this one)
+        still();
+        show(taken.large);
+      }
       const { slug } = await send<{ slug: string }>('profile', form);
       const first = !!document.getElementById('f-agree');
+      if (first) tally('vitrine_publish');
       const done = one('[data-done]')!;
       tell(one('[data-done-text]'), first ? words.live : words.saved);
       one<HTMLAnchorElement>('[data-done-link]')!.href = `${words.base}p/${slug}`;
@@ -630,7 +698,7 @@ if (profile) {
       one('[data-story-ready]')!.hidden = true;
       one('[data-story-make]')!.hidden = false;
       button.textContent = button.dataset.save!;
-      photo = null;
+      framed = false;
       gone = false;
       done.hidden = false;
       done.focus({ preventScroll: true });
@@ -652,10 +720,11 @@ if (profile) {
       const value = field.name === 'link' ? links.shift() : start.get(field.name);
       if (!value || !FIELDS.includes(field.name)) continue;
       if (field instanceof HTMLInputElement && /radio|checkbox/.test(field.type)) field.checked = field.type === 'checkbox' || field.value === value || field.checked;
-      else if (!(field instanceof HTMLSelectElement)) field.value = value.slice(0, field.maxLength);
+      else if (!(field instanceof HTMLSelectElement)) field.value = field.maxLength < 0 ? value : value.slice(0, field.maxLength);
       else if ([...field.options].some((option) => option.value === value)) field.value = value;
     }
     if (!start.get('art')) one<HTMLInputElement>(`[name=art][value=${kind.selectedOptions[0]!.dataset.art}]`, profile)!.checked = true;
   }
   preview();
+  tooLong();
 }
