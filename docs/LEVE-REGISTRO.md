@@ -11099,9 +11099,11 @@ O Desenhar de antes conta com o recado aberto, como no pedido; com ele fechado e
 | trabalho, como foi escrito (123) | 82 (54) | 101 (63) |
 | **prova**, como foi escrito (119) | 100 (63) | 101 (69) |
 | errada com certeza, prova como foi escrito | 0 | 2 |
-| prometeu o que não há, prova como foi escrito (5) | 0 | 0 |
+| prometeu o que não há, prova como foi escrito (5) | 0 | 1 na primeira leitura; 0 depois do conserto |
 
 As outras línguas, juntas (só 31 frases): na tela, 14 de 14 na prova; 15 de 17 no trabalho antes, 17 agora.
+
+**A prova não ficou intacta:** a primeira leitura mostrou "Is it possible to learn music theory" levando, com certeza, a Nova partitura (o nome do programa, que saía da frase, era o que a segurava). Foi consertado e a prova medida de novo: esse 0 não prova nada. No resto, a primeira leitura deu 99 (69) sem o nome do programa e 101 (69) como foi escrito, quase o mesmo da tabela, que é a segunda.
 
 **O que a prova diz:** as palavras postas no dicionário consertam o que se viu, e quase nada do que não se viu. Tirar o nome do programa ajuda de verdade no primeiro lugar. O que falta não é palavra: é o modelo, que aprendeu pedidos curtos e recebe perguntas compridas.
 
@@ -11112,7 +11114,7 @@ As outras línguas, juntas (só 31 frases): na tela, 14 de 14 na prova; 15 de 17
 - **L73:** "clicar", "modo clicar", "desenhar no celular" e "onde fica o Desenhar" não achavam, ou achavam o metrônomo e a visão da página: agora acham. O caminho pelo lápis, no celular, já estava certo.
 - **L72:** o modelo ainda conhece o guia que saiu, e "learn music theory" levava, com certeza, a Nova partitura. Agora só há certeza quando o dicionário concorda.
 
-**Nenhum grupo de antes caiu:** nas sete línguas, a função na tela e em primeiro tem os mesmos números em todas as provas de `mede.mjs`. Seis respostas certas passaram de única a primeira de quatro. De 6.207 frases conhecidas em português e inglês, comparadas uma a uma antes dos últimos ajustes, 3 perderam a certa e 3 ganharam.
+**Nenhum grupo de antes caiu:** nas sete línguas, a função na tela e em primeiro tem os mesmos números em todas as provas de `mede.mjs`. No saldo dos grupos, cinco respostas certas deixaram de ser únicas (a certa segue em primeiro, com outras três) e três passaram a ser. De 6.207 frases conhecidas em português e inglês, comparadas uma a uma antes dos últimos ajustes, 3 perderam a certa e 3 ganharam.
 
 **Tentado e deixado de fora:** ensinar a última camada do modelo com as frases novas, sem torch. Com peso forte, decorava o trabalho e derrubava as provas; com peso fraco, subia o primeiro lugar nas de verdade (66 para 72 de 123) e descia na lista (144 para 137 de 204). Não entrou, e os modelos são os mesmos, byte a byte. As 269 frases escritas para isso, no jeito das perguntas de fórum, ficaram em `treino.json` (origem `L48c`), para o próximo ensino completo.
 
