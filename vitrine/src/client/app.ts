@@ -1,5 +1,6 @@
 // What the page does by itself: the search while one types, the star without reloading, the profile's form, the passkey.
 // Without it the wall, the search, the profiles, the star and the report still work, as plain links and forms.
+import { tally } from './consent';
 import { drawStory } from './story';
 
 interface Words {
@@ -227,6 +228,32 @@ document.addEventListener('click', (event) => {
   if (link && !event.defaultPrevented) one('.tile__picture', link.closest('.tile')!)?.style.setProperty('view-transition-name', 'person');
 });
 
+// The visit to a profile and the opening of a contact, for the totals its owner sees. It waits until somebody can see it, and
+// nothing here ever gets in the way of the page.
+
+const shown = one('.person[data-person]');
+if (shown) {
+  const id = shown.dataset.person!;
+  const note = (click: boolean) =>
+    void fetch('/api/visit', { method: 'POST', keepalive: true, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ id, click }) }).catch(() => {});
+  const seen = () => {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', seen);
+    note(false);
+  };
+  document.addEventListener('visibilitychange', seen);
+  seen();
+  const KNOWN: Record<string, string> = { 'instagram.com': 'instagram', 'youtube.com': 'youtube', 'youtu.be': 'youtube', 'wa.me': 'whatsapp', 'api.whatsapp.com': 'whatsapp', 'facebook.com': 'facebook', 'tiktok.com': 'tiktok', 'open.spotify.com': 'spotify', 'soundcloud.com': 'soundcloud' };
+  const opened = (event: MouseEvent) => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('.links a');
+    if (!link || (event.type === 'auxclick' && event.button !== 1)) return;
+    note(true);
+    tally('vitrine_contact', { tipo: KNOWN[link.hostname.replace(/^(www|m)\./, '')] ?? 'outro' });
+  };
+  shown.addEventListener('click', opened);
+  shown.addEventListener('auxclick', opened);
+}
+
 // Stars.
 
 document.addEventListener('submit', async (event) => {
@@ -266,6 +293,7 @@ document.addEventListener('submit', async (event) => {
       result = await send('star', { id, on, turnstile: await person(form) });
     }
     show(result.on, String(result.stars));
+    if (result.on) tally('vitrine_star');
   } catch (error) {
     show(!on, old);
     const problem = Object.assign(document.createElement('p'), { className: 'problem', textContent: say(error) });
@@ -283,6 +311,7 @@ every<HTMLButtonElement>('[data-share]').forEach((button) => {
   const label = one('span', button) ?? button;
   const text = label.textContent;
   button.addEventListener('click', async () => {
+    tally('vitrine_share');
     const url = one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return void navigator.share({ title: document.title, url }).catch(() => {});
     try {
@@ -617,6 +646,7 @@ if (profile) {
     try {
       const { slug } = await send<{ slug: string }>('profile', form);
       const first = !!document.getElementById('f-agree');
+      if (first) tally('vitrine_publish');
       const done = one('[data-done]')!;
       tell(one('[data-done-text]'), first ? words.live : words.saved);
       one<HTMLAnchorElement>('[data-done-link]')!.href = `${words.base}p/${slug}`;

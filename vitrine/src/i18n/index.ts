@@ -94,6 +94,7 @@ export interface Dict {
     storyOne: string;
     storyMany: string;
     storySave: string;
+    seen: { title: string; views: string; clicks: string; note: string; few: string };
     blocked: string;
     hidden: string;
     account: string;
@@ -112,6 +113,8 @@ export interface Dict {
   missing: { title: string; lead: string };
   footer: { note: string; rules: string; privacy: string; legal: string };
   rules: Text;
+  /** The question about Google Analytics; "settings" opens it again. */
+  consent: { settings: string; title: string; text: string; policy: string; accept: string; decline: string };
   privacy: Text;
 }
 

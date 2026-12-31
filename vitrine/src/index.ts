@@ -96,6 +96,10 @@ async function api(env: Env, request: Request, name: string, context: Context): 
       const { cookie: set, ...result } = await profiles.star(env, request, me, String(get('id') ?? ''), on, get('turnstile'));
       return done(result, set);
     }
+    case 'visit':
+      // Whatever happens here, the person's visit goes on.
+      later(profiles.visit(env, request, me, String(get('id') ?? ''), get('click') === true).catch((error) => console.error('visit', error)));
+      return json({ ok: true });
     case 'report': {
       const set = await profiles.report(env, request, me, { id: String(get('id') ?? ''), reason: get('reason'), detail: get('detail') }, later);
       return done({ ok: true }, set);
@@ -265,7 +269,8 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     if (rest[0] === 'me') {
       if (!me) return redirect(path(locale, 'enter'));
       const keys = await env.DB.prepare('SELECT 1 FROM passkeys WHERE account_id = ? LIMIT 1').bind(me.id).first();
-      return page(views.mePage(view, await profiles.mine(env, me), !!keys));
+      const mine = await profiles.mine(env, me);
+      return page(views.mePage(view, mine, !!keys, mine?.state === 'public' ? await profiles.seen(env, mine.id) : null));
     }
     if (rest[0] === 'rules') return page(views.textPage(view, t.rules), 200, shared);
     if (rest[0] === 'privacy') return page(views.textPage(view, t.privacy), 200, shared);
@@ -297,15 +302,17 @@ interface EdgeCache {
 
 export default {
   async fetch(request: Request, env: Env, context: Context): Promise<Response> {
-    const store = env.EDGE_CACHE === '1' && request.method === 'GET' && !request.headers.has('Cookie') ? (caches as unknown as { default: EdgeCache }).default : null;
+    // The cookies of the whole domain (the answer about Analytics, and Google's own) change nothing in a page: only ours do.
+    const store = env.EDGE_CACHE === '1' && request.method === 'GET' && !(request.headers.get('Cookie') ?? '').includes('__Host-') ? (caches as unknown as { default: EdgeCache }).default : null;
     // The first page depends on the browser's language, so it is never kept.
     const keep = store && new URL(request.url).pathname !== '/' ? store : null;
     try {
-      const kept = await keep?.match(request);
+      const place = new Request(request.url);
+      const kept = await keep?.match(place);
       if (kept) return kept;
       const answer = secure(await route(env, request, context), env);
       if (keep && answer.status === 200 && !answer.headers.has('Set-Cookie') && (answer.headers.get('Cache-Control') ?? '').startsWith('public'))
-        context.waitUntil(keep.put(request, answer.clone()));
+        context.waitUntil(keep.put(place, answer.clone()));
       return answer;
     } catch (error) {
       return secure(await refused(env, request, error), env);

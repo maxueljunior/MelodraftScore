@@ -151,6 +151,23 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 - **A Vitrine é a 4.11.0:** a 4.10.0 saiu com o vídeo no Conversor. O `main` até `4.10.0` já está junto no branch.
 - **Se o D1 não bastar:** o usuário tem um PostgreSQL próprio e ofereceu usá-lo (2026-12-31). O D1 grátis dá 5 milhões de linhas lidas e 100 mil escritas por dia, e 500 MB. Trocar é mexer em `Database` (`vitrine/src/env.ts`) e nas consultas, com o Hyperdrive no meio.
 
+## Números
+
+Pedido do usuário em 2026-12-31: os dois, cada um para quem precisa dele.
+
+- **O dono do perfil** vê em "Meu perfil" as visitas e os cliques nos contatos dos últimos 30 dias (tabela `visits`, migração 0003, `visit()` e `seen()` em `profiles.ts`). Conta com ou sem cookies aceitos: uma pessoa vale uma vez por dia, por um código da conexão com o navegador que a limpeza diária apaga. Não conta o dono (se estiver na conta), robôs conhecidos nem perfil fora do ar. Com menos de 10 visitas aparece o convite para compartilhar, e não o número. Só ele vê; nada em público.
+- **O usuário** vê o total no Google Analytics, pela skill `painel` (que fica fora do Git). É a mesma propriedade do site e do app, `GA_ID` no Worker, e a mesma resposta de cookies (`client/consent.ts`, cookie `melodraft-consent` em `.melodraft.com`). O Google nunca recebe qual perfil foi visto, o que foi procurado nem o que foi escrito: o título e o endereço vão sem isso. A página de decidir denúncia não tem Analytics.
+- **Não conferido:** a chegada dos números ao Analytics de verdade, porque a nuvem não alcança o Google Analytics. Ver no Tempo real do Analytics depois de publicar.
+
+**Para a skill `painel`, uma seção "Vitrine":** filtrar por `hostName` = `vitrine.melodraft.com` e trazer:
+- pessoas e `page_view`, por `pageTitle`: "Vitrine" (o mural), "Vitrine: perfil", "Vitrine: outra página";
+- de onde vieram (`sessionSource`), país e aparelho;
+- eventos `vitrine_publish` (perfil novo), `vitrine_star`, `vitrine_share` e `vitrine_contact`, este com `tipo` (instagram, youtube, whatsapp, facebook, tiktok, spotify, soundcloud, outro);
+- do site e do app: `vitrine_open` (no app, com `onde`: inicio, busca, exportar) e `vitrine_offer`;
+- o evento conta só quem aceitou os cookies. `tipo` e `onde` só aparecem se forem dimensões personalizadas de evento no Analytics e estiverem em `gaDimensoesEventos` do painel.
+
+Metas para decidir, um mês depois de no ar, se vale vender espaço (palpite combinado com o usuário, não regra do mercado): 50 perfis, 100 visitas por dia na Vitrine e gente clicando nos contatos.
+
 ## Para quem publicar
 
 1. **Nada a juntar:** o código já está no `main`. O próximo envio que publica o app e o site leva a Vitrine junto, porque `publish.yml` compara com a última publicação que deu certo.
@@ -158,6 +175,8 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 3. **O que não rodou na nuvem:** os testes que pedem os sons, o Firefox e o Safari. A publicação de 2026-12-31 foi cancelada antes de eles terminarem, então é nela que a Vitrine passa por eles pela primeira vez.
 4. **Depois de no ar:** conferir o item "Vitrine" no Início do app, o aviso depois de exportar, a seção "Apareça na Vitrine" e o rodapé do site.
 5. **Só então**, pelo conector da Cloudflare, pôr a variável `INDEX` em `1` no Worker `vitrine` (as outras ficam, com `inherit`), para o Google achar a página. Avisar o usuário: ele espera isso para mandar um convite.
+
+6. **Conferir no Tempo real do Analytics** que as visitas à Vitrine chegam (`vitrine.melodraft.com`), depois de aceitar os cookies nela.
 
 O Worker `vitrine` já está com o código do `main`: não precisa publicar de novo.
 

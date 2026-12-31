@@ -383,3 +383,94 @@ describe('a profile that comes filled in', () => {
     await close();
   });
 });
+
+describe('the question about Google Analytics', () => {
+  let ask: any;
+  let at: string;
+  beforeAll(async () => {
+    ask = await start({ bindings: { GA_ID: 'G-TEST000000' } });
+    at = ask.origin;
+    await examples(ask.db, 12);
+  }, 60_000);
+  afterAll(() => ask?.mf.dispose());
+  /** A browser whose requests to Google are answered here, and written down. */
+  const visitor = async (options: BrowserContextOptions = {}) => {
+    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 Chrome/140', ...options });
+    const google: string[] = [];
+    const faults: string[] = [];
+    await context.route(/google/, (route) => {
+      google.push(route.request().url());
+      return route.fulfill({ contentType: 'text/javascript', body: '' });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => faults.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && faults.push(message.text()));
+    const told = () => page.evaluate(() => JSON.stringify(((window as any).dataLayer ?? []).map((x: any) => [...x])));
+    return { context, page, google, faults, told };
+  };
+
+  it('asks for nothing of Google before the yes or after a no, and keeps the answer', async () => {
+    const { context, page, google, faults } = await visitor();
+    await page.goto(at);
+    const box = page.locator('#consent');
+    await box.waitFor();
+    const [yes, no] = await Promise.all(['granted', 'denied'].map((x) => box.locator(`[data-consent-choice=${x}]`).boundingBox()));
+    expect([Math.round(yes!.width), yes!.height]).toEqual([Math.round(no!.width), no!.height]);
+    await box.getByRole('button', { name: 'Decline' }).click();
+    await page.goto(`${at}/p/exemplo-1`);
+    expect(await box.isVisible()).toBe(false);
+    expect(google).toEqual([]);
+    const kept = (await context.cookies()).find((x) => x.name === 'melodraft-consent')!;
+    expect(kept.value).toBe('denied');
+    // Asked again from the foot of the page, and Escape leaves the answer as it was.
+    await page.getByRole('button', { name: 'Cookies' }).click();
+    await page.keyboard.press('Escape');
+    expect(await box.isVisible()).toBe(false);
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-consent-open'))).toBe(true);
+    expect(google).toEqual([]);
+    expect(faults).toEqual([]);
+    await context.close();
+  });
+  it('after the yes tells the kind of page and what was done, never who was looked at or searched for; a no stops it', async () => {
+    const { context, page, google, faults, told } = await visitor();
+    await page.goto(`${at}/?q=Exemplo`);
+    await page.getByRole('button', { name: 'Accept' }).click();
+    expect(google).toEqual(['https://www.googletagmanager.com/gtag/js?id=G-TEST000000']);
+    expect(await told()).not.toContain('Exemplo');
+    await page.goto(`${at}/pt-br/p/exemplo-1`);
+    const name = await page.locator('h1').textContent();
+    await page.evaluate(() => document.querySelectorAll('.links a').forEach((a) => a.addEventListener('click', (e) => e.preventDefault())));
+    await page.locator('.links a').first().click();
+    await page.locator('.star').click();
+    await page.waitForFunction(() => [...(window as any).dataLayer].some((x) => x[1] === 'vitrine_star'));
+    const all = await told();
+    expect(all).toContain('["event","vitrine_contact",{"tipo":"instagram"}]');
+    expect(all).toContain(`"page_location":"${at}/pt-br/p/"`);
+    for (const secret of ['exemplo-1', name!]) expect(all).not.toContain(secret);
+    await context.addCookies([{ name: '_ga', value: '1', url: at }]);
+    await page.locator('[data-consent-open]').click();
+    await page.getByRole('button', { name: 'Recusar' }).click();
+    expect((await context.cookies()).map((x) => x.name)).not.toContain('_ga');
+    expect(await page.evaluate(() => (window as any)['ga-disable-G-TEST000000'])).toBe(true);
+    expect(faults).toEqual([]);
+    // The owner's own totals count with or without the yes.
+    await expect.poll(async () => ask.db.prepare("SELECT views, clicks FROM visits WHERE profile_id = 'p1'").first()).toEqual({ views: 1, clicks: 1 });
+    await context.close();
+  });
+  it('fits every size in the seven languages, and is not on the page where a report is decided', async () => {
+    await Promise.all(SIZES.map(async ([width, height]) => {
+      const { context, page } = await visitor({ viewport: { width, height } });
+      for (const locale of LOCALES) {
+        await page.goto(`${at}/${locale}p/exemplo-1`);
+        await page.locator('#consent').waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        expect(await broken(page), `/${locale} ${width}`).toEqual([]);
+        const box = (await page.locator('#consent').boundingBox())!;
+        expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `/${locale} ${width}x${height}`).toBe(true);
+        expect(await page.locator('#consent').evaluate((e) => [...e.querySelectorAll('.button')].filter((b) => b.scrollWidth > b.clientWidth).length)).toBe(0);
+      }
+      await context.close();
+    }));
+    expect(await (await fetch(`${at}/decidir?p=x&e=1&s=x`)).text()).not.toContain('gtag');
+  }, 60_000);
+});

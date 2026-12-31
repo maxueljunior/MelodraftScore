@@ -1,7 +1,7 @@
 // Profiles, stars and reports in the database.
 import type { Account } from './account';
 import { clean, draft, fold, photo, slugOf, type Draft } from './check';
-import { digest, random, toBase64Url } from './crypto';
+import { digest, random, sign, toBase64Url } from './crypto';
 import { DAY, now, REASONS, URGENT, type Env, type Kind, type Reason, type Sleeve } from './env';
 import { BROWSER, cookie, cookies, Refusal } from './http';
 import { words, type Locale } from './i18n';
@@ -185,6 +185,36 @@ export async function star(
   return { stars, on, cookie: fresh };
 }
 
+// Visits. The owner sees two totals, and nobody sees who came.
+
+const ROBOT = /(?<!cu)bot\b|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp\/|curl\/|python|^$/i;
+/** A person counts once a day for each profile: the connection and the browser together, as a code that the daily sweep erases. */
+export async function visit(env: Env, request: Request, account: Account | null, id: string, click: boolean): Promise<void> {
+  const agent = (request.headers.get('User-Agent') ?? '').slice(0, 400);
+  if (ROBOT.test(agent)) return;
+  const profile = await byId(env, id);
+  if (!profile || profile.state !== 'public' || profile.account_id === account?.id) return;
+  const from = await connection(env, request);
+  const what = click ? 'click' : 'view';
+  if ((await count(env, `${what}:${(await sign(env.SECRET, `visit:${from}:${agent}`)).slice(0, 22)}:${id}`, DAY)) > 1) return;
+  // The same connection with one browser after another is somebody making the number up. (A school does share one.)
+  if ((await count(env, `${what}:${from}:${id}`, DAY)) > 40) return;
+  const column = click ? 'clicks' : 'views';
+  await env.DB.prepare(`INSERT INTO visits (profile_id, day, ${column}) VALUES (?1, ?2, 1) ON CONFLICT (profile_id, day) DO UPDATE SET ${column} = ${column} + 1`)
+    .bind(id, Math.floor(now() / DAY))
+    .run();
+}
+
+export interface Seen {
+  views: number;
+  clicks: number;
+}
+/** The last 30 days, today included. */
+export const seen = async (env: Env, id: string): Promise<Seen> =>
+  (await env.DB.prepare('SELECT COALESCE(SUM(views), 0) AS views, COALESCE(SUM(clicks), 0) AS clicks FROM visits WHERE profile_id = ? AND day > ?')
+    .bind(id, Math.floor(now() / DAY) - 30)
+    .first<Seen>())!;
+
 // Reports.
 
 const REASON_PT: Record<Reason, string> = {
@@ -270,6 +300,7 @@ export async function sweep(env: Env): Promise<void> {
     on('DELETE FROM sessions WHERE expires < ?', time),
     on('DELETE FROM challenges WHERE expires < ?', time),
     on('DELETE FROM limits WHERE until < ?', time),
+    on('DELETE FROM visits WHERE day < ?', Math.floor(time / DAY) - 400),
     on('UPDATE reports SET ip = NULL WHERE created < ? AND ip IS NOT NULL', time - 30 * DAY),
   ]);
 }

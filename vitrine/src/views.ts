@@ -7,7 +7,8 @@ import { data, html, raw, type Raw } from './html';
 import { down, flag, key, left, letter, mark, pictureIcon, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
 import { LOCALES, NAMES, path, TAGS, words, type Dict, type Locale, type Text } from './i18n';
 import { MAX } from './check';
-import type { Profile, Query } from './profiles';
+import { analytics } from './http';
+import type { Profile, Query, Seen } from './profiles';
 
 export interface View {
   env: Env;
@@ -31,6 +32,8 @@ interface Head {
   canonical?: string;
   index?: boolean;
   kind?: string;
+  /** Nothing is asked and nothing is counted: the page where a report is decided. */
+  quiet?: boolean;
   /** What the bar has between the brand and the menu. */
   bar?: Raw | false;
 }
@@ -41,6 +44,7 @@ function layout(view: View, head: Head, body: Raw): string {
   const clean = at.split('?')[0]!;
   const canonical = head.canonical ?? `${env.ORIGIN}${path(locale, clean)}`;
   const errors = t.errors;
+  const counter = head.quiet ? '' : analytics(env);
   return html`<!doctype html>
 <html lang="${TAGS[locale]}">
 <head>
@@ -86,9 +90,17 @@ ${head.image && html`<meta property="og:image" content="${env.ORIGIN}${head.imag
 <main id="content" tabindex="-1">${body}</main>
 <footer class="foot">
   <p>${t.footer.note}</p>
-  <p class="foot__links"><a href="${app(locale)}">${t.nav.editor}</a> <a href="${site(locale)}">melodraft.com</a> <a href="${path(locale, 'rules')}">${t.footer.rules}</a> <a href="${path(locale, 'privacy')}">${t.footer.privacy}</a> <a href="mailto:contato@melodraft.com">contato@melodraft.com</a></p>
+  <p class="foot__links"><a href="${app(locale)}">${t.nav.editor}</a> <a href="${site(locale)}">melodraft.com</a> <a href="${path(locale, 'rules')}">${t.footer.rules}</a> <a href="${path(locale, 'privacy')}">${t.footer.privacy}</a> <a href="mailto:contato@melodraft.com">contato@melodraft.com</a>${counter && html` <button type="button" data-consent-open aria-controls="consent" hidden>${t.consent.settings}</button>`}</p>
   <p class="foot__legal">${t.footer.legal}</p>
 </footer>
+${
+  counter &&
+  html`<section class="consent" id="consent" data-consent="${counter}" aria-labelledby="consent-title" hidden>
+  <h2 id="consent-title" tabindex="-1">${t.consent.title}</h2>
+  <p>${t.consent.text} <a href="${site(locale)}cookie-policy/" target="_blank" rel="noopener">${t.consent.policy}</a></p>
+  <div><button type="button" class="button" data-consent-choice="granted">${t.consent.accept}</button><button type="button" class="button" data-consent-choice="denied">${t.consent.decline}</button></div>
+</section>`
+}
 <script type="application/json" id="words">${data({ errors, copied: t.profile.copied, star: t.profile.star, starred: t.profile.starred, thanks: t.report.thanks, checking: t.enter.checking, live: t.form.live, saved: t.form.saved, passkeyAdded: t.form.passkeyAdded, story: { one: t.form.storyOne, many: t.form.storyMany }, ready: t.enter.ready, turnstile: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE ?? '') : '', base: path(locale) })}</script>
 </body>
 </html>`.text;
@@ -241,7 +253,7 @@ export function profilePage(view: View, profile: Profile, own: boolean, on: bool
     },
     html`<p class="back"><a href="${path(locale)}">${left}${t.profile.home}</a></p>
 ${own && profile.state !== 'public' && html`<p class="notice">${stateNote(t, profile)}</p>`}
-<article class="person">
+<article class="person"${!own && raw(` data-person="${profile.id}"`)}>
   <div class="person__picture">${picture(profile, true, profile.name)}</div>
   <div class="person__text">
     <h1 class="fit-${fit(profile.name)}" lang="${TAGS[profile.lang]}">${profile.name}</h1>
@@ -309,7 +321,21 @@ export function enterPage(view: View, problem: string): string {
   );
 }
 
-export function mePage(view: View, profile: Profile | null, hasPasskey: boolean): string {
+/** Few visits make a sad number: until there are ten, what one can do about it is said instead. */
+const FEW = 10;
+const totals = (t: Dict, locale: Locale, { views, clicks }: Seen): Raw =>
+  html`<section class="seen"${views >= FEW && raw(' aria-labelledby="seen-title"')}>
+  ${
+    views < FEW
+      ? html`<p class="seen__few">${t.form.seen.few}</p>`
+      : html`<h2 id="seen-title">${t.form.seen.title}</h2>
+  <dl><div><dt>${t.form.seen.views}</dt><dd>${views.toLocaleString(TAGS[locale])}</dd></div><div><dt>${t.form.seen.clicks}</dt><dd>${clicks.toLocaleString(TAGS[locale])}</dd></div></dl>`
+  }
+  <button type="button" class="button" data-share hidden>${share}<span>${t.profile.share}</span></button>
+  ${views >= FEW && html`<p class="hint">${t.form.seen.note}</p>`}
+</section>`;
+
+export function mePage(view: View, profile: Profile | null, hasPasskey: boolean, visits: Seen | null = null): string {
   const { locale } = view;
   const t = words(locale);
   const f = t.form;
@@ -327,6 +353,7 @@ export function mePage(view: View, profile: Profile | null, hasPasskey: boolean)
   <h1>${profile ? f.again : f.first}</h1>
   ${profile && profile.state !== 'public' && html`<p class="notice">${stateNote(t, profile)}</p>`}
   <div class="done" data-done tabindex="-1" hidden><p data-done-text></p><a class="button button--main" data-done-link href="${profile ? path(locale, `p/${profile.slug}`) : ''}">${f.see}</a><button type="button" class="button" data-share hidden>${t.profile.share}</button>${story(t)}</div>
+  ${visits && totals(t, locale, visits)}
   <div class="me__desk">
   <aside class="me__preview" aria-label="${f.preview}"><p class="hint">${f.preview}</p><div class="tile" data-preview><span class="tile__picture"><img src="${profile?.photo ? photoUrl(profile) : artUrl(art, color)}" alt="" width="640" height="640"></span><div class="tag"><div><h2>${profile?.name ?? f.name}</h2><p></p></div>${starIcon}</div></div></aside>
   <form class="me__form" method="post" action="/api/profile" enctype="multipart/form-data" data-profile novalidate>
@@ -395,7 +422,7 @@ export function decidePage(
   const hidden = html`<input type="hidden" name="p" value="${link.p}"><input type="hidden" name="e" value="${link.e}"><input type="hidden" name="s" value="${link.s}">`;
   return layout(
     view,
-    { title: 'Decidir | Vitrine Melodraft', kind: 'narrow', index: false },
+    { title: 'Decidir | Vitrine Melodraft', kind: 'narrow', index: false, quiet: true },
     html`<article class="insert"><h1>${profile.name}</h1><p class="insert__lead">${state}</p>
   ${image && html`<img class="insert__photo" src="${image}" alt="" width="320" height="320">`}
   <section><h2>O perfil</h2><p>${words('pt-br').kinds[profile.kind][0]}, ${where(words('pt-br'), profile)}</p><p>${profile.phrase}</p><ul>${(JSON.parse(profile.links) as string[]).map((href) => html`<li>${href}</li>`)}</ul></section>

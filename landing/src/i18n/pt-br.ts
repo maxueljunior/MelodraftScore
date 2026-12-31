@@ -794,14 +794,14 @@ export default {
       heading: 'A sua escolha',
       body: [
         'Na primeira visita, um aviso pergunta se o Google Analytics pode gravar cookies. Aceitar e Recusar têm o mesmo tamanho, e nada é carregado do Google antes da sua resposta, em qualquer país.',
-        'A sua resposta fica neste navegador e vale para este site e para o app. Mude-a aqui ou em “Configurar cookies”, no pé de toda página e do Início do app. Recusar depois de ter aceitado desliga o Google Analytics e apaga os cookies dele.',
+        'A sua resposta fica neste navegador e vale para este site, para o app e para a Vitrine. Mude-a aqui ou em “Configurar cookies”, no pé de toda página e do Início do app, ou em “Cookies”, no pé da Vitrine. Recusar depois de ter aceitado desliga o Google Analytics e apaga os cookies dele.',
       ],
     },
     analytics: {
       heading: 'Se você aceitar',
       body: [
         'Este site carrega o Google Analytics 4, um serviço do Google. Ele registra as páginas que você abre aqui e quando, os cliques que abrem o app ou a Vitrine, o site que trouxe você, o seu idioma, o tipo de aparelho e de navegador, o tamanho da tela, e uma localização aproximada (país e cidade) que o Google calcula a partir do seu endereço IP. O Google Analytics não registra nem guarda endereços IP.',
-        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e a conversão de um arquivo em partitura: que começou, terminou ou falhou, só com o tipo do arquivo (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não), onde foi feita (no serviço de conversão ou no navegador), o motivo da falha, de uma lista fixa (como serviço cheio ou nenhuma música encontrada), e o Boa ou Ruim que você der ao resultado. Registra também que a página de apoio foi aberta e de onde (support_open), e que o código Pix foi copiado, em português do Brasil (support_copy), ou o link do Ko-fi foi aberto, nos outros idiomas (support_kofi); não se você pagou, o que o app não sabe. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google: nem o nome, nem o título, nem o conteúdo. Registra também que o convite para a Vitrine apareceu depois de uma exportação (vitrine_offer), e que ela foi aberta e de onde (vitrine_open).',
+        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e a conversão de um arquivo em partitura: que começou, terminou ou falhou, só com o tipo do arquivo (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não), onde foi feita (no serviço de conversão ou no navegador), o motivo da falha, de uma lista fixa (como serviço cheio ou nenhuma música encontrada), e o Boa ou Ruim que você der ao resultado. Registra também que a página de apoio foi aberta e de onde (support_open), e que o código Pix foi copiado, em português do Brasil (support_copy), ou o link do Ko-fi foi aberto, nos outros idiomas (support_kofi); não se você pagou, o que o app não sabe. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google: nem o nome, nem o título, nem o conteúdo. Registra também que o convite para a Vitrine apareceu depois de uma exportação (vitrine_offer), e que ela foi aberta e de onde (vitrine_open). Na Vitrine, ele registra o tipo de página aberta, e se alguém publicou, deu uma estrela, compartilhou ou abriu um contato; nunca qual perfil foi visto nem o que foi procurado.',
         'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem, quantas usam o app e quais funções dele.',
       ],
       google: 'Como o Google usa as informações dos sites que usam os serviços dele',
@@ -885,7 +885,7 @@ export default {
     choice: {
       heading: 'A sua escolha',
       body: [
-        'Na primeira visita, um aviso pergunta. Antes da sua resposta, nem este site nem o app gravam cookies ou carregam algo do Google, em qualquer país. Aceitar e Recusar têm o mesmo tamanho, um clique cada, e tudo funciona igual nos dois casos.',
+        'Na primeira visita, um aviso pergunta. Antes da sua resposta, nem este site, nem o app, nem a Vitrine gravam cookies do Google Analytics ou carregam algo dele, em qualquer país. Aceitar e Recusar têm o mesmo tamanho, um clique cada, e tudo funciona igual nos dois casos.',
         'Você pode mudar de ideia quando quiser, aqui ou em “Configurar cookies”, no pé de toda página e do Início do app. Recusar depois de ter aceitado desliga o Google Analytics na hora e apaga os dois cookies dele.',
       ],
     },
@@ -908,7 +908,7 @@ export default {
         lasts: '2 anos desde a sua última visita',
       },
       after: [
-        'Os três valem para melodraft.com e os endereços abaixo dele; por isso, servem também ao app, em app.melodraft.com: uma resposta só para os dois. O app usa os mesmos três, com as mesmas regras, e com eles conta também quais funções são usadas, nunca o conteúdo das suas partituras.',
+        'Os três valem para melodraft.com e os endereços abaixo dele; por isso, servem também ao app, em app.melodraft.com, e à Vitrine, em vitrine.melodraft.com: uma resposta só para os três. O app usa os mesmos três, com as mesmas regras, e com eles conta também quais funções são usadas, nunca o conteúdo das suas partituras. A Vitrine também usa os três; os outros cookies dela, para quem dá estrela, denuncia ou tem conta, estão na página de privacidade dela.',
         'O navegador pode encurtar esses prazos: o Chrome não guarda nenhum cookie por mais de 400 dias, e o Safari pode apagá-los depois de 7 dias de uso sem visita.',
       ],
       privacy: 'O que o Google Analytics registra',
@@ -989,7 +989,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Contar esta visita?',
-    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site e ao app, as páginas lidas, os cliques que abrem o app ou a Vitrine e as funções usadas no app. Se recusar, nada é carregado do Google.',
+    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site, ao app e à Vitrine, as páginas lidas, os cliques que abrem o app ou a Vitrine e as funções usadas no app. Se recusar, nada é carregado do Google.',
     accept: 'Aceitar',
     decline: 'Recusar',
     settings: 'Configurar cookies',

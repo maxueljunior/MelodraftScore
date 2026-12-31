@@ -1498,6 +1498,120 @@ fieldset > [data-field] + [data-field] {
   min-height: 44px;
 }
 
+.foot__links button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.foot__links button[hidden] {
+  display: none;
+}
+
+/* The question about Analytics: a card on the page, not a window over it. Both answers are the same. */
+.consent {
+  position: fixed;
+  right: max(var(--side), env(safe-area-inset-right));
+  bottom: max(var(--side), env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  gap: 12px;
+  width: min(400px, calc(100vw - 2 * var(--side)));
+  max-height: calc(100dvh - 2 * var(--side));
+  overflow: auto;
+  padding: 20px;
+  border-radius: var(--round);
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line), 0 18px 40px rgb(13 17 32 / 0.22);
+}
+
+.consent[hidden] {
+  display: none;
+}
+
+.consent h2 {
+  font-size: 1.375rem;
+  line-height: 1.15;
+  outline: none;
+}
+
+.consent p {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.consent a {
+  color: var(--jacket);
+  font-weight: 650;
+}
+
+.consent div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.consent .button {
+  justify-content: center;
+}
+
+/* What the owner of a profile sees of its visits. */
+.seen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  margin-top: 20px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  background: var(--sky);
+}
+
+.seen h2,
+.seen .hint {
+  flex: 1 0 100%;
+}
+
+.seen h2 {
+  font-size: 1.125rem;
+}
+
+.seen dl {
+  display: flex;
+  flex: 1 1 300px;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+}
+
+.seen dl div {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.seen dd {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.seen__few {
+  flex: 1 1 260px;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
 .foot__legal {
   color: var(--sky);
   font-size: 0.875rem;

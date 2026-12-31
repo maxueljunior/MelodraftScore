@@ -796,14 +796,14 @@ export default {
       heading: 'Ihre Wahl',
       body: [
         'Bei Ihrem ersten Besuch fragt ein Hinweis, ob Google Analytics Cookies setzen darf. „Akzeptieren“ und „Ablehnen“ sind gleich groß, und vor Ihrer Antwort wird in keinem Land etwas von Google geladen.',
-        'Ihre Antwort bleibt in diesem Browser und gilt für diese Website und für die App. Ändern Sie sie hier oder mit „Cookie-Einstellungen“ am Fuß jeder Seite und der Startseite der App. Wer nach dem Akzeptieren ablehnt, stoppt Google Analytics und löscht dessen Cookies.',
+        'Ihre Antwort bleibt in diesem Browser und gilt für diese Website, die App und die Vitrine. Ändern Sie sie hier, mit „Cookie-Einstellungen“ am Fuß jeder Seite und der Startseite der App oder mit „Cookies“ am Fuß der Vitrine. Wer nach dem Akzeptieren ablehnt, stoppt Google Analytics und löscht dessen Cookies.',
       ],
     },
     analytics: {
       heading: 'Wenn Sie akzeptieren',
       body: [
         'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, die Klicks, die die App oder die Vitrine öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser, die Bildschirmgröße und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
-        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen sowie die Konvertierung einer Datei in eine Partitur: dass sie begonnen hat, fertig wurde oder fehlgeschlagen ist, nur mit der Art der Datei (Bild, PDF, Audiodatei oder Aufnahme eines Tabs; Klavier oder nicht), dem Ort (Konvertierungsdienst oder Browser), dem Grund eines Fehlschlags aus einer festen Liste (etwa Dienst ausgelastet oder keine Musik gefunden) und dem Gut oder Schlecht, das Sie dem Ergebnis geben. Es erfasst auch, dass die Seite zum Unterstützen geöffnet wurde und von wo aus (support_open), und dass auf Portugiesisch (Brasilien) der Pix-Code kopiert (support_copy) oder in den anderen Sprachen der Link zu Ko-fi geöffnet wurde (support_kofi); nicht, ob Sie gezahlt haben, denn das weiß die App nicht. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren und den Dateien, die Sie konvertieren, wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt. Außerdem wird erfasst, dass die Einladung zur Vitrine nach einem Export erschien (vitrine_offer) und dass die Vitrine geöffnet wurde und von wo aus (vitrine_open).',
+        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen sowie die Konvertierung einer Datei in eine Partitur: dass sie begonnen hat, fertig wurde oder fehlgeschlagen ist, nur mit der Art der Datei (Bild, PDF, Audiodatei oder Aufnahme eines Tabs; Klavier oder nicht), dem Ort (Konvertierungsdienst oder Browser), dem Grund eines Fehlschlags aus einer festen Liste (etwa Dienst ausgelastet oder keine Musik gefunden) und dem Gut oder Schlecht, das Sie dem Ergebnis geben. Es erfasst auch, dass die Seite zum Unterstützen geöffnet wurde und von wo aus (support_open), und dass auf Portugiesisch (Brasilien) der Pix-Code kopiert (support_copy) oder in den anderen Sprachen der Link zu Ko-fi geöffnet wurde (support_kofi); nicht, ob Sie gezahlt haben, denn das weiß die App nicht. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren und den Dateien, die Sie konvertieren, wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt. Außerdem wird erfasst, dass die Einladung zur Vitrine nach einem Export erschien (vitrine_offer) und dass die Vitrine geöffnet wurde und von wo aus (vitrine_open). In der Vitrine erfasst es die Art der geöffneten Seite und ob jemand ein Profil veröffentlicht, einen Stern gegeben, geteilt oder einen Kontakt geöffnet hat; nie, welches Profil angesehen oder wonach gesucht wurde.',
         'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen, welche Seiten sie lesen, wie viele die App nutzen und welche ihrer Funktionen.',
       ],
       google: 'Wie Google Daten von Websites nutzt, die Google-Dienste verwenden',
@@ -887,7 +887,7 @@ export default {
     choice: {
       heading: 'Ihre Wahl',
       body: [
-        'Bei Ihrem ersten Besuch fragt ein Hinweis. Vor Ihrer Antwort setzen weder diese Website noch die App Cookies oder laden etwas von Google, in keinem Land. „Akzeptieren“ und „Ablehnen“ sind gleich groß, je ein Klick, und alles funktioniert in beiden Fällen gleich.',
+        'Bei Ihrem ersten Besuch fragt ein Hinweis. Vor Ihrer Antwort setzen weder diese Website noch die App noch die Vitrine Cookies von Google Analytics oder laden etwas von dort, in keinem Land. „Akzeptieren“ und „Ablehnen“ sind gleich groß, je ein Klick, und alles funktioniert in beiden Fällen gleich.',
         'Sie können Ihre Wahl jederzeit ändern, hier oder mit „Cookie-Einstellungen“ am Fuß jeder Seite und der Startseite der App. Wer nach dem Akzeptieren ablehnt, stoppt Google Analytics sofort und löscht dessen zwei Cookies.',
       ],
     },
@@ -910,7 +910,7 @@ export default {
         lasts: '2 Jahre ab Ihrem letzten Besuch',
       },
       after: [
-        'Alle drei gelten für melodraft.com und die Adressen darunter; deshalb dienen sie auch der App unter app.melodraft.com: eine Antwort für beide. Die App verwendet dieselben drei nach denselben Regeln und zählt damit auch, welche ihrer Funktionen genutzt werden, nie den Inhalt Ihrer Partituren.',
+        'Alle drei gelten für melodraft.com und die Adressen darunter; deshalb dienen sie auch der App unter app.melodraft.com und der Vitrine unter vitrine.melodraft.com: eine Antwort für alle drei. Die App verwendet dieselben drei nach denselben Regeln und zählt damit auch, welche ihrer Funktionen genutzt werden, nie den Inhalt Ihrer Partituren. Auch die Vitrine verwendet die drei; ihre anderen Cookies, für alle, die einen Stern geben, etwas melden oder ein Konto haben, stehen auf ihrer eigenen Datenschutzseite.',
         'Ihr Browser kann diese Zeiten verkürzen: Chrome behält keinen Cookie länger als 400 Tage, und Safari kann sie nach 7 Tagen Nutzung ohne Besuch löschen.',
       ],
       privacy: 'Was Google Analytics erfasst',
@@ -991,7 +991,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Diesen Besuch zählen?',
-    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche dieser Website und der App, gelesene Seiten, Klicks, die die App oder die Vitrine öffnen, und die in der App genutzten Funktionen zu zählen. Wenn Sie ablehnen, wird nichts von Google geladen.',
+    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche dieser Website, der App und der Vitrine, gelesene Seiten, Klicks, die die App oder die Vitrine öffnen, und die in der App genutzten Funktionen zu zählen. Wenn Sie ablehnen, wird nichts von Google geladen.',
     accept: 'Akzeptieren',
     decline: 'Ablehnen',
     settings: 'Cookie-Einstellungen',

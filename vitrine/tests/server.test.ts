@@ -4,7 +4,7 @@ import { createHmac, createSign, generateKeyPairSync, createHash, type KeyObject
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error a plain script
 import { start } from '../tools/local.mjs';
-import { byId, report } from '../src/profiles';
+import { byId, report, sweep } from '../src/profiles';
 
 const SECRET = 'a secret of the tests';
 let mf: any;
@@ -319,9 +319,10 @@ describe('the account', () => {
     await who.post('star', { id: other.id, on: 1 });
     await new Browser().post('star', { id, on: 1 });
     await new Browser().post('report', { id, reason: 'spam' });
+    await db.prepare('INSERT INTO visits (profile_id, day, views) VALUES (?, 1, 1)').bind(id).run();
     expect((await row(other.id)).stars).toBe(1);
     expect((await who.post('erase', {})).status).toBe(200);
-    for (const [table, column, value] of [['accounts', 'id', profile.account_id], ['passkeys', 'account_id', profile.account_id], ['sessions', 'account_id', profile.account_id], ['profiles', 'id', id], ['stars', 'profile_id', id], ['stars', 'voter', `a:${profile.account_id}`], ['reports', 'profile_id', id], ['photos', 'profile_id', id]])
+    for (const [table, column, value] of [['accounts', 'id', profile.account_id], ['passkeys', 'account_id', profile.account_id], ['sessions', 'account_id', profile.account_id], ['profiles', 'id', id], ['stars', 'profile_id', id], ['stars', 'voter', `a:${profile.account_id}`], ['reports', 'profile_id', id], ['visits', 'profile_id', id], ['photos', 'profile_id', id]])
       expect(await db.prepare(`SELECT 1 FROM ${table} WHERE ${column} = ?`).bind(value).first(), table).toBeNull();
     expect((await row(other.id)).stars).toBe(0);
     expect((await who.ask('/me')).status).toBe(303);
@@ -483,6 +484,67 @@ describe('stars', () => {
     expect(await order('?order=new')).toEqual([first.slug, third.slug, second.slug]);
     await visitor.post('star', { id: first.id, on: 0 });
     expect(await order()).toEqual([third.slug, second.slug, first.slug]);
+  });
+});
+
+describe('visits', () => {
+  const UA = 'Mozilla/5.0 (Linux; Android 15; CUBOT NOTE) Chrome/140';
+  const today = () => Math.floor(Date.now() / 86400000);
+  const totals = async (id: string) => (await db.prepare('SELECT SUM(views) AS views, SUM(clicks) AS clicks FROM visits WHERE profile_id = ?').bind(id).first()) as { views: number; clicks: number };
+  /** The count is made after the answer. */
+  const visit = async (who: Browser, id: string, click = false, agent = UA) => {
+    expect((await who.post('visit', { id, click }, { 'User-Agent': agent })).body).toEqual({ ok: true });
+    await new Promise((done) => setTimeout(done, 60));
+  };
+
+  it('count a person once a day, not a robot, not the owner, not a profile that is not up', async () => {
+    const { who, id } = await published();
+    const one = new Browser();
+    for (let i = 0; i < 3; i++) await visit(one, id);
+    expect(await totals(id)).toEqual({ views: 1, clicks: 0 });
+    for (let i = 0; i < 2; i++) await visit(one, id, true);
+    expect(await totals(id)).toEqual({ views: 1, clicks: 1 });
+    await visit(who, id);
+    for (const robot of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'WhatsApp/2.23', 'facebookexternalhit/1.1']) await visit(new Browser(), id, false, robot);
+    await visit(new Browser(), 'nobody');
+    expect(await totals(id)).toEqual({ views: 1, clicks: 1 });
+    // Two people in the same house, each with a browser of their own.
+    await visit(new Browser(one.ip), id, false, 'Mozilla/5.0 (iPhone) Safari');
+    expect((await totals(id)).views).toBe(2);
+    await who.post('show', { on: 0 });
+    await visit(new Browser(), id);
+    expect((await totals(id)).views).toBe(2);
+    expect((await new Browser().ask('/api/visit', { method: 'POST', headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })).status).toBe(403);
+  });
+  it('keep no address and no browser, and the code of the day goes with the daily sweep', async () => {
+    const { id } = await published();
+    const one = new Browser();
+    await visit(one, id);
+    const { results } = await db.prepare("SELECT key FROM limits WHERE key LIKE 'view:%'").all();
+    expect(results.length).toBeGreaterThan(0);
+    expect(JSON.stringify(results)).not.toContain(one.ip);
+    expect(JSON.stringify(results)).not.toMatch(/CUBOT|Mozilla/);
+    await db.prepare("UPDATE limits SET until = 1 WHERE key LIKE 'view:%'").run();
+    await db.prepare('INSERT INTO visits (profile_id, day, views) VALUES (?, ?, 5)').bind(id, today() - 500).run();
+    await sweep({ DB: db } as any);
+    expect((await db.prepare("SELECT key FROM limits WHERE key LIKE 'view:%'").all()).results).toEqual([]);
+    expect((await totals(id)).views).toBe(1);
+  });
+  it('are shown to the owner alone, for 30 days, and only when there are enough to be glad of', async () => {
+    const { who, id, slug } = await published();
+    const mine = async () => (await who.ask('/me')).text();
+    expect(await mine()).toContain('Share the link to get your first visits');
+    const put = (day: number, views: number, clicks: number) => db.prepare('INSERT OR REPLACE INTO visits (profile_id, day, views, clicks) VALUES (?, ?, ?, ?)').bind(id, day, views, clicks).run();
+    await put(today() - 30, 700, 70);
+    await put(today() - 29, 1200, 4);
+    await put(today(), 34, 1);
+    const page = await mine();
+    expect(page).toContain('<dd>1,234</dd>');
+    expect(page).toContain('<dd>5</dd>');
+    expect(page).not.toContain('first visits');
+    for (const at of [`/p/${slug}`, '/']) expect(await (await new Browser().ask(at)).text()).not.toContain('1,234');
+    await who.post('show', { on: 0 });
+    expect(await mine()).not.toContain('1,234');
   });
 });
 
