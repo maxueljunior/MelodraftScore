@@ -683,7 +683,7 @@ export function createService(s = readSettings(), { log = (...a) => console.log(
             await feedback.save(key, code ? { ...record, envio: code } : record);
             log('feedback kept');
             if (asked) {
-                if (code) feedbackFiles.expect(code);
+                if (code) feedbackFiles.expect(code, record.falha !== undefined);
                 return json(req, res, 200, { envio: code, guarda_dias: s.feedback.files.keepDays });
             }
             res.writeHead(204, headers(req));

@@ -682,7 +682,8 @@ test.describe('light version, Convert file with the service', () => {
     await say(png('w=10000 h=9000'), T.imageTooLargeT, '60 megapixels');
     await say(wav('seconds=1200'), T.tooLongT, '20 minutos');
     // The conversion itself: no music found, broken, stopped for taking too long
-    await say(pdf('exit=2'), T.failedT, /Não conseguimos converter ‘coral’/);
+    await say(pdf('exit=2'), T.noMusicT, /não achou pautas com notas em ‘coral’/);
+    await say(wav('exit=2'), T.noMusicT, /não ouviu notas em ‘som’/);
     await say([png('exit=1', '1.png'), png('', '2.png')], T.failedT, /Algo deu errado na conversão de ‘1’/);
     await say(pdf('sleep=60000'), T.failedT, /demorou demais/);
     // More pages than what is left today, and then nothing left
@@ -709,7 +710,10 @@ test.describe('light version, Convert file with the service', () => {
     await service!.close();
     service = null;
     await page.route(`https://${HOST}/health`, (route) => route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true, queued: 0, running: 0 } }));
+    await say(pdf('music'), T.awayT, T.away);
+    await context.setOffline(true);
     await say(pdf('music'), T.offlineT, T.offline);
+    await context.setOffline(false);
     await on.done();
   });
 
@@ -912,7 +916,7 @@ test.describe('light version, Convert file with the service', () => {
     await command(page);
     await choose(on, pdf('music sleep=1000', 'dois.pdf'));
     await convert(on);
-    await expect(question).toContainText(T.offlineT, { timeout: 20_000 });
+    await expect(question).toContainText(T.awayT, { timeout: 20_000 });
     expect(new Set(sends())).toEqual(new Set(['POST /jobs']));
     await question.getByRole('button', { name: T.retry }).click();
     await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 40_000 });
@@ -1084,7 +1088,7 @@ test.describe('light version, Convert file with the service', () => {
     await expect.poll(() => tries, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
     await expect(async () => {
       await page.clock.fastForward(20_000);
-      await expect(question).toContainText(T.offlineT, { timeout: 300 });
+      await expect(question).toContainText(T.awayT, { timeout: 300 });
     }).toPass({ timeout: 60_000 });
     // (each wait longer than the one before: some 30 tries in ten minutes, and not 200)
     expect(tries).toBeLessThan(45);
@@ -1123,7 +1127,7 @@ test.describe('light version, Convert file with the service', () => {
     await begin('exit=1', false);
     await ends('Algo deu errado na conversão');
     await begin('exit=2', false);
-    await ends('Não conseguimos converter');
+    await ends('não achou pautas com notas');
     await begin('music sleep=60000');
     const { jobs, server } = service!;
     const { id } = [...(jobs.all as Map<string, Job>).values()].find((j) => j.state === 'running') as Job;
@@ -2772,5 +2776,191 @@ test.describe('light version, Convert file with the service', () => {
     await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
     await expect(slip).toHaveCount(0);
     await on.context.close();
+  });
+
+  // --- Item L43b: no score came out, and the person can say what happened
+
+  const tellBox = (page: Page) => page.locator('#cv-tell-dlg').getByRole('checkbox', { name: T.sendFileToo });
+
+  test('no score: the message says why, and what happened goes with the reason, and the file only when it could help and the box is ticked (item L43b)', async () => {
+    test.setTimeout(240_000);
+    serve({ FEEDBACK_PER_ADDRESS: '50', TIMEOUT_MIN_S: '2', TIMEOUT_FACTOR: '0', AUDIO_MAX_BYTES: '2000' });
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    const form = page.locator('#cv-tell-dlg');
+    const link = question.getByRole('button', { name: T.tell });
+    const bodies: Record<string, unknown>[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/feedback') bodies.push(r.postDataJSON() as Record<string, unknown>); });
+    const forms = () => requests.filter((r) => r.startsWith('POST /feedback/files/')).length;
+    const fail = async (files: Given | Given[], title: string) => {
+      if ((await dialog.getAttribute('data-page')) === 'chosen') {
+        await dialog.getByRole('button', { name: T.back }).click();
+        await question.getByRole('button', { name: T.yesBack }).click();
+        await expect(dialog).toHaveAttribute('data-page', 'select');
+        await expect(question).toHaveCount(0);
+      }
+      await choose(on, files);
+      if ([files].flat()[0].name.endsWith('.wav')) await dialog.getByRole('radio').first().check();
+      await convert(on);
+      await expect(question).toContainText(title, { timeout: 30_000 });
+    };
+
+    // No music found, by the finger: the words alone, the message still there with its ways out, and not asked twice
+    await fail(pdf('exit=2', 'Carta da Maria.pdf'), T.noMusicT);
+    await expect(question.getByRole('button', { name: T.tryAnother })).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await link.click();
+    await expect(form.getByRole('textbox')).toBeFocused();
+    await expect(tellBox(page)).not.toBeChecked();
+    await expect(form).toContainText(T.tellPrivacyBox);
+    await expect(tellBox(page)).toHaveAccessibleDescription(T.tellFileHint.replace('%1', '90'));
+    await expect(form.getByRole('button', { name: T.submitFeedback })).toBeDisabled();
+    // (closed with words in it: they are there when it is opened again, and Esc does not throw them away)
+    await form.getByRole('textbox').fill('Era um coral.');
+    await page.keyboard.press('Escape');
+    await expect(form).toBeVisible();
+    await form.getByRole('button', { name: T.close }).click();
+    await expect(form).toHaveCount(0);
+    await expect(link).toBeFocused();
+    await link.click();
+    await expect(form.getByRole('textbox')).toHaveValue('Era um coral.');
+    await form.getByRole('button', { name: T.submitFeedback }).click();
+    await expect(form).toHaveCount(0);
+    await expect(question.getByRole('status')).toHaveText(T.feedbackThanks);
+    await expect(link).toHaveCount(0);
+    expect(bodies).toEqual([{ texto: 'Era um coral.', tipo: 'pdf', motor: 'homr', lingua: 'pt', falha: 'dont_recognize_notes' }]);
+    expect(words()).toEqual([{ dia: expect.any(String), tipo: 'pdf', motor: 'homr', lingua: 'pt', falha: 'dont_recognize_notes', texto: 'Era um coral.' }]);
+    expect(forms()).toBe(0);
+    await question.getByRole('button', { name: T.tryAnother }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+
+    // Broken, with the file: it goes alone, without its name, with the code to have it deleted
+    const given = pdf('exit=1', 'Carta da Maria.pdf');
+    await fail(given, T.failedT);
+    await link.click();
+    await form.getByRole('textbox').fill('Quebrou.');
+    await tellBox(page).check();
+    await form.getByRole('button', { name: T.submitFeedback }).click();
+    await expect(form.getByRole('heading', { name: T.tellSentT })).toBeFocused({ timeout: 15_000 });
+    const code = (await form.locator('strong').textContent())!;
+    expect(sent(code)).toEqual({ 'original-01.pdf': given.buffer });
+    expect(words().at(-1)).toMatchObject({ falha: 'broke', envio: code });
+    expect(JSON.stringify(words())).not.toMatch(/Maria/);
+    await form.getByRole('button', { name: T.close }).click();
+    await expect(question.getByRole('status')).toHaveText(T.feedbackThanks);
+    // (Retry is still one touch away)
+    await question.getByRole('button', { name: T.retry }).click();
+    await expect(question).toContainText(T.failedT, { timeout: 30_000 });
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+
+    // Refused for what is known without it: no box, and the words say so
+    await fail(pdf('pages=14'), T.tooManyPagesT);
+    await link.click();
+    await expect(form).toContainText(T.tellPrivacy);
+    await page.waitForTimeout(500);
+    await expect(tellBox(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(form).toHaveCount(0);
+    await question.getByRole('button', { name: T.tryAnother }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+
+    // Refused by the app, before anything left: the words can go, and never the file
+    const before = posted();
+    const refused = async (files: Given | Given[], title: string, falha?: string) => {
+      await dialog.locator('input[type=file][multiple]').setInputFiles(files);
+      await expect(question).toContainText(title);
+      await expect(link).toHaveCount(falha ? 1 : 0);
+      if (falha) {
+        await link.click();
+        await form.getByRole('textbox').fill('Recusado.');
+        await page.waitForTimeout(300);
+        await expect(tellBox(page)).toHaveCount(0);
+        await form.getByRole('button', { name: T.submitFeedback }).click();
+        await expect(form).toHaveCount(0);
+        expect(words().at(-1)).toMatchObject({ falha });
+      }
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
+    };
+    await refused({ name: 'Carta da Maria.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') }, T.unsupportedT, 'unsupported_format');
+    await refused(wav('x'.repeat(3000)), T.tooLargeT, 'file_too_large');
+    await refused([pdf(''), png('')], T.mixedT);
+    expect(posted()).toBe(before);
+    expect(forms()).toBe(1);
+    expect(JSON.stringify(words())).not.toMatch(/Maria/);
+
+    // Cancelled by the person: nothing is asked
+    await choose(on, pdf('music sleep=60000'));
+    await convert(on);
+    await expect(status(on)).toHaveText(T.findingStaffs, { timeout: 15_000 });
+    await cancel(on);
+    await page.waitForTimeout(500);
+    await expect(question).toHaveCount(0);
+    await expect(form).toHaveCount(0);
+    await on.done();
+  });
+
+  test('no score with the window closed, the line full, the service gone, and a service from before (item L43b)', async () => {
+    test.setTimeout(240_000);
+    serve({ FEEDBACK_PER_ADDRESS: '50' });
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    const form = page.locator('#cv-tell-dlg');
+    const slip = page.locator('.cvp-slip');
+    // The window closed: the slip has both, side by side, and stays for its way out
+    await choose(on, pdf('exit=2 sleep=2500'));
+    await convert(on);
+    await dialog.locator('.dlg-head .b.ic').click();
+    await expect(slip).toContainText(T.noMusicT, { timeout: 30_000 });
+    await slip.getByRole('button', { name: T.tell }).click();
+    await form.getByRole('textbox').fill('Pela tira.');
+    await form.getByRole('button', { name: T.submitFeedback }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator('#toast')).toContainText(T.feedbackThanks);
+    await expect(slip.getByRole('button', { name: T.tell })).toHaveCount(0);
+    expect(words().at(-1)).toMatchObject({ texto: 'Pela tira.', falha: 'dont_recognize_notes' });
+    await slip.getByRole('button', { name: T.tryAnother }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+
+    // The line full: the same files again, in one touch
+    await page.route(`https://${HOST}/jobs`, (route) => route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, json: { error: 'queue_full' } }), { times: 1 });
+    await choose(on, pdf('music', 'fila.pdf'));
+    await convert(on);
+    await expect(question).toContainText(T.busyT, { timeout: 20_000 });
+    await expect(question.getByRole('button', { name: T.tell })).toBeVisible();
+    await question.getByRole('button', { name: T.retry }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /fila/ })).toBeVisible({ timeout: 40_000 });
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+
+    // Nobody there to be told: the message says so, and offers nothing that would not arrive
+    await service!.close();
+    service = null;
+    await command(page);
+    await choose(on, pdf('music'));
+    await convert(on);
+    await expect(question).toContainText(T.awayT, { timeout: 20_000 });
+    await expect(question.getByRole('button', { name: T.tell })).toHaveCount(0);
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await on.done();
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+
+    // The service on air now takes no file without a score: the words go, and no box is there
+    serve({ FEEDBACK_PER_ADDRESS: '50' });
+    const old = await open(true);
+    await old.page.route(`https://${HOST}/limits`, (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { feedback: { max_chars: 3000, per_day: 5, files: { keep_days: 90, max_bytes: 88 * 1048576 } } } }));
+    await old.page.reload();
+    await expect(old.page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await command(old.page);
+    await choose(old, pdf('exit=2'));
+    await convert(old);
+    await old.question.getByRole('button', { name: T.tell }).click({ timeout: 30_000 });
+    const there = old.page.locator('#cv-tell-dlg');
+    await there.getByRole('textbox').fill('Serviço de antes.');
+    await old.page.waitForTimeout(500);
+    await expect(tellBox(old.page)).toHaveCount(0);
+    await expect(there).toContainText(T.tellPrivacy);
+    await there.getByRole('button', { name: T.submitFeedback }).click();
+    await expect(old.question.getByRole('status')).toHaveText(T.feedbackThanks);
+    await old.done();
   });
 });

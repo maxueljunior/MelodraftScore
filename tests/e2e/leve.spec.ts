@@ -1411,14 +1411,14 @@ test.describe('light version', () => {
     await expect(dialog).toHaveAttribute('data-page', 'select');
     await expect.poll(() => asked.includes('DELETE /jobs/job1')).toBe(true);
 
-    // A conversion that finds no notes: the desktop's Error processing score
+    // A conversion that finds no notes: said as no music found (item L43b)
     chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(pdf);
     answers = [{ id: 'job1', state: 'failed', error: { code: 'dont_recognize_notes' } }];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(question).toContainText('Erro ao processar a partitura', { timeout: 10_000 });
-    await expect(question).toContainText('Não conseguimos converter ‘coral’.');
+    await expect(question).toContainText('Nenhuma música foi achada', { timeout: 10_000 });
+    await expect(question).toContainText('não achou pautas com notas em ‘coral’');
     await question.getByRole('button', { name: 'OK' }).click();
 
     // A PDF opened as a score asks to convert it, and the score given back opens in a new tab
@@ -1523,8 +1523,8 @@ test.describe('light version', () => {
     // Then page after page, with the time a page takes here; a blank page has no music
     await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
     await expect(dialog.locator('.cvp-steps li[data-state=done]')).toHaveText([/^Baixar o conversor/, /^Abrir o conversor/]);
-    await expect(question).toContainText('Erro ao processar a partitura', { timeout: 180_000 });
-    await expect(question).toContainText('Não conseguimos converter ‘branco’.');
+    await expect(question).toContainText('Nenhuma música foi achada', { timeout: 180_000 });
+    await expect(question).toContainText('não achou pautas com notas em ‘branco’');
     await question.getByRole('button', { name: 'OK' }).click();
     await expect(page.locator('iframe')).toHaveCount(0);
     expect(converter().some((path) => path.startsWith('/homr/models/'))).toBe(true);

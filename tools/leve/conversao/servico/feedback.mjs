@@ -4,6 +4,8 @@
 // record, in a file a month (feedbackDir, a volume of Coolify), deleted after keepMonths.
 // Item L30: who ticks "Also send the file" asks for it here ("arquivo": true) and gets a code, which goes in the record too
 // ("envio"); the files then go to feedbackFiles.mjs. Without it, everything is as before.
+// Item L43b: who got no score at all (a conversion that failed, a file refused) can say what happened too: the app then adds
+// what it told the person ("falha", one of FAILURES), and the record keeps it. Of an app that does not say it, nothing changes.
 //
 //   POST /feedback   {"texto": "...", "tipo": "pdf", "motor": "homr", "lingua": "pt"}   204
 //   GET  /feedback   Authorization: Bearer <FEEDBACK_TOKEN>: every record kept, for respostas.mjs; 404 without a token
@@ -21,6 +23,10 @@ export const MAX_TEXT = 3000;
 // What the app says the conversion was (convertFile.ts's eventKind) and what converted it.
 export const KINDS = ['pdf', 'imagem', 'audio', 'audio_voz', 'audio_outro', 'gravacao', 'gravacao_voz', 'gravacao_outro'];
 export const CONVERTERS = ['homr', 'audiveris', 'transkun', 'mt3', 'basicpitch', 'homr_navegador'];
+// Why there was no score (L43b): how a conversion ends without one, the refusals of the service, and the three the app decides alone.
+export const FAILURES = ['dont_recognize_notes', 'timeout', 'broke', 'lost', 'unsupported_format', 'file_too_large',
+    'audio_file_too_large', 'body_too_large', 'combined_image_too_large', 'too_many_pages', 'too_long', 'image_too_large', 'invalid_file', 'bad_request', 'no_file',
+    'daily_limit', 'queue_full', 'busy', 'low_disk', 'too_slow', 'heic', 'locked', 'not_handed'];
 export const LANGS = ['en', 'pt', 'es', 'fr', 'de', 'ja', 'zh'];
 
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
@@ -37,7 +43,10 @@ export function feedbackRecord(body, now = Date.now()) {
     if (!texto) throw new ServiceError(400, 'no_text', 'Write what went wrong.');
     if ([...texto].length > MAX_TEXT) throw new ServiceError(413, 'text_too_long', `Write up to ${MAX_TEXT} characters.`, { max_chars: MAX_TEXT });
     const pick = (value, list) => (list.includes(value) ? value : 'outro');
-    return { dia: dayOf(now), tipo: pick(data.tipo, KINDS), motor: pick(data.motor, CONVERTERS), lingua: pick(data.lingua, LANGS), texto };
+    return {
+        dia: dayOf(now), tipo: pick(data.tipo, KINDS), motor: pick(data.motor, CONVERTERS), lingua: pick(data.lingua, LANGS),
+        ...(data.falha === undefined ? {} : { falha: pick(data.falha, FAILURES) }), texto,
+    };
 }
 
 /** Item L30: did the person tick the box that sends the file too? */

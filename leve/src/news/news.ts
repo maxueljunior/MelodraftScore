@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.9.3',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Quando a conversão não dá certo',
+          en: 'When a conversion does not work',
+          es: 'Cuando una conversión no sale bien',
+          fr: 'Quand une conversion n’aboutit pas',
+          de: 'Wenn eine Konvertierung nicht klappt',
+          ja: '変換できなかったときに',
+          zh: '转换不成功时',
+        },
+        text: {
+          pt: 'O Converter agora diz melhor por que não saiu partitura e o que você pode tentar. Se quiser, conte para nós o que houve, ali mesmo na mensagem.',
+          en: 'Convert file now says more clearly why no score came out and what you can try. If you like, tell us what happened, right there in the message.',
+          es: 'El conversor ahora dice mejor por qué no salió una partitura y qué puedes probar. Si quieres, cuéntanos qué pasó, ahí mismo en el mensaje.',
+          fr: 'La conversion dit maintenant plus clairement pourquoi il n’y a pas de partition et quoi essayer. Si vous le souhaitez, dites-nous ce qui s’est passé, dans le message même.',
+          de: 'Die Konvertierung sagt jetzt klarer, warum keine Partitur entstanden ist und was Sie versuchen können. Wenn Sie möchten, sagen Sie uns gleich in der Meldung, was passiert ist.',
+          ja: '楽譜ができなかった理由と、試せることが、よりわかりやすく表示されます。何が起きたかを、そのメッセージから知らせることもできます。',
+          zh: '现在会更清楚地说明为什么没有得到乐谱，以及您可以尝试什么。如果愿意，可以直接在消息中告诉我们发生了什么。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.9.2',
     month: '2026-12',
     main: [
