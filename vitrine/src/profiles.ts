@@ -21,16 +21,9 @@ export interface Profile extends Omit<Draft, 'links' | 'online' | 'art'> {
   published: number;
   updated: number;
   stars: number;
-  hot: number;
 }
 
 export const PAGE = 24;
-
-// "Featured": each star weighs half as much a week later. Kept as a logarithm, the order stays right as time goes by
-// without being counted again; a new profile starts as if someone had just given it a star.
-const WEEK = 7 * DAY;
-const add = (a: number, b: number): number => Math.max(a, b) + Math.log2(1 + 2 ** -Math.abs(a - b));
-const heat = (time: number): number => time / WEEK;
 
 export interface Query {
   kind: Kind | null;
@@ -46,19 +39,14 @@ export async function list(env: Env, query: Query): Promise<{ profiles: Profile[
   if (query.lang) values.push(query.lang), where.push(`lang = ?${values.length}`);
   // Every word, in any order: "violino recife".
   for (const word of fold(query.q).split(' ').filter(Boolean).slice(0, 6)) values.push(word), where.push(`instr(search, ?${values.length}) > 0`);
-  const select = (by: string, size: number, skip: number) =>
-    env.DB.prepare(`SELECT * FROM profiles WHERE ${where.join(' AND ')} ORDER BY ${by} LIMIT ${size} OFFSET ${skip}`)
-      .bind(...values)
-      .all<Profile>();
-  const { results } = await select('hot DESC', PAGE + 1, (query.page - 1) * PAGE);
+  // The most stars first; with as many, who came last. (The owner's choice: the only order there is.)
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM profiles WHERE ${where.join(' AND ')} ORDER BY stars DESC, published DESC LIMIT ${PAGE + 1} OFFSET ${(query.page - 1) * PAGE}`,
+  )
+    .bind(...values)
+    .all<Profile>();
   const more = results.length > PAGE;
   const profiles = results.slice(0, PAGE);
-  // Places kept for who has just arrived, so that the first ones do not hold the top for ever.
-  if (query.page === 1 && more) {
-    const shown = new Set(profiles.map(({ id }) => id));
-    const fresh = (await select('published DESC', 4, 0)).results.filter(({ id }) => !shown.has(id));
-    fresh.forEach((profile, i) => profiles.splice(3 + i * 5, 0, profile));
-  }
   return { profiles, more };
 }
 
@@ -101,13 +89,14 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
   const { name, kind, city, phrase, lang, sleeve, art } = values;
   // No accents and no capitals: "Sao Paulo" finds São Paulo. What the person plays is in what they wrote.
   const search = fold(`${name} ${city} ${words(lang).kinds[kind].join(' ')} ${phrase}`);
+  // ("hot" was for an order that is gone: the column asks for a number)
   const steps = [
     env.DB.prepare(
       `INSERT INTO profiles (id, account_id, slug, name, kind, city, online, phrase, lang, sleeve, links, photo, state, search, published, updated, hot, art)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'public', ?13, ?14, ?14, ?15, ?16)
        ON CONFLICT (account_id) DO UPDATE SET name = ?4, kind = ?5, city = ?6, online = ?7, phrase = ?8, lang = ?9, sleeve = ?10,
          links = ?11, photo = ?12, search = ?13, updated = ?14, art = ?16`,
-    ).bind(id, account.id, slug, name, kind, city, values.online ? 1 : 0, phrase, lang, sleeve, JSON.stringify(values.links), picked, search, time, heat(time), art),
+    ).bind(id, account.id, slug, name, kind, city, values.online ? 1 : 0, phrase, lang, sleeve, JSON.stringify(values.links), picked, search, time, 0, art),
   ];
   if (picture)
     steps.push(
@@ -184,19 +173,13 @@ export async function star(
     if ((here > 4 || all > 40) && !(await human(env, request, token))) throw new Refusal(403, 'human');
     const done = await env.DB.prepare('INSERT OR IGNORE INTO stars (profile_id, voter, created) VALUES (?, ?, ?)').bind(id, who[0], time).run();
     if (done.meta.changes)
-      await env.DB.prepare('UPDATE profiles SET stars = stars + 1, hot = ? WHERE id = ?').bind(add(profile.hot, heat(time)), id).run();
+      await env.DB.prepare('UPDATE profiles SET stars = stars + 1 WHERE id = ?').bind(id).run();
   } else {
     await limit(env, `unstar:${await connection(env, request)}`, 300, DAY);
-    const { results } = await env.DB.prepare(
-      `DELETE FROM stars WHERE profile_id = ? AND voter IN (${who.map(() => '?').join(', ')}) RETURNING created`,
-    )
+    const { meta } = await env.DB.prepare(`DELETE FROM stars WHERE profile_id = ? AND voter IN (${who.map(() => '?').join(', ')})`)
       .bind(id, ...who)
-      .all<{ created: number }>();
-    let hot = profile.hot;
-    for (const { created } of results) hot += Math.log2(Math.max(1 - 2 ** (heat(created) - hot), 1e-9));
-    await env.DB.prepare('UPDATE profiles SET stars = MAX(0, stars - ?), hot = ? WHERE id = ?')
-      .bind(results.length, Math.max(hot, heat(profile.published)), id)
       .run();
+    await env.DB.prepare('UPDATE profiles SET stars = MAX(0, stars - ?) WHERE id = ?').bind(meta.changes, id).run();
   }
   const { stars } = (await byId(env, id))!;
   return { stars, on, cookie: fresh };

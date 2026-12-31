@@ -465,14 +465,23 @@ describe('stars', () => {
     expect((await send('/pt-br/?kind=band')).headers.get('Location')).toBe('/pt-br/?kind=band');
     for (const back of ['https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example']) expect((await send(back)).headers.get('Location')).toBe('/');
   });
-  it('lift a profile in "Featured", less as time goes by, and take the lift back', async () => {
-    const { id, profile } = await published();
+  it('order the wall: the most first, and with as many, who came last; whatever an old address asks', async () => {
+    const [first, second, third] = [await published(), await published(), await published()];
+    const at = Math.floor(Date.now() / 1000);
+    for (const [i, { id }] of [first, second, third].entries()) await db.prepare('UPDATE profiles SET published = ? WHERE id = ?').bind(at + i * 60, id).run();
     const visitor = new Browser();
-    await visitor.post('star', { id, on: 1 });
-    const up = await row(id);
-    expect(up.hot - profile.hot).toBeCloseTo(1, 2);
-    await visitor.post('star', { id, on: 0 });
-    expect((await row(id)).hot).toBeCloseTo(profile.hot, 3);
+    const order = async (query = '') => {
+      const text = await (await new Browser().ask(`/pt-br/${query}`)).text();
+      return [first, second, third].map(({ slug }) => ({ slug, at: text.indexOf(`/p/${slug}"`) })).sort((a, b) => a.at - b.at).map(({ slug }) => slug);
+    };
+    // (many, so that the three are on the first page)
+    await db.prepare('UPDATE profiles SET stars = stars + 50 WHERE id IN (?, ?, ?)').bind(first.id, second.id, third.id).run();
+    expect(await order()).toEqual([third.slug, second.slug, first.slug]);
+    await visitor.post('star', { id: first.id, on: 1 });
+    expect(await order()).toEqual([first.slug, third.slug, second.slug]);
+    expect(await order('?order=new')).toEqual([first.slug, third.slug, second.slug]);
+    await visitor.post('star', { id: first.id, on: 0 });
+    expect(await order()).toEqual([third.slug, second.slug, first.slug]);
   });
 });
 

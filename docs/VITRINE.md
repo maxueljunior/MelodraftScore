@@ -65,7 +65,7 @@ O código pelo Resend dispensa os US$ 5 por mês da Cloudflare. Passou de 100 no
 
 **Estrela:** um toque dá, outro tira. Uma por conta, ou uma por navegador para quem não entrou. Ninguém dá estrela a si mesmo.
 - Voto sem login sempre pode ser burlado (janela anônima, outro aparelho). Reduzimos com limite por conexão e a verificação Turnstile quando houver exagero; não some de todo.
-- Ordem inicial "Em destaque": estrelas recentes, com lugares reservados para perfis novos, senão os primeiros ficam no alto para sempre. É a única ordem: o usuário tirou a escolha ("Mais estrelas", "Novos") em 2026-12-31. Com filtro por tipo, cidade e língua.
+- Ordem: sempre por mais estrelas; com o mesmo número, quem chegou por último vem antes. O usuário tirou a escolha de ordem e a "Em destaque" em 2026-12-31. Com filtro por tipo, cidade e língua.
 
 **Denúncia:** botão em todo perfil, sem precisar de login: motivo e um texto opcional.
 - Cada uma manda um e-mail a `contato@melodraft.com` com o perfil, o motivo e um link para **Ocultar, Manter ou Banir**. O link abre uma página que pede confirmação, para um antivírus de e-mail não agir sozinho.
