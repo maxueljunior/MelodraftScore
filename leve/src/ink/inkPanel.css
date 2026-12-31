@@ -466,9 +466,12 @@ html[data-invert] :is(.ink-svg, .ink-live) {
 }
 /* (an upright tablet, a phone on its side: the three ways need the room in German and in French) */
 @container ink-dock (max-width: 760px) {
+  .ink-bar {
+    gap: 4px;
+  }
   .ink-convert {
-    min-width: 112px;
-    padding: 0 12px;
+    min-width: 104px;
+    padding: 0 8px;
   }
 }
 @container ink-dock (max-width: 690px) {

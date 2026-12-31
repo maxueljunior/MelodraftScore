@@ -1376,7 +1376,7 @@ test.describe('light version, the pen mode', () => {
       };
       await locked();
       // Turned off and on, it is as it was
-      await page.locator('#draw-mode button').nth(0).click();
+      await (phone ? page.locator('#write') : page.locator('#draw-mode button').nth(0)).click();
       await expect(page.locator('.ink-bar')).toHaveCount(0);
       await turnOn(page);
       await expect.poll(async () => (await pen.state())?.papers.length ?? 0).toBeGreaterThan(0);
