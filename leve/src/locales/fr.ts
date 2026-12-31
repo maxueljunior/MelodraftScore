@@ -82,12 +82,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsNoneFound: 'Aucun plugin dans ce qui a été choisi : un plugin est un fichier .qml, un dossier qui en contient un, ou un fichier .mext.',
   pluginsInstalled: 'Installé : %1.',
   scAction: 'Action :',
-  guideMenu: 'Guide : votre première partition',
   newsMenu: 'Nouveautés',
-  guideTitle: 'Votre première partition',
-  guideStrip: 'Un guide d’environ cinq minutes : créer, écrire des notes, écouter, enregistrer et exporter, sur le vrai écran.',
-  guideOpen: 'Ouvrir le guide',
-  guideHide: 'Masquer (le guide reste dans Aide et dans Apprendre)',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   supportLink: 'Soutenir',
   supportTitle: 'Soutenez Melodraft',

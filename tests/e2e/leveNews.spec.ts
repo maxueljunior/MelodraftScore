@@ -59,6 +59,7 @@ test.describe('light version, what is new in each version', () => {
   const ready = (page: Page) => expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
   const popup = (page: Page) => page.locator('#news-dlg');
   const kept = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('leve.guide') ?? '{}') as { news?: string }).news);
+  const all = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('leve.guide') ?? '{}') as object);
   /** Long enough for it to have come */
   const noPopup = async (page: Page) => {
     await page.waitForTimeout(2500);
@@ -100,11 +101,53 @@ test.describe('light version, what is new in each version', () => {
 
     const fresh = await open(null);
     await noPopup(fresh.page);
-    expect(await kept(fresh.page)).toBe(MELODRAFT_VERSION);
+    expect(await all(fresh.page)).toEqual({ seen: 1, news: MELODRAFT_VERSION });
     await fresh.page.reload();
     await ready(fresh.page);
     await noPopup(fresh.page);
+    // (and it is told of the version after that one, as anybody who has been here)
+    await fresh.page.evaluate(() => localStorage.setItem('leve.guide', JSON.stringify({ ...JSON.parse(localStorage.getItem('leve.guide')!), news: '4.9.0' })));
+    await fresh.page.reload();
+    await ready(fresh.page);
+    await expect(popup(fresh.page)).toBeVisible();
     await fresh.context.close();
+  });
+
+  // Item L72: the guide "Your first score" is gone. Its key stays, with what it and the rest of Home keep there
+  test('the first visit is Home alone, with the three ways to begin, on every screen', async () => {
+    for (const [width, height] of [[1440, 900], [820, 1180], [390, 844], [390, 664]]) {
+      const phone = width < 600;
+      const { context, page } = await open(null, { viewport: { width, height }, hasTouch: width < 1000, isMobile: phone });
+      await noPopup(page);
+      await expect(page.locator('dialog[open], [popover]:popover-open')).toHaveCount(0);
+      for (const control of [page.locator('#new-score'), page.locator('#open'), page.locator('#cvb-go')]) await expect(control, `${width}`).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('#no-recent')).toBeVisible();
+      await expect(page.locator('#support-strip')).toBeHidden();
+      await expect(page.locator('nav.rail.home-only [data-home-page]')).toHaveText(['Partituras', 'Plugins', 'Apoiar']);
+      await expect(page.locator('#home')).not.toContainText('Sua primeira partitura');
+      expect(await page.locator('#home').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await context.close();
+    }
+  });
+
+  test('what was put away on Home before the guide went stays away, and the news comes once', async () => {
+    // Who closed the guide's strip and the band of Convert file; who left the guide in the middle (it kept only `seen`)
+    for (const before of [{ seen: 1, stripHidden: 1, convertHidden: 1, askHint: 2, news: '4.9.0' }, { seen: 1 }]) {
+      const { context, page } = await open(before);
+      await expect(popup(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(popup(page)).toHaveCount(0);
+      expect(await all(page)).toEqual({ ...before, news: MELODRAFT_VERSION });
+      const band = page.locator('#convert-band');
+      await ('convertHidden' in before ? expect(band).toBeHidden() : expect(band).toBeVisible());
+      await page.reload();
+      await ready(page);
+      await noPopup(page);
+      await ('convertHidden' in before ? expect(band).toBeHidden() : expect(band).toBeVisible());
+      await page.locator('#new-score').click();
+      await expect(page.locator('dialog[open]')).toHaveCount(1);
+      await context.close();
+    }
   });
 
   test('it waits for the next visit when something was done, a score opens or another notice is there', async () => {

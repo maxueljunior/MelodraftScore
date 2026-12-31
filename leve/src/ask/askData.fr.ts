@@ -49,7 +49,7 @@ edit-style@Change l'aspect de la partition : lettres, distances, numéros de mes
 page-settings@Change le format du papier, les marges et la taille des portées.@format de la page;taille de la page;feuille a4;marges;feuille horizontale;paysage;agrandir les notes;notes plus grandes;portée plus grande;taille de la feuille;papier;bord de la feuille
 measures-per-system@Choisit combien de mesures tiennent sur chaque ligne.@mesures par système;mesures par ligne;quatre mesures par ligne;nombre de mesures par ligne;régler les sauts de ligne
 insert-textframe@Met un bloc de texte entre les portées.@cadre de texte;bloc de texte;zone de texte;paragraphe;explication de l'exercice
-file-new@Commence une partition vide ou à partir d'un modèle.@nouveau;nouvelle partition;partir de zéro;partition vierge;créer une partition;modèle
+file-new@Commence une partition vide ou à partir d'un modèle.@nouveau;nouvelle partition;partir de zéro;partition vierge;créer une partition;modèle;comment commencer;par où commencer;votre première partition;ma première partition;premiers pas
 file-open@Ouvre une partition enregistrée sur votre appareil.@ouvrir;ouvrir un fichier;ouvrir une partition;ouvrir un musicxml;ouvrir un midi
 file-save@Enregistre la partition sur votre appareil.@enregistrer;sauvegarder;sauver;enregistrer le fichier;sauvegarder la partition;ne pas perdre mon travail
 file-save-as@Enregistre la partition sous un autre nom ou dans un autre dossier.@enregistrer sous;enregistrer sous un autre nom;changer le nom du fichier;renommer le fichier
@@ -78,7 +78,7 @@ toggle-braille-panel@Montre la partition en braille.@braille;partition pour aveu
 toggle-undo-history-panel@Liste tout ce que vous avez fait, pour revenir à n'importe quel point.@historique;voir ce que j'ai fait;revenir plusieurs fois en arrière
 toggle-selection-filter@Choisit ce qui entre dans la sélection : seulement les notes, seulement les paroles.@filtre de sélection;sélectionner seulement les notes
 manage-plugins@Active et ouvre les plugins de l'application.@plugins;modules complémentaires;gérer les plugins;extensions
-online-handbook@Ouvre le manuel sur internet.@manuel;manuel en ligne;mode d'emploi;documentation
+online-handbook@Ouvre le manuel sur internet.@manuel;manuel en ligne;mode d'emploi;documentation;guide;tutoriel;leçon;apprendre à utiliser;apprends-moi à l'utiliser
 p-clave@Change la clé : de sol, de fa, d'ut.@clé;clés;clé de fa;clé de sol;clé d'ut;changer la clé;clef
 p-armadura@Met les dièses ou les bémols au début de la portée.@armure;armature;altérations à la clé;dièses au début de la portée;bémols au début de la portée;bémol à la clé;dièse à la clé;mettre les bémols une seule fois;signes avant la première mesure;bémol fixe
 p-formula@Change la mesure : 4/4, 3/4, 6/8.@indication de mesure;chiffrage de mesure;changer la mesure;mesure à 3 temps;3 4;6 8;trois quatre;mesure de valse
@@ -200,7 +200,6 @@ f-idioma@Change la langue de Melodraft.@langue;changer la langue;mettre en fran�
 f-atalhos@Montre et change les touches de chaque fonction.@raccourcis;raccourcis clavier;touches rapides;changer un raccourci
 f-aparencia@Change le thème clair ou sombre, les couleurs et la taille des lettres de l'application.@thème;thème sombre;mode sombre;mode nuit;contraste élevé;apparence de l'application
 f-autosave@Enregistre la partition toute seule à intervalles de quelques minutes.@enregistrement automatique;enregistrer automatiquement;sauvegarde automatique;enregistrer tout seul
-a-guia@Apprend, en cinq minutes environ, à créer, écrire, jouer et enregistrer.@guide;tutoriel;leçon;comment commencer;votre première partition;apprendre à utiliser
 a-novidades@Dit ce qui a changé dans Melodraft à chaque version.@nouveautés;ce qui a changé;quoi de neuf;nouvelle version;version de l’application;historique des versions;mises à jour
 a-apoiar@Aide à garder Melodraft en ligne, avec le montant que vous voulez.@soutenir;faire un don;don;contribuer
 a-original@Montre la photo ou le PDF converti à côté de la partition.@original;voir la photo d'origine;comparer avec le pdf;photo à côté
@@ -488,7 +487,6 @@ App appearance=Apparence de l'application
 Save & publish=Enregistrer et publier
 Auto save=Enregistrement automatique
 Help=Aide
-Guide: your first score=Guide : votre première partition
 Home=Accueil
 What’s new=Nouveautés
 Support us=Soutenir

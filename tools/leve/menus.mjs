@@ -1118,7 +1118,6 @@ const MS_MESSAGES = {
   pageView: ['action', 'Page view'],
   scores: ['appshell', 'Scores'],
   plugins: ['appshell', 'Plugins'],
-  learn: ['appshell', 'Learn'],
   homeNav: ['appshell', 'Home'],
   search: ['ui', 'Search'],
   newScore: ['project', 'New score'],

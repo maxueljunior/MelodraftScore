@@ -49,7 +49,7 @@ edit-style@Cambia el aspecto de la partitura: letras, distancias, números de co
 page-settings@Cambia el tamaño del papel, los márgenes y el tamaño de los pentagramas.@tamaño de la página;hoja a4;tamaño carta;márgenes;hoja horizontal;apaisado;agrandar las notas;notas más grandes;pentagrama más grande;tamaño de la hoja;papel;borde de la hoja;espacio en los bordes
 measures-per-system@Elige cuántos compases caben en cada línea.@compases por sistema;compases por línea;cuatro compases por línea;compases por renglón
 insert-textframe@Pone un cuadro de texto entre los pentagramas.@cuadro de texto;caja de texto;párrafo;marco de texto;explicación del ejercicio
-file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla
+file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla;cómo empezar;por dónde empiezo;tu primera partitura;mi primera partitura;primeros pasos
 file-open@Abre una partitura guardada en tu dispositivo.@abrir;abrir archivo;abrir partitura;abrir musicxml;abrir midi
 file-save@Guarda la partitura en tu dispositivo.@guardar;guardar el archivo;grabar la partitura;no perder el trabajo;salvar
 file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
@@ -78,7 +78,7 @@ toggle-braille-panel@Muestra la partitura en braille.@braille;partitura para cie
 toggle-undo-history-panel@Lista todo lo que hiciste, para volver a cualquier punto.@historial;ver lo que hice;volver atrás varias veces
 toggle-selection-filter@Elige qué entra en la selección: solo notas, solo letra.@filtro de selección;seleccionar solo las notas
 manage-plugins@Activa y abre los complementos de la aplicación.@complementos;plugins;administrar complementos;extensiones
-online-handbook@Abre el manual en internet.@manual;manual en línea;ayuda
+online-handbook@Abre el manual en internet.@manual;manual en línea;ayuda;guía;tutorial;clase;aprender a usar;enséñame a usarlo
 p-clave@Cambia la clave: de sol, de fa, de do.@clave;claves;clave de fa;clave de sol;clave de do;cambiar la clave
 p-armadura@Pone los sostenidos o bemoles al comienzo del pentagrama.@armadura;armadura de clave;sostenidos al comienzo del pentagrama;bemoles al comienzo del pentagrama;bemol fijo;sostenido fijo;poner los bemoles una sola vez
 p-formula@Cambia el compás: 4/4, 3/4, 6/8.@indicación de compás;cifra de compás;cambiar el compás;compás de 3 por 4;3 por 4;6 por 8;compás de vals
@@ -200,7 +200,6 @@ f-idioma@Cambia el idioma de Melodraft.@idioma;lengua;cambiar el idioma;poner en
 f-atalhos@Muestra y cambia las teclas de cada función.@atajos;atajos de teclado;teclas rápidas;cambiar atajo
 f-aparencia@Cambia el tema claro u oscuro, los colores y el tamaño de las letras de la aplicación.@tema;tema oscuro;modo oscuro;modo noche;alto contraste;apariencia de la aplicación
 f-autosave@Guarda la partitura solo cada cierto número de minutos.@guardado automático;guardar automáticamente;guardar solo;autoguardado
-a-guia@Enseña, en unos cinco minutos, a crear, escribir, tocar y guardar.@guía;tutorial;clase;cómo empezar;tu primera partitura;aprender a usar
 a-novidades@Cuenta qué cambió en Melodraft en cada versión.@novedades;qué cambió;qué hay de nuevo;nueva versión;versión de la aplicación;historial de versiones;actualizaciones
 a-apoiar@Ayuda a mantener Melodraft en línea, con cualquier valor.@apoyar;donar;donación;contribuir
 a-original@Muestra la foto o el PDF convertido al lado de la partitura.@original;ver la foto original;comparar con el pdf;foto al lado
@@ -487,7 +486,6 @@ App appearance=Apariencia de la aplicación
 Save & publish=Guardar y publicar
 Auto save=Guardado automático
 Help=Ayuda
-Guide: your first score=Guía: tu primera partitura
 Home=Inicio
 What’s new=Novedades
 Support us=Apoyar

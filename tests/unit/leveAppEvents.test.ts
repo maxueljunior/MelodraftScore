@@ -34,8 +34,6 @@ describe("the app's events", () => {
     appEvent('export', { formato: 'mp3' });
     appEvent('play');
     appEvent('plugin_run', { plugin: 'colornotes' });
-    appEvent('guide_start');
-    appEvent('guide_done');
     appEvent('convert_start', { tipo: 'pdf', onde: 'navegador' });
     appEvent('score_convert', { tipo: 'pdf', onde: 'servico' });
     appEvent('convert_fail', { tipo: 'imagem', onde: 'servico', motivo: 'cheio' });
@@ -49,8 +47,6 @@ describe("the app's events", () => {
       ['export', { formato: 'mp3' }],
       ['play', {}],
       ['plugin_run', { plugin: 'colornotes' }],
-      ['guide_start', {}],
-      ['guide_done', {}],
       ['convert_start', { tipo: 'pdf', onde: 'navegador' }],
       ['score_convert', { tipo: 'pdf', onde: 'servico' }],
       ['convert_fail', { tipo: 'imagem', onde: 'servico', motivo: 'cheio' }],
@@ -90,8 +86,8 @@ describe("the app's events", () => {
     expect(sent).toHaveLength(1);
     allowEvents(true);
     sendEventsTo(sink);
-    appEvent('guide_start');
-    expect(sent.map(([name]) => name)).toEqual(['play', 'guide_start']);
+    appEvent('score_new');
+    expect(sent.map(([name]) => name)).toEqual(['play', 'score_new']);
   });
 
   it('name each format by a fixed list, never by what the file is called', () => {

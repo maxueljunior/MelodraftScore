@@ -81,12 +81,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsNoneFound: 'No hay ningún complemento en lo elegido: un complemento es un archivo .qml, una carpeta con uno o un archivo .mext.',
   pluginsInstalled: 'Instalado: %1.',
   scAction: 'Acción:',
-  guideMenu: 'Guía: tu primera partitura',
   newsMenu: 'Novedades',
-  guideTitle: 'Tu primera partitura',
-  guideStrip: 'Una guía de unos cinco minutos: crear, escribir notas, reproducir, guardar y exportar, en la pantalla de verdad.',
-  guideOpen: 'Abrir la guía',
-  guideHide: 'Ocultar (la guía sigue en Ayuda y en Aprender)',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   supportLink: 'Apoyar',
   supportTitle: 'Apoya a Melodraft',

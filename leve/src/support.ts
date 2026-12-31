@@ -73,7 +73,7 @@ export function startSupport(open: (from: SupportFrom) => void, next: HTMLElemen
   document.getElementById('home')!.append(page);
 
   const strip = document.createElement('section');
-  strip.className = 'g-strip bare';
+  strip.className = 'g-strip';
   strip.id = 'support-strip';
   strip.hidden = true;
   strip.setAttribute('aria-labelledby', 'support-strip-h');

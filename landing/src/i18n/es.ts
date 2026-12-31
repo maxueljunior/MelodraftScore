@@ -503,7 +503,6 @@ export default {
             heading: 'Un editor completo',
             body: [
               'Grupos irregulares, matices, letra, cifrado de acordes, tablatura y particellas, con reproducción y mezclador. Melodraft está hecho del código fuente de MuseScore Studio 4.7.6, con los mismos menús y atajos.',
-              '¿Es tu primera partitura? Una guía de unos cinco minutos te lleva paso a paso, en la propia aplicación.',
             ],
           },
           {
@@ -599,7 +598,6 @@ export default {
             heading: 'Un editor de partituras completo',
             body: [
               'Notas, grupos irregulares, matices, letras, cifrado de acordes y particellas, con reproducción y mezclador. Los menús y los atajos son los de MuseScore Studio 4.7.6, el programa de escritorio de cuyo código fuente está hecho Melodraft.',
-              '¿Es tu primera partitura? Una guía de unos cinco minutos te lleva paso a paso, en la propia aplicación.',
             ],
           },
           {
@@ -787,7 +785,7 @@ export default {
       heading: 'Si aceptas',
       body: [
         'Este sitio carga Google Analytics 4, un servicio de Google. Registra las páginas que abres aquí y cuándo, los clics que abren la aplicación, el sitio que te trajo, tu idioma, el tipo de dispositivo y de navegador, el tamaño de la pantalla, y una ubicación aproximada (país y ciudad) que Google deduce de tu dirección IP. Google Analytics no registra ni guarda direcciones IP.',
-        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, la guía empezada y terminada, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Registra también que se abrió la página de apoyo y desde dónde (support_open), y que se copió el código Pix, en portugués de Brasil (support_copy), o se abrió el enlace a Ko-fi, en los demás idiomas (support_kofi); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido.',
+        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Registra también que se abrió la página de apoyo y desde dónde (support_open), y que se copió el código Pix, en portugués de Brasil (support_copy), o se abrió el enlace a Ko-fi, en los demás idiomas (support_kofi); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido.',
         'La publicidad está desactivada: Google signals y la personalización de anuncios están apagados, y no se da ningún consentimiento para anuncios. Las cifras solo muestran cuántas personas visitan, qué páginas leen, cuántas usan la aplicación y qué funciones de ella.',
       ],
       google: 'Cómo usa Google la información de los sitios que utilizan sus servicios',
@@ -918,7 +916,7 @@ export default {
     },
     app: {
       heading: 'Qué guarda la aplicación',
-      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la guía, la página de apoyo, el código Pix copiado, el enlace a Ko-fi abierto, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
+      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la página de apoyo, el código Pix copiado, el enlace a Ko-fi abierto, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
       items: [
         'Las últimas 10 partituras que abriste o guardaste, y las que trajiste de la dirección antigua de la aplicación: una copia de cada archivo y una imagen pequeña de su primera página.',
         'Una copia de la partitura con cambios sin guardar, cada 5 minutos, salvo que lo cambies en Preferencias. Desaparece cuando guardas o cierras la partitura.',

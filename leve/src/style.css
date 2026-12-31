@@ -1640,11 +1640,10 @@ body.dropping .drop {
 .fine-links a:hover {
   text-decoration-thickness: 2px;
 }
-/* Item L11: the strip that opens the guide "Your first score" (Home, over the recent scores; and the Learn page), with
-   the four notes the guide makes, drawn by the app */
+/* Item L39: the strip of the support, over Home's recent scores */
 .g-strip {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 16px;
   padding: 14px 0;
@@ -1653,19 +1652,6 @@ body.dropping .drop {
 }
 .g-strip[hidden] {
   display: none;
-}
-.g-strip.learn {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-/* (with no picture: the support, item L39) */
-.g-strip.bare {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-.g-strip img {
-  width: 132px;
-  height: auto;
-  background: #fff;
-  border: 1px solid var(--rule);
 }
 .g-strip h2 {
   margin: 0 0 2px;
@@ -1685,14 +1671,9 @@ body.dropping .drop {
   word-break: auto-phrase;
 }
 @media (max-width: 600px) {
-  .g-strip,
-  .g-strip.learn,
-  .g-strip.bare {
+  .g-strip {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px 12px;
-  }
-  .g-strip img {
-    display: none;
   }
   .g-strip .btn {
     grid-column: 1;

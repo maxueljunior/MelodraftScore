@@ -48,7 +48,17 @@ export const NEWS: Release[] = [
         },
       },
     ],
-    more: [],
+    more: [
+      {
+        pt: 'O guia “Sua primeira partitura” saiu, e o app abre direto no Início.',
+        en: 'The guide “Your first score” is gone, and the app opens straight on Home.',
+        es: 'La guía “Tu primera partitura” ya no está, y la app se abre directamente en Inicio.',
+        fr: 'Le guide «\u00a0Votre première partition\u00a0» a disparu, et l’app s’ouvre directement sur l’Accueil.',
+        de: 'Der Leitfaden „Ihre erste Partitur“ ist weg, und die App öffnet sich direkt auf der Startseite.',
+        ja: 'ガイド「はじめての楽譜」はなくなり、アプリはすぐにホームで開きます。',
+        zh: '向导“你的第一份乐谱”已移除，应用打开后直接进入主页。',
+      },
+    ],
   },
   {
     version: '4.9.0',
