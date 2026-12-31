@@ -14,7 +14,8 @@
 // "Your score is being processed", with a slip that says the step, that the score is ready or what went wrong (convertTray.ts, item L27b). Once open, the desktop's "How does your score
 // look?" (ReviewScoreQualityPanel) asks for a rating, which goes only as an anonymous event (appEvents.ts), so only with
 // the yes to the cookies; after Bad, what went wrong can be written and sent to the service (item L23g), and with it, only
-// if the box is ticked, the file and the score that came out (item L30). On a phone or tablet
+// if the box is ticked, the file and the score that came out (item L30). Who got no score can say what happened too, from the
+// message that says why (item L43b). On a phone or tablet
 // the pages are also photographed one after the other with the camera (item L23r: Safari gives one photo at a time), each
 // with its small picture, to enlarge, take again, move or remove before Convert. A PDF with more pages than one conversion takes
 // goes in several, one after the other, and their scores become one (convertJoin.ts, item L43c); the person can choose only
@@ -26,7 +27,7 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { FULL, KEPT_MS, againIn, noAnswer, unknownThere } from './convertAgain';
@@ -207,6 +208,8 @@ let servicePageS = 20;
 let serviceTells = false;
 /** whether the service takes the file with what is written after "Bad", and for how long it keeps it (item L30) */
 let feedbackFiles: ReturnType<typeof feedbackFilesOf> = null;
+/** Item L43b: whether it takes the file also when there is no score to go with it */
+let feedbackAlone = false;
 /** Item L41b: the instruments the service takes a choice of */
 let serviceInstruments: ReturnType<typeof instrumentsOf> = null;
 /** Item L43c: whether the service can be told the meter a conversion goes on in */
@@ -222,7 +225,7 @@ let chosen: { files: File[]; category: Category; name: string; source?: Source; 
 /** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
  *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
 let picker: PagesPicker | null = null;
-let readying = false;
+let readying: Promise<unknown> | null = null;
 const converted = new Map<string, Set<number>>();
 const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
 let rest: { file: File; pages: number[]; left?: LongLeft } | null = null;
@@ -234,7 +237,7 @@ let unsure = false;
 let view: ProgressView | null = null;
 let tray: Tray | null = null;
 /** what went wrong with the window closed, for the slip */
-let notice: (Warning & { way: WayOut; name: string }) | null = null;
+let notice: (Warning & { way: WayOut; name: string; about: Converted }) | null = null;
 let page: Page = 'select';
 let saveAsField: HTMLInputElement | null = null;
 /** Item L23r: the camera's own file input, kept in the dialog (never drawn again while the camera is up), and the photo
@@ -301,6 +304,7 @@ function readToday(body: unknown): void {
   serviceGoesOn = goesOnFrom(body);
   serviceInstruments = instrumentsOf(body);
   feedbackFiles = feedbackFilesOf(body);
+  feedbackAlone = (body as { feedback?: { files?: { no_score?: unknown } } } | null)?.feedback?.files?.no_score === true;
   const seconds = (body as { seconds?: Record<string, unknown> } | null)?.seconds ?? {};
   const read = (key: string, fallback: number) => (typeof seconds[key] === 'number' && (seconds[key] as number) > 0 ? (seconds[key] as number) : fallback);
   servicePageS = read('homr_page', servicePageS);
@@ -315,11 +319,14 @@ function readToday(body: unknown): void {
 interface Warning {
   title: string;
   text: string;
+  /** Item L43b: why, as the service names it (feedback.mjs's FAILURES), when the person can say what happened. Not of a
+   *  choice to be made again (kinds mixed, too many files), nor of a service that is not there to be told. */
+  code?: string;
 }
 function refusalWarning(refusal: Refusal): Warning {
   switch (refusal.refused) {
     case 'unsupported':
-      return { title: ct('unsupportedT'), text: ct('unsupported') };
+      return { title: ct('unsupportedT'), text: ct('unsupported'), code: 'unsupported_format' };
     case 'mixed':
       return { title: ct('mixedT'), text: ct('mixed') };
     case 'multiplePdf':
@@ -329,14 +336,20 @@ function refusalWarning(refusal: Refusal): Warning {
     case 'tooManyImages':
       return { title: ct('tooManyImagesT'), text: cn('tooManyImages', refusal.limit) };
     case 'tooLarge':
-      return { title: ct('tooLargeT'), text: ct('tooLarge', sizeText(refusal.limit)) };
+      return { title: ct('tooLargeT'), text: ct('tooLarge', sizeText(refusal.limit)), code: 'file_too_large' };
     case 'combinedTooLarge':
-      return { title: ct('combinedT'), text: ct('combined', sizeText(refusal.limit)) };
+      return { title: ct('combinedT'), text: ct('combined', sizeText(refusal.limit)), code: 'combined_image_too_large' };
   }
 }
 
 /** The service's answer to a refused file (files.mjs's and queue.mjs's codes) as a warning in the app's language. */
 export function serviceWarning(body: Record<string, unknown>): Warning {
+  const { code = String(body.error ?? 'internal'), ...said } = serviceWords(body);
+  return CHOSEN_WRONG.has(code) ? said : { ...said, code };
+}
+/** The refusals of what was chosen, or of a second conversion: there is nothing to tell of them. */
+const CHOSEN_WRONG = new Set(['mixed_file_types', 'multiple_pdf_files', 'too_many_audio_files', 'too_many_images', 'one_at_a_time']);
+function serviceWords(body: Record<string, unknown>): Warning {
   const num = (key: string) => (typeof body[key] === 'number' ? (body[key] as number) : 0);
   switch (body.error) {
     case 'unsupported_format':
@@ -398,10 +411,16 @@ function countRefused(refused: Refused): void {
 }
 
 /** Item L43d: a file the device does not hand over, which is not one that the converter cannot read. */
-const notHanded = (): Warning => ({ title: ct('notHandedT'), text: ct('notHanded') });
+const notHanded = (): Warning => ({ title: ct('notHandedT'), text: ct('notHanded'), code: 'not_handed' });
+/** Nobody answered: the internet of this device is off, or it is there and the service is not (item L43b). */
+const noService = (): Warning => (navigator.onLine ? { title: ct('awayT'), text: ct('away') } : { title: ct('offlineT'), text: ct('offline') });
 
 const okButton = () => [{ label: ct('ok'), value: 'ok' as const, primary: true }];
-const warn = (warning: Warning) => ask(warning.title, warning.text, okButton());
+/** A file refused here, before anything was sent: said, with the way to tell what happened (item L43b). */
+function warn(warning: Warning, files: File[] = []): Promise<'ok' | null> {
+  const category = files.length ? categoryOf(files[0].name) : null;
+  return ask(warning.title, warning.text, okButton(), undefined, tellLine({ kind: category ? eventKind({ category }) : 'outro', converter: 'outro', files: [], photo: false, code: warning.code }));
+}
 
 // --- The dialog
 
@@ -525,6 +544,8 @@ async function requestClose(): Promise<void> {
     ]);
     if (answer !== 'cancel' || page !== 'record') return;
   }
+  // (Convert just pressed, the PDF being read: the conversion is about to begin, and goes on with the window closed)
+  await readying?.catch(() => {});
   if (page === 'chosen') {
     const answer = await ask(ct('sureCancel'), ct('selectionLost'), [
       { label: ct('stay'), value: 'stay', primary: true },
@@ -757,7 +778,7 @@ function pickerFor(now: NonNullable<typeof chosen>): PagesPicker {
     chosen = null;
     page = 'select';
     render();
-    await warn({ title: ct('lockedT'), text: ct('locked') });
+    await warn({ title: ct('lockedT'), text: ct('locked'), code: 'locked' }, [file]);
     if (page === 'select') focusPage();
   });
   picker = mine;
@@ -788,11 +809,11 @@ async function pdfToSend(now: NonNullable<typeof chosen>, mine: PagesPicker): Pr
   if (picker !== mine || chosen !== now) return null;
   if (!taken) {
     if (!(await stillThere(now.files))) {
-      await warn(notHanded());
+      await warn(notHanded(), now.files);
       return null;
     }
     countRefused({ code: 'invalid_file' });
-    await warn(serviceWarning({ error: 'invalid_file' }));
+    await warn(serviceWarning({ error: 'invalid_file' }), now.files);
     return null;
   }
   const chose = { whole: now.files[0], total: mine.total, pages };
@@ -965,7 +986,7 @@ async function stopRecording(why?: RecordEnd): Promise<void> {
   if ('refused' in checked) {
     countRefused(refusedOf(checked, [file]));
     showRecording();
-    await warn(refusalWarning(checked));
+    await warn(refusalWarning(checked), [file]);
     return;
   }
   recording = null;
@@ -1007,7 +1028,7 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
   if (conversion || !dialog?.el.open) return;
   if (!files) {
     countRefused(unsupported(given.find(isHeic)?.name ?? ''));
-    await warn({ title: ct('heicT'), text: ct('heic') });
+    await warn({ title: ct('heicT'), text: ct('heic'), code: 'heic' });
     return;
   }
   const before = chosen?.files ?? [];
@@ -1016,7 +1037,7 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
   const checked = checkFiles(all, limits);
   if ('refused' in checked) {
     countRefused(refusedOf(checked, all));
-    await warn(refusalWarning(checked));
+    await warn(refusalWarning(checked), all);
     return;
   }
   const name = chosen?.name ?? (saveAsField ? saveAsField.value : photoName(all[0].name));
@@ -1512,9 +1533,16 @@ function trayNow(now: ProgressNow | null): TrayNow | null {
   const still = { share: null, ahead: 0, working: false };
   const dismiss = { key: 'dismiss', label: ct('dismiss'), run: () => putAway() };
   if (notice) {
-    const { title, text, name, way } = notice;
+    const { title, text, name, way, about } = notice;
+    const now = notice;
+    const said = (words: string): void => {
+      host.tell(words);
+      now.code = undefined;
+      showProgress();
+    };
+    const tell = { key: 'tell', label: ct('tell'), run: () => openTell(about, said) };
     const label = ct(way === 'retry' ? 'retry' : way === 'another' ? 'tryAnother' : 'showIt');
-    return { ...still, state: 'failed', name, title, text, said: `${title}. ${text}`, acts: [{ key: way, label, primary: true, run: () => takeWay(way) }, dismiss] };
+    return { ...still, state: 'failed', name, title, text, said: `${title}. ${text}`, acts: [{ key: way, label, primary: true, run: () => takeWay(way) }, ...(notice.code ? [tell] : []), dismiss] };
   }
   const c = conversion;
   if (!c || c.dismissed) return null;
@@ -1563,8 +1591,11 @@ function takeWay(way: WayOut): void {
 /** A conversion that gave no score, said: in a question over the window when it is open, and in the slip when it is
  *  closed, so that nothing comes over what the person does. */
 async function endWithout(c: Conversion, why: Warning, way: WayOut = 'see'): Promise<void> {
+  const about: Converted = {
+    kind: eventKind(c), converter: c.where === 'navegador' ? 'homr_navegador' : converterOf(c), files: FILE_HELPS.has(why.code ?? '') ? c.files : [], photo: c.category === 'image', code: why.code,
+  };
   if (!dialog?.el.open) {
-    notice = { ...why, way, name: c.name };
+    notice = { ...why, way, name: c.name, about };
     showProgress();
     return;
   }
@@ -1572,7 +1603,7 @@ async function endWithout(c: Conversion, why: Warning, way: WayOut = 'see'): Pro
     ...(way === 'another' ? [{ label: ct('tryAnother'), value: 'another' as const }] : []),
     { label: ct('ok'), value: 'ok' as const, primary: way !== 'retry' },
     ...(way === 'retry' ? [{ label: ct('retry'), value: 'retry' as const, primary: true }] : []),
-  ]);
+  ], undefined, tellLine(about));
   if (answer === 'retry' || (answer === 'another' && !conversion)) takeWay(answer);
 }
 
@@ -1592,13 +1623,14 @@ async function start(again = false): Promise<void> {
   if (readying) return;
   let going: Pick<Conversion, 'files' | 'from' | 'pages' | 'long'> | null = { files: now.files };
   if (now.category === 'pdf' && picker) {
-    readying = true;
     const press = dialog!.foot.querySelector('[data-convert]');
     press?.setAttribute('aria-busy', 'true');
-    going = await pdfToSend(now, picker).finally(() => {
-      readying = false;
+    const pages = pdfToSend(now, picker).finally(() => {
+      readying = null;
       press?.removeAttribute('aria-busy');
     });
+    readying = pages;
+    going = await pages;
     if (!going || chosen !== now || conversion) return;
   }
   const name = now.name.trim() || ct('untitled');
@@ -1657,6 +1689,13 @@ function scoreBefore(c: Conversion): string {
   if (!c.long) return '0';
   return c.long.score && c.long.score + (c.long.at + c.pages! < c.from!.pages.length ? '+' : '');
 }
+
+/** What passes in a few minutes: the same files again. */
+const FULL_NOW = new Set(['busy', 'queue_full', 'low_disk']);
+/** The refusals of what the file is: only another one helps. The photos stay (one of several may be the one refused, and the
+ *  ones of the camera are nowhere else). */
+const OF_THE_FILE = new Set(['unsupported_format', 'file_too_large', 'audio_file_too_large', 'body_too_large', 'too_many_pages', 'too_long', 'invalid_file']);
+const wayFor = (c: Conversion, why: Warning): WayOut => (c.category !== 'image' && OF_THE_FILE.has(why.code ?? '') ? 'another' : 'see');
 
 /** The service's refusals that say nothing of the file. */
 const NO_ROOM = new Set(['busy', 'queue_full', 'low_disk', 'daily_limit', 'one_at_a_time']);
@@ -1747,7 +1786,7 @@ async function send(c: Conversion): Promise<void> {
     showProgress();
     return;
   }
-  const why: Warning = lost ? { title: ct(slow ? 'slowT' : 'offlineT'), text: ct(slow ? 'slow' : 'offline') } : serviceWarning(broke ? { error: 'bad_request' } : (answer.body ?? {}));
+  const why: Warning = silent ? noService() : slow ? serviceWarning({ error: 'too_slow' }) : serviceWarning(broke ? { error: 'bad_request' } : (answer.body ?? {}));
   if (c.long?.at) {
     // (less left today than a piece: as many pages as there are)
     const { error, units_left: left, jobs_left: jobs } = answer.body ?? {};
@@ -1763,7 +1802,7 @@ async function send(c: Conversion): Promise<void> {
   backToChosen(c);
   unsure = lost;
   countFailed(c, slow ? 'lento' : silent ? 'sem_conexao' : broke ? 'envio' : refusalReason(answer.body?.error));
-  await endWithout(c, why, lost || broke ? 'retry' : 'see');
+  await endWithout(c, why, lost || broke || FULL_NOW.has(why.code ?? '') ? 'retry' : wayFor(c, why));
 }
 
 /** The answer to a form sent: status 0 when the connection broke, -1 when it was stopped here; `slow`, when the service cut
@@ -1884,10 +1923,12 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
     }
     if (e.code === 'too_many_pages') {
       backToChosen(c);
-      await endWithout(c, serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages }));
+      const why = serviceWarning({ error: 'too_many_pages', pages: e.pages, max_pages: maxPages });
+      await endWithout(c, why, wayFor(c, why));
     } else if (e.code === 'invalid_file') {
       backToChosen(c);
-      await endWithout(c, serviceWarning({ error: 'invalid_file' }));
+      const why = serviceWarning({ error: 'invalid_file' });
+      await endWithout(c, why, wayFor(c, why));
     } else if (e.code === 'dont_recognize_notes') {
       await failed(c, 'failed');
     } else {
@@ -2068,7 +2109,7 @@ async function openResult(c: Conversion): Promise<void> {
   showProgress();
   if (opened) {
     if (c.from) keepRest(c, c.from);
-    rate(eventKind(c), converterOf(c), { files: c.files, score: file, photo: c.category === 'image' });
+    rate({ kind: eventKind(c), converter: converterOf(c), files: c.files, score: file, photo: c.category === 'image' });
     if (c.long && (await tellLong(c.long, c.from!))) return;
     if (c.category === 'pdf' && (await tellParts(c, c.long?.parts ?? partsAfter(await file.text()).pages.map((i) => c.from?.pages[i] ?? i)))) return;
     if (c.category === 'audio') {
@@ -2342,8 +2383,10 @@ async function failed(c: Conversion, why: keyof typeof FAILED_REASON): Promise<v
     await pieceDone(c, null);
     return;
   }
-  const text = why === 'offline' ? ct('offline') : ct(why, c.name);
-  const said = { title: ct(why === 'offline' ? 'offlineT' : 'failedT'), text };
+  const said: Warning =
+    why === 'offline' ? noService()
+      : why === 'failed' ? { title: ct('noMusicT'), text: ct(c.category === 'audio' ? 'noMusicAudio' : 'noMusicPage', c.name), code: 'dont_recognize_notes' }
+        : { title: ct('failedT'), text: ct(why, c.name), code: why };
   if (await pieceWithout(c, why === 'lost' || why === 'broke' ? 'again' : 'stop', said)) return;
   countFailed(c, FAILED_REASON[why]);
   backToChosen(c);
@@ -2442,18 +2485,62 @@ const converterOf = (c: Conversion): string =>
   c.here ? 'homr_navegador' : (c.job?.engine ?? (c.category === 'audio' && c.source ? ENGINE[c.source] : c.category === 'audio' ? 'transkun' : 'homr'));
 
 /** What was converted and what came out, for who chooses to send them after Bad (item L30): held by the slip only, and
- *  gone with it. */
+ *  gone with it. Without a score, why there is none (item L43b); its files are empty when they would tell nothing. */
 interface Converted {
+  kind: string;
+  converter: string;
   files: File[];
-  score: File;
+  score?: File;
   photo: boolean;
+  code?: string;
+  /** the words not sent, there again when it is opened again */
+  draft?: string;
+}
+
+/** Item L43b: the ends of a conversion whose cause is in the file, which may then go with the words. The others are the
+ *  service's, or are known without it (the size, the pages, the kind). */
+const FILE_HELPS = new Set(['dont_recognize_notes', 'timeout', 'broke', 'invalid_file']);
+
+/** Item L43b: under the message that says why there is no score, the way to tell what happened. The message stays under it,
+ *  with its buttons, so what the person was going to do is still one touch away. */
+function tellLine(about: Converted): HTMLElement | undefined {
+  if (!about.code) return undefined;
+  const line = document.createElement('p');
+  line.className = 'cv-tell';
+  line.setAttribute('role', 'status');
+  const go = button(ct('tell'), 'cv-tell-go');
+  go.addEventListener('click', () => openTell(about, (words) => line.replaceChildren(words)));
+  line.append(go);
+  return line;
+}
+
+/** The form of askFeedback in a window of its own, over the message or the slip it was opened from; `said` takes what became
+ *  of the words, once they are there. */
+function openTell(about: Converted, said: (words: string) => void): void {
+  const over = [...document.querySelectorAll<HTMLElement>('#ask-dlg')].at(-1);
+  const el = document.createElement('dialog');
+  el.id = 'cv-tell-dlg';
+  el.className = 'cv-rate';
+  el.setAttribute('aria-labelledby', 'cv-tell-title');
+  // (Esc closes it, but not over words being written)
+  el.addEventListener('cancel', (event) => {
+    if (about.draft?.trim()) event.preventDefault();
+  });
+  el.addEventListener('close', () => {
+    el.remove();
+    // (the link it was opened from is gone once the words are sent)
+    if (over?.isConnected && !over.contains(document.activeElement)) over.querySelector<HTMLElement>('.dlg-foot .primary')?.focus();
+  });
+  document.body.append(el);
+  el.showModal();
+  askFeedback(el, about, { close: () => el.close(), said });
 }
 
 /** The desktop's rating, then, after Bad, its ScoreQualityFeedbackPanel. Good and Bad go as anonymous events, only with
  *  the yes to the cookies; the words after Bad go to the conversion service only when Submit feedback is pressed, with
  *  the kind of file, the converter and the app's language (item L23g), and the file and the score only when the box under
  *  them is ticked (item L30). After Good, the ask for support, when there is one (item L39). */
-function rate(kind: string, converter: string, converted: Converted): void {
+function rate(converted: Converted): void {
   document.getElementById('cv-rate')?.remove();
   const panel = document.createElement('section');
   panel.id = 'cv-rate';
@@ -2480,8 +2567,8 @@ function rate(kind: string, converter: string, converted: Converted): void {
   ] as const) {
     const b = button(ct(key), 'btn');
     b.addEventListener('click', () => {
-      appEvent('convert_rating', { nota: value, tipo: kind });
-      if (value === 'ruim') askFeedback(panel, kind, converter, converted);
+      appEvent('convert_rating', { nota: value, tipo: converted.kind });
+      if (value === 'ruim') askFeedback(panel, converted, { close: () => panel.remove(), said: (words) => host.tell(words) });
       else if (askSupport(panel, close, host.support)) host.leave();
       else close();
     });
@@ -2501,8 +2588,11 @@ function rate(kind: string, converter: string, converted: Converted): void {
 }
 
 /** After Bad: what went wrong, in words (the desktop's 3000 characters, the count shown in the last 100), and the box that
- *  sends the file and the score too (item L30), unticked, only when the service says it takes them and they can still be read. */
-function askFeedback(panel: HTMLElement, kind: string, converter: string, converted: Converted): void {
+ *  sends the file and the score too (item L30), unticked, only when the service says it takes them and they can still be read.
+ *  The same when there was no score (item L43b), with its reason and its own texts. */
+function askFeedback(panel: HTMLElement, converted: Converted, { close, said: tell }: { close(): void; said(words: string): void }): void {
+  const { kind, converter, code: why } = converted;
+  const id = why ? 'cv-tell' : 'cv-feedback';
   panel.replaceChildren();
   panel.classList.add('cv-feedback');
   /** the files going out, for the cross */
@@ -2510,27 +2600,27 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
   const head = document.createElement('div');
   head.className = 'cv-rate-head';
   const h = document.createElement('h2');
-  h.id = 'cv-rate-title';
+  h.id = why ? 'cv-tell-title' : 'cv-rate-title';
   h.tabIndex = -1;
-  h.textContent = ct('feedbackT');
+  h.textContent = ct(why ? 'tell' : 'feedbackT');
   head.append(
     h,
     iconButton('i-close', ct('close'), () => {
-      panel.remove();
+      close();
       upload?.abort();
     }),
   );
   const area = document.createElement('textarea');
-  area.id = 'cv-feedback-text';
+  area.id = `${id}-text`;
   area.className = 'cv-feedback-text';
-  area.placeholder = ct('feedbackHint');
+  area.placeholder = ct(why ? 'tellHint' : 'feedbackHint');
   area.setAttribute('aria-label', ct('feedbackLabel'));
   area.maxLength = FEEDBACK_MAX;
   area.rows = 4;
   const note = document.createElement('p');
-  note.id = 'cv-feedback-note';
+  note.id = `${id}-note`;
   note.className = 'cv-feedback-note';
-  note.textContent = ct('feedbackPrivacy');
+  note.textContent = ct(why ? 'tellPrivacy' : 'feedbackPrivacy');
   area.setAttribute('aria-describedby', note.id);
   const row = document.createElement('div');
   row.className = 'cv-feedback-row';
@@ -2546,6 +2636,7 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
     const used = [...area.value].length;
     count.textContent = FEEDBACK_MAX - used <= 100 ? ct('chars', used, FEEDBACK_MAX) : '';
     send.disabled = !area.value.trim();
+    converted.draft = area.value;
   };
   area.addEventListener('input', () => {
     error.textContent = '';
@@ -2553,11 +2644,11 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
   });
   let box: HTMLInputElement | null = null;
   void askLimits().then(async () => {
-    const files = feedbackFiles;
-    if (!files || !(await stillThere([...converted.files, converted.score])) || !area.isConnected || area.readOnly) return;
-    const choice = fileChoice(files.days, converted.photo);
+    const files = converted.score || feedbackAlone ? feedbackFiles : null;
+    if (!files || !converted.files.length || !(await stillThere([...converted.files, ...(converted.score ? [converted.score] : [])])) || !area.isConnected || area.readOnly) return;
+    const choice = fileChoice(files.days, converted.photo, !!why);
     box = choice.box;
-    note.textContent = ct('feedbackPrivacyBox');
+    note.textContent = ct(why ? 'tellPrivacyBox' : 'feedbackPrivacyBox');
     note.after(choice.el);
   });
 
@@ -2568,7 +2659,7 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
     h.textContent = title;
     panel.replaceChildren(head, ...rest);
     if (here) h.focus();
-    else host.tell(title);
+    else tell(title);
   };
   const text = (words: string): HTMLElement => {
     const p = document.createElement('p');
@@ -2599,7 +2690,7 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
       buttons.append(retry);
       end(ct('fileNotSentT'), text(why), ...(again ? [buttons] : []));
     };
-    if (!panel.isConnected) return host.tell(ct('fileNotSentT'));
+    if (!panel.isConnected) return tell(ct('fileNotSentT'));
     if (!form) return failed(ct('fileNotSentGone'));
     if (feedbackFiles && form.bytes > feedbackFiles.maxBytes) return failed(ct('fileNotSentFull'));
     const going = postForm(`/feedback/files/${code}`, form.data, (part) => {
@@ -2621,8 +2712,8 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
       link.rel = 'noopener';
       link.textContent = ct('whereToWrite');
       mark.append(strong, link);
-      end(ct('fileSentT'), text(ct('fileSent', day)), mark);
-    } else if (answer.status === -1) host.tell(ct('fileNotSentT'));
+      end(ct(why ? 'tellSentT' : 'fileSentT'), text(ct(why ? 'tellSent' : 'fileSent', day)), mark);
+    } else if (answer.status === -1) tell(ct('fileNotSentT'));
     else if (answer.slow) failed(ct('slow'), true);
     else if (answer.status === 0 || answer.body?.error === 'busy' || cameBroken(answer.status, answer.body?.error)) failed(ct('fileNotSent'), true);
     else failed(ct('fileNotSentFull'));
@@ -2636,18 +2727,22 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
     area.readOnly = true;
     if (box) box.disabled = true;
     send.setAttribute('aria-busy', 'true');
-    const answer = await sendFeedback({ texto, tipo: kind, motor: converter, lingua: lang, ...(withFiles ? { arquivo: true as const } : {}) });
+    const answer = await sendFeedback({ texto, tipo: kind, motor: converter, lingua: lang, ...(why ? { falha: why } : {}), ...(withFiles ? { arquivo: true as const } : {}) });
     send.removeAttribute('aria-busy');
+    if (answer.sent) {
+      converted.draft = '';
+      if (why) tell(ct('feedbackThanks'));
+    }
     if (answer.sent && withFiles) {
       // (closed meanwhile: the words are there, and the file stays here)
-      if (!panel.isConnected) host.tell(ct('fileNotSentT'));
+      if (!panel.isConnected) tell(ct('fileNotSentT'));
       else if (answer.code) await sendFiles(answer.code);
       else end(ct('fileNotSentT'), text(ct('fileNotSentFull')));
       return;
     }
     if (answer.sent) {
-      panel.remove();
-      host.tell(ct('feedbackThanks'));
+      close();
+      if (!why) tell(ct('feedbackThanks'));
       return;
     }
     area.readOnly = false;
@@ -2657,6 +2752,10 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
   });
   row.append(count, send);
   panel.append(head, area, note, error, row);
+  if (converted.draft) {
+    area.value = converted.draft;
+    update();
+  }
   area.focus();
 }
 
@@ -2664,26 +2763,26 @@ function askFeedback(panel: HTMLElement, kind: string, converter: string, conver
 const PRIVACY_PAGE: Record<typeof lang, string> = { en: 'privacy/', pt: 'pt-br/privacy/', es: 'es/privacy/', fr: 'fr/privacy/', de: 'de/privacy/', ja: 'ja/privacy/', zh: 'zh-cn/privacy/' };
 
 /** "Also send the file": never ticked by itself, with what goes, for what and for how long under it. */
-function fileChoice(days: number, photo: boolean): { el: HTMLElement; box: HTMLInputElement } {
+function fileChoice(days: number, photo: boolean, alone: boolean): { el: HTMLElement; box: HTMLInputElement } {
   const el = document.createElement('div');
   el.className = 'cv-feedback-file';
   const label = document.createElement('label');
   label.className = 'dlg-check';
   const box = document.createElement('input');
   box.type = 'checkbox';
-  box.id = 'cv-feedback-files';
+  box.id = alone ? 'cv-tell-files' : 'cv-feedback-files';
   const name = document.createElement('span');
   name.textContent = ct('sendFileToo');
   label.append(box, name);
   const hint = document.createElement('p');
-  hint.id = 'cv-feedback-file-hint';
-  hint.textContent = ct(photo ? 'sendFileHintPhoto' : 'sendFileHint', days);
+  hint.id = `${box.id}-hint`;
+  hint.textContent = ct(alone ? (photo ? 'tellFileHintPhoto' : 'tellFileHint') : photo ? 'sendFileHintPhoto' : 'sendFileHint', days);
   box.setAttribute('aria-describedby', hint.id);
   el.append(label, hint);
   return { el, box };
 }
 
-/** The form with the files converted and the score that came out, none with its name, and the images without what the
+/** The form with the files converted and the score that came out, if one did, none with its name, and the images without what the
  *  camera wrote in them (cleanPhoto.ts); null when one can no longer be read. */
 async function filesForm({ files, score, photo }: Converted): Promise<{ data: FormData; bytes: number } | null> {
   const data = new FormData();
@@ -2703,7 +2802,7 @@ async function filesForm({ files, score, photo }: Converted): Promise<{ data: Fo
       if (!clean) return null;
       add('file', new Blob(clean as BlobPart[]));
     }
-    add('score', score.slice());
+    if (score) add('score', score.slice());
   } catch {
     return null;
   }
@@ -2713,7 +2812,7 @@ async function filesForm({ files, score, photo }: Converted): Promise<{ data: Fo
 const FEEDBACK_MAX = 3000;
 
 /** The words to the service; `code`, when the files were asked for and it takes them (a service before item L30 gives none). */
-async function sendFeedback(body: { texto: string; tipo: string; motor: string; lingua: string; arquivo?: true }): Promise<{ sent: boolean; limit?: boolean; code?: string }> {
+async function sendFeedback(body: { texto: string; tipo: string; motor: string; lingua: string; falha?: string; arquivo?: true }): Promise<{ sent: boolean; limit?: boolean; code?: string }> {
   try {
     const r = await fetch(`${CONVERTER_ADDRESS}/feedback`, {
       method: 'POST',

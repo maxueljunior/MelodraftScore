@@ -2,6 +2,7 @@
 // Item L23u of docs/LEVE.md: every refusal the conversion service can give (the codes read from its own code, so that a new
 // one fails here) has words of its own in the app, and none shows the code.
 import { readFileSync } from 'node:fs';
+import { FAILURES } from '../../tools/leve/conversao/servico/feedback.mjs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** What the app never causes, or that nothing can be said of but that it went wrong */
@@ -33,6 +34,17 @@ describe('the refusals of the conversion service', () => {
     const { title, text } = warning(body(code));
     expect(title).not.toBe(warning({ error: 'internal' }).title);
     expect(text).not.toMatch(/%\d|[a-z]+_[a-z]+|NaN|undefined/);
+  });
+
+  // Item L43b: why there was no score goes with what the person writes, as the service's own list has it
+  it('tells the service no reason it does not know, and none of a choice to be made again', () => {
+    const told = refusals.map((code) => (warning(body(code)) as { code?: string }).code);
+    expect(told.filter((code) => code && !FAILURES.includes(code))).toEqual([]);
+    expect(refusals.filter((_, i) => !told[i])).toEqual(['mixed_file_types', 'multiple_pdf_files', 'too_many_audio_files', 'too_many_images', 'one_at_a_time']);
+    const app = readFileSync('leve/src/convertFile.ts', 'utf8');
+    const own = [...app.matchAll(/, code: '([a-z_]+)'/g)].map((m) => m[1]);
+    expect(own.length).toBeGreaterThan(5);
+    expect(own.filter((code) => !FAILURES.includes(code))).toEqual([]);
   });
 
   it('leaves no new code of the service without words', () => {

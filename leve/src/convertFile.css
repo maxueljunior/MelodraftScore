@@ -725,6 +725,45 @@ body:has(
   font-variant-numeric: tabular-nums;
 }
 
+/* Item L43b: no score came out. Under the message that says why, a line to tell what happened; and the same form, in a window
+   over that message */
+.cv-tell {
+  margin: 8px 0 0;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.cv-tell-go {
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.cv-tell-go:hover {
+  text-decoration-thickness: 2px;
+}
+.cv-tell-go:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+#cv-tell-dlg {
+  inset: 0;
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  margin: auto;
+  overflow-y: auto;
+  translate: none;
+}
+#cv-tell-dlg::backdrop {
+  background: rgb(13 17 32 / 42%);
+}
+
 /* A finger does not drag files onto a page: there, the area says what to use and offers Select */
 @media (hover: none) and (pointer: coarse) {
   .cv-zone-title {
@@ -812,6 +851,10 @@ body:has(.app[data-draw][data-area='score']) .cv-rate:not(.cv-feedback) {
     max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto;
   }
+  #cv-tell-dlg {
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    margin: calc(8px + env(safe-area-inset-top)) auto auto;
+  }
 }
 /* Phone on its side (item L23z): the slip in one line at the score's foot, so the score and Play stay in view; it waits
    while a note is selected, as on a phone held upright, and the words go at the top, away from the keyboard */
@@ -842,6 +885,18 @@ body:has(.app[data-draw][data-area='score']) .cv-rate:not(.cv-feedback) {
     width: min(640px, calc(100vw - 24px));
     max-height: calc(100dvh - 16px);
     overflow-y: auto;
+  }
+  #cv-tell-dlg {
+    margin: 8px auto auto;
+  }
+  .cv-rate.cv-feedback {
+    padding-bottom: 8px;
+  }
+  .cv-feedback-file {
+    margin-top: 6px;
+  }
+  .cv-feedback-row {
+    margin-top: 0;
   }
   .cv-feedback-text {
     height: 64px;

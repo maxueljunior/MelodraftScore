@@ -2209,6 +2209,10 @@ body.mnemonics .menubar u {
   line-height: 1.45;
   color: var(--ink-soft);
 }
+/* (a title of two lines does not touch the edge) */
+#ask-dlg .dlg-head {
+  padding-block: 4px;
+}
 #ask-dlg .dlg-text,
 #error-dlg .dlg-text {
   margin: 0;

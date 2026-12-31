@@ -89,13 +89,14 @@ function addDetails(dialog: ReturnType<typeof makeDialog>, details: string): voi
 
 /** A question in the app's style (the desktop's IInteractive::question and warning): its title, a line of text, and
  *  its buttons, from left to right; the one marked `primary` has the focus. With `details`, the window's details,
- *  behind Show details (item L4o2). Gives the button chosen, or null for Esc and the close cross. Opened over any
- *  dialog already open. */
+ *  behind Show details (item L4o2); `more`, something else that can be done and does not answer it, under the text (item
+ *  L43b). Gives the button chosen, or null for Esc and the close cross. Opened over any dialog already open. */
 export function ask<T extends string>(
   title: string,
   text: string,
   buttons: { label: string; value: T; primary?: boolean }[],
   details?: string,
+  more?: HTMLElement,
 ): Promise<T | null> {
   return new Promise((resolve) => {
     const dialog = makeDialog('ask-dlg', title);
@@ -106,7 +107,8 @@ export function ask<T extends string>(
       dialog.body.append(p);
     }
     if (details) addDetails(dialog, details);
-    if (!text && !details) dialog.body.remove();
+    if (more) dialog.body.append(more);
+    if (!text && !details && !more) dialog.body.remove();
     let chosen: T | null = null;
     let focus: HTMLButtonElement | null = null;
     for (const { label, value, primary } of buttons) {
