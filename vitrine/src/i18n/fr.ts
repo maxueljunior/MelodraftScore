@@ -150,7 +150,7 @@ const fr: Dict = {
     reason: 'Choisissez un motif.',
     fields: 'Vérifiez les champs signalés.',
     required: 'Remplissez ce champ.',
-    long: 'Trop long.',
+    long: 'La limite est dépassée. Raccourcissez le texte.',
     link_in_text: 'Mettez les adresses dans les liens, pas ici.',
     words: 'Il y a ici un mot que nous n’acceptons pas.',
     link: 'Ce lien ne convient pas ici. Utilisez l’adresse complète du site.',

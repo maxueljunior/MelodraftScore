@@ -564,6 +564,17 @@ if (profile) {
   const drop = one<HTMLButtonElement>('[data-photo-remove]')!;
   const file = one<HTMLInputElement>('[name=picture]', profile)!;
   const problem = one('[data-problem]', profile);
+  // The text may be pasted whole and then cut: nothing typed is lost, the count says by how much it is over.
+  const about = one<HTMLTextAreaElement>('#f-phrase', profile)!;
+  const count = document.getElementById('c-phrase')!;
+  const most = Number(count.dataset.most);
+  const figure = new Intl.NumberFormat(document.documentElement.lang);
+  const tooLong = () => {
+    const size = [...about.value.normalize('NFC').trim()].length;
+    count.textContent = `${figure.format(size)} / ${figure.format(most)}`;
+    count.classList.toggle('count--over', size > most);
+    return size > most;
+  };
   const mark = (key: string, code: string) => {
     tell(document.getElementById(`e-${key}`), code && (words.errors[code] ?? words.errors.general!));
     const field = document.getElementById(`f-${key}`);
@@ -603,7 +614,7 @@ if (profile) {
     if (event.target === kind && !own) one<HTMLInputElement>(`[name=art][value=${kind.selectedOptions[0]!.dataset.art}]`, profile)!.checked = true;
     preview();
     const key = (event.target as HTMLElement).id.replace('f-', '');
-    if (key) mark(key, '');
+    if (key) mark(key, event.target === about && tooLong() ? 'long' : '');
   });
   const show = (blob: Blob) => {
     const before = shown;
@@ -660,6 +671,7 @@ if (profile) {
     ['photo', 'name', 'kind', 'city', 'phrase', 'link0', 'link1', 'link2', 'link3', 'agree'].forEach((key) => mark(key, ''));
     button.disabled = true;
     try {
+      if (tooLong()) throw new Problem('fields', { phrase: 'long' });
       if (framed) {
         const taken = await frame.take().catch(() => {
           throw new Problem('fields', { photo: 'photo' });
@@ -708,10 +720,11 @@ if (profile) {
       const value = field.name === 'link' ? links.shift() : start.get(field.name);
       if (!value || !FIELDS.includes(field.name)) continue;
       if (field instanceof HTMLInputElement && /radio|checkbox/.test(field.type)) field.checked = field.type === 'checkbox' || field.value === value || field.checked;
-      else if (!(field instanceof HTMLSelectElement)) field.value = value.slice(0, field.maxLength);
+      else if (!(field instanceof HTMLSelectElement)) field.value = field.maxLength < 0 ? value : value.slice(0, field.maxLength);
       else if ([...field.options].some((option) => option.value === value)) field.value = value;
     }
     if (!start.get('art')) one<HTMLInputElement>(`[name=art][value=${kind.selectedOptions[0]!.dataset.art}]`, profile)!.checked = true;
   }
   preview();
+  tooLong();
 }

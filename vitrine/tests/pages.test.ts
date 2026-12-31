@@ -256,7 +256,16 @@ describe('from nobody to a profile that is up', () => {
     expect(await page.locator('[data-preview] h2').textContent()).toBe('Conceição da Rabeca');
     await page.locator('#f-kind').selectOption('musician');
     await page.locator('#f-city').fill('Olinda');
+    // The count follows the text; what is over the limit stays, is told, and is not sent.
+    const count = page.locator('#c-phrase');
+    expect(await count.textContent()).toBe('0 / 1.000');
+    await page.locator('#f-phrase').fill('é'.repeat(1003));
+    expect(await count.textContent()).toBe('1.003 / 1.000');
+    expect(await page.locator('#e-phrase').isVisible()).toBe(true);
+    expect(await broken(page)).toEqual([]);
     await page.locator('#f-phrase').fill('Rabeca, ciranda e coco.');
+    expect(await count.textContent()).toBe('23 / 1.000');
+    expect(await page.locator('#e-phrase').isVisible()).toBe(false);
     await page.locator('#f-link0').fill('instagram.com/conceicao');
     await page.locator('input[name=agree]').check();
     await page.locator('[data-save]').click();

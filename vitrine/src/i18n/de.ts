@@ -150,7 +150,7 @@ const de: Dict = {
     reason: 'Wählen Sie einen Grund.',
     fields: 'Prüfen Sie die markierten Felder.',
     required: 'Füllen Sie dieses Feld aus.',
-    long: 'Zu lang.',
+    long: 'Die Grenze ist überschritten. Bitte kürzen.',
     link_in_text: 'Adressen gehören in die Links, nicht hierher.',
     words: 'Hier steht ein Wort, das wir nicht annehmen.',
     link: 'Dieser Link passt hier nicht. Nehmen Sie die vollständige Adresse der Website.',

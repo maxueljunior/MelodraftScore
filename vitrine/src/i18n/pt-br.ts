@@ -150,7 +150,7 @@ const ptBr: Dict = {
     reason: 'Escolha um motivo.',
     fields: 'Confira os campos marcados.',
     required: 'Preencha este campo.',
-    long: 'Passou do tamanho.',
+    long: 'Passou do limite. Encurte o texto.',
     link_in_text: 'Ponha os endereços nos links, não aqui.',
     words: 'Há uma palavra aqui que não aceitamos.',
     link: 'Este link não serve aqui. Use o endereço completo do site.',

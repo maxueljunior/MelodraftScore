@@ -150,7 +150,7 @@ const es: Dict = {
     reason: 'Elige un motivo.',
     fields: 'Revisa los campos marcados.',
     required: 'Completa este campo.',
-    long: 'Demasiado largo.',
+    long: 'Pasa del límite. Acorta el texto.',
     link_in_text: 'Pon las direcciones en los enlaces, no aquí.',
     words: 'Aquí hay una palabra que no aceptamos.',
     link: 'Este enlace no sirve aquí. Usa la dirección completa del sitio.',

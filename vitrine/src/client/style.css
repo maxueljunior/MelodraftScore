@@ -804,6 +804,29 @@ textarea {
   resize: vertical;
 }
 
+/* It grows with the text, where the browser can. */
+#f-phrase {
+  field-sizing: content;
+  min-height: calc(5lh + 24px);
+  max-height: 60vh;
+  padding-block: 12px;
+}
+
+/* Beside the hint under the field. */
+.count {
+  float: right;
+  margin: 7px 0 0 16px;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.count--over {
+  color: var(--alarm);
+  font-weight: 700;
+}
+
 ::placeholder {
   color: #5f6578;
   opacity: 1;
@@ -915,7 +938,7 @@ textarea {
   min-height: min(680px, 100vh - 190px);
   margin: 0 auto;
   border-radius: 28px;
-  overflow: hidden;
+  overflow: clip;
   background: var(--card);
 }
 
@@ -984,7 +1007,21 @@ textarea {
   margin-top: 22px;
   font-size: clamp(1.125rem, 1.5vw, 1.3125rem);
   line-height: 1.45;
+  white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+/* A long text is read, not seen at a glance: smaller, and the picture stays in sight beside it. */
+.person--long .person__phrase {
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+@media (min-width: 761px) {
+  .person--long.person--photo .person__picture {
+    position: sticky;
+    top: 84px;
+  }
 }
 
 .links {

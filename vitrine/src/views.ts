@@ -6,7 +6,7 @@ import { fit } from './fit';
 import { data, html, raw, type Raw } from './html';
 import { down, flag, key, left, letter, mark, notes, pictureIcon, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
 import { LOCALES, NAMES, path, TAGS, words, type Dict, type Locale, type Text } from './i18n';
-import { MAX } from './check';
+import { clean, MAX } from './check';
 import { analytics } from './http';
 import type { Profile, Query, Seen } from './profiles';
 
@@ -243,6 +243,12 @@ const story = (t: Dict, kind?: Kind): Raw =>
   html`<div class="story" data-story${kind && raw(` data-kind="${kind}"`)}><button type="button" class="button" data-story-make>${pictureIcon}<span>${t.form.storyMake}</span></button>
   <div class="story__ready" data-story-ready hidden><img alt="${t.form.story}" width="1080" height="1920"><div class="story__do"><button type="button" class="button button--main" data-story-share hidden>${t.profile.share}</button><a class="button" data-story-save download="melodraft-vitrine.png">${t.form.storySave}</a><p class="hint" data-story-linked role="status" hidden>${t.form.storyLinked}</p></div></div><p class="problem" role="alert" hidden></p></div>`;
 
+/** The start of the text, in one line, for Google and for a shared link. */
+const brief = (text: string): string => {
+  const line = clean(text);
+  return line.length > 200 ? `${line.slice(0, 200).replace(/\s+\S*$/, '')}…` : line;
+};
+
 export function profilePage(view: View, profile: Profile, own: boolean, on: boolean): string {
   const { env, locale } = view;
   const t = words(locale);
@@ -252,7 +258,7 @@ export function profilePage(view: View, profile: Profile, own: boolean, on: bool
     view,
     {
       title: `${profile.name}, ${within(locale, kind)} | Vitrine Melodraft`,
-      description: profile.phrase,
+      description: brief(profile.phrase),
       image: profile.photo ? photoUrl(profile) : undefined,
       canonical: `${env.ORIGIN}${path(profile.lang, `p/${profile.slug}`)}`,
       index: profile.state === 'public',
@@ -260,7 +266,7 @@ export function profilePage(view: View, profile: Profile, own: boolean, on: bool
     },
     html`<p class="back"><a href="${path(locale)}">${left}${t.profile.home}</a></p>
 ${own && profile.state !== 'public' && html`<p class="notice">${stateNote(t, profile)}</p>`}
-<article class="person${profile.photo ? ' person--photo' : ''}"${!own && raw(` data-person="${profile.id}"`)}>
+<article class="person${profile.photo ? ' person--photo' : ''}${profile.phrase.length > 300 ? ' person--long' : ''}"${!own && raw(` data-person="${profile.id}"`)}>
   <div class="person__picture">${picture(profile, '(max-width: 760px) 100vw, 590px', true, profile.name)}</div>
   <div class="person__text">
     <h1 class="fit-${fit(profile.name)}" lang="${TAGS[profile.lang]}">${profile.name}</h1>
@@ -381,7 +387,7 @@ export function mePage(view: View, profile: Profile | null, hasPasskey: boolean,
     ${field('city', f.city, html`<input id="f-city" name="city" maxlength="${MAX.city}" autocomplete="address-level2" value="${profile?.city ?? ''}">`)}
     </div>
     <label class="check"><input type="checkbox" name="online" value="1"${profile?.online ? raw(' checked') : ''}><span>${f.online}</span></label>
-    ${field('phrase', f.phrase, html`<textarea id="f-phrase" name="phrase" rows="4" required maxlength="${MAX.phrase}" aria-describedby="h-phrase">${profile?.phrase ?? ''}</textarea>`, f.phraseHint)}
+    ${field('phrase', f.phrase, html`<textarea id="f-phrase" name="phrase" rows="5" required aria-describedby="h-phrase c-phrase">${profile?.phrase ?? ''}</textarea><p class="count" id="c-phrase" data-most="${MAX.phrase}">${[...(profile?.phrase ?? '')].length} / ${MAX.phrase.toLocaleString(TAGS[locale])}</p>`, f.phraseHint)}
     <fieldset class="field"><legend>${f.links}</legend><p class="hint" id="h-links">${f.linksHint}</p>
       ${[0, 1, 2, 3].map((i) => html`<div data-field="link${i}"><input id="f-link${i}" name="link" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="${MAX.link}" aria-label="${f.links} ${i + 1}" aria-describedby="h-links" placeholder="${['instagram.com/…', 'youtube.com/@…', 'wa.me/…', 'https://…'][i]!}" value="${links[i] ?? ''}"><p class="problem" id="e-link${i}" hidden></p></div>`)}</fieldset>
     ${field('lang', f.lang, html`<select id="f-lang" name="lang">${LOCALES.map((l) => html`<option value="${l}"${(profile?.lang ?? locale) === l && raw(' selected')}>${NAMES[l]}</option>`)}</select>`)}

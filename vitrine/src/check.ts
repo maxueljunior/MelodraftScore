@@ -16,7 +16,7 @@ export interface Draft {
   links: string[];
 }
 
-export const MAX = { name: 48, city: 60, phrase: 280, link: 200, links: 4 };
+export const MAX = { name: 48, city: 60, phrase: 1000, link: 200, links: 4 };
 
 // Words with no place in a music directory, whole words only and without accents. Short on purpose: a report catches
 // the rest, and a list that is too eager would refuse honest people ("pianista acompanhante").
@@ -53,6 +53,12 @@ export const clean = (value: unknown): string =>
     .replace(/(\p{M}{3})\p{M}+/gu, '$1')
     .trim();
 
+/** The same with its paragraphs: one empty line at most between two, and no more lines than a profile can take. */
+export const lines = (value: unknown): string => {
+  const rows = (typeof value === 'string' ? value : '').split(/\r\n?|\n/).map(clean).join('\n').trim().replace(/\n{3,}/g, '\n\n').split('\n');
+  return [...rows.slice(0, 30), rows.slice(30).filter(Boolean).join(' ')].join('\n').trim();
+};
+
 const long = (text: string): number => [...text].length;
 
 export function link(value: string): string | null {
@@ -76,7 +82,7 @@ export function link(value: string): string | null {
 export function draft(form: FormData): Draft {
   const wrong: Record<string, string> = {};
   const text = (key: 'name' | 'city' | 'phrase', required: boolean): string => {
-    const value = clean(form.get(key));
+    const value = (key === 'phrase' ? lines : clean)(form.get(key));
     if (required && !value) wrong[key] = 'required';
     else if (long(value) > MAX[key]) wrong[key] = 'long';
     else if (/https?:|www\./i.test(value)) wrong[key] = 'link_in_text';

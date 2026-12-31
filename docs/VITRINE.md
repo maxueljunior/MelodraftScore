@@ -161,6 +161,10 @@ Pedido do usuário em 2026-12-31: a pessoa enquadra a imagem como quer, e a imag
 - **iPhone e Safari:** o navegador escreve notas no JPEG, e o servidor recusa notas (é onde vai o local). `bare()` as tira antes do envio.
 - **Espaço:** cada foto ocupa perto de 0,2 a 0,8 MB do D1, e o banco grátis tem 500 MB. Com mais de 500 fotos, olhar o tamanho e pensar no R2.
 
+## O texto do perfil
+
+"Sobre você" aceita 1.000 caracteres (`MAX.phrase` em `check.ts`; eram 280 até 2026-12-31) e guarda os parágrafos: no máximo uma linha vazia entre dois, e 31 linhas ao todo. O contador fica embaixo do campo. O que passa do limite não é cortado: a página avisa, e só não deixa salvar. No perfil, um texto com mais de 300 caracteres usa letra menor, e no computador a foto acompanha a leitura. O Google e os links compartilhados recebem só o começo, em uma linha.
+
 ## O story
 
 O botão "Criar story do Instagram" (`client/story.ts`) desenha uma imagem de 1080 por 1920 no próprio navegador. A foto vai inteira, no quadrado em que a pessoa a enquadrou, e o nome dela é o maior texto; o Melodraft só assina em cima. O alto e o pé ficam livres para os botões do Instagram. Ao compartilhar ou baixar, o link do perfil é copiado, e a página diz como colar na figurinha "Link", porque uma imagem não leva link.

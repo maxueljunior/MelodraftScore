@@ -360,10 +360,18 @@ describe('the profile', () => {
     const { who } = await member();
     expect((await who.post('profile', filled({ name: 'Pórnô grátis' }))).body.fields).toEqual({ name: 'words' });
     expect((await who.post('profile', filled({ phrase: 'veja www.site.com' }))).body.fields).toEqual({ phrase: 'link_in_text' });
-    expect((await who.post('profile', filled({ phrase: 'a'.repeat(281), name: ' \u200b ', city: '' }))).body.fields).toEqual({ phrase: 'long', name: 'required', city: 'required' });
+    expect((await who.post('profile', filled({ phrase: 'a'.repeat(1001), name: ' \u200b ', city: '' }))).body.fields).toEqual({ phrase: 'long', name: 'required', city: 'required' });
     expect((await who.post('profile', filled({ phrase: 'Sou pianista acompanhante', city: '', online: '1' }))).status).toBe(200);
     const { profile } = await published({ name: 'Ana\u202e \n Clara\u0000' });
     expect(profile.name).toBe('Ana Clara');
+    // The text keeps its paragraphs, and a thousand letters fit.
+    const text = `Toco  viola.\r\n\r\n\r\n\r\nAulas em casa.\n${'é'.repeat(900)}`;
+    const { slug } = await published({ phrase: text });
+    const page = await (await new Browser().ask(`/p/${slug}`)).text();
+    expect(page).toContain('>Toco viola.\n\nAulas em casa.\né');
+    expect(/name="description" content="([^"]*)"/.exec(page)![1]).toBe('Toco viola. Aulas em casa.…');
+    const lines = (await published({ phrase: 'a\n'.repeat(400) })).profile.phrase as string;
+    expect(lines.split('\n').length).toBe(31);
   });
   it('has an address even with a Japanese name, and is found without accents', async () => {
     const { slug } = await published({ name: '見本 太郎' });

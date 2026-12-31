@@ -127,7 +127,7 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
 }
 
 export const describe = (env: Env, profile: Profile): string =>
-  [profile.name, `${profile.kind} | ${[profile.city, profile.online ? 'online' : ''].filter(Boolean).join(', ')}`, profile.phrase, ...(JSON.parse(profile.links) as string[]), `${env.ORIGIN}/p/${profile.slug}`].join('\n');
+  [profile.name, `${profile.kind} | ${[profile.city, profile.online ? 'online' : ''].filter(Boolean).join(', ')}`, clean(profile.phrase), ...(JSON.parse(profile.links) as string[]), `${env.ORIGIN}/p/${profile.slug}`].join('\n');
 
 export async function show(env: Env, account: Account, visible: boolean): Promise<void> {
   // Only between the two states that are the person's own: what a report or Melodraft hid stays hidden.
