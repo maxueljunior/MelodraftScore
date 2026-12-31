@@ -1152,6 +1152,29 @@ test.describe('light version, the pen mode', () => {
     await page.context().close();
   });
 
+  test('on a phone Draw stays on when it is chosen right after the pencil, with the note input still on its way', async () => {
+    const { page, pen, errors } = await start(blank(12), { viewport: { width: 390, height: 844 } }, false);
+    for (let i = 0; i < 6; i += 1) {
+      // (both in one go, as two quick taps on a slow phone)
+      await page.evaluate(() => {
+        document.querySelector<HTMLElement>('#write')!.click();
+        document.querySelector<HTMLElement>('#draw-mode [data-write="draw"]')!.click();
+      });
+      await expect.poll(async () => (await pen.state())?.papers.length ?? 0, `${i}`).toBeGreaterThan(0);
+      await page.waitForTimeout(400);
+      await expect(page.locator('.app'), `${i}`).toHaveAttribute('data-draw', '');
+      expect((await pen.state())!.papers.length, `${i}`).toBeGreaterThan(0);
+      // Back to the notes by touch, for the pencil to ask for the note input again
+      await page.locator('#write').click();
+      await page.locator('#draw-mode [data-write="click"]').click();
+      await expect(page.locator('.app')).toHaveAttribute('data-writing', '');
+      await page.locator('#write').click();
+      await expect(page.locator('#write')).toHaveAttribute('aria-pressed', 'false');
+    }
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('on a phone the ways to write hang from the pencil, and the score keeps its height in each one', async () => {
     for (const [width, height, click, drawn] of [[390, 664, 300, 420], [750, 342, 190, 190]] as const) {
       const { page, pen, errors } = await start(blank(6), { viewport: { width, height }, isMobile: true }, false);

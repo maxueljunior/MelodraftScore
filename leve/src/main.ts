@@ -3888,6 +3888,8 @@ async function turnInk(): Promise<void> {
   inkView = null;
   if (!wanted) return;
   const { InkMode } = await import('./ink/inkMode');
+  // (the note input the pencil has just asked for, still on its way: arriving after Draw, it would end it)
+  await selectionQueue;
   if (current !== wanted || !drawing) return;
   inkScore = wanted;
   if (inNoteInput()) {

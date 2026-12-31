@@ -10999,6 +10999,12 @@ Pedido de um usuário, confirmado pelo dono do app depois de ver um vídeo do Hy
 
 **No tablet e no computador** a troca fica como está, se couber sem cobrir figura; conferir em 820 por 1180 e em janela estreita. O "Tocar e escrever" só existe no branch `teste/tocar`: depois de pronto, o mesmo desenho vai para lá, e nas telas em que ele aparece os três cabem sem cobrir nada.
 
+### L73, o que a publicação achou (2026-12-31)
+
+A 4.9.2 passou inteira em `ci/492` e parou no `main` (rodada 52919800260): num computador do GitHub mais rápido, "the bar on top leaves the foot…" falhou três vezes, sem nenhum compasso aberto. Era defeito do app, não do teste: o lápis pede a inserção de notas, que leva um instante; "Desenhar" tocado antes de ela chegar ligava, e a inserção, ao chegar, desligava o Desenhar (`showNoteBar`: a inserção pedida com o Desenhar ligado é para clicar as notas). Agora `turnInk` espera o que está a caminho (`selectionQueue`) antes de começar. Teste: "Draw stays on when it is chosen right after the pencil", com os dois toques de uma vez; falha sem o conserto e passa com ele, três em três.
+
+**A conferir sempre:** um teste que falha as três vezes numa rodada e passa noutra não se repete no escuro: pode ser pressa do teste, ou de uma pessoa.
+
 ## Os ignorados (2026-12-30)
 
 Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se ele pedir ("os ignorados"), porque é mais fácil esperar alguém reclamar do que perseguir cada caso raro. **Nenhum agente pega um destes sozinho.** Se um relato novo cair num deles, dizer isso ao usuário e pôr aquele item de volta na fila, com o relato. Uma sobra nova entra aqui com o mesmo texto que teria na fila.
