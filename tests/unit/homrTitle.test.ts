@@ -15,15 +15,19 @@ import json, sys, types
 sys.path.insert(0, 'tools/leve/conversao/servico')
 sys.dont_write_bytecode = True
 import homr_patch
-names = {'TextBox': object, 'eprint': lambda *a: None}
-exec(homr_patch.TITLE, names)
+names = {'re': __import__('re'), 'TextBox': object, 'eprint': lambda *a: None, 'tempo_of_words': lambda words: ('', 0)}
+code = homr_patch.TITLE
+for old, new in homr_patch.TITLE_DETECTION_L50 + homr_patch.TITLE_DETECTION_L23M4:
+    code = code.replace(old, new)
+exec(code, names)
 out = []
 for texts in json.load(sys.stdin):
     ranked = [types.SimpleNamespace(text=t, height=h, left=x * 1920, center=(x + s[1]) * 960 if len(s) > 1 else x * 1920, top=s[2] if len(s) > 2 else i, sure=(s or [1])[0],
+                                    bottom=(s[2] if len(s) > 2 else i) + h,
                                     right=s[1] * 1920 if len(s) > 1 else x * 1920 + h * len(t) / 2) for i, (t, h, x, *s) in enumerate(texts)]
     for text in ranked: text.width = text.right - text.left
     title = names['_melodraft_title'](ranked, 1920, 400.0, 0.92 * 1920)
-    out.append([str(title), title.composer])
+    out.append([str(title), title.composer, title.subtitle])
 print(json.dumps(out))
 `;
 
@@ -31,9 +35,11 @@ const python = process.platform === 'win32' ? 'python' : 'python3';
 // (GitHub's machine has it; a computer without Python skips these)
 const missing = spawnSync(python, ['--version']).status !== 0;
 
-function titles(pages: Text[][]): [string, string][] {
+function read(pages: Text[][]): [string, string, string][] {
   return JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', SCRIPT], { input: JSON.stringify(pages), encoding: 'utf8' }));
 }
+
+const titles = (pages: Text[][]) => read(pages).map(([title, composer]): [string, string] => [title, composer]);
 
 const page = (title: string, composer: string): Text[] => [[title, 90, 0.35], [composer, 40, 0.8]];
 
@@ -124,6 +130,47 @@ describe.skipIf(missing)('the title and the composer homr keeps', () => {
 
   it('gives none for the ways to play a study', () => {
     expect(titles([page('Slow 1)With the whole bow 2)At the point 3)In the middle', ''), page('Antes de tocar este estudo, tocar a ESCALA DE SOL MAIOR.', '')])).toEqual([['', ''], ['', '']]);
+  });
+
+  // Item L23m4: a title printed in two lines
+  it('joins the two lines of a title, and nothing else to it', () => {
+    // two centred lines, as RapidOCR read "TRY THIS ONE OVER", and the lines under them
+    const sheet = (first: string, second: string, height = 68, top = 151, ...more: Text[]): Text[] => [
+      [first, 72, 0.25, 0.99, 0.73, 82], [second, height, 0.27, 0.95, 0.72, top], ...more,
+    ];
+    const under: Text = ['(Somewhere in France)', 63, 0.36, 0.97, 0.63, 212];
+    expect(read([
+      sheet('TRY THIS ONE OVER', "WE'RE GOING OVER", 68, 151, under),
+      sheet('CANÇÃO DA SAUDADE', 'DO MEU SERTÃO'),
+      sheet('When the Evening Comes', 'Over the Mountain'),
+      // the second line is the one homr put first
+      [['LONELY SAILOR', 80, 0.3, 0.99, 0.7, 175], ['THE BALLAD OF THE', 70, 0.27, 0.99, 0.73, 92]],
+      sheet('A SONG OF THE GOOD-', 'BYE'),
+    ]).map(([title, , subtitle]) => [title, subtitle])).toEqual([
+      ["TRY THIS ONE OVER WE'RE GOING OVER", '(Somewhere in France)'],
+      ['CANÇÃO DA SAUDADE DO MEU SERTÃO', ''],
+      ['When the Evening Comes Over the Mountain', ''],
+      ['THE BALLAD OF THE LONELY SAILOR', ''],
+      ['A SONG OF THE GOOD-BYE', ''],
+    ]);
+    // too wide for one line of the page: the line break of the print; with a subtitle too, as before
+    const wide = sheet('WHEN THE LOVED ONE COMES HOME', 'AGAIN TO ME OVER THE HILLS');
+    const under2: Text = ['A Memory of Summer', 40, 0.4, 1, 0.6, 230];
+    expect(read([wide, [...wide, under2]]).map(([title]) => title))
+      .toEqual(['WHEN THE LOVED ONE COMES HOME\nAGAIN TO ME OVER THE HILLS', 'WHEN THE LOVED ONE COMES HOME']);
+    const others = [
+      'FOR VOICE AND PIANO', 'ARRANGED BY JOHN SMITH', 'DEDICATED TO MY MOTHER', 'VIOLIN SOLO', 'WALTZ SONG', 'WORDS AND MUSIC BY',
+      '(SERENADE OF THE NIGHT)', 'FROM "THE PINK LADY"', 'C. ARTHUR PFEIFFER', 'OP. 9 No. 2', 'ANDANTE CON MOTO', 'A Dream of the Sea',
+    ];
+    expect(titles(others.map((line) => sheet('MORNING STAR', line))).map(([title]) => title)).toEqual(others.map(() => 'MORNING STAR'));
+    expect(titles([
+      sheet('MORNING STAR', 'A LITTLE PIECE', 46), // smaller letters
+      sheet('MORNING STAR', 'THE GARDEN', 70, 210), // room between
+      [['MORNING STAR', 72, 0.25, 0.99, 0.73, 82], ['THE GARDEN', 68, 0.55, 0.99, 0.9, 151]], // not one over the other
+      sheet('WINTER SONGS', 'SPRING SONGS', 72, 150, ['SUMMER SONGS', 72, 0.25, 0.99, 0.73, 222]), // three such lines
+      [['AT DAWN', 72, 0.25, 0.99, 0.73, 82], ['THE GARDEN', 68, 0.27, 0.8, 0.72, 151]], // not read with certainty
+      [['(SERENADE OF THE NIGHT)', 72, 0.25, 0.99, 0.73, 82], ['THE GARDEN', 68, 0.27, 0.99, 0.72, 151]], // the line kept is itself in parentheses
+    ]).map(([title]) => title)).toEqual(['MORNING STAR', 'MORNING STAR', 'MORNING STAR', 'WINTER SONGS', 'AT DAWN', '(SERENADE OF THE NIGHT)']);
   });
 
   it('takes a surname with its initials, or alone where the staff ends, as the composer', () => {
