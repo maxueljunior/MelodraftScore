@@ -11005,6 +11005,14 @@ A 4.9.2 passou inteira em `ci/492` e parou no `main` (rodada 52919800260): num c
 
 **A conferir sempre:** um teste que falha as três vezes numa rodada e passa noutra não se repete no escuro: pode ser pressa do teste, ou de uma pessoa.
 
+## A publicação da 4.9.2 (2026-12-31)
+
+**No ar desde 4h47** (app e site), com o L73 e o conserto dele, no commit `7d644d5e` (rodada 52923069822, as seis partes). Enviada direto ao `main`, que testa tudo antes de pôr no ar; `ci/492` já tinha passado com o resto.
+
+**Conferido no endereço de verdade**, como celular: em pé (Chromium e WebKit), 498 de 664 só lendo, 305 no Clicar e 445 no Desenhar; deitado (Chromium), 246, 197 e 195 de 342. O lápis e "Desenhar" tocados de uma vez, quatro vezes em cada navegador: o Desenhar ficou ligado em todas. Falta o iPhone de verdade, com o usuário.
+
+**O que vier depois** (L48c, já junto; L43b e L23w2) sai na 4.9.3.
+
 ## Os ignorados (2026-12-30)
 
 Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se ele pedir ("os ignorados"), porque é mais fácil esperar alguém reclamar do que perseguir cada caso raro. **Nenhum agente pega um destes sozinho.** Se um relato novo cair num deles, dizer isso ao usuário e pôr aquele item de volta na fila, com o relato. Uma sobra nova entra aqui com o mesmo texto que teria na fila.
