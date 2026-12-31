@@ -11287,3 +11287,15 @@ Numa partitura recém-convertida, o compasso partido em dois conta como um: o se
 **Peso:** a parte que faz a conta, baixada só com uma conversão, tem 1,5 KB (Brotli). A primeira tela não muda.
 
 **Testes:** `npm test`, 1924; `leveConvert.spec.ts`, 47 de 47 (o da numeração, agora também com um compasso partido por repetição, até o arquivo exportado); `leveNews.spec.ts`, 11 de 11.
+
+## A publicação da 4.9.3 (2026-12-31)
+
+**No ar desde as 9h47 de Brasília** (commit `4c571dc5`; os testes passaram duas vezes no GitHub: rodada 52959994690, sem publicar, e 52964487887, a que publicou). Leva o L23w2, o L43b e o L48c. A ordem foi a do L43b: o serviço às 9h17 (imagem `2026-12-31-a18f3278`), a política nas sete línguas às 9h25, à mão, e o app.
+
+**Conferido no endereço de verdade,** no computador (1280×800) e como celular (390×664, Chromium e WebKit), sem erro de página:
+
+- As Novidades abrem sozinhas uma vez, com as duas linhas da 4.9.3.
+- Uma folha só com texto: "Nenhuma música encontrada", com "Contar o que houve" e "Tentar outro arquivo"; "Enviar também o arquivo" vem desmarcado. Nenhum comentário foi enviado.
+- Uma foto torta nossa, `38_piano1`: as 9 pautas achadas, em 34 a 36 segundos.
+
+**O que se soube na publicação.** Os dois primeiros commits do L23w2 (`6378fa53` e `70958eaa`) já estavam no app desde a 4.9.1, porque a `main` local entrou na junção com o item ainda em andamento. Só valia para o conversor do navegador (`homr.zip`), que entra quando a fila demora; o serviço só mudou agora. Os testes tinham passado e nenhum conjunto piora, mas o combinado é publicar só item fechado: **ao juntar a `main` local para publicar, conferir antes se há item "in progress" nela.**
