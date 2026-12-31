@@ -83,4 +83,5 @@ Mostrar a tela ao usuário e **pedir o ok dele**. Com o ok:
 
 - O app e o site estão prontos no branch, já juntos com a 4.10.0.
 - `https://vitrine.melodraft.com` responde a quem souber o endereço, mas sem link em lugar nenhum e fechada ao Google. O banco tem um perfil de uma pessoa de verdade: não mexer.
-- Falta só o que depende das contas do usuário: os passos 2 a 5, e pôr os valores no Worker.
+- **Google e Microsoft:** cadastrados pelo usuário e com os IDs no Worker (`GOOGLE_ID`, `MICROSOFT_ID`); os dois botões aparecem na tela de entrar. O Google aceita o cadastro (abre "Prosseguir para melodraft.com"). A Microsoft só diz se o cadastro está certo depois do login. **Falta entrar de verdade com os dois** (passo 7).
+- **Falta decidir e fazer:** Discord (passo 4) e o código por e-mail (passo 5).
