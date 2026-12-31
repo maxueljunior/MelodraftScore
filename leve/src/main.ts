@@ -4045,6 +4045,35 @@ async function loadSameMark(file: File): Promise<import('./sameMarkBar').SameMar
   }
   return module.makeSameMark(await file.text());
 }
+// Item L78: the measures counted from 1 in each movement (movements.ts): under a converted score (numberBar.ts), and in Format,
+// for any score. Downloaded with the first of them.
+const movementsBefore = new WeakMap<OpenScore, import('./movements').MovementsBefore>();
+/** The score shown's movements, and how they are counted; counted by movement, or not, when it is said */
+async function countMovements(wanted?: boolean): Promise<import('./movements').Movements | null> {
+  const score = current;
+  if (!score || score.parts.view >= 0) return null;
+  const { countByMovement, lookAtMovements } = await import('./movements');
+  if (score !== current) return null;
+  if (wanted === undefined) return lookAtMovements(askScore);
+  const before = movementsBefore.get(score) ?? {};
+  movementsBefore.set(score, before);
+  return countByMovement(askScore, wanted, before);
+}
+/** Format > Number measures by movement: the other choice, or (from the search) the one by movement */
+async function numberByMovement(wanted?: boolean): Promise<void> {
+  const [{ nt }, now] = await Promise.all([import('./numberTexts'), countMovements()]);
+  if (now && !now.starts.length) return tell(nt('oneMovement'));
+  const done = now && (await countMovements(wanted ?? now.each !== true));
+  tell(nt(!done ? 'failed' : done.each ? 'eachNow' : 'wholeNow'));
+}
+/** ... whether it is on, or there is nothing to choose, as the menu opens */
+async function movementsKnown(): Promise<Pick<MenuItem, 'checked' | 'disabled' | 'hint'> | null> {
+  if (!wholeShown()) return null;
+  const [{ nt }, now] = await Promise.all([import('./numberTexts'), countMovements()]);
+  return now && (now.starts.length ? { checked: now.each === true } : { checked: false, disabled: true, hint: nt('oneMovement') });
+}
+const wholeShown = (): boolean => needsScore.enabled() && current!.parts.view < 0;
+
 // Item L49: "Number every measure" of a converted score (numberBar.ts), in a row of its own over those bands.
 let numberBar: import('./numberBar').NumberBar | null = null;
 // Item L76: on a phone, one of these bands at a time (bandTurns.ts), with "How does your score look?" (convertFile.ts)
@@ -4055,7 +4084,7 @@ async function loadNumbers(): Promise<import('./numberBar').NumberAsk> {
   const [{ NumberBar }, { BandTurns }] = await Promise.all([import('./numberBar'), import('./bandTurns')]);
   turns ??= new BandTurns({ app, checksFirst: () => !!checksAsked && checksAsked === current, turned: showChecksButton });
   if (!numberBar) {
-    numberBar = new NumberBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
+    numberBar = new NumberBar({ view, run: askScore, movements: countMovements, tell, leave: () => desk.focus({ preventScroll: true }) });
     app.append(numberBar.el);
     dockWatch.observe(numberBar.el);
   }
@@ -7200,6 +7229,9 @@ const COMMANDS: Record<string, Command> = {
   },
   // Item L10j: Format > Style, Load style and Save style
   'edit-style': { ...needsScore, run: () => void noteAction('edit-style') },
+  // Item L78 (the second one, the search's "Use now": on, also when it is on already)
+  'number-by-movement': { enabled: wholeShown, why: () => t(needsScore.enabled() ? 'movementsWhole' : 'noScoreOpen'), run: () => void numberByMovement(), checked: () => false },
+  'number-by-movement-on': { enabled: wholeShown, why: () => t(needsScore.enabled() ? 'movementsWhole' : 'noScoreOpen'), run: () => void numberByMovement(true) },
   // docs/CANETA.md: Click | Draw
   // (the search's "Use now": on, also when it is on already)
   'draw-on': { ...needsScore, run: () => setDrawing(true) },
@@ -7676,6 +7708,11 @@ function topItems(index: number): MenuNode[] {
     nodes.splice(at + 1, 0, { label: t('newsMenu'), run: () => void openNews() });
     // Item L48: and "What do you want to do?"
     nodes.splice(at + 1, 0, { label: askTitle(lang), run: () => void openAsk() });
+  }
+  // Item L78: how the measures are counted, after how many of them go on a line
+  if (TOP[index] === 'menuFormat') {
+    const at = list.findIndex((entry) => entry !== 0 && entry.c === 'measures-per-system');
+    nodes.splice(at + 1, 0, { code: 'number-by-movement', ...itemFor('number-by-movement', t('movementsMenu')), later: movementsKnown });
   }
   // Item L10q: the enabled plugins, after Manage plugins…
   if (TOP[index] === 'menuPlugins') nodes.push(...pluginMenuItems(pluginsHost));

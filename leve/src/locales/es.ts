@@ -82,6 +82,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: 'Instalado: %1.',
   scAction: 'Acción:',
   newsMenu: 'Novedades',
+  // Item L78: Format > Number measures by movement (movements.ts)
+  movementsMenu: 'Numerar los compases por movimiento',
+  movementsWhole: 'Solo con la partitura completa a la vista, no una parte',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'Mira quién toca, enseña y construye, y publica tu perfil. Se abre en otra pestaña.',
   vitrineOfferTitle: '¡Partitura lista! Ahora muéstrate tú.',

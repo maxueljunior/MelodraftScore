@@ -3,5 +3,9 @@
 ["hay algún lugar para darme a conocer", "a-vitrine", "D"],
 ["necesito a alguien que toque el acordeón en una fiesta", "a-vitrine", "D"],
 ["quiero las notas de una nota de voz del iphone", "file-convert-to-score", "L77"],
-["tengo un m4a de mi coro, ¿sale la partitura?", "file-convert-to-score", "L77"]
+["tengo un m4a de mi coro, ¿sale la partitura?", "file-convert-to-score", "L77"],
+["quiero que cada movimiento tenga su propia cuenta de compases", "b-movimentos", "L78"],
+["el concierto llega al 200 pero el tercer movimiento debería empezar en uno", "b-movimentos", "L78"],
+["que la numeración vuelva a uno cuando cambia el movimiento", "b-movimentos", "L78"],
+["números de compás separados para cada movimiento", "b-movimentos", "L78"]
 ]

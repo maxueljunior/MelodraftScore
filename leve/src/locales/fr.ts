@@ -83,6 +83,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: 'Installé : %1.',
   scAction: 'Action :',
   newsMenu: 'Nouveautés',
+  // Item L78: Format > Number measures by movement (movements.ts)
+  movementsMenu: 'Numéroter les mesures par mouvement',
+  movementsWhole: 'Seulement avec la partition entière affichée, pas une partie séparée',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'Voyez qui joue, enseigne et fabrique, et publiez votre profil. S’ouvre dans un nouvel onglet.',
   vitrineOfferTitle: 'Partition prête ! À vous de vous montrer.',

@@ -30,6 +30,15 @@ describe('the measures of a converted score', () => {
     expect(counts(countMeasures(score([measure(TIME + note(2))], [measure(TIME.replace('>2<', '>12<') + note(12))])))).toEqual(['0*', '0*']);
   });
 
+  it('have a pickup in a later movement too: after a final barline, with a tempo (item L78)', () => {
+    const final = '<barline location="right"><bar-style>light-heavy</bar-style></barline>';
+    const tempo = '<direction><sound tempo="60"/></direction>';
+    const movement = (inside: string) => score([measure(TIME + note(8)), measure(note(8) + final), measure(inside), measure(note(8)), measure(note(8))]);
+    expect(counts(countMeasures(movement(tempo + note(2))))).toEqual(['1 2 2* 3 4']);
+    // without a tempo it is a measure read badly
+    expect(counts(countMeasures(movement(note(2))))).toEqual(['1 2 3 4 5']);
+  });
+
   it('have no pickup when the second one is short too: both were read badly (item L42b)', () => {
     expect(counts(countMeasures(score([measure(TIME + note(4)), measure(note(4)), measure(note(8))])))).toEqual(['1 2 3']);
     expect(counts(countMeasures(score([measure(TIME + note(4)), measure(note(8)), measure(note(4))])))).toEqual(['0* 1 2']);

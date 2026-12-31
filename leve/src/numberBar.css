@@ -18,6 +18,26 @@
   min-width: 0;
   font-weight: 700;
 }
+/* (item L78: what goes with it, there with more than one movement: lighter, and in fewer words with less width) */
+.number-all .number-all-each {
+  font-weight: 400;
+}
+.number-all-each .number-all-short {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .number-all:has(.number-all-each) .number-all-place {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .number-all-each span:not(.number-all-short) {
+    display: none;
+  }
+  .number-all-each .number-all-short {
+    display: flex;
+  }
+}
 .number-all-place {
   flex: 1 1 0;
   min-width: 0;
@@ -35,11 +55,28 @@
   .number-all {
     padding-left: 10px;
   }
-  .number-all .dlg-check {
+  .number-all .dlg-check:not(.number-all-each) {
     flex: 1 1 0;
+  }
+  .number-all:has(.number-all-each) {
+    column-gap: 10px;
+  }
+  .number-all:has(.number-all-each) .dlg-check {
+    gap: 8px;
+    line-height: 1.2;
   }
   .number-all-place {
     display: none;
+  }
+}
+/* (the narrowest phones: both still in the height of one touch) */
+@media (max-width: 370px) {
+  .number-all:has(.number-all-each) .dlg-check {
+    font-size: calc(13px * var(--ui-scale, 1));
+    line-height: 1.12;
+  }
+  .number-all-each .number-all-short {
+    max-width: 5.8em;
   }
 }
 @media (max-width: 600px), (max-height: 500px) {

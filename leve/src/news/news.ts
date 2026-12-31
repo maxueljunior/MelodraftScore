@@ -23,6 +23,55 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.12.0',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-n1',
+        title: {
+          pt: 'Compassos numerados por movimento',
+          en: 'Measures numbered by movement',
+          es: 'Compases numerados por movimiento',
+          fr: 'Mesures numérotées par mouvement',
+          de: 'Takte pro Satz nummeriert',
+          ja: '楽章ごとの小節番号',
+          zh: '按乐章给小节编号',
+        },
+        text: {
+          pt: 'Se a partitura convertida tem mais de um movimento, uma opção embaixo dela faz cada um recomeçar do compasso 1. Sem marcar, a conta segue do começo ao fim.',
+          en: 'When a converted score has more than one movement, an option under it makes each one start again at measure 1. Left off, the count goes from beginning to end.',
+          es: 'Si la partitura convertida tiene más de un movimiento, una opción debajo hace que cada uno vuelva al compás 1. Sin marcarla, la cuenta va de principio a fin.',
+          fr: 'Si la partition convertie a plusieurs mouvements, une option en dessous fait repartir chacun de la mesure 1. Sans la cocher, le compte va du début à la fin.',
+          de: 'Hat die umgewandelte Partitur mehrere Sätze, lässt eine Option darunter jeden wieder bei Takt 1 beginnen. Ohne Häkchen wird vom Anfang bis zum Ende gezählt.',
+          ja: '変換した楽譜に楽章が2つ以上あると、楽譜の下の選択で各楽章を1小節目から数え直せます。選ばなければ、最初から最後まで通して数えます。',
+          zh: '转换来的乐谱有不止一个乐章时，勾选下方的选项，每个乐章就从第 1 小节重新开始。不勾选，则从头数到尾。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'A mesma escolha em qualquer partitura',
+          en: 'The same choice in any score',
+          es: 'La misma opción en cualquier partitura',
+          fr: 'Le même choix dans toute partition',
+          de: 'Dieselbe Wahl in jeder Partitur',
+          ja: 'どの楽譜でも同じように選べます',
+          zh: '任何乐谱都能这样选择',
+        },
+        text: {
+          pt: 'Fica em Formatar > Numerar os compassos por movimento. Vale também nas partes, no PDF e no arquivo salvo, e a música toca como antes.',
+          en: 'It is in Format > Number measures by movement. It also counts in the parts, the PDF and the saved file, and the music plays as before.',
+          es: 'Está en Formato > Numerar los compases por movimiento. Vale también en las partes, el PDF y el archivo guardado, y la música suena como antes.',
+          fr: 'Dans Format > Numéroter les mesures par mouvement. Cela vaut aussi pour les parties séparées, le PDF et le fichier enregistré, et la musique est jouée comme avant.',
+          de: 'Unter Formatierung > Takte pro Satz nummerieren. Das gilt auch für die Auszüge, das PDF und die gespeicherte Datei, und die Musik klingt wie zuvor.',
+          ja: '「フォーマット > 楽章ごとに小節番号を付ける」にあります。パート譜、PDF、保存したファイルにも反映され、再生は今までどおりです。',
+          zh: '在“格式 > 按乐章给小节编号”中。分谱、PDF 和保存的文件也会照此编号，播放和以前一样。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.11.0',
     month: '2026-12',
     main: [

@@ -83,6 +83,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: 'Installiert: %1.',
   scAction: 'Aktion:',
   newsMenu: 'Neuigkeiten',
+  // Item L78: Format > Number measures by movement (movements.ts)
+  movementsMenu: 'Takte pro Satz nummerieren',
+  movementsWhole: 'Nur wenn die ganze Partitur angezeigt wird, nicht ein Auszug',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'Sehen, wer spielt, lehrt und baut, und das eigene Profil veröffentlichen. Öffnet sich in einem neuen Tab.',
   vitrineOfferTitle: 'Partitur fertig! Jetzt zeigen Sie sich.',

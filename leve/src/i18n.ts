@@ -199,6 +199,9 @@ const en = {
   scAction: 'Action:',
   // Item L46: Help > What's new (news/)
   newsMenu: 'What’s new',
+  // Item L78: Format > Number measures by movement (movements.ts)
+  movementsMenu: 'Number measures by movement',
+  movementsWhole: 'Only with the whole score shown, not a part',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'See who plays, teaches and builds, and publish your profile. Opens in a new tab.',
   vitrineOfferTitle: 'Your score is ready! Now show yourself.',
@@ -823,6 +826,9 @@ const pt: Record<Key, string> = {
   pluginsInstalled: 'Instalado: %1.',
   scAction: 'Ação:',
   newsMenu: 'Novidades',
+  // Item L78: Format > Number measures by movement (movements.ts)
+  movementsMenu: 'Numerar os compassos por movimento',
+  movementsWhole: 'Só com a partitura inteira à vista, não uma parte',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: 'Veja quem toca, ensina e constrói, e publique o seu perfil. Abre em outra aba.',
   vitrineOfferTitle: 'Partitura pronta! Agora mostre você.',

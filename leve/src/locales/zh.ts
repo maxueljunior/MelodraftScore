@@ -82,6 +82,9 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsInstalled: '已安装：%1。',
   scAction: '操作：',
   newsMenu: '更新内容',
+  // Item L78: Format > Number measures by movement (movements.ts)
+  movementsMenu: '按乐章给小节编号',
+  movementsWhole: '只能在显示完整乐谱时使用，不能在分谱中使用',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   vitrineHint: '看看谁在演奏、教学和制作乐器，也可以发布你的个人资料。在新标签页中打开。',
   vitrineOfferTitle: '乐谱完成了！也让大家认识你。',

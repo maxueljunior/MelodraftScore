@@ -22,6 +22,8 @@ export interface MenuItem {
   /** Item L23i: a short word beside the title, in the shortcut's place (the File menu's "New" on Convert file…); read
    *  with the item, not as part of its name. */
   badge?: string;
+  /** Item L78: what is only known once the engine answers (whether it is on, or can run at all), put in the open menu then */
+  later?: () => Promise<Pick<MenuItem, 'checked' | 'disabled' | 'hint'> | null>;
 }
 export type MenuNode = MenuItem | 'sep';
 
@@ -181,6 +183,7 @@ class Popup {
       this.items.push(button);
       this.nodes.push(node);
       this.el.append(button);
+      if (node.later) void node.later().then((known) => known && this.know(node, button, check, known), () => {});
     }
     this.el.addEventListener('keydown', (event) => this.key(event));
     // Inside the modal dialog its button is in (File > Parts' row menus), which keeps the rest of the page inert, or the
@@ -188,6 +191,17 @@ class Popup {
     (owner.anchor.closest('dialog[open], [popover]') ?? parent?.el.parentElement ?? document.body).append(this.el);
     open.push(this);
     this.markWay();
+  }
+
+  private know(node: MenuItem, button: HTMLButtonElement, check: HTMLElement, known: Pick<MenuItem, 'checked' | 'disabled' | 'hint'>): void {
+    Object.assign(node, known);
+    button.setAttribute('aria-checked', String(!!node.checked));
+    check.replaceChildren(...(node.checked ? [icon('check')] : []));
+    button.toggleAttribute('aria-disabled', !!node.disabled);
+    if (!node.disabled) return;
+    button.setAttribute('aria-disabled', 'true');
+    if (node.hint) button.title = node.hint;
+    if (node.hint) button.setAttribute('aria-description', node.hint);
   }
 
   /** Item L48: marks this menu's item on the way being shown, and gives its place (-1: none) */
