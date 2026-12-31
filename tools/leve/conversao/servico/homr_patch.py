@@ -7,8 +7,8 @@
 # measures left blank in one staff, and the two hands of a piano whose brace can't be seen; L44b's, the rests of many
 # measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
 # L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
-# L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; and L23y's,
-# the words that are sung):
+# L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; L23y's,
+# the words that are sung; and L23w2's, the staffs found twice):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -9396,6 +9396,7 @@ ROWS_MET = 0.25  # the share of the columns both have, over which two staffs in 
 ADDED = 4  # the staff spaces that a piece adds to a staff, from which it is joined to it
 
 END = 15  # the staff spaces at the end of a piece which say where it goes on
+REACH = 10  # how much shorter than it, in staff spaces, that staff is made as long as the other
 SURE_ANCHORS = 3  # a staff in the box of another one stays with this many clefs and bar lines, and half as wide as it
 
 
@@ -9466,22 +9467,46 @@ def remove_duplicate_staffs(staffs: list[RawStaff]) -> list[RawStaff]:
             wide = max((0.5 * (other.max_x - other.min_x) for other in touching), default=0)
             if not touching or (len(staff.anchors) >= SURE_ANCHORS and staff.max_x - staff.min_x >= wide):
                 result.append(staff)
-                kept += len(touching) > 0
+                if touching:
+                    staff.beside = [float(np.median([getattr(o, side) for o in touching])) for side in ("min_x", "max_x")]
+                    kept += 1
             continue
         # The staff with the most anchors is the most reliable one
-        better = len(rivals) == 1 and len(rivals[0][0].anchors) < len(staff.anchors)
-        if all(m.same_lines for _, m in rivals) and any((m.lacks if better else m.adds) >= ADDED for _, m in rivals):
+        same = [(other, m) for other, m in rivals if m.same_lines]
+        across = sum(len(other.anchors) for other, m in rivals if not m.same_lines)
+        if across >= len(staff.anchors):
+            continue
+        better = len(same) == 0 or (len(same) == 1 and len(same[0][0].anchors) < len(staff.anchors))
+        if any((m.lacks if better else m.adds) >= ADDED for _, m in same):
             joined += 1
-            for other, _ in rivals:
+            for other, _ in same:
                 staff = other.merge(staff)
         elif not better:
-            # Think this through again, for the moment we just take the existing ones
             continue
         result = [s for s in result if all(s is not other for other, _ in rivals)]
         result.append(staff)
     if kept or joined:
         eprint("Staffs whose boxes touch another's:", kept, "stay,", joined, "joined to their other piece")
     return result
+
+
+def as_long_as_beside(staff: Staff, raw: RawStaff) -> Staff:
+    """A staff kept beside another, from where the other begins to where it ends, if it lacks little: its clef may be there."""
+    if not hasattr(raw, "beside"):
+        return staff
+    grid, unit = list(staff.grid), float(staff.average_unit_size)
+    for side, to in zip((0, -1), raw.beside, strict=True):
+        end, way = grid[side], 1 if side else -1
+        if not unit < (to - end.x) * way <= REACH * unit:
+            continue
+        near = [point for point in grid if abs(point.x - end.x) <= END * unit]
+        slope = np.polyfit([point.x for point in near], [point.y[2] for point in near], 1)[0] if len(near) > 3 else 0  # noqa: PLR2004
+        more = [
+            StaffPoint(x, [y + slope * (x - end.x) for y in end.y], end.angle)
+            for x in np.arange(end.x + 10 * way, to + 5 * way, 10 * way)
+        ]
+        grid = grid + more if side else more[::-1] + grid
+    return Staff(grid)
 
 
 # The staffs thrown away on the last page with music that no staff kept has: homr can't tell what they are, and the person is told
@@ -9537,8 +9562,8 @@ STAFF_DETECTION_L23W2 = [
 
     staffs = filter_edge_of_vision(staffs, image.shape)
     staffs = filter_neighbor_page(staffs)
-""", """    staffs = resample_staffs(raw_staffs)
-    gone = resample_staffs(left_out(raw_staffs_with_possible_duplicates, raw_staffs))  # Melodraft L23w2
+""", """    staffs = [as_long_as_beside(*both) for both in zip(resample_staffs(raw_staffs), raw_staffs, strict=True)]  # Melodraft L23w2
+    gone = resample_staffs(left_out(raw_staffs_with_possible_duplicates, raw_staffs))
     seen = filter_neighbor_page(filter_edge_of_vision(staffs + gone, image.shape)) if gone else []
     GONE[:] = [staff for staff in seen if any(staff is one for one in gone)]
 

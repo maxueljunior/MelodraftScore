@@ -10931,6 +10931,22 @@ Pedido de um usuário, confirmado pelo dono do app depois de ver um vídeo do Hy
 
 **Para as próximas:** a árvore é gerada; não editar `inkOthersTrees.ts` à mão. O desenho do teste de navegador foi trocado por um que o leitor pergunta (o primeiro era um "p" anguloso que ele ainda lê como mínima): ele prova a ligação com a tela, não o acerto.
 
+## L72. Tirar o guia "Sua primeira partitura": o pedido (2026-12-30)
+
+**O usuário:** "uma das coisas mais importantes que nós temos que fazer é remover esse Sua primeira partitura, porque ele é muito zoado. Depois iremos colocar vídeos no YouTube para mostrar." Desfaz a decisão de 2026-12-07 (o guia do L11).
+
+**Sai:**
+- a abertura sozinha na primeira visita, a faixa do Início, o item da Ajuda e o cartão de Aprender;
+- `guide.ts`, `guideTexts.ts`, `guide.css`, os textos dele nas sete línguas e os testes dele (ficam no Git, se um dia voltar);
+- a resposta da busca e as frases que levavam a ela. Quem escreve "como começo?" tem de achar outra coisa útil (Nova partitura, Abrir, Aprender), nunca um lugar que não existe;
+- o que o site disser do guia (`landing/src/i18n/`), as capturas à parte.
+
+**Cuidado, é onde um erro fica escondido:** a mesma chave `leve.guide` do navegador guarda também `seen` (diz quem já esteve aqui: sem ela, quem chega pela primeira vez veria o aviso de Novidades), `news`, `convertHidden` e `askHint`. Era o guia que gravava `seen`. A chave fica, com o que a pessoa já tem, e algo passa a gravar `seen` na primeira visita. A política de cookies e `keptData.ts` listam o que se guarda.
+
+**A tela de quem chega pela primeira vez** passa a ser o Início sem o guia por cima: conferir que está bom no computador, no tablet e no celular, com a skill impeccable, e que Aprender não fica com um buraco nem vazio.
+
+**Os vídeos** não entram agora: nenhum "em breve", nenhum lugar vazio à espera deles.
+
 ## Os ignorados (2026-12-30)
 
 Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se ele pedir ("os ignorados"), porque é mais fácil esperar alguém reclamar do que perseguir cada caso raro. **Nenhum agente pega um destes sozinho.** Se um relato novo cair num deles, dizer isso ao usuário e pôr aquele item de volta na fila, com o relato. Uma sobra nova entra aqui com o mesmo texto que teria na fila.
