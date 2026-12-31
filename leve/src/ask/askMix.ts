@@ -46,7 +46,10 @@ export function mix(text: string, words: AskWords, byWords: AskAnswer, said: Gue
   let answer = byWords;
   if (!said?.length || answer.kind === 'empty' || answer.deleting) return answer;
   const guess = here(said, byWords);
-  const [top, p] = guess[0];
+  const top = guess[0][0];
+  // (one of the two functions in the place of what is gone is the answer alone only if the dictionary found it too: "learn music
+  // theory" is not a new score)
+  const p = GONE[said[0][0]]?.includes(top) && !GONE[said[0][0]].includes(answer.found[0]?.id) ? Math.min(guess[0][1], SURE - 0.01) : guess[0][1];
   let own: string | undefined = answer.found[0]?.id;
   const same = words.exact(text);
   if (same && (answer.kind === 'sure' || answer.kind === 'cannot') && same.id === own) return answer;
