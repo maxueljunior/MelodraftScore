@@ -170,7 +170,7 @@ Metas para decidir, um mês depois de no ar, se vale vender espaço (palpite com
 
 ## Para quem publicar
 
-**Ficou para a próxima publicação** (enviado ao `main` enquanto a 4.11.0 saía): os textos de cookies e de privacidade do site e uma frase do aviso de cookies do app, nas sete línguas, que dizem que a resposta vale também para a Vitrine. O contador e o Analytics já estão no ar na Vitrine, então é bom não demorar. Como a frase muda o app, a próxima versão precisa de um número novo (`check-version.mjs`); não é preciso novidade só para isso.
+**Ficou para a próxima publicação** (enviado ao `main` enquanto a 4.11.0 saía): os textos de cookies e de privacidade do site e uma frase do aviso de cookies do app, nas sete línguas, que dizem que a resposta vale também para a Vitrine. O contador e o Analytics já estão no ar na Vitrine, então é bom não demorar. A frase muda o app: se sair sozinha, sem outra novidade, `check-version.mjs` pede um commit marcado com `[sem novidade]` (ele diz como); se sair com uma versão nova, não é preciso nada.
 
 O que segue é o roteiro da 4.11.0:
 
