@@ -1,0 +1,109 @@
+/* The invitation to the Vitrine after an export (vitrineOffer.ts): the slip that asks how a conversion went (.cv-rate,
+   convertFile.css), in the same place, with a drawing of the Vitrine at its side */
+.vo {
+  position: fixed;
+  left: 50%;
+  bottom: calc(30px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  width: min(500px, calc(100vw - 24px));
+  border: 1px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  translate: -50% 0;
+}
+.vo-pic {
+  position: relative;
+  overflow: hidden;
+}
+.vo-pic svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vo-pic div {
+  position: absolute;
+  inset: auto 7px 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: #fff;
+}
+.vo-pic i {
+  display: block;
+  height: 7px;
+  border-radius: 9px;
+  background: #0d1120;
+}
+.vo-pic i + i {
+  width: 60%;
+  height: 5px;
+  margin-top: 5px;
+  background: #9aa0b2;
+}
+.vo-words {
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+.vo h2 {
+  margin: 0 34px 4px 0;
+  font-size: calc(18px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 84;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.vo p {
+  margin: 0;
+  color: var(--ink-soft);
+  line-height: 1.42;
+}
+.vo :is(h2, p):lang(ja) {
+  word-break: auto-phrase;
+}
+.vo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.vo-row .btn {
+  flex: 1 1 auto;
+  text-decoration: none;
+}
+.vo > .b {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+/* The last of the notices: never with another one, over a tool that is open, while notes or a text are written, or out of
+   the score */
+body:has(
+    #cv-rate,
+    .app:is([data-writing], [data-texting], [data-draw], [data-area='home']),
+    .app :is(.find, .odd-measures, .same-mark, .tempo-ask):not([hidden]),
+    .slow-open:not([hidden]),
+    .cvp-slip[data-asked],
+    .g-tip
+  )
+  .vo {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .vo {
+    bottom: calc(44px * var(--ui-scale, 1) + 16px + var(--dock, 0px));
+  }
+}
+@media (max-width: 600px) {
+  .vo {
+    grid-template-columns: 88px minmax(0, 1fr);
+    bottom: calc(72px + env(safe-area-inset-bottom) + var(--dock, 0px));
+  }
+}
+@media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .vo {
+    bottom: calc(8px + var(--dock, 0px));
+  }
+}

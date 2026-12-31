@@ -106,7 +106,7 @@ x-compor@O Melodraft não compõe. Ele escreve, toca e imprime a música que voc
 x-gravar@O Melodraft não grava o microfone. As notas entram pelo mouse, pelo toque ou pelo teclado, e você pode converter um áudio que já tenha, como o do gravador do celular.@Melodraft does not record the microphone. Notes go in by mouse, touch or keyboard, and you can convert an audio file you already have, such as one from your phone's voice recorder.@file-convert-to-score@gravar minha voz;gravar áudio;gravar eu tocando;gravar o som;microfone@record my voice;record audio;record me playing;microphone
 x-vst@O navegador não abre instrumentos VST nem bibliotecas de som de fora.@A browser cannot open VST instruments or outside sound libraries.@toggle-mixer@vst;vsti;soundfont;instalar sons;biblioteca de sons;kontakt;sf2;trocar a soundfont;usar outra soundfont;garritan;noteperformer@vst;vsti;soundfont;install sounds;sound library;kontakt;sf2;soundfont file;use another soundfont;vst plugin;garritan;noteperformer;hollywood orchestra
 x-link@Não há onde colar um link de vídeo. Se o vídeo está no seu aparelho, você pode convertê-lo; no Chrome ou no Edge do computador, pode gravar o som da aba.@There is nowhere to paste a video link. If the video is on your device, you can convert it; in Chrome or Edge on a computer, you can record the tab's sound.@a-gravar-aba@link do youtube;youtube;colar link do vídeo;spotify@youtube link;youtube;paste a video link;spotify
-x-conta@O Melodraft não tem conta nem senha. É só abrir e usar.@Melodraft has no account or password. Just open it and use it.@file-new@criar conta;fazer login;entrar na conta;senha;cadastro;cadastrar;esqueci minha senha@create an account;sign in;log in;password;register;forgot my password
+x-conta@O editor não tem conta nem senha: é só abrir e usar. Só quem publica na Vitrine cria uma.@The editor has no account or password: just open it. Only those who publish in the Vitrine make one.@file-new@criar conta;fazer login;entrar na conta;senha;cadastro;cadastrar;esqueci minha senha@create an account;sign in;log in;password;register;forgot my password
 `;
 
 /** (an item: @code of a menu item, or pt=en, or pt=en=place (pt)=(en) where it is not in its function's place)
@@ -213,6 +213,7 @@ f-atalhos|Editar>Preferências…>Atalhos|Edit>Preferences…>Shortcuts|Mostra e
 f-aparencia|Editar>Preferências…>Aparência|Edit>Preferences…>Appearance|Muda o tema claro ou escuro, as cores e o tamanho das letras do app.|Changes the light or dark theme, the colors and the app's letter size.|tema;tema escuro;modo escuro;modo noturno;alto contraste;aparência do app;tema escuro;modo escuro|theme;dark theme;dark mode;high contrast;app appearance;dark theme;dark mode|||
 f-autosave|Editar>Preferências…>Salvar e publicar>Salvar automaticamente|Edit>Preferences…>Save & publish>Auto save|Salva a partitura sozinho de tantos em tantos minutos.|Saves the score by itself every few minutes.|salvar automaticamente;salvamento automático;salvar sozinho;autosave|auto save;autosave;save by itself|||
 a-novidades|Ajuda>Novidades|Help>What’s new|Conta o que mudou no Melodraft em cada versão.|Tells what changed in Melodraft in each version.|novidades;o que mudou;o que há de novo;o que tem de novo;versão do app;mudanças no app;atualizações|what’s new;what is new;what changed;new features;new version;app version;release notes;updates|||
+a-vitrine|Início>Vitrine|Home>Vitrine|Abre, em outra aba, a página onde músicos, professores, bandas, escolas e luthiers publicam o próprio perfil. Só quem publica cria uma conta.|Opens, in another tab, the page where musicians, teachers, bands, schools and luthiers publish their own profile. Only who publishes makes an account.|vitrine;divulgar meu trabalho;divulgar minha banda;publicar meu perfil;achar um professor de música;encontrar músicos|vitrine;promote my work;promote my band;publish my profile;find a music teacher;find musicians|||
 a-apoiar|Início>Apoiar|Home>Support us|Ajuda a manter o Melodraft no ar, com qualquer valor.|Helps keep Melodraft running, with any amount.|apoiar;doar;doação;pix;contribuir|support;donate;donation;contribute|||
 a-original|Barra lateral (embaixo, no celular)>Original|Side bar (at the bottom on a phone)>Original|Mostra a foto ou o PDF convertido ao lado da partitura.|Shows the converted photo or PDF beside the score.|original;ver a foto original;comparar com o pdf;foto ao lado|original;see the original photo;compare with the pdf;photo beside|||
 a-conferir|Barra lateral (embaixo, no celular)>Conferir|Side bar (at the bottom on a phone)>Review|Lista os compassos que a conversão pode ter lido errado.|Lists the measures the conversion may have misread.|conferir;erros da conversão;compassos duvidosos;notas incertas|review;check;conversion errors;doubtful measures;uncertain notes|||
@@ -271,6 +272,7 @@ a-conferir|Conferir a conversão|Review the conversion
 f-aparencia|Aparência do app|App appearance
 f-atalhos|Atalhos do teclado|Keyboard shortcuts
 a-instalar|Instalar o Melodraft|Install Melodraft
+a-vitrine|Vitrine de músicos|Vitrine, the musicians’ page
 a-apoiar|Apoiar o Melodraft|Support Melodraft
 `;
 
@@ -285,6 +287,6 @@ export const THEMES = {
   pagina: ["edit-style", "page-settings", "measures-per-system", "p-quebra", "p-travar", "g-espaco", "g-redefinir", "g-quadros", "insert-textframe", "d-imagem", "s-cabecalho", "s-numeros", "s-nomes", "s-fonte", "s-pautas-vazias", "s-espera", "g-arquivo-estilo", "inspector", "pr-cor", "pr-pequena", "k-ocultar"],
   tela: ["b-zoom", "b-visao", "k-navegar", "find", "fullscreen", "g-exibir", "g-barras-tela", "toggle-navigator", "toggle-timeline", "toggle-braille-panel", "menu-workspaces", "dock-restore-default-layout"],
   arquivo: ["file-new", "file-open", "menu-file-open", "file-save", "file-save-as", "file-save-a-copy", "file-save-selection", "file-close", "quit", "file-export", "print", "parts", "project-properties", "file-convert-to-score", "a-gravar-aba", "a-original", "a-conferir"],
-  app: ["a-novidades", "online-handbook", "preference-dialog", "f-idioma", "f-atalhos", "f-aparencia", "f-autosave", "manage-plugins", "a-instalar", "a-apoiar"],
+  app: ["a-novidades", "online-handbook", "preference-dialog", "f-idioma", "f-atalhos", "f-aparencia", "f-autosave", "manage-plugins", "a-instalar", "a-vitrine", "a-apoiar"],
 } as const;
 export type Theme = keyof typeof THEMES;

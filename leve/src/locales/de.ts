@@ -84,6 +84,10 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   scAction: 'Aktion:',
   newsMenu: 'Neuigkeiten',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
+  vitrineHint: 'Sehen, wer spielt, lehrt und baut, und das eigene Profil veröffentlichen. Öffnet sich in einem neuen Tab.',
+  vitrineOfferTitle: 'Partitur fertig! Jetzt zeigen Sie sich.',
+  vitrineOffer: 'Stellen Sie sich in der Vitrine vor: Schüler, Bands und andere Musiker finden Sie dort. Kostenlos.',
+  vitrineOfferGo: 'Profil anlegen',
   supportLink: 'Unterstützen',
   supportTitle: 'Melodraft unterstützen',
   supportStrip: 'Helfen Sie mit, dass Melodraft kostenlos bleibt',

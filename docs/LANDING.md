@@ -24,6 +24,8 @@ O trabalho segue por tarefas, com `/landing` (um agente novo por tarefa). Manten
 
 **A L69 (três páginas novas para as buscas: foto e PDF, áudio, e escrever online) foi feita em 2026-12-27** (ver "Estado"). Não há tarefa na fila: a próxima sai de um pedido novo do usuário.
 
+**A Vitrine (2026-12-31, `docs/VITRINE.md`), no `main`, sai com a próxima publicação (`docs/VITRINE.md`, "Para quem publicar"):** link no rodapé, a seção "Apareça na Vitrine" na página inicial, o convite "Você dá aula?" no fim dos guias, o clique `vitrine_open`, e os textos de privacidade, de cookies e de "é grátis?" dizem que a conta existe só para publicar nela.
+
 ### O nome novo: Melodraft (decisão do usuário em 2026-12-16)
 
 O Notavia passa a se chamar **Melodraft**, para atender o mundo todo: `notavia.io` é um app em português que ensina a ler e tocar música, `notavia.com.br` emite notas fiscais, e o `.com` está à venda num revendedor. Endereços previstos: landing em `melodraft.com`, app em `app.melodraft.com`. Plano B: Pautavia.

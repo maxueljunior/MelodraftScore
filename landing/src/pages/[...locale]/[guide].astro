@@ -5,6 +5,7 @@
 // and a staff to write on.
 import { Picture } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
+import VitrineTeach from '../../components/VitrineTeach.astro';
 import NoBreak from '../../components/NoBreak.astro';
 import PlateScan from '../../components/plates/PlateScan.astro';
 import PlateAudio from '../../components/plates/PlateAudio.astro';
@@ -160,6 +161,8 @@ const sizes = '(max-width: 560px) 140vw, (max-width: 1180px) 84vw, 974px';
             <p><NoBreak text={page.question.a} /></p>
           </div>
         </section>
+
+        <VitrineTeach locale={locale} />
       </div>
 
       {/* The sticker again, stamped across the insert's foot as on every page. */}

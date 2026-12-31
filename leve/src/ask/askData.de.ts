@@ -99,7 +99,7 @@ x-compor@Melodraft komponiert nicht. Es schreibt, spielt und druckt die Musik, d
 x-gravar@Melodraft nimmt nicht über das Mikrofon auf. Noten geben Sie mit Maus, Finger oder Keyboard ein, und eine fertige Aufnahme können Sie umwandeln, etwa die vom Rekorder Ihres Handys.@meine Stimme aufnehmen;Ton aufnehmen;mich beim Spielen aufnehmen;Audio aufnehmen;Mikrofon;aufnehmen
 x-vst@Der Browser öffnet weder VST-Instrumente noch fremde Klangbibliotheken.@vst;vsti;Soundfont;Klänge installieren;Klangbibliothek;Kontakt;sf2;andere Soundfont benutzen
 x-link@Es gibt keine Stelle, um den Link eines Videos einzufügen. Liegt das Video auf Ihrem Gerät, können Sie es umwandeln; in Chrome oder Edge am Computer können Sie den Ton des Tabs aufnehmen.@YouTube-Link;YouTube;Link des Videos einfügen;Spotify
-x-conta@Melodraft hat weder Konto noch Passwort. Öffnen und loslegen.@Konto erstellen;einloggen;anmelden;in mein Konto;Passwort;registrieren;Registrierung;Passwort vergessen
+x-conta@Der Editor hat weder Konto noch Passwort. Nur wer in der Vitrine veröffentlicht, legt eines an.@Konto erstellen;einloggen;anmelden;in mein Konto;Passwort;registrieren;Registrierung;Passwort vergessen
 menu-file-open@Zeigt die Partituren, die Sie zuletzt geöffnet haben.@zuletzt geöffnet;letzte Partituren;zuletzt verwendete Dateien;frühere Partituren
 file-close@Schließt die geöffnete Partitur.@schließen;Partitur schließen;Datei schließen;Tab schließen;zumachen
 file-save-selection@Speichert nur die gewählte Stelle in eine neue Datei.@Auswahl speichern;nur eine Stelle speichern;ein Stück der Partitur speichern;nur einen Teil speichern
@@ -201,6 +201,7 @@ f-atalhos@Zeigt und ändert die Tasten jeder Funktion.@Tastenkürzel;Tastaturkü
 f-aparencia@Ändert helles oder dunkles Design, Farben und Schriftgröße der App.@Design;dunkles Design;Dunkelmodus;Nachtmodus;Dark Mode;hoher Kontrast;Aussehen der App
 f-autosave@Speichert die Partitur alle paar Minuten von selbst.@automatisch speichern;automatisches Speichern;Autosave;von selbst speichern;Zwischenspeichern
 a-novidades@Sagt, was sich in Melodraft mit jeder Version geändert hat.@Neuigkeiten;was hat sich geändert;was ist neu;neue Version;Version der App;Versionsverlauf;Updates
+a-vitrine@Öffnet in einem anderen Tab die Seite, auf der Musiker, Lehrkräfte, Bands, Schulen und Instrumentenbauer ihr eigenes Profil veröffentlichen. Nur wer veröffentlicht, legt ein Konto an.@Vitrine;Werbung für mich machen;meine Band bekannt machen;Profil veröffentlichen;Musiklehrer finden;Musiker finden
 a-apoiar@Hilft, Melodraft online zu halten, mit einem Betrag Ihrer Wahl.@unterstützen;spenden;Spende;beitragen
 a-original@Zeigt das umgewandelte Foto oder PDF neben der Partitur.@Original;Originalfoto ansehen;mit dem pdf vergleichen;Foto daneben
 a-conferir@Listet die Takte auf, die beim Umwandeln vielleicht falsch gelesen wurden.@prüfen;Fehler der Umwandlung;zweifelhafte Takte;unsichere Noten
@@ -489,6 +490,8 @@ Help=Hilfe
 Home=Startseite
 What’s new=Neuigkeiten
 Support us=Unterstützen
+Vitrine, the musicians’ page=Vitrine der Musiker
+Vitrine=Vitrine
 Support Melodraft=Melodraft unterstützen
 Side bar (at the bottom on a phone)=Seitenleiste (unten, auf dem Handy)
 Original=Original

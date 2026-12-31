@@ -5,6 +5,7 @@ playwright-report
 .cache
 .vitest
 dist-leve
+dist-vitrine
 .wrangler
 
 # What Python makes by itself

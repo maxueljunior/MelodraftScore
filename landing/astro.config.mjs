@@ -22,8 +22,8 @@ export default defineConfig({
   },
   integrations: [
     sitemap({
-      // Not robots.txt, and not the 404 pages, which are never indexed.
-      filter: (page) => !page.endsWith('.txt') && !/\/404\/?$/.test(page),
+      // Not robots.txt nor the drawings, and not the 404 pages, which are never indexed.
+      filter: (page) => !/\.(txt|svg)$/.test(page) && !/\/404\/?$/.test(page),
       i18n: {
         defaultLocale: DEFAULT_LOCALE,
         locales: { ...LANG_TAGS },

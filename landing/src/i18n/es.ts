@@ -76,6 +76,21 @@ export default {
         },
       },
     },
+    // The way to the Vitrine (docs/VITRINE.md): the wall where one sees oneself, after "Used and approved by", and the
+    // invitation at the end of the guides. The button and the kinds of people are the Vitrine's own words (vitrine/src/i18n).
+    vitrine: {
+      heading: 'Aparece en la Vitrine',
+      lead: 'Una página solo tuya, con foto, contactos y lo que tocas, para que alumnos y bandas te encuentren.',
+      label: 'Mira cómo queda: escribe tu nombre',
+      name: 'Tu nombre',
+      placeholder: 'Tu nombre o el de la banda',
+      kind: 'Lo que eres',
+      small: 'Gratis. Solo quien publica crea una cuenta: el editor sigue sin registro.',
+      teach: {
+        heading: '¿Das clases?',
+        lead: 'Que te encuentre quien busca clases en tu ciudad o en línea. Gratis, en la Vitrine de Melodraft.',
+      },
+    },
     // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
     // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
     // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
@@ -227,7 +242,7 @@ export default {
         },
         {
           q: '¿Melodraft es gratis?',
-          a: 'Sí. Melodraft es gratis y de código abierto, bajo la GPL-3.0. No hay registro, ni cuenta, ni plan de pago.',
+          a: 'Sí. Melodraft es gratis y de código abierto, bajo la GPL-3.0. No hay registro, ni cuenta, ni plan de pago. Solo quien publica un perfil en la Vitrine, su página para músicos, crea una cuenta allí.',
         },
         {
           q: '¿Tengo que instalar algo?',
@@ -784,8 +799,8 @@ export default {
     analytics: {
       heading: 'Si aceptas',
       body: [
-        'Este sitio carga Google Analytics 4, un servicio de Google. Registra las páginas que abres aquí y cuándo, los clics que abren la aplicación, el sitio que te trajo, tu idioma, el tipo de dispositivo y de navegador, el tamaño de la pantalla, y una ubicación aproximada (país y ciudad) que Google deduce de tu dirección IP. Google Analytics no registra ni guarda direcciones IP.',
-        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Registra también que se abrió la página de apoyo y desde dónde (support_open), y que se copió el código Pix, en portugués de Brasil (support_copy), o se abrió el enlace a Ko-fi, en los demás idiomas (support_kofi); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido.',
+        'Este sitio carga Google Analytics 4, un servicio de Google. Registra las páginas que abres aquí y cuándo, los clics que abren la aplicación o la Vitrine, el sitio que te trajo, tu idioma, el tipo de dispositivo y de navegador, el tamaño de la pantalla, y una ubicación aproximada (país y ciudad) que Google deduce de tu dirección IP. Google Analytics no registra ni guarda direcciones IP.',
+        'La aplicación también lo carga. Allí registra que la aplicación se abrió, cuándo y durante cuánto tiempo, y qué funciones se usan: una partitura nueva, el formato de una partitura abierta o exportada (como PDF o MusicXML), Reproducir, un complemento incluido por su nombre, y la conversión de un archivo en partitura: que empezó, terminó o falló, solo con el tipo de archivo (imagen, PDF, archivo de audio o grabación de una pestaña; piano o no), dónde se hizo (en el servicio de conversión o en el navegador), el motivo del fallo, de una lista fija (como servicio lleno o ninguna música encontrada), y el Bien o Mal que le des al resultado. Registra también que se abrió la página de apoyo y desde dónde (support_open), y que se copió el código Pix, en portugués de Brasil (support_copy), o se abrió el enlace a Ko-fi, en los demás idiomas (support_kofi); no si pagaste, algo que la aplicación no sabe. Van también los mismos datos de dispositivo, idioma y ubicación. No se envía a Google nada de tus partituras ni de los archivos que conviertes: ni su nombre, ni su título, ni su contenido. También registra que la invitación a la Vitrine apareció después de una exportación (vitrine_offer), y que se abrió la Vitrine y desde dónde (vitrine_open).',
         'La publicidad está desactivada: Google signals y la personalización de anuncios están apagados, y no se da ningún consentimiento para anuncios. Las cifras solo muestran cuántas personas visitan, qué páginas leen, cuántas usan la aplicación y qué funciones de ella.',
       ],
       google: 'Cómo usa Google la información de los sitios que utilizan sus servicios',
@@ -838,6 +853,7 @@ export default {
       body: [
         'No hay registro, formulario ni publicidad en este sitio. Las fuentes y las imágenes vienen de la dirección del propio sitio.',
         'La aplicación trabaja con tus partituras en tu propio dispositivo: se abren desde él y se guardan de vuelta en él, y abrir y guardar no sube nada. La aplicación solo envía un archivo cuando conviertes uno, y solo nos manda el archivo y su partitura para estudiarlos si tú lo eliges después de responder Mal, o solo el archivo, al contarnos de una conversión que no dio partitura, como se dice arriba.',
+        'La Vitrine, en vitrine.melodraft.com, donde los músicos publican su propio perfil, es un servicio aparte. El sitio y la aplicación solo tienen enlaces a ella y no le envían nada. En la página de inicio puedes escribir tu nombre para ver cómo quedaría: no sale de tu navegador y, si pulsas el botón, la Vitrine se abre con él ya escrito. Solo se envía si publicas allí. Solo allí existe una cuenta, solo para quien publica, y su propia página de privacidad dice qué guarda.',
       ],
     },
     policy: 'Leer la política de cookies',
@@ -917,7 +933,7 @@ export default {
     },
     app: {
       heading: 'Qué guarda la aplicación',
-      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la página de apoyo, el código Pix copiado, el enlace a Ko-fi abierto, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, o quieres contar por qué no salió ninguno, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura, si la hay: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
+      body: 'La aplicación se abre en app.melodraft.com. Si aceptas, usa Google Analytics para contar las visitas y qué funciones se usan (una partitura nueva, el formato de una partitura abierta o exportada, Reproducir, un complemento, la página de apoyo, el código Pix copiado, el enlace a Ko-fi abierto, la Vitrine abierta, la conversión de un archivo, cómo terminó y el Bien o Mal que se le da); si rechazas, no carga nada de Google. En los dos casos, no se envía a Google nada de tus partituras. Convert file envía el archivo que eliges y el número del día descrito abajo al servicio de conversión de Melodraft, que borra el archivo una vez convertido. Si respondes Mal al resultado, o quieres contar por qué no salió ninguno, la aplicación también puede enviar el comentario que escribas y, solo si tú lo eliges, el archivo y la partitura, si la hay: la página de privacidad dice más. Para funcionar, la aplicación guarda estas cosas en tu navegador, en tu dispositivo, y, salvo ese número, no envía ninguna a ninguna parte:',
       items: [
         'Las últimas 10 partituras que abriste o guardaste, y las que trajiste de la dirección antigua de la aplicación: una copia de cada archivo y una imagen pequeña de su primera página.',
         'Una copia de la partitura con cambios sin guardar, cada 5 minutos, salvo que lo cambies en Preferencias. Desaparece cuando guardas o cierras la partitura.',
@@ -927,6 +943,7 @@ export default {
         'En Chrome y Edge en un ordenador, el conversor de fotos y PDF, si se descargó para convertir uno allí, para no descargarlo otra vez.',
         'Un número sorteado, que cambia cada día, creado cuando conviertes un archivo. Va con el archivo al servicio de conversión, solo para limitar cuántas conversiones hace cada dispositivo al día.',
         'Que cerraste la franja de apoyo a Melodraft, para que no vuelva, y el día en que dejaste para más tarde la misma petición después de una conversión, para que no aparezca durante 90 días.',
+        'El día en que la invitación a la Vitrine apareció después de una exportación, para que no vuelva durante 90 días.',
       ],
       after: 'Todo se queda hasta que lo borres tú o tu navegador: Safari puede limpiarlo tras 7 días de uso sin visitas. Guarda las partituras importantes como archivos en tu dispositivo. «Borrar archivos recientes», en el menú Archivo de la aplicación, borra las partituras recientes. La sección siguiente dice cómo borrarlo todo.',
     },
@@ -971,7 +988,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: '¿Contamos esta visita?',
-    body: 'Si aceptas, Google Analytics guarda cookies para contar las visitas a este sitio y a la aplicación, las páginas leídas, los clics que abren la aplicación y las funciones usadas en ella. Si rechazas, no se carga nada de Google.',
+    body: 'Si aceptas, Google Analytics guarda cookies para contar las visitas a este sitio y a la aplicación, las páginas leídas, los clics que abren la aplicación o la Vitrine y las funciones usadas en ella. Si rechazas, no se carga nada de Google.',
     accept: 'Aceptar',
     decline: 'Rechazar',
     settings: 'Configurar cookies',

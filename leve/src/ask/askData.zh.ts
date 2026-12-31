@@ -98,7 +98,7 @@ x-compor@Melodraft 不作曲。它写下、播放并打印您创作的音乐。@
 x-gravar@Melodraft 不用麦克风录音。音符用鼠标、手指或键盘输入；您已有的录音可以转换，例如手机里的录音。@录我的声音;录音;录下我的演奏;录制音频;麦克风;话筒
 x-vst@浏览器不能打开 VST 乐器和外部音色库。@vst;vsti;soundfont;安装音色;音色库;音源;kontakt;sf2
 x-link@没有粘贴视频链接的地方。视频如果在您的设备上，可以直接转换；在电脑的 Chrome 或 Edge 里，您可以录制标签页的声音。@youtube 链接;youtube;粘贴视频链接;b站链接;spotify
-x-conta@Melodraft 没有账号，也没有密码。打开就能用。@创建账号;登录;进入我的账号;密码;注册;忘记密码
+x-conta@编辑器没有账号，也没有密码，打开就能用。只有在 Vitrine 发布的人才需要创建账号。@创建账号;登录;进入我的账号;密码;注册;忘记密码
 menu-file-open@显示您最近打开的乐谱。@打开最近文件;最近的乐谱;上次的乐谱;最近文件
 file-close@关闭打开的乐谱。@关闭;关闭乐谱;关闭文件;关闭标签页
 file-save-selection@只把所选的一段保存到新文件。@保存选区;只保存一段;保存乐谱的一部分;只存一部分
@@ -200,6 +200,7 @@ f-atalhos@显示并修改每个功能的按键。@快捷键;键盘快捷键;组�
 f-aparencia@改变浅色或深色主题、颜色和应用文字的大小。@主题;深色主题;深色模式;夜间模式;暗黑模式;高对比度;应用外观
 f-autosave@每隔几分钟自动保存乐谱。@自动保存;自动存盘;自己保存
 a-novidades@告诉您 Melodraft 每个版本有哪些变化。@更新内容;有什么变化;有什么新功能;新版本;应用版本;更新记录;更新
+a-vitrine@在另一个标签页打开音乐人、老师、乐队、学校和制琴师发布个人资料的页面。只有发布的人才需要创建账号。@Vitrine;宣传自己;宣传我的乐队;发布个人资料;找音乐老师;找乐手
 a-apoiar@按您愿意的金额，帮助 Melodraft 继续在线。@支持;捐款;捐助;赞助
 a-original@在乐谱旁边显示转换过的照片或 PDF。@原件;看原来的照片;和 pdf 对照;照片放旁边
 a-conferir@列出转换时可能读错的小节。@检查;转换的错误;可疑的小节;可疑的音符
@@ -488,6 +489,8 @@ Help=帮助
 Home=主页
 What’s new=更新内容
 Support us=支持我们
+Vitrine, the musicians’ page=音乐人 Vitrine
+Vitrine=Vitrine
 Support Melodraft=支持 Melodraft
 Side bar (at the bottom on a phone)=侧边栏(手机上在底部)
 Original=原件

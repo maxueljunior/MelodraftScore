@@ -395,6 +395,23 @@ try {
       await idle(page);
       await pressApp(page);
       check((await events(page)).join() === 'open_app', 'Accept: the click that opens the app is counted, once');
+      // The wall of the Vitrine: its click is counted too, and the name written there reaches neither Google nor the link.
+      await context.route('https://vitrine.melodraft.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Vitrine</title>' }));
+      await page.locator('.vitrine input[type=text]').fill('Zulmira Exemplo');
+      await page.locator('.vitrine__kinds label').nth(2).click();
+      const [vitrine] = await Promise.all([context.waitForEvent('page'), page.locator('[data-publish]').click()]);
+      const brought = new URLSearchParams(new URL(vitrine.url()).hash.slice(1));
+      check(
+        new URL(vitrine.url()).pathname === '/enter' && brought.get('name') === 'Zulmira Exemplo' && brought.get('kind') === 'band',
+        `Vitrine: it opens with the name and the kind after the # (${vitrine.url()})`,
+      );
+      await vitrine.close();
+      const layer = await page.evaluate(() => JSON.stringify(window.dataLayer.map((entry) => [...entry])));
+      check((await events(page)).join() === 'open_app,vitrine_open', 'Accept: the click that opens the Vitrine is counted, once');
+      check(
+        !/Zulmira/.test(layer + google.join() + (await page.locator('[data-publish]').getAttribute('href'))),
+        'Vitrine: the name is not in what Google is told, nor in the link',
+      );
       const seen = google.length;
       await page.locator('footer [data-consent-open]').click();
       await banner.locator('[data-consent-choice="denied"]').click();
@@ -405,7 +422,7 @@ try {
         `Change: only our cookie is left, "denied" (${after.map((c) => `${c.name}=${c.value}`).join('; ')})`,
       );
       await pressApp(page);
-      check((await events(page)).length === 1, 'Change: the click that opens the app is not counted after Decline');
+      check((await events(page)).join() === 'open_app,vitrine_open', 'Change: the click that opens the app is not counted after Decline');
       check(await page.evaluate((id) => window[`ga-disable-${id}`] === true, TEST_ID), 'Change: Google\'s own off switch is on');
       check(google.length === seen, 'Change: nothing more asked of Google');
 

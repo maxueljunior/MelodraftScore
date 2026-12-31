@@ -99,7 +99,7 @@ x-compor@Melodraft no compone. Escribe, toca e imprime la música que tú creas.
 x-gravar@Melodraft no graba el micrófono. Las notas entran con el ratón, con el dedo o con el teclado, y puedes convertir un audio que ya tengas, como el de la grabadora del celular.@grabar mi voz;grabar audio;grabarme tocando;grabar el sonido;micrófono
 x-vst@El navegador no abre instrumentos VST ni bibliotecas de sonido de fuera.@vst;vsti;soundfont;instalar sonidos;biblioteca de sonidos;kontakt;sf2;usar otra soundfont
 x-link@No hay dónde pegar el enlace de un video. Si el video está en tu dispositivo, puedes convertirlo; en Chrome o en Edge de la computadora puedes grabar el sonido de la pestaña.@enlace de youtube;link de youtube;youtube;pegar el enlace del video;spotify
-x-conta@Melodraft no tiene cuenta ni contraseña. Solo ábrelo y úsalo.@crear una cuenta;iniciar sesión;entrar en mi cuenta;contraseña;registrarse;registro;olvidé mi contraseña
+x-conta@El editor no tiene cuenta ni contraseña: solo ábrelo y úsalo. Solo quien publica en la Vitrine crea una.@crear una cuenta;iniciar sesión;entrar en mi cuenta;contraseña;registrarse;registro;olvidé mi contraseña
 menu-file-open@Muestra las últimas partituras que abriste.@abrir recientes;partituras recientes;últimas partituras;archivos recientes
 file-close@Cierra la partitura abierta.@cerrar;cerrar la partitura;cerrar el archivo;cerrar la pestaña
 file-save-selection@Guarda en un archivo nuevo solo el pasaje elegido.@guardar selección;guardar solo un pasaje;guardar un pedazo;guardar solo una parte
@@ -201,6 +201,7 @@ f-atalhos@Muestra y cambia las teclas de cada función.@atajos;atajos de teclado
 f-aparencia@Cambia el tema claro u oscuro, los colores y el tamaño de las letras de la aplicación.@tema;tema oscuro;modo oscuro;modo noche;alto contraste;apariencia de la aplicación
 f-autosave@Guarda la partitura solo cada cierto número de minutos.@guardado automático;guardar automáticamente;guardar solo;autoguardado
 a-novidades@Cuenta qué cambió en Melodraft en cada versión.@novedades;qué cambió;qué hay de nuevo;nueva versión;versión de la aplicación;historial de versiones;actualizaciones
+a-vitrine@Abre, en otra pestaña, la página donde músicos, profesores, bandas, escuelas y lutieres publican su propio perfil. Solo quien publica crea una cuenta.@vitrine;promocionar mi trabajo;promocionar mi banda;publicar mi perfil;encontrar un profesor de música;encontrar músicos
 a-apoiar@Ayuda a mantener Melodraft en línea, con cualquier valor.@apoyar;donar;donación;contribuir
 a-original@Muestra la foto o el PDF convertido al lado de la partitura.@original;ver la foto original;comparar con el pdf;foto al lado
 a-conferir@Lista los compases que la conversión pudo haber leído mal.@revisar;errores de la conversión;compases dudosos;notas dudosas
@@ -489,6 +490,8 @@ Help=Ayuda
 Home=Inicio
 What’s new=Novedades
 Support us=Apoyar
+Vitrine, the musicians’ page=Vitrine de músicos
+Vitrine=Vitrine
 Support Melodraft=Apoya a Melodraft
 Side bar (at the bottom on a phone)=Barra lateral (abajo, en el teléfono)
 Original=Original

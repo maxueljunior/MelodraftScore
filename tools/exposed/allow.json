@@ -1,3 +1,4 @@
 [
-  { "rule": "authorization header", "path": "tests/unit/conversaoServico.test.ts", "value": "914ba279ec24", "why": "the header of a test with a made-up token (segredo-de-teste); it stays in older commits, the file itself no longer has it (L23s)" }
+  { "rule": "authorization header", "path": "tests/unit/conversaoServico.test.ts", "value": "914ba279ec24", "why": "the header of a test with a made-up token (segredo-de-teste); it stays in older commits, the file itself no longer has it (L23s)" },
+  { "rule": "password in an address", "path": "vitrine/tests/server.test.ts", "value": "34838b1b8e8f", "why": "a made-up address (user and pass at site.com) of the test that such a link is refused; it stays in one older commit, the file itself no longer has it" }
 ]

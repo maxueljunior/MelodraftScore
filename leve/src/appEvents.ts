@@ -3,6 +3,7 @@
 // without the question, nothing is kept and nothing goes. A parameter is never a file's name, a title or what a score
 // holds: only a format or a built-in plugin, from the fixed lists below.
 import type { SupportFrom } from './support';
+import type { VitrineFrom } from './vitrine';
 
 /** The events and what each one carries. */
 export interface AppEvents {
@@ -27,6 +28,9 @@ export interface AppEvents {
   support_open: { onde: SupportFrom };
   support_copy: undefined;
   support_kofi: undefined;
+  /** docs/VITRINE.md: the invitation to the Vitrine shown after an export; the Vitrine opened, in another tab, and from where */
+  vitrine_offer: undefined;
+  vitrine_open: { onde: VitrineFrom };
 }
 export type AppEvent = keyof AppEvents;
 export type ConvertPlace = 'servico' | 'navegador';

@@ -76,6 +76,21 @@ export default {
         },
       },
     },
+    // The way to the Vitrine (docs/VITRINE.md): the wall where one sees oneself, after "Used and approved by", and the
+    // invitation at the end of the guides. The button and the kinds of people are the Vitrine's own words (vitrine/src/i18n).
+    vitrine: {
+      heading: 'Zeigen Sie sich in der Vitrine',
+      lead: 'Eine eigene Seite mit Foto, Kontakten und dem, was Sie spielen. So finden Sie Schüler und Bands.',
+      label: 'So sieht es aus: Namen eingeben',
+      name: 'Ihr Name',
+      placeholder: 'Ihr Name oder der Ihrer Band',
+      kind: 'Was Sie sind',
+      small: 'Kostenlos. Nur wer veröffentlicht, legt ein Konto an: der Editor braucht weiterhin keines.',
+      teach: {
+        heading: 'Geben Sie Unterricht?',
+        lead: 'Werden Sie gefunden, wenn jemand Unterricht in Ihrer Stadt oder online sucht. Kostenlos, in der Vitrine von Melodraft.',
+      },
+    },
     // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
     // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
     // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
@@ -227,7 +242,7 @@ export default {
         },
         {
           q: 'Ist Melodraft kostenlos?',
-          a: 'Ja. Melodraft ist kostenlos und Open Source, unter der GPL-3.0. Es gibt keine Anmeldung, kein Konto und kein Bezahlangebot.',
+          a: 'Ja. Melodraft ist kostenlos und Open Source, unter der GPL-3.0. Es gibt keine Anmeldung, kein Konto und kein Bezahlangebot. Nur wer in der Vitrine, der Seite für Musikerinnen und Musiker, ein Profil veröffentlicht, legt dort ein Konto an.',
         },
         {
           q: 'Muss ich etwas installieren?',
@@ -787,8 +802,8 @@ export default {
     analytics: {
       heading: 'Wenn Sie akzeptieren',
       body: [
-        'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, die Klicks, die die App öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser, die Bildschirmgröße und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
-        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen sowie die Konvertierung einer Datei in eine Partitur: dass sie begonnen hat, fertig wurde oder fehlgeschlagen ist, nur mit der Art der Datei (Bild, PDF, Audiodatei oder Aufnahme eines Tabs; Klavier oder nicht), dem Ort (Konvertierungsdienst oder Browser), dem Grund eines Fehlschlags aus einer festen Liste (etwa Dienst ausgelastet oder keine Musik gefunden) und dem Gut oder Schlecht, das Sie dem Ergebnis geben. Es erfasst auch, dass die Seite zum Unterstützen geöffnet wurde und von wo aus (support_open), und dass auf Portugiesisch (Brasilien) der Pix-Code kopiert (support_copy) oder in den anderen Sprachen der Link zu Ko-fi geöffnet wurde (support_kofi); nicht, ob Sie gezahlt haben, denn das weiß die App nicht. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren und den Dateien, die Sie konvertieren, wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt.',
+        'Diese Website lädt Google Analytics 4, einen Dienst von Google. Es erfasst, welche Seiten Sie hier wann öffnen, die Klicks, die die App oder die Vitrine öffnen, von welcher Website Sie kommen, Ihre Sprache, die Art von Gerät und Browser, die Bildschirmgröße und einen ungefähren Standort (Land und Stadt), den Google aus Ihrer IP-Adresse ableitet. Google Analytics protokolliert und speichert keine IP-Adressen.',
+        'Auch die App lädt es. Dort erfasst es, dass die App geöffnet wurde, wann und wie lange, und welche ihrer Funktionen genutzt werden: eine neue Partitur, das Format einer geöffneten oder exportierten Partitur (etwa PDF oder MusicXML), Abspielen, ein mitgeliefertes Plugin mit seinem Namen sowie die Konvertierung einer Datei in eine Partitur: dass sie begonnen hat, fertig wurde oder fehlgeschlagen ist, nur mit der Art der Datei (Bild, PDF, Audiodatei oder Aufnahme eines Tabs; Klavier oder nicht), dem Ort (Konvertierungsdienst oder Browser), dem Grund eines Fehlschlags aus einer festen Liste (etwa Dienst ausgelastet oder keine Musik gefunden) und dem Gut oder Schlecht, das Sie dem Ergebnis geben. Es erfasst auch, dass die Seite zum Unterstützen geöffnet wurde und von wo aus (support_open), und dass auf Portugiesisch (Brasilien) der Pix-Code kopiert (support_copy) oder in den anderen Sprachen der Link zu Ko-fi geöffnet wurde (support_kofi); nicht, ob Sie gezahlt haben, denn das weiß die App nicht. Dazu kommen dieselben Angaben zu Gerät, Sprache und Standort. Von Ihren Partituren und den Dateien, die Sie konvertieren, wird nichts an Google gesendet: weder ihr Name noch ihr Titel noch ihr Inhalt. Außerdem wird erfasst, dass die Einladung zur Vitrine nach einem Export erschien (vitrine_offer) und dass die Vitrine geöffnet wurde und von wo aus (vitrine_open).',
         'Werbung ist ausgeschaltet: Google Signals und personalisierte Werbung sind deaktiviert, und es wird keine Einwilligung für Werbung erteilt. Die Zahlen zeigen nur, wie viele Menschen die Website besuchen, welche Seiten sie lesen, wie viele die App nutzen und welche ihrer Funktionen.',
       ],
       google: 'Wie Google Daten von Websites nutzt, die Google-Dienste verwenden',
@@ -841,6 +856,7 @@ export default {
       body: [
         'Auf dieser Website gibt es keine Anmeldung, kein Formular und keine Werbung. Schriften und Bilder kommen von der Adresse dieser Website selbst.',
         'Die App arbeitet mit Ihren Partituren auf Ihrem eigenen Gerät: Sie werden von dort geöffnet und dort wieder gespeichert, und beim Öffnen und Speichern wird nichts hochgeladen. Die App sendet eine Datei nur, wenn Sie eine konvertieren, und schickt uns die Datei und ihre Partitur zur Untersuchung nur, wenn Sie das nach der Antwort Schlecht wählen, oder nur die Datei, wenn Sie uns von einer Konvertierung ohne Partitur berichten, wie oben beschrieben.',
+        'Die Vitrine unter vitrine.melodraft.com, in der Musikerinnen und Musiker ihr eigenes Profil veröffentlichen, ist ein eigener Dienst. Website und App verlinken nur dorthin und senden ihr nichts. Auf der Startseite können Sie Ihren Namen eingeben, um zu sehen, wie es aussähe: Er verlässt Ihren Browser nicht, und wenn Sie auf den Knopf drücken, öffnet sich die Vitrine mit dem schon ausgefüllten Namen. Gesendet wird er nur, wenn Sie dort veröffentlichen. Ein Konto gibt es nur dort und nur für alle, die etwas veröffentlichen; was gespeichert wird, steht auf ihrer eigenen Datenschutzseite.',
       ],
     },
     policy: 'Zur Cookie-Richtlinie',
@@ -920,7 +936,7 @@ export default {
     },
     app: {
       heading: 'Was die App speichert',
-      body: 'Die App öffnet sich unter app.melodraft.com. Wenn Sie akzeptieren, zählt sie mit Google Analytics Besuche und welche ihrer Funktionen genutzt werden (eine neue Partitur, das Format einer geöffneten oder exportierten Partitur, Abspielen, ein Plugin, die Seite zum Unterstützen, der kopierte Pix-Code, der geöffnete Link zu Ko-fi, die Konvertierung einer Datei, wie sie ausging und das Gut oder Schlecht dazu); wenn Sie ablehnen, lädt sie nichts von Google. In beiden Fällen wird von Ihren Partituren nichts an Google gesendet. Convert file sendet die Datei, die Sie wählen, und die unten beschriebene Zahl des Tages an den Konvertierungsdienst von Melodraft, der die Datei nach der Konvertierung löscht. Wenn Sie das Ergebnis mit Schlecht bewerten oder uns sagen möchten, warum es keines gab, kann die App auch Ihre Rückmeldung senden und, nur wenn Sie das wählen, die Datei und die Partitur, falls es eine gibt: Mehr dazu auf der Datenschutzseite. Für ihre Arbeit speichert die App Folgendes in Ihrem Browser auf Ihrem Gerät und sendet außer dieser Zahl nichts davon irgendwohin:',
+      body: 'Die App öffnet sich unter app.melodraft.com. Wenn Sie akzeptieren, zählt sie mit Google Analytics Besuche und welche ihrer Funktionen genutzt werden (eine neue Partitur, das Format einer geöffneten oder exportierten Partitur, Abspielen, ein Plugin, die Seite zum Unterstützen, der kopierte Pix-Code, der geöffnete Link zu Ko-fi, die geöffnete Vitrine, die Konvertierung einer Datei, wie sie ausging und das Gut oder Schlecht dazu); wenn Sie ablehnen, lädt sie nichts von Google. In beiden Fällen wird von Ihren Partituren nichts an Google gesendet. Convert file sendet die Datei, die Sie wählen, und die unten beschriebene Zahl des Tages an den Konvertierungsdienst von Melodraft, der die Datei nach der Konvertierung löscht. Wenn Sie das Ergebnis mit Schlecht bewerten oder uns sagen möchten, warum es keines gab, kann die App auch Ihre Rückmeldung senden und, nur wenn Sie das wählen, die Datei und die Partitur, falls es eine gibt: Mehr dazu auf der Datenschutzseite. Für ihre Arbeit speichert die App Folgendes in Ihrem Browser auf Ihrem Gerät und sendet außer dieser Zahl nichts davon irgendwohin:',
       items: [
         'Die letzten 10 Partituren, die Sie geöffnet oder gespeichert haben, und die von der alten Adresse der App mitgebrachten: eine Kopie jeder Datei und ein kleines Bild der ersten Seite.',
         'Eine Kopie einer Partitur mit nicht gespeicherten Änderungen, alle 5 Minuten, sofern Sie das nicht in den Einstellungen ändern. Sie verschwindet, wenn Sie die Partitur speichern oder schließen.',
@@ -930,6 +946,7 @@ export default {
         'In Chrome und Edge auf einem Computer den Konverter für Fotos und PDFs, wenn er heruntergeladen wurde, um dort eines zu konvertieren, damit er nicht erneut heruntergeladen wird.',
         'Eine ausgeloste Zahl, jeden Tag durch eine andere ersetzt, die entsteht, wenn Sie eine Datei konvertieren. Sie geht mit der Datei an den Konvertierungsdienst, nur um zu begrenzen, wie viele Konvertierungen jedes Gerät am Tag macht.',
         'Dass Sie den Streifen zum Unterstützen von Melodraft geschlossen haben, damit er nicht wiederkommt, und den Tag, an dem Sie dieselbe Bitte nach einer Konvertierung auf später verschoben haben, damit sie 90 Tage lang nicht erscheint.',
+        'Der Tag, an dem die Einladung zur Vitrine nach einem Export erschien, damit sie 90 Tage lang nicht wiederkommt.',
       ],
       after: 'Alles bleibt, bis Sie oder Ihr Browser es löschen: Safari kann es nach 7 Tagen Nutzung ohne Besuch entfernen. Bewahren Sie wichtige Partituren als Dateien auf Ihrem Gerät auf. „Zuletzt geöffnete Dateien löschen“ im Menü „Datei“ der App entfernt die letzten Partituren. Der nächste Abschnitt erklärt, wie Sie alles löschen.',
     },
@@ -974,7 +991,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Diesen Besuch zählen?',
-    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche dieser Website und der App, gelesene Seiten, Klicks, die die App öffnen, und die in der App genutzten Funktionen zu zählen. Wenn Sie ablehnen, wird nichts von Google geladen.',
+    body: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um Besuche dieser Website und der App, gelesene Seiten, Klicks, die die App oder die Vitrine öffnen, und die in der App genutzten Funktionen zu zählen. Wenn Sie ablehnen, wird nichts von Google geladen.',
     accept: 'Akzeptieren',
     decline: 'Ablehnen',
     settings: 'Cookie-Einstellungen',

@@ -76,6 +76,21 @@ export default {
         },
       },
     },
+    // The way to the Vitrine (docs/VITRINE.md): the wall where one sees oneself, after "Used and approved by", and the
+    // invitation at the end of the guides. The button and the kinds of people are the Vitrine's own words (vitrine/src/i18n).
+    vitrine: {
+      heading: '在 Vitrine 展示自己',
+      lead: 'Vitrine 是 Melodraft 展示音乐人的地方。你会有自己的主页，放上照片、联系方式和你演奏的乐器，让学生和乐队找到你。',
+      label: '输入名字，看看效果',
+      name: '你的名字',
+      placeholder: '你的名字或乐队名',
+      kind: '你的身份',
+      small: '免费。只有发布的人才需要创建账号，编辑器仍然无需注册。',
+      teach: {
+        heading: '你教音乐吗？',
+        lead: '让在你所在城市或线上找老师的人找到你。在 Melodraft 的 Vitrine 发布，免费。',
+      },
+    },
     // Convert file (task L63): the insert between “Used and approved by” and the obi. Only what the app does today,
     // checked against leve/src/convertTexts.ts and the band on the app’s Home (leve/src/i18n.ts, cvb…); the small print
     // agrees with privacy.convert. The picture is a drawing made from the app’s own engraving, and says so.
@@ -227,7 +242,7 @@ export default {
         },
         {
           q: 'Melodraft 免费吗？',
-          a: '是的。Melodraft 免费且开源，采用 GPL-3.0 许可证。无需注册，没有账户，也没有付费方案。',
+          a: '是的。Melodraft 免费且开源，采用 GPL-3.0 许可证。无需注册，没有账户，也没有付费方案。只有在 Vitrine（面向音乐人的页面）发布个人资料的人，才需要在那里创建账户。',
         },
         {
           q: '需要安装什么吗？',
@@ -754,8 +769,8 @@ export default {
     analytics: {
       heading: '如果你接受',
       body: [
-        '本网站会加载 Google 的服务 Google Analytics 4。它记录你在这里打开的页面及时间、打开应用的点击、你从哪个网站过来、你的语言、设备和浏览器的类型、屏幕大小，以及 Google 根据你的 IP 地址推算出的大致位置（国家和城市）。Google Analytics 不会记录或存储 IP 地址。',
-        '应用也会加载它。在应用中，它记录应用被打开、打开的时间和使用时长、用到了哪些功能（新建乐谱、打开或导出的乐谱的格式（如 PDF 或 MusicXML）、播放、内置插件的名称、把文件转换为乐谱），以及同样的设备、语言和位置信息。关于转换，只记录它已开始、完成或失败，文件的类型（图片、PDF、音频文件或标签页录音；是否为钢琴），在哪里转换（转换服务或浏览器），失败的原因（取自固定的列表，例如服务已满或没有找到音乐），以及你给结果的“很好”或“很差”。它还记录支持页面被打开以及从哪里打开（support_open），以及 Pix 代码被复制（巴西葡萄牙语，support_copy）或 Ko-fi 链接被打开（其他语言，support_kofi）；不记录你是否付款，因为应用并不知道。不会向 Google 发送你乐谱或你转换的文件的任何内容：名称、标题和内容都不会。',
+        '本网站会加载 Google 的服务 Google Analytics 4。它记录你在这里打开的页面及时间、打开应用或 Vitrine 的点击、你从哪个网站过来、你的语言、设备和浏览器的类型、屏幕大小，以及 Google 根据你的 IP 地址推算出的大致位置（国家和城市）。Google Analytics 不会记录或存储 IP 地址。',
+        '应用也会加载它。在应用中，它记录应用被打开、打开的时间和使用时长、用到了哪些功能（新建乐谱、打开或导出的乐谱的格式（如 PDF 或 MusicXML）、播放、内置插件的名称、把文件转换为乐谱），以及同样的设备、语言和位置信息。关于转换，只记录它已开始、完成或失败，文件的类型（图片、PDF、音频文件或标签页录音；是否为钢琴），在哪里转换（转换服务或浏览器），失败的原因（取自固定的列表，例如服务已满或没有找到音乐），以及你给结果的“很好”或“很差”。它还记录支持页面被打开以及从哪里打开（support_open），以及 Pix 代码被复制（巴西葡萄牙语，support_copy）或 Ko-fi 链接被打开（其他语言，support_kofi）；不记录你是否付款，因为应用并不知道。不会向 Google 发送你乐谱或你转换的文件的任何内容：名称、标题和内容都不会。它还记录导出后出现了 Vitrine 的邀请（vitrine_offer），以及 Vitrine 被打开和从哪里打开（vitrine_open）。',
         '广告功能已关闭：Google 信号和广告个性化均已停用，也不授予任何广告方面的同意。这些数字只显示有多少人访问、读了哪些页面、有多少人使用应用，以及用到了应用的哪些功能。',
       ],
       google: 'Google 如何使用来自使用其服务的网站的信息',
@@ -808,6 +823,7 @@ export default {
       body: [
         '本网站没有注册、没有表单，也没有广告。字体和图片都来自本网站自己的网址。',
         '应用在你自己的设备上处理你的乐谱：乐谱从设备打开，也保存回设备，打开和保存都不会上传任何内容。只有在你转换文件时，应用才会发送文件；只有在你选择“很差”之后自己决定发送时，才会把文件及其乐谱发给我们研究；在告诉我们某次转换没有得到乐谱时，也只有你决定发送，才会发送文件本身，如上所述。',
+        'Vitrine（vitrine.melodraft.com）是音乐人发布个人资料的独立服务。本网站和应用只提供指向它的链接，不向它发送任何内容。在首页，你可以输入名字看看效果：名字不会离开你的浏览器；如果你点击按钮，Vitrine 会打开并已填好这个名字。只有你在那里发布时才会发送。只有在那里才有账户，也只有发布的人才需要；它保存哪些内容，写在它自己的隐私页面上。',
       ],
     },
     policy: '阅读 Cookie 政策',
@@ -887,7 +903,7 @@ export default {
     },
     app: {
       heading: '应用保存什么',
-      body: '应用在 app.melodraft.com 打开。如果你接受，它会用 Google Analytics 统计访问和用到的功能（新建乐谱、打开或导出的乐谱的格式、播放、插件、支持页面、复制 Pix 代码、打开 Ko-fi 链接、文件转换、转换的结局以及对结果的“很好”或“很差”）；如果你拒绝，它不会从 Google 加载任何内容。无论哪种情况，都不会向 Google 发送你乐谱的任何内容。“Convert file”会把你选择的文件和下文所说的当天编号发送到 Melodraft 的转换服务，文件在转换后即被删除。如果你对结果选择“很差”，或想告诉我们为什么没有得到乐谱，应用还可以发送你写下的反馈，并且只有在你选择时才发送文件和乐谱（如果有）：隐私页面有更多说明。为了正常工作，应用会在你设备的浏览器中保存以下内容，并且除了这个编号，不会发送到任何地方：',
+      body: '应用在 app.melodraft.com 打开。如果你接受，它会用 Google Analytics 统计访问和用到的功能（新建乐谱、打开或导出的乐谱的格式、播放、插件、支持页面、复制 Pix 代码、打开 Ko-fi 链接、打开 Vitrine、文件转换、转换的结局以及对结果的“很好”或“很差”）；如果你拒绝，它不会从 Google 加载任何内容。无论哪种情况，都不会向 Google 发送你乐谱的任何内容。“Convert file”会把你选择的文件和下文所说的当天编号发送到 Melodraft 的转换服务，文件在转换后即被删除。如果你对结果选择“很差”，或想告诉我们为什么没有得到乐谱，应用还可以发送你写下的反馈，并且只有在你选择时才发送文件和乐谱（如果有）：隐私页面有更多说明。为了正常工作，应用会在你设备的浏览器中保存以下内容，并且除了这个编号，不会发送到任何地方：',
       items: [
         '你最近打开或保存的 10 份乐谱，以及从应用旧地址带来的乐谱：每个文件的副本和第一页的小图。',
         '有未保存更改的乐谱的副本，每 5 分钟一次，可在“偏好设置”中更改。保存或关闭乐谱后，副本就会删除。',
@@ -897,6 +913,7 @@ export default {
         '在电脑上的 Chrome 和 Edge 中，照片和 PDF 的转换程序（如果曾为在那里转换而下载），以免再次下载。',
         '一个随机编号，在你转换文件时生成，每天更换。它随文件发送到转换服务，只用于限制每台设备每天的转换次数。',
         '你关闭了支持 Melodraft 的横条（以免再次出现），以及你在转换后推迟同一请求的日期（以便 90 天内不再出现）。',
+        '导出后出现 Vitrine 邀请的日期（以便 90 天内不再出现）。',
       ],
       after: '这些内容会一直保留，直到你或浏览器将其删除：如果使用 Safari 7 天都没有访问，它可能会清除这些内容。请把重要的乐谱作为文件保存到你的设备上。应用“文件”菜单中的“清除最近的文件”会删除最近的乐谱。下一节说明如何全部删除。',
     },
@@ -941,7 +958,7 @@ export default {
   consent: {
     label: 'Cookie',
     heading: '统计这次访问吗？',
-    body: '如果你接受，Google Analytics 会设置 Cookie 来统计对本网站和应用的访问次数、被阅读的页面、打开应用的点击，以及应用中用到的功能。如果你拒绝，就不会从 Google 加载任何内容。',
+    body: '如果你接受，Google Analytics 会设置 Cookie 来统计对本网站和应用的访问次数、被阅读的页面、打开应用或 Vitrine 的点击，以及应用中用到的功能。如果你拒绝，就不会从 Google 加载任何内容。',
     accept: '接受',
     decline: '拒绝',
     settings: 'Cookie 设置',

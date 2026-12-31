@@ -99,7 +99,7 @@ x-compor@Melodraft ne compose pas. Il écrit, joue et imprime la musique que vou
 x-gravar@Melodraft n'enregistre pas le micro. Les notes entrent à la souris, au doigt ou au clavier, et vous pouvez convertir un enregistrement que vous avez déjà, comme celui du dictaphone du téléphone.@enregistrer ma voix;enregistrer du son;m'enregistrer en train de jouer;enregistrer l'audio;microphone;micro;chanter dans le micro
 x-vst@Le navigateur n'ouvre ni instruments VST ni banques de sons extérieures.@vst;vsti;soundfont;installer des sons;banque de sons;kontakt;sf2;utiliser une autre soundfont
 x-link@Il n'y a pas d'endroit où coller le lien d'une vidéo. Si la vidéo est sur votre appareil, vous pouvez la convertir ; dans Chrome ou Edge sur ordinateur, vous pouvez enregistrer le son de l'onglet.@lien youtube;youtube;coller le lien de la vidéo;spotify
-x-conta@Melodraft n'a ni compte ni mot de passe. Ouvrez-le et utilisez-le.@créer un compte;se connecter;entrer dans mon compte;mot de passe;s'inscrire;inscription;mot de passe oublié;où s'inscrire;je veux m'inscrire
+x-conta@L'éditeur n'a ni compte ni mot de passe. Seuls ceux qui publient dans la Vitrine en créent un.@créer un compte;se connecter;entrer dans mon compte;mot de passe;s'inscrire;inscription;mot de passe oublié;où s'inscrire;je veux m'inscrire
 menu-file-open@Montre les dernières partitions que vous avez ouvertes.@ouvrir récent;partitions récentes;dernières partitions;fichiers récents
 file-close@Ferme la partition ouverte.@fermer;fermer la partition;fermer le fichier;fermer l'onglet
 file-save-selection@Enregistre dans un nouveau fichier seulement le passage choisi.@enregistrer la sélection;enregistrer seulement un passage;enregistrer un morceau de la partition;enregistrer seulement une partie
@@ -201,6 +201,7 @@ f-atalhos@Montre et change les touches de chaque fonction.@raccourcis;raccourcis
 f-aparencia@Change le thème clair ou sombre, les couleurs et la taille des lettres de l'application.@thème;thème sombre;mode sombre;mode nuit;contraste élevé;apparence de l'application
 f-autosave@Enregistre la partition toute seule à intervalles de quelques minutes.@enregistrement automatique;enregistrer automatiquement;sauvegarde automatique;enregistrer tout seul
 a-novidades@Dit ce qui a changé dans Melodraft à chaque version.@nouveautés;ce qui a changé;quoi de neuf;nouvelle version;version de l’application;historique des versions;mises à jour
+a-vitrine@Ouvre, dans un autre onglet, la page où musiciens, professeurs, groupes, écoles et luthiers publient leur propre profil. Seul celui qui publie crée un compte.@vitrine;faire connaître mon travail;faire connaître mon groupe;publier mon profil;trouver un professeur de musique;trouver des musiciens
 a-apoiar@Aide à garder Melodraft en ligne, avec le montant que vous voulez.@soutenir;faire un don;don;contribuer
 a-original@Montre la photo ou le PDF converti à côté de la partition.@original;voir la photo d'origine;comparer avec le pdf;photo à côté
 a-conferir@Liste les mesures que la conversion a peut-être mal lues.@vérifier;erreurs de la conversion;mesures douteuses;notes douteuses
@@ -490,6 +491,8 @@ Help=Aide
 Home=Accueil
 What’s new=Nouveautés
 Support us=Soutenir
+Vitrine, the musicians’ page=Vitrine des musiciens
+Vitrine=Vitrine
 Support Melodraft=Soutenez Melodraft
 Side bar (at the bottom on a phone)=Barre latérale (en bas, sur le téléphone)
 Original=Original

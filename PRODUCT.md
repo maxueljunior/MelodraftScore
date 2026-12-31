@@ -18,7 +18,7 @@ Público mundial, não só brasileiro.
 
 ## Product Purpose
 
-O Melodraft é um editor de partituras que roda inteiro no navegador, grátis e sem cadastro. Existe para que quem não pode instalar o MuseScore Studio tenha as mesmas funções em uma página. O objetivo do projeto é ter todas as funções do MuseScore Studio 4.7.6, iguais, na web.
+O Melodraft é um editor de partituras que roda inteiro no navegador, grátis e sem cadastro. (Só quem quer publicar o próprio perfil na Vitrine, `vitrine.melodraft.com`, cria uma conta, e só para isso: `docs/VITRINE.md`.) Existe para que quem não pode instalar o MuseScore Studio tenha as mesmas funções em uma página. O objetivo do projeto é ter todas as funções do MuseScore Studio 4.7.6, iguais, na web.
 
 Sucesso da landing page: o visitante entende o que é, confia e abre o app.
 
@@ -65,7 +65,7 @@ Não é um editor online simplificado: a notação e o som são os do próprio c
 
 1. Dizer só o que é verdade hoje, conferido no app.
 2. Dizer de onde vem: MuseScore Studio, GPL, sem afiliação, sempre à vista.
-3. Nada entre o visitante e o app: sem cadastro, sem pagamento, sem instalação.
+3. Nada entre o visitante e o app: sem cadastro, sem pagamento, sem instalação. A conta da Vitrine nunca é pedida no editor.
 4. Na música, igual ao programa original, não uma versão reduzida.
 5. Falar com o mundo, na língua de cada um.
 

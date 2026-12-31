@@ -8,7 +8,8 @@ export type AskPlace =
   /** A page of the Preferences */
   | { preferences: string }
   | { support: true }
-  | { news: true };
+  | { news: true }
+  | { vitrine: true };
 
 const COMMANDS: Record<string, string> = {
   'b-sustenido': 'sharp',
@@ -57,6 +58,7 @@ export function placeOf(id: string, path: readonly string[]): AskPlace | null {
   if (PREFERENCES[id]) return { preferences: PREFERENCES[id] };
   if (id === 'a-apoiar') return { support: true };
   if (id === 'a-novidades') return { news: true };
+  if (id === 'a-vitrine') return { vitrine: true };
   if (path[0] === 'Paletas') return { panel: 'palettes' };
   if (path[0] === 'Propriedades') return { panel: 'properties' };
   if (path[0] === 'Layout') return { panel: 'layout' };
