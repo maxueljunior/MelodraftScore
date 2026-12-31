@@ -453,7 +453,7 @@ test.describe('light version, Convert file with the service', () => {
       };
       await choose(on, wav('music crowded'));
       await other.check();
-      await expect(dialog.getByText(T.sourceOtherNote)).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByText(T.sourceBand)).toBeInViewport({ ratio: 1 });
       await expect(dialog.getByRole('button', { name: T.convert, exact: true })).toBeInViewport({ ratio: 1 });
       await convert(on);
       // (the score is open, and stays: the message has one button, over the ask of how it looks)

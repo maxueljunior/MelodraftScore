@@ -1332,6 +1332,13 @@ function sourceChoice(now: NonNullable<typeof chosen>): HTMLElement {
     const small = document.createElement('span');
     small.className = 'cv-option-note';
     small.textContent = note;
+    // (item L75: in the ink of the titles, so it is seen before the choice, with no step and no line more)
+    if (value === 'other') {
+      const band = document.createElement('span');
+      band.className = 'cv-option-warn';
+      band.textContent = ct('sourceBand');
+      small.append(lang === 'ja' || lang === 'zh' ? '' : ' ', band);
+    }
     text.append(strong, small);
     label.append(input, text);
     list.append(label);
