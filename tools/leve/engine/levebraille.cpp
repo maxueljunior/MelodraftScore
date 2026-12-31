@@ -1055,7 +1055,7 @@ void leve::brailleInit(const std::string& tablesDir, const std::string& table)
     s_mode = BrailleMode::Navigation;
     setTablesDir(tablesDir.c_str());
     initTables(tablesDir);
-    setBrailleInfo(braille_translate(table_for_literature.c_str(), "Welcome to MuseScore Studio!"));
+    setBrailleInfo(braille_translate(table_for_literature.c_str(), "Welcome to Melodraft!"));
     updateTableForLyricsFromPreferences(table);
 }
 

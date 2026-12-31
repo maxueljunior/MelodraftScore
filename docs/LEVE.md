@@ -81,7 +81,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
 - [ ] **L23n2. A marca do compasso no original [Opus]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, high]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
-- [ ] **L14b. A primeira linha do painel Braille, sem o nome [Opus]**: trocar pede recompilar o motor (registro, L23o6).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).

@@ -9419,6 +9419,8 @@ test.describe('light version', () => {
     await expect(area).toHaveValue(/^[⠀-⣿ ]+$/, { timeout: 30_000 });
     await expect(page.locator('.br-mode')).toHaveText('Modo de navegação');
     const welcome = await area.inputValue();
+    // Item L14b: "Welcome to Melodraft!"
+    expect(welcome).toBe('⠠⠺⠑⠇⠉⠕⠍⠑⠀⠖⠠⠍⠑⠇⠕⠙⠗⠁⠋⠞⠖');
     const stats = await engineStats(page);
     expect(stats.engineParts).toContain('braille');
     expect(stats.lateParts).toEqual([]);
