@@ -1408,6 +1408,8 @@ describe('the sums of each day (item L28b)', { timeout: 30_000 }, () => {
       await t.until(waiting.id!, '203.0.113.1', ['done']);
       expect((await t.post(whole('waits'), true)).id).toBe(waiting.id);
       await (await t.call(`/jobs/${waiting.id}/result`)).text();
+      // (the service notes that it was fetched as the answer ends, which may be just after it is read here)
+      await new Promise((r) => setTimeout(r, 250));
       expect(await t.today()).toMatchObject({ jobs: 2, units: 2 });
       const third = await t.post(whole('waits'), true);
       expect(third.id).not.toBe(waiting.id);
