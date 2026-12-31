@@ -7,7 +7,6 @@ export type AskPlace =
   | { panel: 'palettes' | 'properties' | 'layout' }
   /** A page of the Preferences */
   | { preferences: string }
-  | { guide: true }
   | { support: true }
   | { news: true };
 
@@ -56,7 +55,6 @@ export function placeOf(id: string, path: readonly string[]): AskPlace | null {
   if (command) return { command };
   if (STYLE_PAGE_OF[id]) return { command: 'edit-style', page: STYLE_PAGE_OF[id] };
   if (PREFERENCES[id]) return { preferences: PREFERENCES[id] };
-  if (id === 'a-guia') return { guide: true };
   if (id === 'a-apoiar') return { support: true };
   if (id === 'a-novidades') return { news: true };
   if (path[0] === 'Paletas') return { panel: 'palettes' };

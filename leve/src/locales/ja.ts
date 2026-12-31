@@ -81,12 +81,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsNoneFound: '選択したものにプラグインがありません。プラグインは .qml ファイル、それを含むフォルダー、または .mext ファイルです。',
   pluginsInstalled: 'インストールしました: %1。',
   scAction: 'アクション:',
-  guideMenu: 'ガイド：はじめての楽譜',
   newsMenu: '新着情報',
-  guideTitle: 'はじめての楽譜',
-  guideStrip: '約 5 分のガイド：実際の画面で、作成、音符の入力、再生、保存、書き出しを行います。',
-  guideOpen: 'ガイドを開く',
-  guideHide: '隠す（ガイドはヘルプと学習に残ります）',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   supportLink: '支援する',
   supportTitle: 'Melodraft\u00a0を支援',

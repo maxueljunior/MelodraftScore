@@ -6,7 +6,7 @@
 // The question is a strip of Home, never over anything, and a link at the foot of Home opens it again. Nothing about a
 // score goes to Google: gtag.js would read the window's title, which has the score's name, so the title, the address and
 // the referrer it sends are set here. The app's own events (item L22: a score made, opened, exported, played, a plugin
-// run, the guide) go through appEvents.ts, only while the answer is yes, with a format or a built-in plugin's name and
+// run) go through appEvents.ts, only while the answer is yes, with a format or a built-in plugin's name and
 // nothing of the score.
 import { allowEvents, sendEventsTo } from './appEvents';
 import { CONSENT_COOKIE, CONSENT_SECONDS } from './consentCookie';

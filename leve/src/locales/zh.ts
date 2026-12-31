@@ -81,12 +81,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsNoneFound: '所选内容中没有插件：插件是 .qml 文件、包含它的文件夹或 .mext 文件。',
   pluginsInstalled: '已安装：%1。',
   scAction: '操作：',
-  guideMenu: '向导：你的第一份乐谱',
   newsMenu: '更新内容',
-  guideTitle: '你的第一份乐谱',
-  guideStrip: '约五分钟的向导：在真实界面上创建、写音符、播放、保存和导出。',
-  guideOpen: '打开向导',
-  guideHide: '隐藏（向导仍在帮助和学习中）',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   supportLink: '支持我们',
   supportTitle: '支持 Melodraft',

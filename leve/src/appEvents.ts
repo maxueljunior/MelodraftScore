@@ -14,8 +14,6 @@ export interface AppEvents {
   play: undefined;
   /** a built-in plugin by its name; one the person installed is only "usuario" */
   plugin_run: { plugin: string };
-  guide_start: undefined;
-  guide_done: undefined;
   /** item L28b: a conversion begun, by its kind ("pdf", "imagem", "audio"...) and where ("servico", "navegador") */
   convert_start: { tipo: string; onde: ConvertPlace };
   /** item L23c: a file converted to a score; `onde` is where it ended (it may have begun in the other) */

@@ -48,7 +48,7 @@ edit-style@Muda a aparência da partitura: letras, distâncias, número dos comp
 page-settings@Muda o tamanho do papel, as margens e o tamanho das pautas.@Changes the paper size, the margins and the staff size.@definições da página;tamanho da página;papel a4;margens;folha deitada;paisagem;aumentar as notas;notas maiores;pauta maior;tamanho da folha@page settings;page size;a4 paper;margins;landscape;bigger notes;larger staff
 measures-per-system@Escolhe quantos compassos cabem em cada linha.@Chooses how many measures go on each line.@compassos por sistema;compassos por linha;quatro compassos por linha@measures per system;measures per line;bars per line
 insert-textframe@Põe uma caixa de texto entre as pautas.@Adds a text box between staves.@quadro de texto;caixa de texto;parágrafo;explicação do exercício@text frame;text box;paragraph;exercise instructions
-file-new@Começa uma partitura em branco ou de um modelo.@Starts a blank score, or one from a template.@novo;nova partitura;começar do zero;partitura em branco;criar partitura@new;new score;start from scratch;blank score;create score
+file-new@Começa uma partitura em branco ou de um modelo.@Starts a blank score, or one from a template.@novo;nova partitura;começar do zero;partitura em branco;criar partitura;como começar;por onde começar;sua primeira partitura;minha primeira partitura@new;new score;start from scratch;blank score;create score;getting started;where to start;your first score;my first score
 file-open@Abre uma partitura guardada no seu aparelho.@Opens a score kept on your device.@abrir;abrir arquivo;abrir partitura;abrir musicxml;abrir midi@open;open file;open score;open musicxml;open midi
 file-save@Grava a partitura no seu aparelho.@Saves the score on your device.@salvar;gravar o arquivo;guardar a partitura;não perder o trabalho@save;save file;keep my work
 file-save-as@Grava a partitura com outro nome ou em outra pasta.@Saves the score with another name or in another folder.@salvar como;salvar com outro nome;trocar o nome do arquivo;renomear arquivo@save as;save with another name;rename file
@@ -77,7 +77,7 @@ toggle-braille-panel@Mostra a partitura em braille.@Shows the score in braille.@
 toggle-undo-history-panel@Lista tudo que você fez, para voltar a qualquer ponto.@Lists all you did, to go back to any point.@histórico;ver o que eu fiz;voltar várias vezes@history;what i did;go back many times
 toggle-selection-filter@Escolhe o que entra na seleção: só notas, só letra.@Chooses what a selection takes: only notes, only lyrics.@filtro de seleção;selecionar só as notas@selection filter;select only notes
 manage-plugins@Liga e abre os plugins do app.@Turns on and opens the app's plugins.@plugins;gerenciar plugins;extensões@plugins;manage plugins;extensions
-online-handbook@Abre o manual na internet.@Opens the handbook online.@manual;manual online;ajuda@handbook;manual;help
+online-handbook@Abre o manual na internet.@Opens the handbook online.@manual;manual online;ajuda;tutorial;aula;aprender a usar;guia;me ensina a usar@handbook;manual;help;tutorial;lesson;learn to use it;learn how to use;guide;teach me to use it
 `;
 
 /** id@place (pt)@(en)@what it does (pt)@(en)@phrases (pt)@(en) */
@@ -212,7 +212,6 @@ f-idioma|Editar>Preferências…>Geral>Idioma|Edit>Preferences…>General>Langua
 f-atalhos|Editar>Preferências…>Atalhos|Edit>Preferences…>Shortcuts|Mostra e muda as teclas de cada função.|Shows and changes each function's keys.|atalhos;atalhos do teclado;teclas de atalho;mudar atalho;atalhos do teclado|shortcuts;keyboard shortcuts;hotkeys;change a shortcut;keyboard shortcuts|||
 f-aparencia|Editar>Preferências…>Aparência|Edit>Preferences…>Appearance|Muda o tema claro ou escuro, as cores e o tamanho das letras do app.|Changes the light or dark theme, the colors and the app's letter size.|tema;tema escuro;modo escuro;modo noturno;alto contraste;aparência do app;tema escuro;modo escuro|theme;dark theme;dark mode;high contrast;app appearance;dark theme;dark mode|||
 f-autosave|Editar>Preferências…>Salvar e publicar>Salvar automaticamente|Edit>Preferences…>Save & publish>Auto save|Salva a partitura sozinho de tantos em tantos minutos.|Saves the score by itself every few minutes.|salvar automaticamente;salvamento automático;salvar sozinho;autosave|auto save;autosave;save by itself|||
-a-guia|Ajuda>Guia: sua primeira partitura|Help>Guide: your first score|Ensina, em uns cinco minutos, a criar, escrever, tocar e salvar.|Teaches you, in about five minutes, to create, write, play and save.|guia;tutorial;aula;como começar;sua primeira partitura;aprender a usar;aprender a usar;tutorial|guide;tutorial;lesson;getting started;your first score;learn to use it;learn how to use;tutorial|||
 a-novidades|Ajuda>Novidades|Help>What’s new|Conta o que mudou no Melodraft em cada versão.|Tells what changed in Melodraft in each version.|novidades;o que mudou;o que há de novo;o que tem de novo;versão do app;mudanças no app;atualizações|what’s new;what is new;what changed;new features;new version;app version;release notes;updates|||
 a-apoiar|Início>Apoiar|Home>Support us|Ajuda a manter o Melodraft no ar, com qualquer valor.|Helps keep Melodraft running, with any amount.|apoiar;doar;doação;pix;contribuir|support;donate;donation;contribute|||
 a-original|Barra lateral (embaixo, no celular)>Original|Side bar (at the bottom on a phone)>Original|Mostra a foto ou o PDF convertido ao lado da partitura.|Shows the converted photo or PDF beside the score.|original;ver a foto original;comparar com o pdf;foto ao lado|original;see the original photo;compare with the pdf;photo beside|||
@@ -267,7 +266,6 @@ t-especiais|Caracteres especiais|Special characters
 t-estrofe|Segunda estrofe|Second verse
 t-melisma|Hífen e linha da letra|Lyrics hyphen and line
 t-espaco|Espaço na sílaba|Space in syllable
-a-guia|Guia: sua primeira partitura|Guide: your first score
 a-original|Original ao lado|Original beside the score
 a-conferir|Conferir a conversão|Review the conversion
 f-aparencia|Aparência do app|App appearance
@@ -287,6 +285,6 @@ export const THEMES = {
   pagina: ["edit-style", "page-settings", "measures-per-system", "p-quebra", "p-travar", "g-espaco", "g-redefinir", "g-quadros", "insert-textframe", "d-imagem", "s-cabecalho", "s-numeros", "s-nomes", "s-fonte", "s-pautas-vazias", "s-espera", "g-arquivo-estilo", "inspector", "pr-cor", "pr-pequena", "k-ocultar"],
   tela: ["b-zoom", "b-visao", "k-navegar", "find", "fullscreen", "g-exibir", "g-barras-tela", "toggle-navigator", "toggle-timeline", "toggle-braille-panel", "menu-workspaces", "dock-restore-default-layout"],
   arquivo: ["file-new", "file-open", "menu-file-open", "file-save", "file-save-as", "file-save-a-copy", "file-save-selection", "file-close", "quit", "file-export", "print", "parts", "project-properties", "file-convert-to-score", "a-gravar-aba", "a-original", "a-conferir"],
-  app: ["a-guia", "a-novidades", "online-handbook", "preference-dialog", "f-idioma", "f-atalhos", "f-aparencia", "f-autosave", "manage-plugins", "a-instalar", "a-apoiar"],
+  app: ["a-novidades", "online-handbook", "preference-dialog", "f-idioma", "f-atalhos", "f-aparencia", "f-autosave", "manage-plugins", "a-instalar", "a-apoiar"],
 } as const;
 export type Theme = keyof typeof THEMES;

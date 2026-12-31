@@ -167,7 +167,7 @@ test.describe('light version, the support by Pix and on Ko-fi', () => {
       await expect(strip).toBeHidden();
       await openScore(page);
       await page.locator('.logo').click();
-      await expect(rail(page).getByRole('button')).toHaveCount(4);
+      await expect(rail(page).getByRole('button')).toHaveCount(3);
       await expect(rail(page).getByRole('button').last()).toHaveText(site.link);
       await expect(strip).toContainText('Ko-fi');
       // By keyboard: the strip opens the page, and the link is the next stop after its name

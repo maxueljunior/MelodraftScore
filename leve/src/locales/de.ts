@@ -82,12 +82,7 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   pluginsNoneFound: 'In der Auswahl ist kein Plug-In: Ein Plug-In ist eine .qml-Datei, ein Ordner mit einer solchen oder eine .mext-Datei.',
   pluginsInstalled: 'Installiert: %1.',
   scAction: 'Aktion:',
-  guideMenu: 'Leitfaden: Ihre erste Partitur',
   newsMenu: 'Neuigkeiten',
-  guideTitle: 'Ihre erste Partitur',
-  guideStrip: 'Ein Leitfaden von etwa fünf Minuten: erstellen, Noten schreiben, abspielen, speichern und exportieren, auf dem echten Bildschirm.',
-  guideOpen: 'Leitfaden öffnen',
-  guideHide: 'Ausblenden (der Leitfaden bleibt in Hilfe und in Lernen)',
   // Items L39 and L39b: the support (support.ts, supportAsk.ts): by Pix in Portuguese (Brazil), on Ko-fi in the others
   supportLink: 'Unterstützen',
   supportTitle: 'Melodraft unterstützen',

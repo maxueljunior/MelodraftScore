@@ -49,7 +49,7 @@ edit-style@Ändert das Aussehen der Partitur: Schrift, Abstände, Taktzahlen.@St
 page-settings@Ändert Papierformat, Ränder und Größe der Notenzeilen.@Seitenformat;Seitengröße;A4;Ränder;Querformat;Seite quer;Noten vergrößern;größere Noten;Notenzeile größer;Blattgröße;Papier;Seitenrand;der Rand ist zu schmal;Platz am Rand;größere Schrift
 measures-per-system@Legt fest, wie viele Takte in jede Zeile passen.@Takte pro System;Takte pro Zeile;vier Takte pro Zeile;Anzahl der Takte pro Zeile;Zeilenumbrüche anpassen;Umbrüche anpassen
 insert-textframe@Setzt einen Textblock zwischen die Notenzeilen.@Textrahmen;Textblock;Textfeld;Absatz;Erklärung der Übung
-file-new@Beginnt eine leere Partitur oder eine nach Vorlage.@neu;neue Partitur;von null anfangen;leere Partitur;Partitur erstellen;Vorlage;neue Noten;Noten für zwei Instrumente
+file-new@Beginnt eine leere Partitur oder eine nach Vorlage.@neu;neue Partitur;von null anfangen;leere Partitur;Partitur erstellen;Vorlage;neue Noten;Noten für zwei Instrumente;wie fange ich an;womit fange ich an;Ihre erste Partitur;meine erste Partitur;erste Schritte
 file-open@Öffnet eine Partitur, die auf Ihrem Gerät gespeichert ist.@öffnen;Datei öffnen;Partitur öffnen;musicxml öffnen;midi öffnen
 file-save@Speichert die Partitur auf Ihrem Gerät.@speichern;sichern;Datei speichern;Partitur speichern;meine Arbeit nicht verlieren
 file-save-as@Speichert die Partitur unter einem anderen Namen oder in einem anderen Ordner.@speichern unter;unter anderem Namen speichern;Dateinamen ändern;Datei umbenennen
@@ -78,7 +78,7 @@ toggle-braille-panel@Zeigt die Partitur in Brailleschrift.@Braille;Blindenschrif
 toggle-undo-history-panel@Listet alles auf, was Sie gemacht haben, um zu jedem Punkt zurückzugehen.@Verlauf;sehen, was ich gemacht habe;mehrere Schritte zurück
 toggle-selection-filter@Bestimmt, was in die Auswahl kommt: nur Noten, nur Liedtext.@Auswahlfilter;nur Noten auswählen
 manage-plugins@Aktiviert und öffnet die Plug-Ins der App.@Plugins;Erweiterungen;Plug-Ins verwalten;Zusatzmodule
-online-handbook@Öffnet das Handbuch im Internet.@Handbuch;Online-Handbuch;Bedienungsanleitung;Dokumentation
+online-handbook@Öffnet das Handbuch im Internet.@Handbuch;Online-Handbuch;Bedienungsanleitung;Dokumentation;Anleitung;Tutorial;Einführung;Bedienung lernen;Kurs;bring mir bei, wie man es benutzt
 p-clave@Ändert den Schlüssel: Violin-, Bass-, Altschlüssel.@Schlüssel;Notenschlüssel;Bassschlüssel;Violinschlüssel;Altschlüssel;Schlüssel ändern;Schlüssel wechseln;C-Schlüssel;F-Schlüssel;G-Schlüssel
 p-armadura@Setzt die Kreuze oder b an den Anfang der Notenzeile.@Vorzeichnung;Tonart;Tonartvorzeichen;Generalvorzeichen;Vorzeichen am Anfang;Kreuze am Zeilenanfang;Be am Zeilenanfang;die Vorzeichen nur einmal setzen;vier b;drei Kreuze;das Lied hat zwei b
 p-formula@Ändert die Taktart: 4/4, 3/4, 6/8.@Taktart;Taktangabe;Taktart ändern;Dreivierteltakt;3 4;6 8;Walzertakt;Viervierteltakt;Sechsachteltakt;der Bruch am Anfang;Walzer im Dreiertakt
@@ -200,7 +200,6 @@ f-idioma@Ändert die Sprache von Melodraft.@Sprache;Sprache ändern;auf Deutsch;
 f-atalhos@Zeigt und ändert die Tasten jeder Funktion.@Tastenkürzel;Tastaturkürzel;Tastenkombinationen;Shortcuts;Kürzel ändern
 f-aparencia@Ändert helles oder dunkles Design, Farben und Schriftgröße der App.@Design;dunkles Design;Dunkelmodus;Nachtmodus;Dark Mode;hoher Kontrast;Aussehen der App
 f-autosave@Speichert die Partitur alle paar Minuten von selbst.@automatisch speichern;automatisches Speichern;Autosave;von selbst speichern;Zwischenspeichern
-a-guia@Zeigt in etwa fünf Minuten, wie man erstellt, schreibt, abspielt und speichert.@Anleitung;Tutorial;Einführung;wie fange ich an;Ihre erste Partitur;Bedienung lernen;Kurs
 a-novidades@Sagt, was sich in Melodraft mit jeder Version geändert hat.@Neuigkeiten;was hat sich geändert;was ist neu;neue Version;Version der App;Versionsverlauf;Updates
 a-apoiar@Hilft, Melodraft online zu halten, mit einem Betrag Ihrer Wahl.@unterstützen;spenden;Spende;beitragen
 a-original@Zeigt das umgewandelte Foto oder PDF neben der Partitur.@Original;Originalfoto ansehen;mit dem pdf vergleichen;Foto daneben
@@ -487,7 +486,6 @@ App appearance=Aussehen der App
 Save & publish=Speichern & veröffentlichen
 Auto save=Automatisches Speichern
 Help=Hilfe
-Guide: your first score=Leitfaden: Ihre erste Partitur
 Home=Startseite
 What’s new=Neuigkeiten
 Support us=Unterstützen
