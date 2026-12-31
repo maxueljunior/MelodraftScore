@@ -443,6 +443,10 @@ The captions say what each thing is: a simulated photo, a recording made with th
 ### The Singles
 The guides' list on the home page, between the liner notes and the close: a 2px ink rule, "Singles" in cobalt at the side-heading size with its line in faded black, and the links set like the liner notes' links, in two columns of at least 15em. The same links make a row in every footer, above the languages.
 
+### The Vitrine's sleeves (vitrine.melodraft.com)
+
+A person picks the stock of their own sleeve among six: Cobalt `#1f3e9e`, Black (ink), Cream (card), Green `#1c5a45`, Wine `#7c1f38` and Mustard `#e2ae35`. They print only sleeves, never the interface, and tangerine is not among them: it is the action. Names are Archivo 900 at 62%, with a line of 0.98, because a cedilla over an accent needs the room. The rest of that surface is in `.impeccable/surfaces/vitrine.md`.
+
 ### Navigation
 - **Full** (on the sleeve, and as the header of the other pages): ink, 16px 600, underline on hover and on the current page; the language picker is a `details` with a caret that turns 180deg.
 - **The link to who uses it** ("Who uses it") is in every compact menu and, from 900px up, in the header of the other pages. The sleeve's full menu leaves it out: the paper beside the jacket has no room for a fourth link in six of the seven languages, and the section comes right after that screen.

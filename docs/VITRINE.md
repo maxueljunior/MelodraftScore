@@ -136,4 +136,16 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 - **Mudou em 2026-12-31, a pedido do usuário:** ele não quer configurar nem escolher nada, só ver o resultado. A direção (loja de discos, com o caixote) foi escolhida pelo agente: `.impeccable/surfaces/vitrine.md`, com os componentes do 21st.dev usados como referência.
 - **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
-- **Código:** em `vitrine/`.
+- **Código:** em `vitrine/`. `npm run dev:vitrine` abre aqui, com perfis de exemplo; `npm run test:vitrine` testa o servidor e as páginas (8 tamanhos, 7 línguas); `npm run build:vitrine` faz `dist-vitrine/worker.js`.
+- **No app e no site (4.10.0, só no branch até o ok do usuário para o `main`):** o item no Início, o link no rodapé, os textos de privacidade e cookies, a novidade e a busca. O app só deve ir ao ar com a Vitrine já no ar.
+- **Se o D1 não bastar:** o usuário tem um PostgreSQL próprio e ofereceu usá-lo (2026-12-31). O D1 grátis dá 5 milhões de linhas lidas e 100 mil escritas por dia, e 500 MB. Trocar é mexer em `Database` (`vitrine/src/env.ts`) e nas consultas, com o Hyperdrive no meio.
+
+## Como cuidar dela
+
+- **O que há na Cloudflare:** o Worker `vitrine`, o banco D1 `vitrine`, o Turnstile "Vitrine Melodraft" e o endereço `vitrine.melodraft.com`. Mais nada da conta é dela.
+- **Segredos no Worker** (nunca no Git): `SECRET`, `MAIL_TO`, `TURNSTILE_SECRET`. Trocar o `SECRET` invalida os links dos e-mails já enviados e o login por código de e-mail das contas que existem: não trocar sem precisar.
+- **Aparecer no Google:** só com a variável `INDEX` em `1`. Sem ela, toda página diz `noindex` e o `robots.txt` fecha tudo.
+- **Denúncia:** chega por e-mail com o link de decisão (vale 60 dias). A mesma página fecha e abre novos cadastros.
+- **Publicar uma versão nova:** com o wrangler e um token que alcance Workers e D1, `npm run build:vitrine` e `npx wrangler deploy -c vitrine/wrangler.jsonc` (com o `database_id`). Numa sessão na nuvem, sem token: pelo conector da Cloudflare, enviar o `worker.js` ao Worker `vitrine` com `keep_bindings`, para os segredos ficarem.
+- **Pelo GitHub (`publish.yml`):** ainda não. Falta o token que o GitHub usa ter acesso a Workers e D1.
+- **Migrações:** cada arquivo novo em `vitrine/migrations/` roda uma vez no D1 e entra na tabela `d1_migrations`.
