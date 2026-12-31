@@ -410,9 +410,9 @@ export function joinPieces(pieces: Piece[]): string | null {
       score.forEach((joined) => {
         const part = parts[now.indexOf(joined)];
         part?.measures.forEach((measure, i) => {
-          let text = measure;
+          // (every mark of it: a sheet with two pages has one in the middle too, item L60)
+          let text = measure.replace(/(<!--\s*imgpage:\s*)\d+/g, `$1${number}`);
           if (!i) {
-            text = measure.replace(/(<!--\s*imgpage:\s*)\d+/g, `$1${number}`);
             if (joined.measures.length) {
               text = newLine(goesOn(text, joined.force, part.start, starts));
               if (begins) [joined.measures[joined.measures.length - 1], text] = tied(joined.measures.at(-1)!, text);

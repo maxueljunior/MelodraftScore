@@ -114,6 +114,19 @@ describe('how far a conversion is (item L27)', () => {
     expect(p.tell().staff).toBeUndefined();
   });
 
+  it('counts the two pages of a sheet cut in two, each with its own time (item L60)', () => {
+    const c = clock();
+    const p = new Progress({ pageS: 23, now: c.now });
+    say(p, { step: 'page', page: 1, pages: 2, part: 1, parts: 1 });
+    expect(p.tell()).not.toHaveProperty('parts');
+    c.to(1);
+    say(p, { step: 'page', page: 1, pages: 2, part: 1, parts: 2 });
+    expect(p.tell()).toEqual({ step: 'staffs', page: 1, pages: 2, part: 1, parts: 2, left_s: 92 }); // (four pages)
+    c.to(37);
+    say(p, { step: 'page', page: 1, pages: 2, part: 2, parts: 2 });
+    expect(p.tell()).toMatchObject({ page: 1, part: 2, left_s: 90 }); // 3 pages of 36 s, less the 6 to open
+  });
+
   it('measures an audio by the pieces heard, and says no time before one was', () => {
     const c = clock();
     const p = new Progress({ now: c.now });

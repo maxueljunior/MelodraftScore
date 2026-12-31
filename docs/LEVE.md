@@ -77,7 +77,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: voltou dos ignorados com os relatos do R30. Ver antes por qual caminho aquelas três músicas passaram; as duas portas do L41 parecem largas demais (registro, R30, L41 e L40c).
 - [ ] **L74. Converter o som de um mp4 [Opus]**: oito recusados em cinco dias. Aceitar o vídeo e usar só o som (registro, R30).
-- [ ] **L60. Duas páginas lado a lado na mesma folha [Opus]**: perde metade da música, 68 de 125 compassos (R29).
 - [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
 - [ ] **L23m4. O título em duas linhas [Sonnet]**: só a primeira sai (registro, L23m2).

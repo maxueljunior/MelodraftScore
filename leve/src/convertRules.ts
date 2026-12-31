@@ -273,9 +273,10 @@ export function shareOf(told: Told | undefined): number | null {
   if (told.step === 'listen') return told.total && told.total > 1 ? (told.done ?? 0) / told.total : null;
   if (!told.page || !told.pages) return null;
   const at = staffOf(told);
-  if (!at && told.pages === 1) return null;
+  if (!at && told.pages === 1 && (told.part ?? 1) < 2) return null;
   const page = at ? (told.step === 'write' ? 1 : (at.staff - 1) / at.staffs) : 0;
-  return (told.page - 1 + page) / told.pages;
+  // (item L60: of the two pages on a sheet)
+  return (told.page - 1 + ((told.part ?? 1) - 1 + page) / (told.parts ?? 1)) / told.pages;
 }
 
 /** Whether the service says how far a conversion is (GET /limits, since item L27). */

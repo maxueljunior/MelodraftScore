@@ -2,6 +2,7 @@
 // time, "melodraft: {json}" (homr_patch.py, audio_in.py's say), and only what they really did:
 //   homr:   {step:'page',page,pages}  {step:'turn',turn}  {step:'staffs',count:[1|2...],at:[[x,y...]...]}
 //           {step:'read',staff}  {step:'write'}
+//           (a sheet with two pages on it says its page twice more, with part 1 and 2 of parts 2: item L60)
 //   audio:  {step:'listen',done,total}  {step:'beat',long?}  {step:'write'}   (long: by Beat This!, L34)
 //   voice:  {by:'game'} or {by:'basicpitch',why}: which of the two wrote the notes, for the service's log (L40b)
 //   others: {by:'both'} or {by:'mt3',why}: whether YourMT3+'s notes are in it beside MT3's, for the same log (L41)
@@ -91,8 +92,11 @@ export class Progress {
         const a = this.at;
         if (m.step === 'page' && count(m.page) && count(m.pages)) {
             // (the first page's time has the reader's opening in it)
-            if (a?.pageBegan) this.pageTimes.push(Math.max(1, (now - a.pageBegan) / 1000 - (this.pageTimes.length ? 0 : OPEN_S * this.pageS / PAGE_S)));
-            this.at = { step: 'staffs', page: m.page, pages: m.pages, pageBegan: now, turn: 0, count: [], outlines: [], read: [] };
+            const parts = count(m.parts) && m.parts > 1 ? m.parts : 1;
+            // (the sheet was only looked at so far, and is now cut in two: no page was read)
+            const cut = a?.page === m.page && a.parts < parts;
+            if (a?.pageBegan && !cut) this.pageTimes.push(Math.max(1, (now - a.pageBegan) / 1000 - (this.pageTimes.length ? 0 : OPEN_S * this.pageS / PAGE_S)));
+            this.at = { step: 'staffs', page: m.page, pages: m.pages, part: count(m.part) ? Math.min(m.part, parts) : 1, parts, pageBegan: now, turn: 0, count: [], outlines: [], read: [] };
         } else if (m.step === 'listen' && count(m.done) && count(m.total) && m.total) {
             this.at = { step: 'listen', done: Math.min(m.done, m.total), total: m.total, began: a?.began ?? now, last: now };
         } else if (m.step === 'beat') {
@@ -138,7 +142,8 @@ export class Progress {
         if (a.step === 'write' && !a.page) return Math.max(1, WRITE_S + this.seconds * WRITE_SHARE - (now - a.wrote) / 1000);
         if (!a.page) return null;
         const pageS = this.pageTimes.length ? this.pageTimes.reduce((x, y) => x + y, 0) / this.pageTimes.length : this.pageS;
-        const after = Math.max(0, a.pages - a.page) * pageS;
+        // (the sheets after one with two pages most likely have two as well)
+        const after = (Math.max(0, a.pages - a.page) * a.parts + a.parts - a.part) * pageS;
         if (a.step === 'write') return after + TAIL_S;
         if (a.step === 'read') {
             const staffs = list => list.reduce((n, i) => n + a.count[i], 0);
@@ -162,6 +167,7 @@ export class Progress {
         if (a?.step === 'listen') Object.assign(out, { done: a.done, total: a.total });
         if (a?.page) {
             Object.assign(out, { page: a.page, pages: a.pages });
+            if (a.parts > 1) Object.assign(out, { part: a.part, parts: a.parts });
             if (a.count.length) Object.assign(out, { turn: a.turn, count: a.count, at: a.outlines, read: a.read });
             if (a.staff !== undefined) out.staff = a.staff;
         }

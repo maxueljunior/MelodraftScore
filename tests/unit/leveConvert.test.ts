@@ -142,6 +142,10 @@ describe('the steps of a conversion (item L27)', () => {
     expect(shareOf({ step: 'read', ...at, page: 2, pages: 2, staff: 1 })).toBe(0.625);
     expect(shareOf({ step: 'staffs', page: 1, pages: 1 })).toBeNull();
     expect(shareOf({ step: 'staffs', page: 3, pages: 4 })).toBe(0.5);
+    // (item L60: a sheet with two pages counts as one, and its bar does not go back in the second)
+    expect(shareOf({ step: 'write', ...at, part: 1, parts: 2 })).toBe(0.5);
+    expect(shareOf({ step: 'staffs', page: 1, pages: 1, part: 2, parts: 2 })).toBe(0.5);
+    expect(shareOf({ step: 'read', ...at, page: 2, pages: 2, part: 2, parts: 2, staff: 1 })).toBe(0.8125);
     expect(shareOf({ step: 'listen', done: 3, total: 4 })).toBe(0.75);
     expect(shareOf({ step: 'listen', done: 0, total: 1 })).toBeNull();
     expect(shareOf({ step: 'start' })).toBeNull();
