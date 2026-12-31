@@ -17,8 +17,8 @@
 /* (one thing at a time: the search over it; the notes to check and "how did it go?" after it) */
 .tempo-ask[hidden],
 .app:has(.find:not([hidden])) .tempo-ask,
-.app:has(.tempo-ask:not([hidden])) .doubts,
-body:has(.app[data-area='score'] .tempo-ask:not([hidden])) .cv-rate {
+.app:has(.tempo-ask:not([hidden], [data-waits])) .doubts,
+body:has(.app[data-area='score'] .tempo-ask:not([hidden], [data-waits])) .cv-rate {
   display: none;
 }
 .tempo-ask-text {

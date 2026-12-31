@@ -17,9 +17,9 @@
 /* (one thing at a time: the search and the tempo to choose over it; the notes to check and "how did it go?" after it) */
 .odd-measures[hidden],
 .app:has(.find:not([hidden])) .odd-measures,
-.app:has(.tempo-ask:not([hidden])) .odd-measures,
-.app:has(.odd-measures:not([hidden])) .doubts,
-body:has(.app[data-area='score'] .odd-measures:not([hidden])) .cv-rate {
+.app:has(.tempo-ask:not([hidden], [data-waits])) .odd-measures,
+.app:has(.odd-measures:not([hidden], [data-waits])) .doubts,
+body:has(.app[data-area='score'] .odd-measures:not([hidden], [data-waits])) .cv-rate {
   display: none;
 }
 .odd-measures-text {

@@ -17,8 +17,8 @@
 /* (one thing at a time: the search over it; the tempo, the measures, the notes to check and "how did it go?" after it) */
 .same-mark[hidden],
 .app:has(.find:not([hidden])) .same-mark,
-.app:has(.same-mark:not([hidden])) :is(.tempo-ask, .odd-measures, .doubts),
-body:has(.app[data-area='score'] .same-mark:not([hidden])) .cv-rate {
+.app:has(.same-mark:not([hidden], [data-waits])) :is(.tempo-ask, .odd-measures, .doubts),
+body:has(.app[data-area='score'] .same-mark:not([hidden], [data-waits])) .cv-rate {
   display: none;
 }
 .same-mark-text {

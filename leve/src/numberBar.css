@@ -55,7 +55,7 @@
 }
 /* (a phone on its side, with the browser's bars: "How did it go?" goes first, or it would lie over all of the score) */
 @media (max-height: 380px) {
-  body:has(#cv-rate:not([hidden])) .number-all {
+  body:has(#cv-rate:not([hidden], [data-waits])) .number-all {
     display: none;
   }
 }

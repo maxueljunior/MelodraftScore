@@ -1,0 +1,56 @@
+/* One notice at a time under a converted score on a phone (bandTurns.ts, item L76), downloaded with it. */
+.app > [data-waits] {
+  display: none !important;
+}
+/* "How does your score look?" is a band as the others there, in one line, and not a slip over the score: nothing of the
+   score is under it (the words after "Bad" are at the top of the screen: convertFile.css) */
+@media (max-width: 600px), (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .app[data-area='score'] > .cv-rate:not(.cv-feedback) {
+    position: static;
+    grid-area: find;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    border: 0;
+    border-top: 1px solid var(--ink);
+    box-shadow: none;
+    translate: none;
+  }
+  .app[data-area='home'] > .cv-rate:not(.cv-feedback) {
+    display: none;
+  }
+  .app > .cv-rate:not(.cv-feedback, .cv-support) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 4px 14px;
+  }
+  .cv-rate:not(.cv-feedback, .cv-support) .cv-rate-head {
+    display: contents;
+  }
+  .cv-rate:not(.cv-feedback, .cv-support) .cv-rate-head h2 {
+    min-width: 0;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .cv-rate:not(.cv-feedback, .cv-support) .cv-rate-head .b {
+    order: 1;
+  }
+  .cv-rate:not(.cv-feedback, .cv-support) p {
+    display: none;
+  }
+  .cv-rate:not(.cv-feedback, .cv-support) .btn {
+    flex: none;
+    min-width: 64px;
+    padding-inline: 12px;
+  }
+  /* (the search has the place while it is open) */
+  .app:has(.find:not([hidden])) > :is(.number-all, .cv-rate:not(.cv-feedback)) {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .app > .cv-rate:not(.cv-feedback, .cv-support) {
+    padding-left: 10px;
+  }
+}
