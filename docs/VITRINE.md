@@ -69,7 +69,7 @@ O código pelo Resend dispensa os US$ 5 por mês da Cloudflare. Passou de 100 no
 
 **Denúncia:** botão em todo perfil, sem precisar de login: motivo e um texto opcional.
 - Cada uma manda um e-mail a `contato@melodraft.com` com o perfil, o motivo e um link para **Ocultar, Manter ou Banir**. O link abre uma página que pede confirmação, para um antivírus de e-mail não agir sozinho.
-- **3 denúncias de pessoas diferentes ocultam o perfil sozinhas** até o usuário decidir. Ele não fica de plantão, e um concorrente sozinho não derruba ninguém. Depois de "Manter", as mesmas pessoas não o ocultam de novo.
+- **Nenhuma denúncia oculta um perfil sozinha, seja qual for o número** (decisão do usuário em 2026-12-31: a regra das 3 denúncias deixava pessoas combinadas derrubarem alguém por maldade). Só ele decide, pelo e-mail. A mesma pessoa ou conexão conta uma vez por perfil, e depois de "Manter" não denuncia o mesmo perfil de novo. Com mais de 6 em aberto no mesmo perfil, só as urgentes (golpe, sexual, menor de idade) ainda mandam e-mail; a página de decisão mostra as 20 mais novas.
 - Conteúdo sexual, menor de idade e golpe chegam como URGENTE.
 - Cada perfil novo também manda um aviso curto. Não é aprovação: ele já está no ar.
 
@@ -117,7 +117,7 @@ Rever após um mês inteiro no ar. De 1 a 3 lugares com a palavra "Patrocinado",
 
 ## Verificação
 
-- **Testes do Worker** com banco local: cada entrada com um provedor de mentira; código errado, vencido e repetido; `state` trocado; perfil de outra conta; estrela repetida e em si mesmo; a 3ª denúncia oculta e a 3ª da mesma pessoa não; link de decisão vencido; HTML e `javascript:` nos textos e links; foto falsa, grande e com GPS; apagar a conta não deixa nada.
+- **Testes do Worker** com banco local: cada entrada com um provedor de mentira; código errado, vencido e repetido; `state` trocado; perfil de outra conta; estrela repetida e em si mesmo; dez denúncias não ocultam, e a mesma pessoa conta uma vez; link de decisão vencido; HTML e `javascript:` nos textos e links; foto falsa, grande e com GPS; apagar a conta não deixa nada.
 - **Telas:** a lista inteira de "A impeccable garante que nada quebre", acima.
 - **Editor:** `npm test` e `npm run test:leve`; sem login, tudo como hoje, e nenhum pedido à Vitrine até a pessoa clicar.
 - **Landing:** `npm run build`, `check:seo`, `check:notices`, `check:consent`.

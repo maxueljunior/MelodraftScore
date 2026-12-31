@@ -4,6 +4,7 @@ import { createHmac, createSign, generateKeyPairSync, createHash, type KeyObject
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error a plain script
 import { start } from '../tools/local.mjs';
+import { byId, report } from '../src/profiles';
 
 const SECRET = 'a secret of the tests';
 let mf: any;
@@ -491,26 +492,46 @@ describe('reports', () => {
   const decide = (at: any, verdict: string) =>
     new Browser().ask('/decidir', { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ...at, verdict }).toString() });
 
-  it('hide a profile at the third person, not at the third time of the same one', async () => {
+  it('never hide a profile, however many: only the decision does, and the same person counts once', async () => {
     const { who, id, slug } = await published();
+    const open = async () => (await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE profile_id = ? AND settled IS NULL').bind(id).first()).n;
     const one = new Browser();
     for (let i = 0; i < 4; i++) expect((await one.post('report', { id, reason: 'scam', detail: 'x' })).status).toBe(200);
     // The same connection with its cookies cleared is still the same.
     await new Browser(one.ip).post('report', { id, reason: 'scam' });
+    expect(await open()).toBe(1);
+    const others = Array.from({ length: 9 }, () => new Browser());
+    for (const other of others) await other.post('report', { id, reason: 'minor' });
+    expect(await open()).toBe(10);
     expect((await row(id)).state).toBe('public');
-    const [two, three] = [new Browser(), new Browser()];
-    await two.post('report', { id, reason: 'other' });
-    await three.post('report', { id, reason: 'other' });
-    expect((await row(id)).state).toBe('review');
+    expect((await new Browser().ask(`/p/${slug}`)).status).toBe(200);
+    // "Hide" does, and the person cannot undo it.
+    expect((await decide(link(id), 'hide')).status).toBe(303);
     expect((await new Browser().ask(`/p/${slug}`)).status).toBe(404);
-    expect(await (await who.ask('/me')).text()).toContain('hidden after three reports');
     await who.post('show', { on: 1 });
-    expect((await row(id)).state).toBe('review');
-    // "Keep": up again, and the same three cannot take it down again.
+    expect((await row(id)).state).toBe('blocked');
+    // "Keep": up again, and the same people cannot report it again.
     expect((await decide(link(id), 'keep')).status).toBe(303);
     expect((await row(id)).state).toBe('public');
-    for (const again of [one, two, three]) await again.post('report', { id, reason: 'scam' });
-    expect((await row(id)).state).toBe('public');
+    for (const again of [one, ...others]) await again.post('report', { id, reason: 'scam' });
+    expect(await open()).toBe(0);
+  });
+  it('go by e-mail with the link to decide; a pile on one profile stops at six, but not what is urgent', async () => {
+    const { id } = await published();
+    const got: { subject: string; text: string }[] = [];
+    const env: any = { DB: db, SECRET, ORIGIN: origin, MAIL_TO: 'a@example.com', MAIL_FROM: 'b@example.com', EMAIL: { send: async (mail: any) => void got.push(mail) } };
+    const send = async (i: number, reason: string) => {
+      const work: Promise<unknown>[] = [];
+      await report(env, new Request(origin, { headers: { 'CF-Connecting-IP': `10.251.0.${i}` } }), null, { id, reason, detail: '' }, (x) => void work.push(x));
+      await Promise.all(work);
+    };
+    for (let i = 0; i < 8; i++) await send(i, 'other');
+    expect(got).toHaveLength(6);
+    expect(got[2]!.text).toContain('O perfil continua no ar até você decidir.');
+    expect(got[2]!.text).toContain(`${origin}/decidir?p=${id}&`);
+    await send(8, 'minor');
+    expect(got[6]!.subject).toMatch(/^URGENTE: /);
+    expect((await byId(env, id))!.state).toBe('public');
   });
   it('are decided on a page that asks first; an old or false link does nothing', async () => {
     const { who, device, id } = await published();

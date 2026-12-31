@@ -17,7 +17,7 @@ export interface Profile extends Omit<Draft, 'links' | 'online' | 'art'> {
   /** Empty in a profile from before the drawings. */
   art: Draft['art'] | '';
   photo: string | null;
-  state: 'public' | 'hidden' | 'review' | 'blocked';
+  state: 'public' | 'hidden' | 'blocked';
   published: number;
   updated: number;
   stars: number;
@@ -226,15 +226,15 @@ export async function report(
     .bind(random(9), profile.id, reason, detail, who, from, now())
     .run();
   const open = (await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE profile_id = ? AND settled IS NULL').bind(profile.id).first<{ n: number }>())!.n;
-  const hide = open >= 3 && profile.state === 'public';
-  if (hide) await env.DB.prepare("UPDATE profiles SET state = 'review' WHERE id = ? AND state = 'public'").bind(profile.id).run();
-  if (open <= 6)
+  // No number of reports hides a profile: a few people could agree to take a rival down. Whoever takes care of the Vitrine
+  // decides, by the e-mail. A pile of them on one profile stops sending e-mails, except for what cannot wait.
+  if (open <= 6 || URGENT.includes(reason))
     after(
       decisionLink(env, profile.id).then((decide) =>
         tell(
           env,
           `${URGENT.includes(reason) ? 'URGENTE: ' : ''}denúncia na Vitrine, ${profile.name} (${REASON_PT[reason]})`,
-          `Motivo: ${REASON_PT[reason]}\n${detail ? `A pessoa escreveu: ${detail}\n` : ''}Denúncias em aberto: ${open}${hide ? '\nO perfil foi ocultado sozinho, até você decidir.' : ''}\n\n${describe(env, profile)}\n\nOcultar, manter ou banir:\n${decide}`,
+          `Motivo: ${REASON_PT[reason]}\n${detail ? `A pessoa escreveu: ${detail}\n` : ''}Denúncias em aberto: ${open}${profile.state === 'public' ? '\nO perfil continua no ar até você decidir.' : ''}\n\n${describe(env, profile)}\n\nOcultar, manter ou banir:\n${decide}`,
         ),
       ),
     );

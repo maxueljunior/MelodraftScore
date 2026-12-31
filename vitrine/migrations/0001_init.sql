@@ -33,7 +33,7 @@ CREATE TABLE challenges (
   expires INTEGER NOT NULL
 );
 CREATE INDEX challenges_expires ON challenges(expires);
--- state: public, hidden (by its owner), review (by three reports), blocked (by Melodraft)
+-- state: public, hidden (by its owner), blocked (by Melodraft)
 CREATE TABLE profiles (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
