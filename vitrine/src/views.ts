@@ -274,7 +274,7 @@ ${
 }
 
 const stateNote = (t: Dict, profile: Profile): string =>
-  ({ public: '', hidden: t.form.hidden, review: t.form.review, blocked: t.form.blocked })[profile.state];
+  ({ public: '', hidden: t.form.hidden, blocked: t.form.blocked })[profile.state];
 
 const PROVIDER_NAMES: Record<ProviderName, string> = { google: 'Google', microsoft: 'Microsoft (Hotmail, Outlook)', discord: 'Discord' };
 
@@ -391,7 +391,7 @@ export function decidePage(
   link: { p: string; e: string; s: string },
   closed: boolean,
 ): string {
-  const state = { public: 'No ar', hidden: 'Escondido pela própria pessoa', review: 'Oculto, à espera da sua decisão', blocked: 'Oculto por você' }[profile.state];
+  const state = { public: 'No ar', hidden: 'Escondido pela própria pessoa', blocked: 'Oculto por você' }[profile.state];
   const hidden = html`<input type="hidden" name="p" value="${link.p}"><input type="hidden" name="e" value="${link.e}"><input type="hidden" name="s" value="${link.s}">`;
   return layout(
     view,
@@ -405,7 +405,7 @@ export function decidePage(
     <button class="button" name="verdict" value="keep">Manter no ar</button>
     <button class="button" name="verdict" value="ban">Banir a pessoa</button>
   </form>
-  <p class="hint">Manter: as mesmas pessoas não conseguem ocultar este perfil de novo. Banir: oculta e fecha a conta; "Manter" desfaz.</p>
+  <p class="hint">Nada sai do ar sem você. Manter: encerra estas denúncias, e as mesmas pessoas não conseguem denunciar este perfil de novo. Banir: oculta e fecha a conta; "Manter" desfaz.</p>
   <section><h2>Cadastros novos</h2><p>${closed ? 'Estão fechados.' : 'Estão abertos.'}</p><form class="decide" method="post" action="/decidir">${hidden}<button class="button" name="verdict" value="${closed ? 'open' : 'close'}">${closed ? 'Abrir cadastros' : 'Fechar cadastros'}</button></form></section>
 </article>`,
   );

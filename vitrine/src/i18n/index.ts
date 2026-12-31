@@ -94,7 +94,6 @@ export interface Dict {
     storyOne: string;
     storyMany: string;
     storySave: string;
-    review: string;
     blocked: string;
     hidden: string;
     account: string;
