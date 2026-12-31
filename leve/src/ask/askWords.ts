@@ -41,7 +41,9 @@ const EMPTY = set(
     'ao aos se eu me meu minha meus minhas seu sua voce quero queria preciso gostaria como faco fazer faz posso consigo tem ter ha onde fica cade ' +
     'colocar coloco botar boto bota adicionar adiciono inserir escrever escrevo usar uso cima isso esse essa este esta aqui ' +
     'the an of in on at to for and or with my your i me how do does can could is are be it its this that there where want need would like ' +
-    'please add put insert write make use what which',
+    'please add put insert write make use what which ' +
+    // (how people ask in a forum: item L48c)
+    'alguem sabe possivel jeito forma maneira problema duvida consegue any anyone know possible way proper problem trouble issue',
 );
 const AROUND = set(
   'nota notas note notes partitura score musica music piano violao guitarra guitar violino violin flauta flute teclado keyboard ' +

@@ -3,7 +3,7 @@
 // dictionary (askWords.ts) and the small model (askAi.ts) only choose what is shown: nothing runs before a button is
 // pressed. A modal dialog: Tab stays in it, and Esc closes it and gives the keyboard back.
 import './ask.css';
-import { fold } from './askFold';
+import { fold, asAsked } from './askFold';
 import { AskAi } from './askAi';
 import { buildCatalog, entryOfItem, inLang, type AskEntry, type AskLang, type AskOther, type Both } from './askCatalog';
 import { THEMES, type Theme } from './askData';
@@ -185,12 +185,13 @@ export class AskPanel {
     const turn = (this.turn += 1);
     const text = this.input.value.trim();
     this.clear.hidden = !text;
-    const byWords = this.words.search(text);
-    const guess = byWords.kind === 'empty' ? null : await this.ai.guess(text);
+    const asked = asAsked(text);
+    const byWords = this.words.search(asked);
+    const guess = byWords.kind === 'empty' ? null : await this.ai.guess(asked);
     if (turn !== this.turn) return false;
     this.back = null;
     this.backThemes = false;
-    const { kind, found, others = [], deleting, weak, model } = mix(text, this.words, byWords, guess);
+    const { kind, found, others = [], deleting, weak, model } = mix(asked, this.words, byWords, guess);
     const t = this.t;
     const again = () => {
       void this.respond();
