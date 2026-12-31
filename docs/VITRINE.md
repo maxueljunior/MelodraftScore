@@ -134,7 +134,7 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 ## Onde estamos
 
-- **Sai na 4.11.0** (publicação da outra sessão, em 2026-12-31). O usuário já deu o ok para abrir. Leia "Para quem publicar", logo abaixo: o que conferir no ar, a variável `INDEX` e o que ficou para a próxima.
+- **No ar com a 4.11.0 desde 2026-12-31, 18h13, e aberta ao Google desde as 19h14** (`INDEX` em `1`), com o ok do usuário. O que foi conferido: `docs/LEVE-REGISTRO.md`, "A publicação da 4.11.0". O roteiro de "Para quem publicar", logo abaixo, está feito.
 - **O visual é o Mural, escolhido pelo usuário em 2026-12-31** entre cinco versões desenhadas (https://claude.ai/artifact/7JT3qQSNKAATZmAMrajwST, privado). A primeira, a loja de discos com o caixote, "não ficou incrível" e saiu; o que este arquivo diz dela acima ("A página incrível") é história. Regras do Mural: `.impeccable/surfaces/vitrine.md`. A busca responde enquanto se digita e procura também na frase; quem não tem foto escolhe um de 14 desenhos (`vitrine/src/art.ts`). O usuário não quer configurar nada, só ver o resultado.
 - **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
 - **Código:** em `vitrine/`. `npm run dev:vitrine` abre aqui, com perfis de exemplo; `npm run test:vitrine` testa o servidor e as páginas (8 tamanhos, 7 línguas); `npm run build:vitrine` faz `dist-vitrine/worker.js`.

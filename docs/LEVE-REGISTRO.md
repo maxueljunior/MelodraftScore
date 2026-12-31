@@ -11546,6 +11546,15 @@ O usuário deu o ok para os dois entrarem na fila em 2026-12-31.
 - **L76. Os avisos depois de converter, no celular.** Visto no app no ar (4.10.0, 390×664, um vídeo de piano convertido): ao abrir a partitura, aparecem juntos "Como ficou a sua partitura?", "Numerar todos os compassos" e "1 nota para conferir". Da partitura sobra uma faixa de uns 130 px, entre a barra do Tocar e o primeiro aviso. Pode juntar ainda o aviso do andamento ("Não achamos o andamento", L23) e o da partitura cheia demais (L75): conferir todas as combinações. O pedido: um de cada vez, na ordem do que mais ajuda, sem perder nenhum, e a pergunta "Boa ou Ruim" não some, porque é dela que vêm os relatos. Medir quanto da partitura sobra em 390×664 e 750×342, antes e depois; olhar também o tablet e o computador. Skill impeccable e a regra do usuário: não pode atrapalhar.
 - **L77. M4A e AAC no Converter.** São os formatos da gravação de voz do celular. O `videoSound.ts` do L74 já tira o som do MP4, e o M4A é a mesma caixa sem imagem; o AAC solto (`.aac`, ADTS) precisa de conferência. Só o app: o serviço segue recebendo WAV. Cuidar do texto "Só o som é enviado", que é do vídeo; dos textos dos formatos nas sete línguas (app, página do áudio e perguntas do site); da política, se algo mudar; e da busca (regra 11).
 
+## A publicação da 4.11.0 (2026-12-31)
+
+No ar às 18h13 (app) e 18h15 (site), commit `16580689`: a Vitrine, L77, L76, L45b e L41c. O serviço foi antes, às 17h49 (`2026-12-31-ed56eab9`), e o site com o texto de privacidade novo, à mão, às 17h58. As seis partes dos testes passaram duas vezes no GitHub, com Firefox e WebKit, que a Vitrine ainda não tinha visto.
+
+- **Conferido no ar**, em computador, celular (Chromium) e iPhone (WebKit): as novidades, "Vitrine" no Início, o convite depois de exportar, "Apareça na Vitrine" e o rodapé do site; um M4A de piano virou partitura em 51 s, com um aviso só à vista.
+- **A Vitrine foi aberta ao Google às 19h14**: `INDEX` em `1` no Worker, com as outras variáveis e os segredos como estavam. `robots.txt`, `sitemap.xml` e as sete línguas respondem abertos; `/enter` segue com `noindex`. Antes da resposta de cookies, nenhum pedido ao Google; depois de "Aceitar", o Analytics recebe a visita (204), sem o nome do perfil.
+- **Um erro desta publicação:** "Mais partitura à vista no celular" saiu duas vezes nas novidades. Na junção, o Git juntou sozinho o bloco do L76 a um que já o tinha. `leveNews.test.ts` agora recusa a mesma frase duas vezes numa versão. A correção foi logo depois, com os textos de cookies da Vitrine, ainda como 4.11.0 (`[sem novidade]`).
+- **Para a próxima:** `.cache/sha-main` só muda depois da conferência de segurança; quem espera a rodada nova não pode lê-lo um minuto depois de mandar.
+
 ## L78. Numerar os compassos por movimento (pedido do usuário, 2026-12-31)
 
 O pedido: "hoje numeramos o compasso inteiro, e o outro precisamos numerar por movimento". Hoje a conta é uma só, do começo ao fim da partitura; o usuário quer também a conta que recomeça do 1 em cada movimento.
