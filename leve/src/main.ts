@@ -93,7 +93,7 @@ import {
   type PluginAction,
 } from './plugins';
 import { engineAwaited, engineBroken, pieceNews, startNotices } from './notice';
-import { onPhone } from './phone';
+import { inPencil, onPhone } from './phone';
 import { ahead, first, piecesTold } from './pieces';
 import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
@@ -3783,6 +3783,9 @@ const ways = $('#draw-mode');
 const wayButtons = [...ways.querySelectorAll<HTMLButtonElement>('[data-write]')];
 const pencil = $<HTMLButtonElement>('#write');
 const WAY_KEPT = 'leve-write';
+/** The ways hang from the pencil: on a phone, or where the three would take the place of a duration, and it is then at the end
+ *  of the note input bar (item L71c) */
+const hung = (): boolean => onPhone.matches || inPencil();
 /** The way the pencil writes: the last one used */
 let lastWay: Way = drawing || kept(WAY_KEPT) === 'draw' ? 'draw' : 'click';
 const WAY_NAMES = { click: 'drawClick', draw: 'drawDraw', play: 'livePlay' } as const;
@@ -3795,7 +3798,7 @@ function showWays(): void {
   // (Play and write is chosen each time: it asks for a keyboard)
   if (now && now !== 'play' && now !== lastWay) kept(WAY_KEPT, (lastWay = now));
   // (in the bar one of them is always on: a click or a touch does what it does without Draw)
-  for (const button of wayButtons) button.setAttribute('aria-pressed', String(button.dataset.write === (onPhone.matches ? now : (now ?? 'click'))));
+  for (const button of wayButtons) button.setAttribute('aria-pressed', String(button.dataset.write === (hung() ? now : (now ?? 'click'))));
   pencil.setAttribute('aria-pressed', String(!!now));
   pencil.querySelector('use')!.setAttribute('href', `#i-write-${now ?? lastWay}`);
   const name = `${actionTitle('note-input')}: ${t(WAY_NAMES[now ?? lastWay])}`;
@@ -3816,7 +3819,7 @@ async function write(way: Way): Promise<void> {
     setDrawing(false);
     await inkTurning;
   }
-  if (onPhone.matches && !inNoteInput()) COMMANDS['note-input'].run();
+  if (hung() && !inNoteInput()) COMMANDS['note-input'].run();
 }
 let waysTimer = 0;
 /** The ways, for whoever wants another than the one the pencil took: gone at the next touch, or by itself */
@@ -3827,16 +3830,48 @@ function openWays(open: boolean): void {
   if (!open) return;
   // (from the pencil's edge, as far as the screen goes)
   const edge = ways.parentElement!.getBoundingClientRect().right;
+  // (in the note input bar the touch keys come under it)
+  ways.style.top = inPencil() ? `${pencil.getBoundingClientRect().bottom - ways.parentElement!.getBoundingClientRect().top}px` : '';
   ways.style.right = `${Math.max(4, Math.min(edge - pencil.getBoundingClientRect().right, edge - ways.offsetWidth - 4))}px`;
   waysTimer = window.setTimeout(() => (ways.contains(document.activeElement) ? openWays(true) : openWays(false)), 6000);
 }
+const barOfNotes = $('#notes');
 function placeWays(): void {
   openWays(false);
-  if (onPhone.matches) $('.tp').after(ways);
-  else $('#notes').after(ways);
+  if (onPhone.matches) {
+    hang(false);
+    $('.tp').append(pencil);
+    $('.tp').after(ways);
+  } else if (pencil.parentElement !== barOfNotes.parentElement || barOfNotes.clientWidth) {
+    if (pencil.parentElement !== barOfNotes.parentElement) barOfNotes.after(pencil, ways);
+    // The names of the three where there is room for them and for every button of the toolbar; then the third as its
+    // drawing; then the pencil. Two ways are as they were.
+    hang(false);
+    ways.removeAttribute('data-short');
+    if (!liveButton.hidden && barOfNotes.clientWidth && !roomForWays()) {
+      ways.setAttribute('data-short', '');
+      if (!roomForWays()) hang(true);
+    }
+  }
   showWays();
 }
+function hang(on: boolean): void {
+  app.toggleAttribute('data-pencil', on);
+  if (on) ways.removeAttribute('data-short');
+  ways.style.top = ways.style.right = '';
+}
+function roomForWays(): boolean {
+  const last = barOfNotes.lastElementChild;
+  return !last || last.getBoundingClientRect().right + barOfNotes.scrollLeft <= barOfNotes.getBoundingClientRect().right;
+}
 onPhone.addEventListener('change', placeWays);
+let barWidth = 0;
+new ResizeObserver(([entry]) => {
+  const width = Math.round(entry.contentRect.width);
+  if (width === barWidth) return;
+  barWidth = width;
+  if (width) placeWays();
+}).observe(barOfNotes.parentElement!);
 document.addEventListener('pointerdown', (event) => {
   const { target } = event;
   if (ways.hasAttribute('data-open') && target instanceof Node && !ways.contains(target) && !pencil.contains(target)) openWays(false);
@@ -3981,9 +4016,14 @@ const liveButton = $<HTMLButtonElement>('#live-mode');
 const liveRoom = matchMedia('(any-pointer: fine) and (min-width: 900px)');
 const liveCan = (): boolean => midi.supported() && liveRoom.matches;
 // (a window made small keeps the button that turns it off)
-const showLive = (): void => void (liveButton.hidden = !liveCan() && !liveOn);
+const showLive = (): void => {
+  const hidden = !liveCan() && !liveOn;
+  if (hidden === liveButton.hidden) return;
+  liveButton.hidden = hidden;
+  placeWays();
+};
 liveRoom.addEventListener('change', showLive);
-showLive();
+liveButton.hidden = !liveCan();
 function setLive(on: boolean): void {
   if (on === liveOn || (on && (!current || !liveCan()))) return;
   if (on && drawing) setDrawing(false);
@@ -4066,7 +4106,7 @@ async function settleWriting(): Promise<void> {
 desk.addEventListener('pointerdown', (event) => {
   if (event.pointerType !== 'pen' || drawing || kept('leve-draw-hint')) return;
   kept('leve-draw-hint', '1');
-  tell(t(onPhone.matches ? 'drawHintPhone' : 'drawHint'));
+  tell(t(hung() ? 'drawHintPhone' : 'drawHint'));
 });
 
 /** The measures of the score shown (the Timeline's), or null with one of its parts shown. */

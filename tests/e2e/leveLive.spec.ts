@@ -272,6 +272,72 @@ test.describe('light version, play and write', () => {
     await page.context().close();
   });
 
+  test('the three ways never take the place of a duration, in any language, and the score is as tall as without the third', async () => {
+    test.setTimeout(240_000);
+    const LOCALES = ['pt-BR', 'en-US', 'es-ES', 'fr-FR', 'de-DE', 'ja-JP', 'zh-CN'];
+    for (const [width, height, touch] of [[1600, 1000, false], [1280, 800, false], [1180, 820, true], [1024, 768, false], [1024, 768, true], [820, 1180, true]] as const) {
+      for (const locale of width === 1024 || width === 1280 ? LOCALES : ['pt-BR', 'de-DE']) {
+        const said = `${width}x${height} ${touch ? 'touch ' : ''}${locale}`;
+        const { page, errors } = await start(scoreOf(), { on: false, permission: 'granted', options: { viewport: { width, height }, hasTouch: touch, locale } });
+        const tall = (): Promise<number> => page.locator('#score').evaluate((el) => Math.round(el.getBoundingClientRect().height));
+        const pushed = (): Promise<string[]> =>
+          page.locator('#notes').evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [...el.querySelectorAll<HTMLElement>('button')].filter((b) => b.getBoundingClientRect().right > box.right + 1).map((b) => b.dataset.note ?? '');
+          });
+        const read = await tall();
+        const third = page.locator('#live-mode');
+        const pencil = page.locator('#write');
+        // (it asks for a mouse: on a tablet there are two, as without it)
+        if (touch) {
+          await expect(pencil, said).toBeHidden();
+          await expect(third, said).toBeHidden();
+          await expect(page.locator('#draw-mode [data-write="draw"]'), said).toBeVisible();
+          await page.context().close();
+          continue;
+        }
+        const over = await pushed();
+        if (await pencil.isVisible()) {
+          await expect(third, said).toBeHidden();
+          await pencil.click();
+        } else expect(over, said).toEqual([]);
+        await expect(third, said).toBeVisible();
+        const names = await page.locator('#draw-mode').evaluate((el) => [el.getBoundingClientRect().right - innerWidth, ...[...el.querySelectorAll<HTMLElement>('button')].map((b) => b.scrollWidth - b.clientWidth)]);
+        expect(Math.max(...names), said).toBeLessThanOrEqual(0);
+        await third.click();
+        await expect(page.locator('.live-panel'), said).toBeVisible();
+        await expect(page.locator('#draw-mode'), said)[(await pencil.isVisible()) ? 'toBeHidden' : 'toBeVisible']();
+        await expect(third, said).toHaveAttribute('aria-pressed', 'true');
+        expect(await pushed(), said).toEqual(over);
+        await expect.poll(tall, said).toBe(read);
+        expect(errors, said).toEqual([]);
+        await page.context().close();
+      }
+    }
+  });
+
+  test('chosen right after a key that begins note input, it stays on', async () => {
+    const { page, errors, panel } = await start(scoreOf(), { permission: 'granted' });
+    const { x, y } = await measure(page, 1);
+    await page.locator('#live-mode').click();
+    await expect(panel).toHaveCount(0);
+    await page.mouse.click(x, y);
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('#notes [data-note="note-input-by-note-name"]')!.click();
+      document.querySelector<HTMLElement>('#live-mode')!.click();
+    });
+    await expect(panel).toBeVisible();
+    await expect(page.locator('.input-cursor')).toBeHidden();
+    await page.waitForTimeout(600);
+    await expect(panel).toBeVisible();
+    // And note input begun with it on is to click the notes in
+    await page.locator('#notes [data-note="note-input-by-note-name"]').click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('.input-cursor')).toBeVisible();
+    expect(errors).toEqual([]);
+    await page.context().close();
+  });
+
   test('without a keyboard, without permission, and where it is not offered', async () => {
     let { page, panel } = await start(scoreOf(), { plugged: false });
     await expect(panel.getByRole('status')).toContainText('Nenhum teclado encontrado. Ligue um teclado MIDI pelo cabo USB.');

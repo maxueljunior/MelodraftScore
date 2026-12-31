@@ -88,6 +88,16 @@ html[data-invert] .live-svg {
   outline: 2px solid var(--sticker);
   outline-offset: -2px;
 }
+.live-say[data-quiet] {
+  flex: 1 1 0;
+  min-width: 14em;
+  max-width: none;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+}
 .live-say:empty,
 .live-panel [hidden] {
   display: none;
@@ -177,7 +187,7 @@ html[data-invert] .live-svg {
 }
 .live-keyboard {
   flex: 1 1 0;
-  min-width: 8em;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -220,6 +230,12 @@ html[data-invert] .live-svg {
 }
 @container live-panel (max-width: 700px) {
   .live-how {
+    display: none;
+  }
+}
+/* (no room for the name of the keyboard beside the choices: a cut "K…" says nothing, and Start already tells there is one) */
+@container live-panel (max-width: 820px) {
+  .live-setup .live-keyboard {
     display: none;
   }
 }

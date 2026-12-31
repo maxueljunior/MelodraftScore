@@ -713,18 +713,45 @@ input {
 #live-mode .i {
   display: none;
 }
-@media (max-width: 1359px) {
-  #live-mode .i {
-    display: block;
-  }
-  #live-mode span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.draw-mode[data-short] #live-mode .i {
+  display: block;
+}
+.draw-mode[data-short] #live-mode span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* (item L71c: and where there is no room for that either, the three hang from the pencil, at the end of the bar) */
+.app[data-pencil] #write {
+  display: inline-flex;
+  flex: none;
+  margin-left: 8px;
+  border: 1px solid var(--ink);
+}
+.app[data-pencil] .note {
+  position: relative;
+  z-index: 5;
+}
+.app[data-pencil] .draw-mode {
+  display: none;
+  position: absolute;
+  max-width: calc(100% - 8px);
+  margin: 0;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.app[data-pencil] .draw-mode[data-open] {
+  display: grid;
+}
+.app[data-pencil] .draw-mode .b {
+  height: max(40px, var(--hit));
+  padding: 0 16px;
+}
+.app[data-pencil] .draw-mode .b + .b {
+  border-left: 1px solid var(--ink);
 }
 /* (the system's high contrast paints every background alike) */
 @media (forced-colors: active) {
@@ -749,6 +776,7 @@ input {
    size, then the style and the script, each group set apart by a rule */
 .app[data-texting] .notes,
 .app[data-texting] .draw-mode,
+.app[data-texting] #write,
 .app[data-texting] .keys,
 .app[data-texting] .note-tip {
   display: none !important;

@@ -66,6 +66,7 @@ export class LivePanel {
   private readonly delay = el('input');
   private readonly checks: [HTMLInputElement, 'triplets' | 'click' | 'hear'][] = [];
   private readonly more = el('div', 'live-more');
+  private readonly end = el('div', 'live-row live-end');
   private scoreBpm = 120;
   private settings: LiveSettings;
   private connected = false;
@@ -128,13 +129,12 @@ export class LivePanel {
     const hint = el('p', 'live-hint', lt('delayHint'));
     hint.id = `live-hint-${(ids += 1)}`;
     this.delay.setAttribute('aria-describedby', hint.id);
-    this.more.append(split, this.check('triplets'), this.check('click'), this.check('hear'), delay, hint);
+    this.more.append(this.field('least', this.least), split, this.check('triplets'), this.check('click'), this.check('hear'), delay, hint);
     this.more.hidden = true;
     const row = el('div', 'live-row');
-    row.append(speed, this.field('count', this.count), this.field('staves', this.staves), this.field('least', this.least));
-    const end = el('div', 'live-row live-end');
-    end.append(this.keyboard, more, this.look, this.start, close);
-    this.setup.append(this.more, row, end);
+    row.append(speed, this.field('count', this.count), this.field('staves', this.staves), this.keyboard);
+    this.end.append(more, this.look, this.start, close);
+    this.setup.append(this.more, row, this.end);
 
     // While playing
     this.stop = this.button('btn go live-stop', lt('stop'), () => hooks.stop());
@@ -206,7 +206,7 @@ export class LivePanel {
   }
   device(state: MidiState, name: string): void {
     this.connected = !!name;
-    this.keyboard.textContent = name ? lt('connected', name) : '';
+    this.keyboard.textContent = this.keyboard.title = name ? lt('connected', name) : '';
     this.look.hidden = !!name;
     this.start.setAttribute('aria-disabled', String(!name));
     const usual = name ? lt('teach') : state === 'prompt' ? '' : this.noDevice(state);
@@ -235,6 +235,11 @@ export class LivePanel {
 
   /** Something to be known, which stays until what comes next */
   say(text: string, alert = false): void {
+    // (in the panel's own last row, not over the score: item L71c. Over it only what stops the person, and while playing)
+    const quiet = !alert && !this.setup.hidden;
+    const place = quiet ? this.end : this.el;
+    if (this.said.parentElement !== place) place.prepend(this.said);
+    this.said.toggleAttribute('data-quiet', quiet);
     this.said.textContent = text;
     this.said.hidden = !text;
     this.said.toggleAttribute('data-alert', alert);
