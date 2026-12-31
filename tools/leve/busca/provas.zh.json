@@ -488,5 +488,7 @@
 ["用过一次笔之后手指只能移动乐谱", "b-desenhar", "L56"],
 ["我是左撇子，工具栏被手挡住了", "b-desenhar", "L56"],
 ["把我弹琴的视频变成乐谱", "file-convert-to-score", "L74"],
-["想要这个 mp4 里的音符", "file-convert-to-score", "L74"]
+["想要这个 mp4 里的音符", "file-convert-to-score", "L74"],
+["想把 iphone 语音备忘录变成乐谱", "file-convert-to-score", "L77"],
+["我有一个 m4a 文件，想要谱子", "file-convert-to-score", "L77"]
 ]

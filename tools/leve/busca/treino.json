@@ -5888,5 +5888,19 @@
 ["convert mp4 to sheet music", "file-convert-to-score", "dic"],
 ["open mp4", "file-convert-to-score", "dic"],
 ["open a video", "file-convert-to-score", "dic"],
-["mov file", "file-convert-to-score", "dic"]
+["mov file", "file-convert-to-score", "dic"],
+["m4a em partitura", "file-convert-to-score", "dic"],
+["converter m4a", "file-convert-to-score", "dic"],
+["abrir m4a", "file-convert-to-score", "dic"],
+["aac em partitura", "file-convert-to-score", "dic"],
+["gravação do celular em partitura", "file-convert-to-score", "dic"],
+["converter a gravação do gravador", "file-convert-to-score", "dic"],
+["memo de voz em partitura", "file-convert-to-score", "dic"],
+["m4a to score", "file-convert-to-score", "dic"],
+["m4a to sheet music", "file-convert-to-score", "dic"],
+["convert m4a", "file-convert-to-score", "dic"],
+["open m4a", "file-convert-to-score", "dic"],
+["aac to score", "file-convert-to-score", "dic"],
+["voice memo to sheet music", "file-convert-to-score", "dic"],
+["convert a voice memo", "file-convert-to-score", "dic"]
 ]

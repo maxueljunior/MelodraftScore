@@ -10,7 +10,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync, unzlibSync } from 'fflate';
-import { chromium, expect, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, firefox, webkit, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
 import { settings } from '../../tools/leve/conversao/servico/config.mjs';
 import type { Job, Jobs } from '../../tools/leve/conversao/servico/queue.mjs';
@@ -790,7 +790,7 @@ test.describe('light version, Convert file with the service', () => {
   // --- Item L43d: a sending that comes broken, as one person's iPad did, in WebKit and in Chromium
 
   /** WebKit has no way to be told where an address is, so it goes by a proxy which only knows this one. */
-  async function openWebkit(): Promise<{ safari: Browser; close(): Promise<void> }> {
+  async function openWebkit(kind = webkit): Promise<{ safari: Browser; close(): Promise<void> }> {
     const { port } = https.address() as { port: number };
     const proxy = createHttp((_, res) => res.writeHead(502).end());
     proxy.on('connect', (req, socket) => {
@@ -803,7 +803,7 @@ test.describe('light version, Convert file with the service', () => {
       to.on('error', () => socket.destroy());
     });
     await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
-    const safari = await webkit.launch({ proxy: { server: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`, bypass: '127.0.0.1,localhost' } });
+    const safari = await kind.launch({ proxy: { server: `http://127.0.0.1:${(proxy.address() as { port: number }).port}`, bypass: '127.0.0.1,localhost' } });
     return {
       safari,
       async close() {
@@ -944,6 +944,141 @@ test.describe('light version, Convert file with the service', () => {
     }
     expect(posted()).toBe(0);
     await on.done();
+  });
+
+  // Item L77: an M4A as a phone's voice recorder writes it (recorder.m4a, the sound of phone.mp4 as it is) and an AAC alone
+  // (loose.aac, its frames) go the same way; one in Apple Lossless too, where the browser decodes it.
+  const sound = (name: string, called = name): Given => ({ name: called, mimeType: name.endsWith('aac') ? 'audio/aac' : 'audio/mp4', buffer: readFileSync(`tests/fixtures/video-sound/${name}`) });
+  for (const name of ['webkit', 'firefox', 'chromium'] as const) {
+    test(`an M4A of a voice recorder and an AAC become a score, in ${name} (item L77)`, async () => {
+      test.setTimeout(180_000);
+      test.skip(name === 'firefox' && !existsSync(firefox.executablePath()), 'Firefox is not installed here');
+      const own = name === 'chromium' ? null : await openWebkit(name === 'webkit' ? webkit : firefox);
+      serve({ DAILY_JOBS_PER_DEVICE: '20' });
+      const bodies: Buffer[] = [];
+      between = ({ body, pass, answer }) => {
+        bodies.push(body);
+        void pass(body).then((from) => answer(from.status, from.body));
+      };
+      // (Playwright's Firefox has no phone)
+      const on = await open(name !== 'firefox', own?.safari ?? browser);
+      const { page, dialog, question } = on;
+      const sounds = await page.evaluate(() => typeof OfflineAudioContext === 'function');
+      // (on Windows, an antivirus may stop Firefox at the certificate made here: there it goes as far as Convert)
+      const reached = process.platform !== 'win32' || (await page.evaluate((host) => fetch(`https://${host}/limits`).then((a) => a.ok, () => false), HOST));
+      let read = 0;
+      if (sounds) {
+        await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: MIDI }));
+        for (const [file, called] of [['recorder.m4a', 'Nova Gravação 7.m4a'], ['loose.aac', 'coro.AAC'], ['lossless.m4a', 'sem perdas.m4a']]) {
+          const title = called.replace(/\.\w+$/, '');
+          if (!(await dialog.isVisible())) await command(page);
+          await dialog.locator('input[type=file][multiple]').setInputFiles(sound(file, called));
+          await expect(page.locator('#convert-dlg[data-page=chosen], #ask-dlg[open]').first()).toBeVisible();
+          // (Apple Lossless, where the browser does not have it)
+          if (file === 'lossless.m4a' && (await question.isVisible())) {
+            await expect(question).toContainText(T.losslessT);
+            await expect(question).toContainText(T.lossless);
+            break;
+          }
+          await expect(dialog.getByRole('listitem').filter({ hasText: called })).toBeVisible();
+          // (what is said of a picture is only of a video)
+          await expect(dialog).not.toContainText(T.videoNote);
+          read += 1;
+          if (!reached) {
+            await dialog.getByRole('button', { name: `${T.remove}: ${called}` }).click();
+            await question.getByRole('button', { name: T.yesBack }).click();
+            await expect(dialog).toHaveAttribute('data-page', 'select');
+            continue;
+          }
+          await dialog.getByRole('radio').first().check();
+          await convert(on);
+          await expect(page.getByRole('heading', { level: 1, name: new RegExp(title) })).toBeVisible({ timeout: 40_000 });
+          const body = bodies.at(-1)!;
+          expect(body.includes(`filename="${title}.wav"`), file).toBe(true);
+          expect(body.includes('ftyp'), file).toBe(false);
+          const wav = soundOf(body);
+          expect([wav.channels, wav.bits, wav.rate], file).toEqual([1, 16, 44100]);
+          expect(Math.abs(wav.seconds - 3), file).toBeLessThan(0.3);
+          expect(Math.abs(wav.tones[0] - 0.15), file).toBeLessThan(0.02);
+          expect(Math.abs(wav.tones[1] - 0.1), file).toBeLessThan(0.02);
+          expect(wav.tones[2], file).toBeLessThan(0.02);
+        }
+        expect(read).toBeGreaterThanOrEqual(2);
+        expect(bodies).toHaveLength(reached ? read : 0);
+        console.log(`item L77, ${name}: Apple Lossless ${read === 3 ? 'read' : 'not read, and said'}`);
+      }
+      await on.done();
+      await own?.close();
+      test.skip(!sounds, 'this WebKit has no Web Audio');
+    });
+  }
+
+  test('an M4A or an AAC that cannot be converted is said before anything is sent (item L77)', async () => {
+    serve({ TRANSKUN_MAX_SECONDS: '1' });
+    const on = await open();
+    const { page, dialog, question } = on;
+    await expect.poll(() => requests.includes('GET /limits')).toBe(true);
+    const input = dialog.locator('input[type=file][multiple]');
+    const said = async (file: Given, title: string, text: string) => {
+      await input.setInputFiles(file);
+      await expect(question).toContainText(title);
+      await expect(question).toContainText(text);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(dialog).toHaveAttribute('data-page', 'select');
+    };
+    for (const file of ['recorder.m4a', 'loose.aac']) await said(sound(file), T.tooLongT, '1 minuto');
+    await said({ ...sound('recorder.m4a'), buffer: sound('recorder.m4a').buffer.subarray(0, 9000) }, T.unreadableT, T.audioUnreadable);
+    await said({ ...sound('loose.aac'), buffer: Buffer.from('a letter by the name of an audio') }, T.unreadableT, T.audioUnreadable);
+    await said({ ...sound('recorder.m4a'), buffer: Buffer.alloc(0) }, T.notHandedT, T.notHanded);
+    const locked = sound('recorder.m4a', 'comprada.m4p');
+    locked.buffer.write('drms', locked.buffer.indexOf('mp4a', locked.buffer.indexOf('stsd')), 'latin1');
+    await said(locked, T.protectedT, T.protected);
+    const large = await page.evaluate(() => {
+      const file = new File(['x'], 'grande.m4a', { type: 'audio/mp4' });
+      Object.defineProperty(file, 'size', { value: 51 * 1024 ** 2 });
+      const event = new DragEvent('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [file], types: ['Files'] } });
+      return document.querySelector('#convert-dlg')!.dispatchEvent(event);
+    });
+    expect(large).toBe(false);
+    await expect(question).toContainText(T.tooLargeT);
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(question).toHaveCount(0);
+
+    // The formats, where they are said; and the picker's, with the photo, the PDF and the video still in it
+    await dialog.getByRole('button', { name: T.requirements }).click();
+    await expect(dialog.locator('.cv-req-list')).toContainText('MP3, WAV, FLAC, M4A, AAC');
+    expect(await input.getAttribute('accept')).toBe('.pdf,.png,.jpg,.jpeg,.mp3,.wav,.flac,.m4a,.aac,.mp4,.mov,.m4v,.webm');
+
+    // While it is read: what of, and nothing about a picture
+    await page.evaluate(() => {
+      const slow = new File(['x'.repeat(100)], 'lento.m4a', { type: 'audio/mp4' });
+      const never = new File(['x'.repeat(100)], 'x');
+      never.arrayBuffer = () => new Promise(() => {});
+      Object.defineProperty(slow, 'slice', { value: () => never });
+      const event = new DragEvent('drop', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { files: [slow], types: ['Files'] } });
+      document.querySelector('#convert-dlg')!.dispatchEvent(event);
+    });
+    await expect(dialog).toHaveAttribute('data-page', 'sound');
+    await expect(status(on)).toHaveText(T.audioTaking);
+    await expect(dialog.getByRole('progressbar', { name: T.audioTaking })).toBeVisible();
+    await expect(dialog).not.toContainText(T.videoNote);
+    await dialog.getByRole('button', { name: T.cancel, exact: true }).click();
+    await expect(dialog).toHaveAttribute('data-page', 'select');
+    expect(posted()).toBe(0);
+    await on.done();
+
+    // Silence from its beginning to its end
+    await service!.close();
+    serve();
+    const again = await open();
+    await again.dialog.locator('input[type=file][multiple]').setInputFiles({ ...sound('recorder.m4a', 'mudo.m4a'), buffer: video('mute.mp4').buffer });
+    await expect(again.question).toContainText(T.audioSilentT);
+    await expect(again.question).toContainText(T.audioSilent);
+    expect(posted()).toBe(0);
+    await again.done();
   });
 
   for (const name of ['webkit', 'chromium'] as const) {

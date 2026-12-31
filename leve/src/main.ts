@@ -3303,9 +3303,9 @@ document.addEventListener('drop', (event) => {
 
 // --- File > Convert file… (item L23c of docs/LEVE.md: convertFile.ts, downloaded when first used)
 
-/** The files the conversion service reads, and the videos whose sound it does (convertRules.ts's ALL_SUFFIXES), kept here so
+/** The files the conversion service reads, and the ones whose sound it does (convertRules.ts's categoryOf), kept here so
  *  the app does not download the rules to know a dropped file is one. */
-const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac|mp4|mov|m4v|webm)$/i;
+const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac|m4[ap]|aac|mp4|mov|m4v|webm)$/i;
 const convertHost: import('./convertFile').ConvertHost = {
   open: async (given, from, numbered) => {
     // Item L49: its measures counted on, a pickup out of the count (what was heard has it so already, from the MIDI's importer)

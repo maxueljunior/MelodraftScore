@@ -2712,5 +2712,11 @@
 ["ich habe ein Video und will die Noten", "file-convert-to-score", "dic"],
 ["mp4 öffnen", "file-convert-to-score", "dic"],
 ["Video öffnen", "file-convert-to-score", "dic"],
-["webm", "file-convert-to-score", "dic"]
+["webm", "file-convert-to-score", "dic"],
+["m4a in Noten", "file-convert-to-score", "dic"],
+["m4a umwandeln", "file-convert-to-score", "dic"],
+["m4a öffnen", "file-convert-to-score", "dic"],
+["aac in Noten", "file-convert-to-score", "dic"],
+["Sprachmemo in Noten", "file-convert-to-score", "dic"],
+["Handyaufnahme in Noten", "file-convert-to-score", "dic"]
 ]

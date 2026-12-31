@@ -68,6 +68,27 @@ export const NEWS: Release[] = [
           zh: '转换合唱录音时，正确的音符更多，归到人声的也更多。错误仍然不少，请检查结果。',
         },
       },
+      {
+        icon: 'i-n8',
+        title: {
+          pt: 'A gravação do celular vira partitura',
+          en: 'Phone recordings, made into a score',
+          es: 'La grabación del celular, en partitura',
+          fr: 'L’enregistrement du téléphone en partition',
+          de: 'Handyaufnahmen werden zur Partitur',
+          ja: 'スマホの録音も楽譜に',
+          zh: '手机录音也能变成乐谱',
+        },
+        text: {
+          pt: 'O Converter agora aceita áudio em M4A, o formato do Gravador do iPhone, e em AAC, de até 10 minutos.',
+          en: 'Convert file now takes M4A audio, the format of the iPhone’s Voice Memos, and AAC, up to 10 minutes long.',
+          es: 'El conversor ahora acepta audio en M4A, el formato de Notas de Voz del iPhone, y en AAC, de hasta 10 minutos.',
+          fr: 'La conversion accepte maintenant l’audio M4A, le format du Dictaphone de l’iPhone, et AAC, jusqu’à 10 minutes.',
+          de: 'Die Konvertierung nimmt jetzt auch Audio als M4A, das Format der Sprachmemos auf dem iPhone, und als AAC, bis zu 10 Minuten lang.',
+          ja: 'iPhone のボイスメモの形式である M4A と、AAC のオーディオ（10 分まで）も変換できるようになりました。',
+          zh: '现在也可以转换 M4A（iPhone 语音备忘录的格式）和 AAC 音频，最长 10 分钟。',
+        },
+      },
     ],
     more: [
       {

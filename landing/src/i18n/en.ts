@@ -440,12 +440,12 @@ const en = {
       audio: {
         title: 'Audio to sheet music with AI, free | Melodraft',
         description:
-          'Turn a piano recording, a voice or other instruments into sheet music you can edit, with AI, in your browser. MP3, WAV or FLAC. Free, no sign-up.',
+          'Turn a piano recording, a voice or other instruments into sheet music you can edit, with AI, in your browser. MP3, WAV, FLAC or M4A. Free, no sign-up.',
         heading: 'Turn a recording into sheet music',
         lead: 'The AI listens to it and writes the notes: a first draft to correct, play and print.',
         link: 'Turn audio into sheet music',
         facts: [
-          { term: 'Takes', value: 'MP3, WAV, FLAC and video' },
+          { term: 'Takes', value: 'MP3, WAV, FLAC, M4A, AAC and video' },
           { term: 'Length', value: 'Up to 10 min' },
           { term: 'Price', value: 'Free' },
           { term: 'Sign-up', value: 'None' },
@@ -459,7 +459,7 @@ const en = {
             heading: 'How to convert it',
             steps: [
               'Open Melodraft and press “Convert a file”.',
-              'Press “Select” and choose an MP3, WAV or FLAC file, or an MP4, MOV, M4V or WEBM video, of up to 10 minutes.',
+              'Press “Select” and choose an MP3, WAV, FLAC, M4A (what the iPhone’s Voice Memos saves) or AAC file, or an MP4, MOV, M4V or WEBM video, of up to 10 minutes.',
               'Say what plays in it, “Piano”, “Voice” or “Other instruments”, and press “Convert”. The score opens in a new tab.',
             ],
           },
@@ -833,7 +833,7 @@ const en = {
         'What you send to be converted is deleted as soon as its conversion ends, or when you cancel it. It is not used to train any AI. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To limit how many conversions each person makes in a day, the app sends with the file a number drawn at random on your device and replaced by another each day: it does not say who you are, nor link one day to the next. The service keeps that number and your IP address only as scrambled codes, in memory and never on disk, and forgets them the next day. Its log keeps only the converter, how many pages or seconds the file had, how long it took and the memory it used: nothing about who sent what.',
         'The service also keeps totals for each day: how many devices used it, how many conversions of photos, PDFs and audio started, finished, failed or were cancelled and why, how many files were refused and why (when the format is not accepted, also the file’s extension, such as “docx”, never its name), and how long the wait in line was. They are only sums, which say nothing about who anyone is; so they count everyone, including people who decline the cookies.',
         'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. That text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name and no IP address. The file and the score go with it only if you tick the option described below. The text is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',
-        'The same box may offer the option “Also send the file, to help us improve”, which always starts unticked. Only if you tick it and submit do we also receive the file you converted (every page, if there are several) and the score it became, so that we can find what caused the mistake and improve the conversion. The file’s name is not sent. From photos and images, the app first removes the place, the date and the other data a camera keeps in them; a PDF or an audio file goes as it is, with whatever is written inside it. The files stay on the same server rented from Hostinger that does the conversion, only the person responsible for this website can open them, and they are not used to train any AI. They may be copied to that person’s computer to study the mistake, and that copy follows the same time limit. Do not send a file you may not share.',
+        'The same box may offer the option “Also send the file, to help us improve”, which always starts unticked. Only if you tick it and submit do we also receive the file you converted (every page, if there are several) and the score it became, so that we can find what caused the mistake and improve the conversion. The file’s name is not sent. From photos and images, the app first removes the place, the date and the other data a camera keeps in them; a PDF or an MP3, WAV or FLAC audio file goes as it is, with whatever is written inside it; of an M4A or AAC audio file, only the sound goes. The files stay on the same server rented from Hostinger that does the conversion, only the person responsible for this website can open them, and they are not used to train any AI. They may be copied to that person’s computer to study the mistake, and that copy follows the same time limit. Do not send a file you may not share.',
         'The file and the score are deleted within 90 days; the text, within its own time limit, given above. To have all of it deleted sooner, write to the contact address on this page with the code the app shows after sending. Without the code we cannot tell which files are yours, because we do not record who sent them. The server also makes automatic backup copies: after anything is deleted from it, when its time is up or because you asked, those copies may still hold it for up to three weeks.',
         'If a conversion gives no score, or the app cannot take the file you chose, the message that says why has a link, “Tell us what happened”. Nothing is sent unless you write there and press Submit feedback. That text goes as the one above and is kept as long, with one thing more: the reason the app gave, from a fixed list (such as no music found or file too large). When seeing the file could show the cause, the same option, always unticked, lets you send it with the text, under the same rules and the same 90 days; there is no score to go with it. A file the app refused for its kind or its size is not sent.',
       ],

@@ -488,5 +488,7 @@
 ["ich habe einmal den Stift benutzt und jetzt schiebt der Finger nur die Partitur", "b-desenhar", "L56"],
 ["ich bin Linkshänder und die Leiste liegt unter meiner Hand", "b-desenhar", "L56"],
 ["aus meinem Handyvideo Noten machen", "file-convert-to-score", "L74"],
-["ich will die Noten aus dieser mp4", "file-convert-to-score", "L74"]
+["ich will die Noten aus dieser mp4", "file-convert-to-score", "L74"],
+["ich will die Noten aus einer Sprachmemo vom iPhone", "file-convert-to-score", "L77"],
+["aus meiner m4a Datei Noten machen", "file-convert-to-score", "L77"]
 ]
