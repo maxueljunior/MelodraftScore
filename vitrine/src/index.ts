@@ -4,7 +4,7 @@ import JS from 'page:script';
 import * as account from './account';
 import { digest, fromBase64Url } from './crypto';
 import { DAY, KINDS, type Context, type Env, type Kind } from './env';
-import { BROWSER, cookie, cookies, json, LANGUAGE, OAUTH, page, redirect, Refusal, secure, SESSION } from './http';
+import { BROWSER, cookie, cookies, formOf, json, LANGUAGE, OAUTH, page, redirect, Refusal, secure, sent, SESSION } from './http';
 import { isLocale, LOCALES, path, preferred, words, type Locale } from './i18n';
 import { FAVICON } from './icons';
 import { decisionAllowed } from './mail';
@@ -72,10 +72,11 @@ async function sitemap(env: Env): Promise<Response> {
 async function api(env: Env, request: Request, name: string, context: Context): Promise<Response> {
   // Every change comes from a page of ours: another site cannot send one in the person's name.
   if (request.headers.get('Origin') !== env.ORIGIN) throw new Refusal(403, 'origin');
-  if (Number(request.headers.get('Content-Length') ?? 0) > 700_000) throw new Refusal(413, 'fields', { photo: 'photo' });
   const type = request.headers.get('Content-Type') ?? '';
-  const form = type.includes('form') ? await request.formData() : null;
-  const body = form ? null : ((await request.json().catch(() => null)) as Record<string, unknown> | null);
+  // Only a profile brings a photo.
+  const most = name === 'profile' ? 700_000 : 40_000;
+  const form = type.includes('form') ? await formOf(request, most) : null;
+  const body = form ? null : ((await (await sent(request, most)).json().catch(() => null)) as Record<string, unknown> | null);
   if (!form && (!body || typeof body !== 'object')) throw new Refusal(400, 'general');
   const get = (key: string): unknown => (form ? form.get(key) : body![key]);
   const wantsJson = (request.headers.get('Accept') ?? '').includes('application/json');
@@ -140,7 +141,7 @@ async function api(env: Env, request: Request, name: string, context: Context): 
 async function decide(env: Env, request: Request, url: URL, view: views.View): Promise<Response> {
   const posting = request.method === 'POST';
   if (posting && request.headers.get('Origin') !== env.ORIGIN) throw new Refusal(403, 'origin');
-  const given = posting ? await request.formData() : url.searchParams;
+  const given = posting ? await formOf(request, 10_000) : url.searchParams;
   const id = await decisionAllowed(env, given);
   const profile = await profiles.byId(env, id);
   if (!profile) return page(views.messagePage(view, 'Este perfil não existe mais', 'A própria pessoa apagou a conta.'), 404);
@@ -166,8 +167,7 @@ async function signedInAt(env: Env, request: Request, url: URL, name: string): P
   let given = url.searchParams;
   if (request.method === 'POST') {
     const type = request.headers.get('Content-Type') ?? '';
-    const text = type.startsWith('application/x-www-form-urlencoded') && Number(request.headers.get('Content-Length') ?? 0) <= 65536 ? await request.text() : '';
-    given = new URLSearchParams(text.length <= 65536 ? text : '');
+    given = new URLSearchParams(type.startsWith('application/x-www-form-urlencoded') ? await (await sent(request, 65536)).text() : '');
   }
   const { to, cookie: set } = await account.oauthBack(env, request, name, given).catch((error: unknown) => {
     if (error instanceof Refusal) return { to: `${path(preferred(request.headers.get('Accept-Language')), 'enter')}?problem=${error.code}`, cookie: '' };

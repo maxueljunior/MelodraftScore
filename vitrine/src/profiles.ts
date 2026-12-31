@@ -226,11 +226,18 @@ export async function star(
       return { stars: profile.stars, on, cookie: fresh };
     }
     const from = await connection(env, request);
-    // A school or a house shares one connection, so many stars are first asked to show there is a person, then refused.
+    // A school or a house shares one connection: from the second star with no account (from the fifth with one) each is asked
+    // to show there is a person, which most never notice; a great many are refused.
     const [here, all] = [await count(env, `star:${from}:${id}`, DAY), await count(env, `star:${from}`, DAY)];
     if (here > 40 || all > 300) throw new Refusal(429, 'slow_down');
-    if ((here > 4 || all > 40) && !(await human(env, request, token))) throw new Refusal(403, 'human');
-    const done = await env.DB.prepare('INSERT OR IGNORE INTO stars (profile_id, voter, created, device) VALUES (?, ?, ?, ?)').bind(id, who[0], now(), device).run();
+    if ((here > (account ? 4 : 1) || all > 40) && !(await human(env, request, token))) throw new Refusal(403, 'human');
+    // The device is looked at again in the very write: many requests at one instant would all have found nothing before.
+    const done = await env.DB.prepare(
+      `INSERT OR IGNORE INTO stars (profile_id, voter, created, device) SELECT ?1, ?2, ?3, ?4
+       WHERE NOT EXISTS (SELECT 1 FROM stars WHERE profile_id = ?1 AND device = ?4 AND (?5 = 0 OR voter LIKE 'b:%'))`,
+    )
+      .bind(id, who[0], now(), device, account ? 1 : 0)
+      .run();
     if (done.meta.changes)
       await env.DB.prepare('UPDATE profiles SET stars = stars + 1 WHERE id = ?').bind(id).run();
   } else {
@@ -316,8 +323,8 @@ export async function report(
     .run();
   const open = (await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE profile_id = ? AND settled IS NULL').bind(profile.id).first<{ n: number }>())!.n;
   // No number of reports hides a profile: a few people could agree to take a rival down. Whoever takes care of the Vitrine
-  // decides, by the e-mail. A pile of them on one profile stops sending e-mails, except for what cannot wait.
-  if (open <= 6 || URGENT.includes(reason))
+  // decides, by the e-mail. A pile of them on one profile stops sending e-mails: at six, or at thirty for what cannot wait.
+  if (open <= (URGENT.includes(reason) ? 30 : 6))
     after(
       decisionLink(env, profile.id).then((decide) =>
         tell(
