@@ -185,6 +185,7 @@ d-cordas@Ändert die Stimmung der Saiten von Gitarre oder Bass.@Saitenstimmung;S
 s-pautas-vazias@Blendet die Zeilen der Instrumente aus, die in diesem System nicht spielen. Erscheint, wenn nichts ausgewählt ist.@leere Notenzeilen ausblenden;leere Zeilen verstecken;Zeilen ohne Noten;Instrument ausblenden, das nicht spielt
 s-espera@Fasst mehrere Pausentakte zu einem zusammen, mit der Anzahl darüber.@Mehrtaktpause;Mehrtaktpausen;Pausentakte;lange Pause;Pausen zusammenfassen;mehrere Takte Pause
 s-numeros@Zeigt die Taktnummern, bei jedem Takt oder nur am Zeilenanfang, und bestimmt, wo sie stehen. Bei umgewandelten Noten steht „Alle Takte nummerieren“ darunter, auf dem Handy nach den anderen Hinweisen.@Taktnummern;Taktzahlen;Taktnummer;Taktzahl;Takte durchnummerieren;Taktnummerierung;alle Takte nummerieren;Nummer bei jedem Takt;jeden Takt nummerieren;Takte zählen
+b-movimentos@Nummeriert die Takte jedes Satzes ab 1, statt die Partitur vom Anfang bis zum Ende zu zählen. Dafür braucht es mehr als einen Satz: Wo ein weiterer beginnt, setzen Sie einen Abschnittsumbruch. Bei umgewandelten Noten steht dieselbe Wahl darunter.@Takte pro Satz nummerieren;pro Satz nummerieren;Taktzählung pro Satz;Taktzählung neu beginnen;Taktnummern neu starten;in jedem Satz wieder bei 1 beginnen;jeder Satz beginnt mit Takt 1;Nummerierung pro Satz
 s-cabecalho@Schreibt oben und unten auf alle Seiten: Seitenzahl, Titel, Rechte.@Kopfzeile;Fußzeile;Seitenzahl;Seitenzahlen;Text auf allen Seiten;Copyright unten
 s-swing@Lässt die Achtel mit Swing klingen.@Swing;geswingte Achtel;Jazz-Swing;Jazz;Shuffle;ternär
 s-fonte@Ändert das Bild der Noten und Buchstaben der Partitur.@Notenschrift;Schriftart;Schrift der Partitur;Schriftart ändern;Musikschrift;Aussehen der Noten
@@ -489,6 +490,7 @@ Auto save=Automatisches Speichern
 Help=Hilfe
 Home=Startseite
 What’s new=Neuigkeiten
+Number measures by movement=Takte pro Satz nummerieren
 Support us=Unterstützen
 Vitrine, the musicians’ page=Vitrine der Musiker
 Vitrine=Vitrine

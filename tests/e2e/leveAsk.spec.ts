@@ -10,6 +10,8 @@ import french from '../../leve/src/ask/askData.fr';
 import japanese from '../../leve/src/ask/askData.ja';
 import chinese from '../../leve/src/ask/askData.zh';
 import { ASK_TEXTS } from '../../leve/src/ask/askTexts';
+import { NUMBER_TEXTS } from '../../leve/src/numberTexts';
+import { movementsScore } from '../movementsScore.mjs';
 import { test } from './leveCsp';
 
 const TRIUMPH = 'tests/fixtures/canvas/triumph.mscz';
@@ -114,6 +116,38 @@ test.describe('light version, the search "What do you want to do?"', () => {
     await expect(page.locator('.pal-pal.pal-open').filter({ hasText: 'Respirações e pausas' })).toBeVisible();
     expect(errors).toEqual([]);
     await page.context().close();
+  });
+
+  test('the measures counted by movement: put in Format by the page, shown there and used from the search, on a computer and on a phone (item L78)', async () => {
+    for (const [width, height] of [[1600, 1000], [820, 1180], [390, 844], [844, 390]]) {
+      const touch = width < 1000;
+      const { page, errors } = await start({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+      await page.locator('#file').setInputFiles({ name: 'sonata.musicxml', mimeType: 'application/xml', buffer: Buffer.from(movementsScore()) });
+      await expect(page.locator('.app')).toHaveAttribute('data-area', 'score');
+      const find = async () => {
+        await open(page);
+        await page.locator('#ask-text').fill('recomeçar a numeração em cada movimento');
+        await expect(name(page)).toHaveText('Numerar os compassos por movimento');
+      };
+      await find();
+      await page.getByRole('button', { name: T.showInMenu }).click();
+      const item = page.locator('.mi.way:visible').filter({ hasText: 'Numerar os compassos por movimento' });
+      // (without room beside the menu, the mark leads through it)
+      await expect(page.locator('.mi.way:visible').first()).toBeVisible();
+      if (!(await item.count())) await page.locator('.mi.way:visible').last().click();
+      await expect(item).toHaveText(/^Numerar os compassos por movimento/);
+      await expect(item).toBeInViewport();
+      await expect(item).toHaveAttribute('aria-checked', 'false');
+      if (process.env.L78_SHOTS) await page.screenshot({ path: `${process.env.L78_SHOTS}/menu-${width}x${height}.png` });
+      await item.click();
+      await expect(page.locator('#toast')).toHaveText(NUMBER_TEXTS.pt.eachNow);
+      // on already, "Use now" keeps it on
+      await find();
+      await page.getByRole('button', { name: T.useNow }).click();
+      await expect(page.locator('#toast')).toHaveText(NUMBER_TEXTS.pt.eachNow);
+      expect(errors).toEqual([]);
+      await page.context().close();
+    }
   });
 
   test('says what the app does not do and what it did not understand, and the subjects lead to a function', async () => {

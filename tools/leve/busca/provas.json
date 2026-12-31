@@ -830,5 +830,13 @@
 ["quero as notas de uma gravação que fiz no gravador do celular", "file-convert-to-score", "L77", "pt"],
 ["o arquivo do gravador do iphone é m4a, dá para virar partitura?", "file-convert-to-score", "L77", "pt"],
 ["turn my voice memos into notes on a staff", "file-convert-to-score", "L77", "en"],
-["i have an aac file and want the score", "file-convert-to-score", "L77", "en"]
+["i have an aac file and want the score", "file-convert-to-score", "L77", "en"],
+["quero que cada movimento tenha a sua própria contagem de compassos", "b-movimentos", "L78", "pt"],
+["o concerto está numerado até 200, mas o terceiro movimento deveria ser do 1", "b-movimentos", "L78", "pt"],
+["fazer a numeração voltar ao um quando muda o movimento", "b-movimentos", "L78", "pt"],
+["números de compasso separados para cada movimento", "b-movimentos", "L78", "pt"],
+["i want every movement to have its own measure count", "b-movimentos", "L78", "en"],
+["the concerto is numbered up to 200 but the third movement should begin at one", "b-movimentos", "L78", "en"],
+["make the numbering go back to one when the movement changes", "b-movimentos", "L78", "en"],
+["separate bar numbers for each movement", "b-movimentos", "L78", "en"]
 ]

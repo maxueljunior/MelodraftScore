@@ -10,10 +10,12 @@
 //                                "oddbars" gives the score of tests/fixtures/odd-measures, whose measures don't all add up (item L42b);
 //                                "dotted=N", ten measures of four quarters, the first N of them with a staccato (item L50c), and one quarter before them with "pickup" (item L49), and the fifth cut in two by a repeat with "halfway" (item L49b);
 //                                "partsfrom=N", told of HOMR_SCORE, leaves out the pages from the one numbered N on, as the parts after a score, and says so (item L59);
+//                                "movements", three of them, each ended by a final barline (item L78: tests/movementsScore.mjs);
 //                                "longrests", one with a rest of 4 measures and another whose number could not be read (item L44b)
 import fs from 'node:fs';
 import path from 'node:path';
 import { opened, pagesOf } from '../manyPages.mjs';
+import { movementsScore } from '../movementsScore.mjs';
 
 const [mode, ...args] = process.argv.slice(2);
 const read = f => opened(fs.readFileSync(f, 'latin1'));
@@ -96,7 +98,7 @@ if (mode === 'probe') {
         if (code === 0) {
             fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
             const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
-            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('partsfrom=') ? WITHOUT_PARTS(text, XML) : text.includes('dotted=') ? DOTTED(num(text, 'dotted', 0), text.includes('notempo') ? '' : TEMPO, text.includes('pickup'), text.includes('halfway') ? HALVES : []) : text.includes('longrests') ? RESTS(text.includes('notempo') ? '' : TEMPO) : text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? (text.includes('crowded') ? FULL() : MIDI) : XML(Math.max(inputs.length, pagesOf(text))).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
+            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('partsfrom=') ? WITHOUT_PARTS(text, XML) : text.includes('dotted=') ? DOTTED(num(text, 'dotted', 0), text.includes('notempo') ? '' : TEMPO, text.includes('pickup'), text.includes('halfway') ? HALVES : []) : text.includes('movements') ? movementsScore() : text.includes('longrests') ? RESTS(text.includes('notempo') ? '' : TEMPO) : text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? (text.includes('crowded') ? FULL() : MIDI) : XML(Math.max(inputs.length, pagesOf(text))).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
         }
         fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');
         process.exit(code);

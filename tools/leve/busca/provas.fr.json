@@ -493,5 +493,9 @@
 ["y a-t-il un endroit pour me promouvoir", "a-vitrine", "D"],
 ["il me faut quelqu'un qui joue de l'accordéon à une fête", "a-vitrine", "D"],
 ["je veux les notes de mon dictaphone", "file-convert-to-score", "L77"],
-["j’ai un fichier m4a de ma chorale, je veux la partition", "file-convert-to-score", "L77"]
+["j’ai un fichier m4a de ma chorale, je veux la partition", "file-convert-to-score", "L77"],
+["je veux que chaque mouvement ait son propre compte de mesures", "b-movimentos", "L78"],
+["le concerto va jusqu'à 200 mais le troisième mouvement devrait commencer à un", "b-movimentos", "L78"],
+["que la numérotation revienne à un quand le mouvement change", "b-movimentos", "L78"],
+["des numéros de mesure séparés pour chaque mouvement", "b-movimentos", "L78"]
 ]

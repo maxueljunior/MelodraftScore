@@ -61,6 +61,9 @@ const titleOf = (text: string): string => noMark(text.replace(/\s*\(&.\)/, '')).
 /** The name of what a place leads to: its last step */
 const lastOf = (path: Both<string[]>): Both => both(noDots(path.pt.at(-1)!), noDots(path.en.at(-1)!), path.own && noDots(path.own.at(-1)!));
 
+/** The items the page itself puts in a menu, by their function (main.ts, topItems) */
+const ADDED: Record<string, string> = { 'b-movimentos': 'number-by-movement' };
+
 /** The catalog, from the app's menus (menuData.ts's MENUS). A line whose action the menus no longer have is left out
  *  (tests/unit/leveAsk.test.ts says which). With another language, `other` has its texts and `title` its menus': the
  *  phrases are then only that language's. */
@@ -138,7 +141,7 @@ export function buildCatalog(menus: MenuEntry[], missing?: (id: string) => void,
         return { name: name(namePt, nameEn), path: inPt ? place(`${inPt}>${namePt}`, `${inEn}>${nameEn}`) : undefined };
       })
       .filter((item) => item !== null);
-    const menu = menuItem?.menu ?? follow(path.pt);
+    const menu = menuItem?.menu ?? [...follow(path.pt), ...(ADDED[id] ? [ADDED[id]] : [])];
     const named = names.get(id);
     // (a palette's name is not its sign's: "Text" is not Pizzicato, "Keyboard" is not the pedal; nor is "Load… or Save…" a name)
     const last = named && (path.pt[0] === 'Paletas' || path.pt.at(-1)!.includes(' ou ')) ? [] : called(lastOf(path));

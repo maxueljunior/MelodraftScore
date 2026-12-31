@@ -1889,6 +1889,123 @@ test.describe('light version, Convert file with the service', () => {
     await bare.done();
   });
 
+  test('a score of three movements: the measures counted from 1 in each, under it and in Format, one step to undo, back as it was, saved and exported; on a phone in the same row (item L78)', async () => {
+    test.setTimeout(240_000);
+    serve();
+    const on = await open();
+    const { page, dialog } = on;
+    const row = page.locator('#number-all');
+    const box = row.getByRole('checkbox', { name: NUMBER });
+    const each = row.getByRole('checkbox', { name: NUMBER_TEXTS.pt.each });
+    const sorted = (...lasts: number[]) => lasts.flatMap((last) => range(1, last)).sort((a, b) => a - b);
+    // (a page may go while they are read)
+    const shown = async () => numbered(page).then((now) => now.numbers, () => []);
+    await choose(on, png('movements sleep=2000'));
+    await convert(on);
+    await dialog.getByRole('checkbox', { name: NUMBER }).check();
+    await expect(box).toBeChecked({ timeout: 60_000 });
+    // From the beginning to the end, unless it is asked for
+    await expect(each).toBeVisible();
+    await expect(each).not.toBeChecked();
+    await expect.poll(shown).toEqual(range(1, 23));
+    await each.check();
+    await expect.poll(shown).toEqual(sorted(10, 6, 7));
+    // One step to undo; and the box says what the score has
+    await page.locator('#score').focus();
+    await page.keyboard.press('Control+z');
+    await expect(each).not.toBeChecked();
+    expect(await shown()).toEqual(range(1, 23));
+    await page.keyboard.press('Control+Shift+z');
+    await expect(each).toBeChecked();
+    // Without all the numbers, and with them again; taken back, no section break is left
+    await box.uncheck();
+    await expect(each).toBeChecked();
+    await box.check();
+    await expect.poll(shown).toEqual(sorted(10, 6, 7));
+    const sections = async () => strFromU8(unzipSync((await numbered(page)).mscz)['score.mscx'] ?? Object.entries(unzipSync((await numbered(page)).mscz)).find(([name]) => name.endsWith('.mscx'))![1]).match(/<subtype>section<\/subtype>/g)?.length ?? 0;
+    expect(await sections()).toBe(2);
+    await each.uncheck();
+    await expect.poll(shown).toEqual(range(1, 23));
+    expect(await sections()).toBe(0);
+    // Pressed twice at once, the last one holds
+    await each.evaluate((input: HTMLInputElement) => (input.click(), input.click(), input.click()));
+    await expect.poll(shown).toEqual(sorted(10, 6, 7));
+    await expect(each).toBeChecked();
+
+    // Exported to PDF; saved and opened again, with the choice in Format
+    await page.evaluate(() => void delete (window as unknown as Record<string, unknown>).showSaveFilePicker);
+    await page.locator('.tool').getByRole('button', { name: 'Exportar', exact: true }).click();
+    const go = page.getByRole('dialog', { name: 'Exportar' });
+    await go.getByLabel('Formato:').selectOption('pdf');
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), go.getByRole('button', { name: 'Exportar…' }).click()]);
+    const printed = textsOf(readFileSync(await file.path())).filter((text) => /^\d+$/.test(text)).map(Number);
+    expect(Math.max(...printed)).toBe(10);
+    expect(printed.filter((n) => n === 6).length).toBe(3);
+    await page.locator('#file').setInputFiles({ name: 'salva.mscz', mimeType: 'application/octet-stream', buffer: (await numbered(page)).mscz });
+    await expect(page).toHaveTitle(/salva/);
+    await expect(row).toBeHidden();
+    const format = async () => {
+      await page.getByRole('menuitem', { name: 'Formatar', exact: true }).click();
+      const item = page.getByRole('menuitemcheckbox', { name: 'Numerar os compassos por movimento' });
+      await expect(item).toBeVisible();
+      return item;
+    };
+    let item = await format();
+    await expect(item).toHaveAttribute('aria-checked', 'true');
+    await item.click();
+    await expect.poll(shown).toEqual(range(1, 23));
+    item = await format();
+    await expect(item).toHaveAttribute('aria-checked', 'false');
+    await item.click();
+    await expect.poll(shown).toEqual(sorted(10, 6, 7));
+    // With one movement there is nothing to choose, there or under the score
+    await page.locator('#file').setInputFiles({ name: 'uma.musicxml', mimeType: 'application/xml', buffer: Buffer.from(SCORE) });
+    await expect(page).toHaveTitle(/uma/);
+    item = await format();
+    await expect(item).toHaveAttribute('aria-disabled', 'true');
+    await item.click({ force: true });
+    await expect(page.locator('#toast')).toHaveText(new RegExp(NUMBER_TEXTS.pt.oneMovement.slice(0, 40)));
+    await on.done();
+
+    // On a phone the row is as high as without it, and everything in it can be touched
+    const phone = await open(true);
+    await choose(phone, png('movements'));
+    await convert(phone);
+    await rated(phone.page);
+    const mine = phone.page.locator('#number-all');
+    await expect(mine).toBeVisible();
+    await expect(mine.locator('.number-all-each')).toBeVisible();
+    for (const [width, height] of [[320, 568], [390, 664], [750, 342], [820, 1180]]) {
+      await phone.page.setViewportSize({ width, height });
+      const at = `${width}x${height}`;
+      const boxes = await mine.evaluate((el) => [el, ...el.querySelectorAll('label, .b')].map((one) => one.getBoundingClientRect().toJSON() as DOMRect));
+      expect(boxes[0].height, at).toBeLessThanOrEqual(46);
+      expect(boxes[0].right, at).toBeLessThanOrEqual(width);
+      for (const [i, one] of boxes.slice(1).entries()) {
+        expect(Math.min(one.height, one.width), at).toBeGreaterThanOrEqual(44);
+        expect(one.right, at).toBeLessThanOrEqual(boxes[i + 2]?.left ?? width);
+      }
+      if (process.env.L78_SHOTS) await phone.page.screenshot({ path: join(process.env.L78_SHOTS, `${at}.png`) });
+    }
+    // ... in every language
+    for (const width of [320, 360, 390, 430, 701, 820]) {
+      await phone.page.setViewportSize({ width, height: width < 700 ? 664 : 1180 });
+      for (const [lang, said] of Object.entries(NUMBER_TEXTS)) {
+        const fits = await mine.evaluate((el, [number, whole, short]) => {
+          const spans = el.querySelectorAll('label span');
+          spans.forEach((span, i) => (span.textContent = [number, whole, short][i]));
+          return [Math.round(el.getBoundingClientRect().height), ...[...spans].filter((span) => span.getClientRects().length).map((span) => span.scrollWidth - span.clientWidth)];
+        }, [said.number, said.each, said.eachShort]);
+        expect(fits, `${lang}, ${width}`).toEqual([45, 0, 0]);
+      }
+    }
+    await phone.page.setViewportSize({ width: 390, height: 664 });
+    await mine.evaluate((el, texts) => el.querySelectorAll('label span').forEach((span, i) => (span.textContent = texts[i])), [NUMBER, NUMBER_TEXTS.pt.each, NUMBER_TEXTS.pt.eachShort]);
+    await mine.locator('.number-all-each').tap();
+    await expect(mine.getByRole('checkbox', { name: NUMBER_TEXTS.pt.eachShort })).toBeChecked();
+    await phone.done();
+  });
+
   test('every measure of an audio numbered, and on a tablet the option beside each of the bands there may be, on a phone after them (items L49 and L76)', async () => {
     test.setTimeout(150_000);
     serve();

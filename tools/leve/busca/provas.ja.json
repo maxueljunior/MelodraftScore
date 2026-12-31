@@ -493,5 +493,9 @@
 ["自分を紹介できる場所はありますか", "a-vitrine", "D"],
 ["パーティーでアコーディオンを弾いてくれる人がほしい", "a-vitrine", "D"],
 ["iphoneのボイスメモから音符にしたい", "file-convert-to-score", "L77"],
-["m4aのファイルから楽譜がほしい", "file-convert-to-score", "L77"]
+["m4aのファイルから楽譜がほしい", "file-convert-to-score", "L77"],
+["楽章それぞれに独自の小節番号を付けたい", "b-movimentos", "L78"],
+["協奏曲の番号が200まで続くけど第3楽章は1からにしたい", "b-movimentos", "L78"],
+["楽章が変わったら番号を1に戻してほしい", "b-movimentos", "L78"],
+["楽章別の小節番号", "b-movimentos", "L78"]
 ]

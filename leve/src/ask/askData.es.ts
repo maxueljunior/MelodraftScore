@@ -185,6 +185,7 @@ d-cordas@Cambia la afinación de las cuerdas de la guitarra o del bajo.@afinaci�
 s-pautas-vazias@Oculta los pentagramas de los instrumentos que no tocan en ese sistema. Aparece sin nada seleccionado.@ocultar pentagramas vacíos;esconder pentagramas vacíos;pentagramas sin notas;esconder instrumento que no toca
 s-espera@Junta varios compases de silencio en uno solo, con el número encima.@silencios agrupados;compases de espera;silencios de varios compases;juntar silencios;silencio múltiple
 s-numeros@Muestra el número de los compases, en todos o solo al comienzo de las líneas, y elige dónde aparece. En una partitura convertida, «Numerar todos los compases» está debajo de ella; en el móvil, después de los otros avisos.@números de compás;número de compás;numerar compases;numeración de los compases;numerar todos los compases;número en todos los compases;un número en cada compás;contar los compases
+b-movimentos@Numera los compases de cada movimiento desde el 1, en lugar de contar la partitura de principio a fin. Hace falta más de un movimiento: donde empieza otro, pon un Salto de sección. En una partitura convertida, la misma opción está debajo de ella.@numerar por movimiento;numerar los compases por movimiento;compases por movimiento;reiniciar la numeración;reiniciar la cuenta de los compases;volver al 1 en cada movimiento;cada movimiento empieza en el compás 1;numeración por movimiento
 s-cabecalho@Escribe arriba y abajo en todas las páginas: número de página, título, derechos.@encabezado;pie de página;número de página;texto en todas las páginas;derechos de autor en el pie
 s-swing@Hace que las corcheas suenen con swing.@swing;corcheas con swing;swing de jazz;jazz
 s-fonte@Cambia el dibujo de las notas y de las letras de la partitura.@fuente musical;fuente de la partitura;tipo de letra;tipografía;dibujo de las notas;cambiar la fuente
@@ -489,6 +490,7 @@ Auto save=Guardado automático
 Help=Ayuda
 Home=Inicio
 What’s new=Novedades
+Number measures by movement=Numerar los compases por movimiento
 Support us=Apoyar
 Vitrine, the musicians’ page=Vitrine de músicos
 Vitrine=Vitrine

@@ -493,5 +493,9 @@
 ["gibt es einen Ort, wo ich mich vorstellen kann", "a-vitrine", "D"],
 ["ich brauche jemanden, der auf einem Fest Akkordeon spielt", "a-vitrine", "D"],
 ["ich will die Noten aus einer Sprachmemo vom iPhone", "file-convert-to-score", "L77"],
-["aus meiner m4a Datei Noten machen", "file-convert-to-score", "L77"]
+["aus meiner m4a Datei Noten machen", "file-convert-to-score", "L77"],
+["jeder Satz soll seine eigene Taktzählung haben", "b-movimentos", "L78"],
+["das Konzert geht bis 200, aber der dritte Satz sollte bei eins beginnen", "b-movimentos", "L78"],
+["die Nummerierung soll beim Satzwechsel wieder auf eins springen", "b-movimentos", "L78"],
+["eigene Taktnummern für jeden Satz", "b-movimentos", "L78"]
 ]

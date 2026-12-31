@@ -48,6 +48,9 @@ interface Bar {
   volta: boolean;
   /** It is the first of a line of the original. */
   line: boolean;
+  /** Item L78: it ends with the final barline; and it begins with a tempo. */
+  ends: boolean;
+  tempo: boolean;
 }
 
 function barsOf(part: string): Bar[] {
@@ -81,6 +84,8 @@ function barsOf(part: string): Bar[] {
       back: /<repeat\b[^>]*direction="backward"/.test(measure),
       volta: /<ending\b[^>]*type="start"/.test(measure),
       line: /<print\b[^>]*\bnew-(?:system|page)="yes"/.test(measure),
+      ends: barlines.some(([, where, bar]) => !/location="left"/.test(where) && /<bar-style>\s*light-heavy/.test(bar) && !/<repeat\b/.test(bar)),
+      tempo: /<metronome[\s>]|<sound\s[^>]*\btempo=/.test(measure.slice(0, measure.search(/<note[\s>]|$/))),
     };
   });
 }
@@ -94,7 +99,9 @@ const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
  *  - the first one, when it is a pickup: shorter than its time signature in every part, before one that is not. (Two short
  *    ones are a page read badly: the first is counted, and measureBar.ts asks about both.)
  *  - item L49b, the second half of a measure cut in two by a repeat, a double barline or the end of a line;
- *  - and a pickup further on, after one of those barlines, which the end of its part completes.
+ *  - and a pickup further on, after one of those barlines, which the end of its part completes;
+ *  - item L78, the pickup of a movement after the first, which begins with a tempo after a final barline: as the first one's,
+ *    its end does not have to complete it.
  *  A measure is also short when a note of it was not read, and out of the count it would make every number after it wrong:
  *  so the two halves have to be as long on every staff with music, and to fill the time signature exactly. */
 function uncounted(parts: Bar[][]): Set<number> {
@@ -115,6 +122,8 @@ function uncounted(parts: Bar[][]): Set<number> {
       back: here.some((bar) => bar.back),
       volta: here.some((bar) => bar.volta),
       line: here.some((bar) => bar.line),
+      ends: here.some((bar) => bar.ends),
+      tempo: here.some((bar) => bar.tempo),
     };
   });
   const partial = (m: number): boolean => !!all[m]?.music && !all[m].full;
@@ -148,6 +157,10 @@ function uncounted(parts: Bar[][]): Set<number> {
   if (all[0]?.short && !all[1]?.short) out.add(0);
   for (let m = 1; m < all.length; m += 1) {
     if (!all[m].half || !trusted[m]) continue;
+    if (all[m - 1].ends && all[m].tempo && !all[m + 1]?.short) {
+      out.add(m);
+      continue;
+    }
     // (a half completes one measure only: the one before it, when that is not a half already used)
     if (fills(m - 1, m)) {
       if (complete(m - 1, m) && !out.has(m - 1) && (begins(m) || all[m].line) && !voltas(m)) out.add(m);
