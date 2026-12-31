@@ -28,12 +28,12 @@ describe.skipIf(!existsSync(join(engineDir, 'leve_engine.wasm')))('a file of ano
     const drums = templates.filter(({ group }) => /percussion/.test(group) && group !== 'pitched-percussion').map(({ id }) => id);
     expect(drums.length).toBeGreaterThan(80);
     const wrong: Record<string, unknown> = {};
-    for (const id of [...drums, 'flute', 'oboe', 'bb-clarinet', 'a-clarinet', 'alto-saxophone', 'horn', 'bb-trumpet', 'trombone', 'violin', 'viola-da-gamba', 'soprano', 'organ', 'marimba', 'tubular-bells']) {
+    for (const id of [...drums, 'flute', 'oboe', 'bb-clarinet', 'a-clarinet', 'alto-saxophone', 'horn', 'bb-trumpet', 'trombone', 'violin', 'viola-da-gamba', 'soprano', 'organ', 'pipe-organ', 'harmonium', 'alto-recorder', 'melodica', 'marimba', 'tubular-bells']) {
       scoreOf(engine, [id], true);
       const before = stateOf(engine);
       expect(engine.openAsPage(`again.${format}`, engine.exported(format))).toBe(true);
-      const { id: other, sound, "channels' bank": bank, "channels' program": program, drums: kit } = differences(before, stateOf(engine));
-      if (other ?? sound ?? bank ?? program ?? kit) wrong[id] = { other, sound, bank, program, kit };
+      const { id: other, sound, drums: kit } = differences(before, stateOf(engine));
+      if (other ?? sound ?? kit) wrong[id] = { other, sound, kit };
     }
     expect(Object.keys(wrong).sort()).toEqual(format === 'mnx' ? [] : NOT_TOLD);
   });

@@ -38,6 +38,8 @@ export interface KnownInstrument {
   tablature: boolean;
   lines: number;
   staves: number;
+  /** Its first staff's clefs, at concert pitch and transposed */
+  clefs: string[];
   range: [number, number];
   /** The one of its kind MuseScore offers first: the clarinet in B♭ */
   usual: boolean;
@@ -55,6 +57,7 @@ export interface PartRead {
   drums: Drums | null;
   lines: number;
   staves: number;
+  clefs: string[];
   pitches: number[];
 }
 
@@ -68,6 +71,12 @@ const textOf = (xml: string, name: string): string => unescape(inner(xml, name) 
 const numberOf = (xml: string, name: string, otherwise: number): number => Number(inner(xml, name) ?? otherwise);
 const blocks = (xml: string, name: string): string[] => xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>[\\s\\S]*?</${name}>`, 'g')) ?? [];
 const transposeOf = (xml: string): string => `${numberOf(xml, 'transposeDiatonic', 0)},${numberOf(xml, 'transposeChromatic', 0)}`;
+
+/** The clefs these tags give the first staff (the others say theirs: <clef staff="2">); the treble one without any */
+const clefsOf = (xml: string, ...tags: string[]): string[] => {
+  const clefs = tags.flatMap((tag) => xml.match(new RegExp(`<${tag}>([^<]*)<`))?.[1] ?? []);
+  return clefs.length ? clefs : ['G'];
+};
 
 /** The translations the page gives the engine (tools/leve/menus.mjs), looked up as MuseScore's mtrc does. */
 function translator(texts: string | null): (context: string, source: string, disambiguation: string) => string {
@@ -130,6 +139,7 @@ export function knownInstruments(xml: string, texts: string | null): KnownInstru
       tablature: staffType?.[2] === 'tablature',
       lines: staffType?.[1] === 'perc1Line' ? 1 : numberOf(all, 'stafflines', 5),
       staves: numberOf(all, 'staves', 1),
+      clefs: clefsOf(all, 'clef', 'concertClef', 'transposingClef'),
       range: [range[0], range[1]],
       usual: trait?.[2].includes('*') ?? false,
     });
@@ -177,6 +187,8 @@ export function instrumentOf(part: PartRead, format: Format, known: KnownInstrum
     if (format !== 'midi') {
       if (instrument.transpose !== part.transpose) continue;
       if (instrument.shortNames.has(part.shortName.replace(/\s\d+$/, '')) || instrument.shortNames.has(part.shortName)) score += 8;
+      // (a MIDI's clefs are of the importer's choice)
+      if (instrument.clefs.some((clef) => part.clefs.includes(clef))) score += 3;
       if (format === 'mei' && instrument.drums && instrument.lines === part.lines) score += 4;
     }
     if (instrument.staves === part.staves) score += 2;
@@ -208,6 +220,18 @@ export function writtenByMuseScore(format: Format, bytes: Uint8Array): boolean {
   } catch {
     return false;
   }
+}
+
+/** The names of a MIDI's tracks that MuseScore wrote: one for each staff, at the start of its track. */
+export function trackNames(bytes: Uint8Array): string[] {
+  const names: string[] = [];
+  const size = (at: number): number => new DataView(bytes.buffer, bytes.byteOffset).getUint32(at);
+  for (let at = 14; at + 12 <= bytes.length; at += 8 + size(at + 4)) {
+    // (delta 0, FF 03, the length in one byte)
+    const named = bytes[at + 8] === 0 && bytes[at + 9] === 0xff && bytes[at + 10] === 3 && bytes[at + 11] < 128;
+    names.push(named ? new TextDecoder().decode(bytes.subarray(at + 12, at + 12 + bytes[at + 11])) : '');
+  }
+  return names;
 }
 
 /** The bytes as a string, one character each (TextDecoder's latin1 is windows-1252, which moves 0x80 to 0x9f) */
@@ -257,6 +281,7 @@ export function partsRead(mscx: string, format: Format): PartRead[] {
       drums: percussion ? { names: kit.length ? new Map(kit) : null } : null,
       lines: numberOf(part, 'lines', 5),
       staves: count,
+      clefs: clefsOf(own.match(/<Clef>[\s\S]*?<\/Clef>/)?.[0] ?? '', 'concertClefType', 'transposingClefType'),
       pitches: [...new Set([...own.matchAll(/<pitch>(\d+)</g)].map((match) => Number(match[1])))],
     };
   });
@@ -362,12 +387,20 @@ export function knowInstruments(engine: ReadingEngine, suffix: string, bytes: Ui
   const before = written();
   const names: string[] = [];
   let wrong = false;
+  let staffAt = 0;
   const found = partsRead(before, format).map((part, index) => {
     if (format === 'midi') {
-      const prefix = `${known.find(({ id }) => id === part.id)?.plainName ?? ''}, `;
-      part.longName = part.longName.startsWith(prefix) ? part.longName.slice(prefix.length) : '';
+      // The importer puts its instrument's name before the track's; one it has no name for (the generic recorder,
+      // harmonica, sheng, balalaika), it calls by its General MIDI program's, which has no comma
+      const plain = known.find(({ id }) => id === part.id)?.plainName;
+      const comma = plain === undefined ? part.longName.indexOf(', ') : part.longName.startsWith(`${plain}, `) ? plain.length : -1;
+      part.longName = comma < 0 ? '' : part.longName.slice(comma + 2);
     }
     names[index] = part.longName;
+    const track = staffAt;
+    staffAt += part.staves;
+    // (it calls an organ's manuals "Manual", whatever their track's name)
+    if (format === 'midi' && part.staves === 3 && part.longName === 'Manual') part.longName = trackNames(bytes)[track] ?? '';
     const instrument = instrumentOf(part, format, known);
     if (instrument && (instrument.id !== part.id || (part.drums && format !== 'midi'))) wrong = true;
     // (what else the instrument has, MIDI's importer gives it from the list; MEI's never does, nor MNX's to a drumset)
