@@ -2651,5 +2651,11 @@
 ["我有视频想要谱子", "file-convert-to-score", "dic"],
 ["打开 mp4", "file-convert-to-score", "dic"],
 ["打开视频", "file-convert-to-score", "dic"],
-["webm", "file-convert-to-score", "dic"]
+["webm", "file-convert-to-score", "dic"],
+["m4a 转乐谱", "file-convert-to-score", "dic"],
+["转换 m4a", "file-convert-to-score", "dic"],
+["打开 m4a", "file-convert-to-score", "dic"],
+["aac 转乐谱", "file-convert-to-score", "dic"],
+["语音备忘录转乐谱", "file-convert-to-score", "dic"],
+["手机录音转乐谱", "file-convert-to-score", "dic"]
 ]

@@ -820,5 +820,9 @@
 ["quero as notas da música deste mp4", "file-convert-to-score", "L74", "pt"],
 ["dá para usar um vídeo do meu celular?", "file-convert-to-score", "L74", "pt"],
 ["turn my mov into sheet music", "file-convert-to-score", "L74", "en"],
-["can I upload a video of a song and get the notes", "file-convert-to-score", "L74", "en"]
+["can I upload a video of a song and get the notes", "file-convert-to-score", "L74", "en"],
+["quero as notas de uma gravação que fiz no gravador do celular", "file-convert-to-score", "L77", "pt"],
+["o arquivo do gravador do iphone é m4a, dá para virar partitura?", "file-convert-to-score", "L77", "pt"],
+["turn my voice memos into notes on a staff", "file-convert-to-score", "L77", "en"],
+["i have an aac file and want the score", "file-convert-to-score", "L77", "en"]
 ]

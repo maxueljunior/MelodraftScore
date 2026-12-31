@@ -3,14 +3,16 @@
 // its sound are read (File.slice), by the file's own tables (MP4, MOV and M4V) or block by block (WEBM), and put as they are
 // in a small file with the sound alone. The browser decodes that one, and it goes on as the sound of a tab does
 // (tabRecorder.ts): its channels averaged, in a 16-bit WAV file at the highest rate that fits what the service takes.
-// Measured in docs/LEVE-REGISTRO.md, L74. The reading is plain logic, driven by tests/unit/leveVideoSound.test.ts.
+// An audio file the service does not take goes the same way (item L77): M4A, the same kind of file with no picture, as a
+// phone records a voice, and AAC alone (ADTS), whose frames are put in an M4A too.
+// Measured in docs/LEVE-REGISTRO.md, L74 and L77. The reading is plain logic, driven by tests/unit/leveVideoSound.test.ts.
 import { NotHanded, piece } from './convertRead';
 import { QUIET, recordRate, wavFile } from './tabRecorder';
 
-/** Why no sound came of a video: it has none (or only silence), it is longer than one conversion takes, or this browser
- *  cannot read it. */
+/** Why no sound came of a file: it has none (or only silence), it is longer than one conversion takes, this browser cannot
+ *  read it, or not in Apple Lossless (Safari does), or a store locked it. */
 export class NoSound extends Error {
-  readonly why: 'silent' | 'long' | 'unreadable';
+  readonly why: 'silent' | 'long' | 'unreadable' | 'lossless' | 'protected';
   readonly seconds: number;
   constructor(why: NoSound['why'], seconds = 0) {
     super(why);
@@ -30,6 +32,8 @@ export interface Sound {
   /** a file with the sound alone, still compressed as it was in the video */
   bytes: Uint8Array<ArrayBuffer>;
   seconds: number;
+  /** in Apple Lossless, which only Safari decodes */
+  lossless?: boolean;
 }
 interface Going {
   signal?: AbortSignal;
@@ -282,6 +286,31 @@ function entryOf(entry: Box): Uint8Array {
   return entry.all;
 }
 
+/** The start of a file of the sound alone, and its end with these tables; the samples go between them. */
+function m4aOf(track: { entry: Uint8Array; tables: Uint8Array[]; chunks: Span[]; duration: number; scale: number; movieScale: number; seconds: number; edits?: Uint8Array }): Part[] {
+  const { entry, tables, chunks, duration, scale, movieScale, seconds, edits } = track;
+  const start = box('ftyp', text('M4A \0\0\0\0M4A mp42isom'));
+  let at = start.length + 8;
+  const places = chunks.map(({ length }) => (at += length) - length);
+  const straight = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
+  const end = box(
+    'moov',
+    box('mvhd', u32(0, 0, 0, movieScale, Math.round(seconds * movieScale), 0x10000, 0x1000000, 0, 0, ...straight, 0, 0, 0, 0, 0, 0, 2)),
+    box(
+      'trak',
+      box('tkhd', u32(7, 0, 0, 1, 0, Math.round(seconds * movieScale), 0, 0, 0, 0x1000000, ...straight, 0, 0)),
+      ...(edits ? [edits] : []),
+      box(
+        'mdia',
+        box('mdhd', u32(0, 0, 0, scale, duration, 0x55c40000)),
+        box('hdlr', u32(0, 0), text('soun'), u32(0, 0, 0), text('\0')),
+        box('minf', box('smhd', u32(0, 0)), box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))), box('stbl', box('stsd', u32(0, 1), entry), ...tables, box('stco', u32(0, places.length), words(places)))),
+      ),
+    ),
+  );
+  return [start, u32(at - start.length), text('mdat'), ...chunks, end];
+}
+
 async function fromMp4(file: Blob, longest: number, going: Going): Promise<Sound> {
   const reader = new Reader(file, WINDOW, going.signal);
   let moov: Uint8Array | undefined;
@@ -322,6 +351,8 @@ async function fromMp4(file: Blob, longest: number, going: Going): Promise<Sound
   const track = tracks.find((t) => t.head[3] & 1 && t.entry.type !== 'apac') ?? tracks.find((t) => t.entry.type !== 'apac') ?? tracks[0];
   if (!track) throw new NoSound('silent');
   const { body, entry, head, media } = track;
+  // (bought from a store that locks what it sells, or encrypted in the common way)
+  if (['drms', 'enca'].includes(entry.type)) throw new NoSound('protected');
   const scale = viewOf(media).getUint32(media[0] === 1 ? 20 : 12);
   const movieScale = viewOf(movie).getUint32(movie[0] === 1 ? 20 : 12);
   const id = viewOf(head).getUint32(head[0] === 1 ? 20 : 12);
@@ -345,27 +376,56 @@ async function fromMp4(file: Blob, longest: number, going: Going): Promise<Sound
     said.setUint16(32, channels * 2, true);
     return { bytes: wav, seconds };
   }
-  const start = box('ftyp', text('M4A \0\0\0\0M4A mp42isom'));
-  let at = start.length + 8;
-  const places = samples.chunks.map(({ length }) => (at += length) - length);
-  const edits = boxesIn(body).find((b) => b.type === 'edts');
-  const straight = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
-  const end = box(
-    'moov',
-    box('mvhd', u32(0, 0, 0, movieScale, Math.round(seconds * movieScale), 0x10000, 0x1000000, 0, 0, ...straight, 0, 0, 0, 0, 0, 0, 2)),
-    box(
-      'trak',
-      box('tkhd', u32(7, 0, 0, 1, 0, Math.round(seconds * movieScale), 0, 0, 0, 0x1000000, ...straight, 0, 0)),
-      ...(edits ? [edits.all] : []),
-      box(
-        'mdia',
-        box('mdhd', u32(0, 0, 0, scale, samples.duration, 0x55c40000)),
-        box('hdlr', u32(0, 0), text('soun'), u32(0, 0, 0), text('\0')),
-        box('minf', box('smhd', u32(0, 0)), box('dinf', box('dref', u32(0, 1), box('url ', u32(1)))), box('stbl', box('stsd', u32(0, 1), entryOf(entry)), ...samples.tables, box('stco', u32(0, places.length), words(places)))),
-      ),
-    ),
-  );
-  return { bytes: await assemble(file, [start, u32(at - start.length), text('mdat'), ...samples.chunks, end], going), seconds };
+  const edits = boxesIn(body).find((b) => b.type === 'edts')?.all;
+  const parts = m4aOf({ ...samples, entry: entryOf(entry), scale, movieScale, seconds, edits });
+  return { bytes: await assemble(file, parts, going), seconds, lossless: entry.type === 'alac' };
+}
+
+// --- AAC alone (item L77): frames one after the other, each with a header of its own (ADTS: ISO/IEC 13818-7, 6.2)
+
+const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+const AAC_FRAME = 1024;
+/** Whether these bytes begin a frame, or the tag some programs write before it (ID3). */
+const isAac = (b: Uint8Array): boolean => b.length >= 10 && ((b[0] === 0xff && (b[1] & 0xf6) === 0xf0) || name4(b, 0).startsWith('ID3'));
+
+async function fromAac(file: Blob, longest: number, going: Going): Promise<Sound> {
+  const reader = new Reader(file, WEBM_WINDOW, going.signal);
+  const chunks: Span[] = [];
+  let kind = -1;
+  for (let pos = 0; pos + 10 <= file.size; ) {
+    const b = await reader.at(pos, 10);
+    const tag = name4(b, 0);
+    // (a tag, at the start or between the pieces of a broadcast; and the ones that end a file)
+    if (tag.startsWith('ID3')) {
+      pos += 10 + b[6] * 0x200000 + b[7] * 0x4000 + b[8] * 0x80 + b[9];
+      continue;
+    }
+    if (chunks.length && (tag.startsWith('TAG') || tag === 'APET')) break;
+    const head = b[1] & 1 ? 7 : 9;
+    const length = (b[3] & 3) * 0x800 + b[4] * 8 + (b[5] >> 5);
+    // (what kind of AAC, its rate and its channels: the same from the first frame to the last, and one block in each)
+    const same = b[2] * 4 + (b[3] >> 6);
+    if (!isAac(b) || length <= head || b[6] & 3 || (kind >= 0 && same !== kind)) throw unreadable();
+    kind = same;
+    // (cut at its end: what came before it is whole)
+    if (pos + length > file.size) break;
+    chunks.push({ pos: pos + head, length: length - head });
+    pos += length;
+    if ((chunks.length * AAC_FRAME) / (AAC_RATES[(kind >> 4) & 15] ?? 1) > longest) {
+      // (as long as all of it would be, by what was read)
+      throw new NoSound('long', ((chunks.length * AAC_FRAME) / AAC_RATES[(kind >> 4) & 15]) * (file.size / pos));
+    }
+  }
+  const rate = AAC_RATES[(kind >> 4) & 15];
+  const channels = kind & 7;
+  if (!chunks.length || !rate || !channels) throw unreadable();
+  const said = ((kind >> 8) + 1) * 0x800 + ((kind >> 4) & 15) * 0x80 + channels * 8;
+  const about = Uint8Array.of(3, 25, 0, 1, 0, 4, 17, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 2, said >> 8, said & 255, 6, 1, 2);
+  const duration = chunks.length * AAC_FRAME;
+  const seconds = duration / rate;
+  const entry = box('mp4a', u32(0, 1, 0, 0), Uint8Array.of(0, channels === 7 ? 8 : channels, 0, 16), u32(0, rate * 0x10000), box('esds', u32(0), about));
+  const tables = [box('stts', u32(0, 1, chunks.length, AAC_FRAME)), box('stsc', u32(0, 1, 1, 1, 1)), box('stsz', u32(0, 0, chunks.length), words(chunks.map((c) => c.length)))];
+  return { bytes: await assemble(file, m4aOf({ entry, tables, chunks, duration, scale: rate, movieScale: rate, seconds }), going), seconds };
 }
 
 // --- WEBM (Matroska: RFC 9559)
@@ -490,13 +550,14 @@ async function fromWebm(file: Blob, longest: number, going: Going): Promise<Soun
   return { bytes: await assemble(file, [start, headOf(SEGMENT, size), ...parts], going), seconds: (ends * scale) / 1e9 };
 }
 
-/** The sound of a video as it is in it, in a small file of its own. */
+/** The sound of a video, an M4A or an AAC as it is in it, in a small file of its own. */
 export async function soundOf(file: Blob, longest: number, going: Going = {}): Promise<Sound> {
   if (!file.size) throw new NotHanded('empty');
   const start = new Uint8Array(await piece(file.slice(0, 12), WAIT_MS));
   try {
     if (start.length > 8 && ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(name4(start, 4))) return await fromMp4(file, longest, going);
     if (start.length > 8 && viewOf(start).getUint32(0) === EBML) return await fromWebm(file, longest, going);
+    if (isAac(start)) return await fromAac(file, longest, going);
   } catch (error) {
     // (tables that point outside themselves)
     throw error instanceof RangeError ? unreadable() : error;
@@ -525,17 +586,17 @@ async function monoOf(audio: AudioBuffer, most: number, signal?: AbortSignal): P
   return { samples, peak };
 }
 
-/** The sound of a video as the WAV file that is converted. NoSound says why there is none; NotHanded, that the device did not
+/** The sound of one of those files as the WAV file that is converted. NoSound says why there is none; NotHanded, that the device did not
  *  give the file; and an AbortError, that it was stopped. */
-export async function wavOfVideo(file: File, { maxBytes, maxSeconds }: { maxBytes: number; maxSeconds: number }, going: Going = {}): Promise<Uint8Array<ArrayBuffer>> {
+export async function wavOfSound(file: File, { maxBytes, maxSeconds }: { maxBytes: number; maxSeconds: number }, going: Going = {}): Promise<Uint8Array<ArrayBuffer>> {
   // (a video of the longest time ends a moment after it: what is over is left out)
-  const { bytes, seconds } = await soundOf(file, maxSeconds + 1, going);
+  const { bytes, seconds, lossless } = await soundOf(file, maxSeconds + 1, going);
   const rate = recordRate(maxBytes, Math.min(maxSeconds, seconds + 1));
   let audio: AudioBuffer;
   try {
     audio = await new OfflineAudioContext(1, 1, rate).decodeAudioData(bytes.buffer);
   } catch {
-    throw unreadable();
+    throw lossless ? new NoSound('lossless') : unreadable();
   }
   going.signal?.throwIfAborted();
   // (and what a trimmed video still keeps after its end, where the browser gives it)

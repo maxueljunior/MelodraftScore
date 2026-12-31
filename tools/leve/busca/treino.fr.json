@@ -2608,5 +2608,11 @@
 ["j'ai une vidéo et je veux la partition", "file-convert-to-score", "dic"],
 ["ouvrir mp4", "file-convert-to-score", "dic"],
 ["ouvrir une vidéo", "file-convert-to-score", "dic"],
-["webm", "file-convert-to-score", "dic"]
+["webm", "file-convert-to-score", "dic"],
+["m4a en partition", "file-convert-to-score", "dic"],
+["convertir un m4a", "file-convert-to-score", "dic"],
+["ouvrir m4a", "file-convert-to-score", "dic"],
+["aac en partition", "file-convert-to-score", "dic"],
+["mémo vocal en partition", "file-convert-to-score", "dic"],
+["enregistrement du téléphone en partition", "file-convert-to-score", "dic"]
 ]

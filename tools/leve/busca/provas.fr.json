@@ -488,5 +488,7 @@
 ["j’ai utilisé un stylet une fois et maintenant le doigt déplace seulement la partition", "b-desenhar", "L56"],
 ["je suis gaucher et la barre est sous ma main", "b-desenhar", "L56"],
 ["mettre une vidéo de moi au piano en partition", "file-convert-to-score", "L74"],
-["je veux les notes de ce mp4", "file-convert-to-score", "L74"]
+["je veux les notes de ce mp4", "file-convert-to-score", "L74"],
+["je veux les notes de mon dictaphone", "file-convert-to-score", "L77"],
+["j’ai un fichier m4a de ma chorale, je veux la partition", "file-convert-to-score", "L77"]
 ]

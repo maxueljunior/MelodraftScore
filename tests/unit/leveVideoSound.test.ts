@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NotHanded } from '../../leve/src/convertRead';
-import { DEFAULT_LIMITS, MOST_VIDEO, categoryOf, checkFiles, isVideo, refusedOf } from '../../leve/src/convertRules';
+import { ALL_SUFFIXES, DEFAULT_LIMITS, MOST_VIDEO, categoryOf, checkFiles, isTakenHere, isVideo, refusedOf } from '../../leve/src/convertRules';
 import { NoSound, soundOf } from '../../leve/src/videoSound';
 
 const bytes = (name: string) => new Uint8Array(readFileSync(`tests/fixtures/video-sound/${name}`));
@@ -123,6 +123,92 @@ describe('the sound of a video (item L74)', () => {
     const stop = new AbortController();
     stop.abort();
     await expect(soundOf(video('phone.mp4').file, 600, { signal: stop.signal })).rejects.toThrow(/abort/i);
+  });
+});
+
+describe('the sound of an M4A or an AAC (item L77)', () => {
+  /** recorder.m4a is the sound of phone.mp4 as it is, as a voice recorder writes it; loose.aac, its frames alone */
+  const aac = bytes('loose.aac');
+  const after = (sound: Uint8Array, name: string, skip: number) => new DataView(sound.buffer).getUint32(Buffer.from(sound).indexOf(name, 0, 'latin1') + skip);
+  const data = (sound: Uint8Array) => Buffer.from(sound.subarray(36, 28 + new DataView(sound.buffer).getUint32(28)));
+
+  it('both give the same small file of the sound alone, with the same samples', async () => {
+    const m4a = await soundOf(video('recorder.m4a').file, 600);
+    const loose = await soundOf(video('loose.aac').file, 600);
+    for (const { bytes: sound, seconds, lossless } of [m4a, loose]) {
+      expect(seconds).toBeCloseTo(3, 0);
+      expect(lossless ?? false).toBe(false);
+      expect(Buffer.from(sound).toString('latin1', 4, 12)).toBe('ftypM4A ');
+      expect([has(sound, 'mp4a'), has(sound, 'esds'), has(sound, 'soun')]).toEqual([true, true, true]);
+    }
+    expect(data(loose.bytes).length).toBeGreaterThan(10_000);
+    expect(data(loose.bytes).equals(data(m4a.bytes))).toBe(true);
+    // (stereo, at 44100 Hz, and how AAC itself says so: low complexity, 4, 2)
+    expect(after(loose.bytes, 'mp4a', 28) >>> 16).toBe(44100);
+    expect(Buffer.from(loose.bytes).includes(Buffer.from([5, 2, 0x12, 0x10]))).toBe(true);
+    expect(Buffer.from(m4a.bytes).includes(Buffer.from([0x12, 0x10]))).toBe(true);
+  });
+
+  it('what programs write around the frames of an AAC is passed over, and one cut at its end keeps what is whole', async () => {
+    const whole = data((await soundOf(video('loose.aac').file, 600)).bytes);
+    const id3 = [0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 1, 2, ...Array.from({ length: 130 }, () => 7)];
+    const first = 0x800 * (aac[3] & 3) + aac[4] * 8 + (aac[5] >> 5);
+    const tagged = Uint8Array.from([...id3, ...aac.subarray(0, first), ...id3, ...aac.subarray(first), ...Buffer.from('TAG'), ...Array.from({ length: 125 }, () => 32)]);
+    expect(data((await soundOf(video(tagged).file, 600)).bytes).equals(whole)).toBe(true);
+    const cut = data((await soundOf(video(aac.slice(0, aac.length - 20)).file, 600)).bytes);
+    expect(cut.length).toBeLessThan(whole.length);
+    expect(whole.subarray(0, cut.length).equals(cut)).toBe(true);
+  });
+
+  it('says why there is no sound: too long, broken in the middle, empty, or locked by a store', async () => {
+    for (const name of ['recorder.m4a', 'loose.aac']) {
+      expect(await why(video(name).file, 2)).toBe('long');
+      const said = await soundOf(video(name).file, 2).catch((error: NoSound) => error.seconds);
+      expect(said, name).toBeCloseTo(3, 0);
+    }
+    const broken = aac.slice();
+    broken.fill(0, 9000, 9600);
+    expect(await why(video(broken).file)).toBe('unreadable');
+    expect(await why(video(bytes('recorder.m4a').slice(0, 9000)).file)).toBe('unreadable');
+    // (an MP3 by the name of an AAC, its tag before it)
+    expect(await why(new Blob([Uint8Array.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0, 0xff, 0xfb, 0x90, 0x64, ...Array.from({ length: 500 }, () => 0)])]))).toBe('unreadable');
+    expect(await why(new Blob([]))).toBeInstanceOf(NotHanded);
+    for (const kind of ['drms', 'enca']) {
+      const locked = Buffer.from(bytes('recorder.m4a'));
+      locked.write(kind, locked.indexOf('mp4a', locked.indexOf('stsd')), 'latin1');
+      expect(await why(video(new Uint8Array(locked)).file), kind).toBe('protected');
+    }
+  });
+
+  it('knows Apple Lossless, which not every browser decodes', async () => {
+    const { bytes: sound, lossless, seconds } = await soundOf(video('lossless.m4a').file, 600);
+    expect([lossless, has(sound, 'alac')]).toEqual([true, true]);
+    expect(seconds).toBeCloseTo(3, 0);
+  });
+
+  it('broken in any of its bytes, it ends, and says so or gives a sound', async () => {
+    for (const name of ['recorder.m4a', 'loose.aac']) {
+      const good = bytes(name);
+      for (let i = 0; i < 400; i += 1) {
+        const bad = good.slice();
+        for (let k = 0; k < 6; k += 1) bad[(i * 7919 + k * 104_729 + (i % 2 ? good.length - 1800 : 0)) % bad.length] = (i * 31 + k * 97) & 255;
+        const said = await why(new Blob([bad]));
+        expect(['sound', 'silent', 'long', 'unreadable', 'protected'], `${name} ${i}: ${String(said)}`).toContain(said);
+      }
+    }
+  });
+
+  it('they go as audio, with the size of an audio file, and one a store locks goes on to be told why', () => {
+    const f = (name: string, size = 1000) => ({ name, size });
+    for (const name of ['Nova Gravação 7.m4a', 'A.M4A', 'a.aac', 'a.m4p']) {
+      expect([categoryOf(name), isTakenHere(name), isVideo(name)], name).toEqual(['audio', true, false]);
+      expect(checkFiles([f(name)], DEFAULT_LIMITS), name).toEqual({ category: 'audio' });
+    }
+    expect([isTakenHere('a.mov'), isTakenHere('a.mp3'), isTakenHere('a.pdf')]).toEqual([true, false, false]);
+    expect(ALL_SUFFIXES).toEqual(expect.arrayContaining(['pdf', 'jpg', 'mp3', 'm4a', 'aac', 'mov']));
+    const most = DEFAULT_LIMITS.audio.maxBytes;
+    expect(checkFiles([f('a.m4a', most + 1)], DEFAULT_LIMITS)).toEqual({ refused: 'tooLarge', limit: most });
+    expect(checkFiles([f('a.m4a'), f('b.mp3')], DEFAULT_LIMITS)).toEqual({ refused: 'tooManyAudio', limit: 1 });
   });
 });
 

@@ -54,15 +54,19 @@ export const SUFFIXES: Record<Category, string[]> = { pdf: ['pdf'], image: ['png
  *  it; docs/LEVE-REGISTRO.md, L74). */
 export const VIDEO_SUFFIXES = ['mp4', 'mov', 'm4v', 'webm'];
 export const MOST_VIDEO = 4 * 1024 * MiB;
-export const ALL_SUFFIXES = [...Object.values(SUFFIXES).flat(), ...VIDEO_SUFFIXES];
+/** Item L77: the audio files the service does not take, whose sound is taken here too: a phone's voice recorder writes M4A. */
+export const HERE_SUFFIXES = ['m4a', 'aac'];
+export const ALL_SUFFIXES = [...Object.values(SUFFIXES).flat(), ...HERE_SUFFIXES, ...VIDEO_SUFFIXES];
 
 const suffixOf = (name: string): string => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
 export const isVideo = (name: string): boolean => VIDEO_SUFFIXES.includes(suffixOf(name));
+/** Whether the sound is taken here before it is sent. An M4P, what a store locks, goes that way to be told why it cannot be. */
+export const isTakenHere = (name: string): boolean => isVideo(name) || [...HERE_SUFFIXES, 'm4p'].includes(suffixOf(name));
 
 /** A file's kind by its name, as the desktop's resolveFileCategory; null for any other. A video is its sound. */
 export function categoryOf(name: string): Category | null {
   const suffix = suffixOf(name);
-  if (VIDEO_SUFFIXES.includes(suffix)) return 'audio';
+  if (isTakenHere(name)) return 'audio';
   for (const [category, suffixes] of Object.entries(SUFFIXES) as [Category, string[]][]) if (suffixes.includes(suffix)) return category;
   return null;
 }

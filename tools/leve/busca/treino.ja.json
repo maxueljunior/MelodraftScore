@@ -2682,5 +2682,11 @@
 ["動画から楽譜を作る", "file-convert-to-score", "dic"],
 ["mp4を開く", "file-convert-to-score", "dic"],
 ["動画を開く", "file-convert-to-score", "dic"],
-["webm", "file-convert-to-score", "dic"]
+["webm", "file-convert-to-score", "dic"],
+["m4aを楽譜に", "file-convert-to-score", "dic"],
+["m4aを変換", "file-convert-to-score", "dic"],
+["m4aを開く", "file-convert-to-score", "dic"],
+["aacを楽譜に", "file-convert-to-score", "dic"],
+["ボイスメモを楽譜に", "file-convert-to-score", "dic"],
+["スマホの録音を楽譜に", "file-convert-to-score", "dic"]
 ]
