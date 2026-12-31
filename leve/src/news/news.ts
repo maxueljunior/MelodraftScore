@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.9.4',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Compassos partidos, contados uma vez',
+          en: 'Split measures, counted once',
+          es: 'Compases partidos, contados una vez',
+          fr: 'Mesures coupées, comptées une fois',
+          de: 'Geteilte Takte, einmal gezählt',
+          ja: '分かれた小節も一つと数えます',
+          zh: '拆开的小节只算一个',
+        },
+        text: {
+          pt: 'Numa partitura convertida, um compasso que uma barra de repetição ou dupla corta em dois passa a contar como um só na numeração, quando a leitura não deixa dúvida.',
+          en: 'In a converted score, a measure that a repeat or a double barline cuts in two is now numbered as one, when the reading leaves no doubt.',
+          es: 'En una partitura convertida, un compás que una barra de repetición o doble corta en dos cuenta ahora como uno solo en la numeración, cuando la lectura no deja dudas.',
+          fr: 'Dans une partition convertie, une mesure coupée en deux par une barre de reprise ou une double barre compte pour une seule dans la numérotation, si la lecture est sans ambiguïté.',
+          de: 'In einer konvertierten Partitur zählt ein Takt, den ein Wiederholungszeichen oder Doppelstrich teilt, bei der Nummerierung jetzt nur einmal, wenn die Erkennung eindeutig ist.',
+          ja: '変換した楽譜で、反復記号や複縦線で二つに分かれた小節を、読み取りがはっきりしているときは、小節番号で一つと数えるようになりました。',
+          zh: '在转换得到的乐谱中，被反复记号或双小节线分成两半的小节，在识别结果明确时，编号只算一个。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.9.3',
     month: '2026-12',
     main: [
