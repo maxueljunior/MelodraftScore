@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.9.4',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Duas páginas na mesma folha',
+          en: 'Two pages on one sheet',
+          es: 'Dos páginas en la misma hoja',
+          fr: 'Deux pages sur une même feuille',
+          de: 'Zwei Seiten auf einem Blatt',
+          ja: '見開き2ページの読み取り',
+          zh: '一张纸上的两页',
+        },
+        text: {
+          pt: 'Um livro aberto, ou duas páginas lado a lado na mesma folha, agora é convertido uma página depois da outra. Antes, muitos compassos se perdiam.',
+          en: 'An open book, or two pages side by side on one sheet, is now converted one page after the other. Many measures used to be lost.',
+          es: 'Un libro abierto, o dos páginas lado a lado en la misma hoja, ahora se convierte una página después de la otra. Antes se perdían muchos compases.',
+          fr: 'Un livre ouvert, ou deux pages côte à côte sur une même feuille, est maintenant converti une page après l’autre. Avant, beaucoup de mesures se perdaient.',
+          de: 'Ein offenes Buch oder zwei Seiten nebeneinander auf einem Blatt werden jetzt eine Seite nach der anderen umgewandelt. Bisher gingen dabei viele Takte verloren.',
+          ja: '開いた本や、1枚に2ページ並んだ楽譜を、左のページから順に変換します。これまでは多くの小節が抜けていました。',
+          zh: '翻开的书，或一张纸上并排的两页，现在会一页接一页地转换。以前会丢失很多小节。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.9.3',
     month: '2026-12',
     main: [

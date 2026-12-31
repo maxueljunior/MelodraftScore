@@ -9641,12 +9641,13 @@ sheet wider than tall, a strip from the top to the bottom crosses no line of a s
 there are staffs on both sides. A space between two pages is as wide as their margins, or has the fold in it. One page has
 no such strip: its staffs, its title or its texts cross the middle. Doubt means one page.
 """
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
-from homr.autocrop import even_light, lines_run_down, straighten_page, turn_crop, turn_page
+from homr.autocrop import even_light, flatten_quad, lines_run_down, straighten_page, turn_crop, turn_page
 from homr.simple_logging import eprint
 from homr.type_definitions import NDArray
 
@@ -9771,6 +9772,30 @@ def are_two(gap: Gap, shape: tuple[int, int]) -> bool:
 
 # How each image was turned to look at it, for main.py not to look again
 SIDES: dict[str, int] = {}
+# Of a page cut from a sheet, in its own file as it was sent: its corners on the paper, the top left one first, or None when the
+# sheet lies flat. Half of a sheet of paper is not looked for: the shadow of the fold is no edge of it.
+CORNERS: dict[str, NDArray | None] = {}
+
+
+def _turned(corners: NDArray, height: int, width: int, quarters: int) -> NDArray:
+    """The corners of the paper, the top left one first, once their image (height, width) is turned by quarters."""
+    for _ in range(quarters):
+        corners = np.float32([[y, width - 1 - x] for x, y in np.roll(corners, -1, axis=0)])
+        height, width = width, height
+    return corners
+
+
+def straighten_half(
+    path: str, image: NDArray, quarters: int
+) -> tuple[NDArray, Callable[[tuple[float, float]], tuple[float, float]]]:
+    """straighten_page of the whole sheet, for one of its pages, turned by quarters."""
+    corners = CORNERS[path]
+    if corners is None:
+        return image, lambda point: point
+    height, width = image.shape[:2]
+    if quarters % 2:
+        height, width = width, height
+    return flatten_quad(image, _turned(corners, height, width, quarters))
 
 
 def split_sheet(path: str, crop: tuple[int, int, int, int]) -> list[tuple[str, tuple[int, int, int, int]]]:
@@ -9797,6 +9822,7 @@ def split_sheet(path: str, crop: tuple[int, int, int, int]) -> list[tuple[str, t
     # (what is dark between the pages is of neither)
     edges = gap.fold if gap.fold else (middle, middle)
     result, tall = [], seen.shape[0]
+    slant = abs(gap.lean) * small.shape[0] / 2
     for i, edge in enumerate(edges):
         ends = [back(((edge + gap.lean * (y - small.shape[0] / 2)) / scale, y / scale)) for y in (0, small.shape[0])]
         (x0, y0), (x1, y1) = ends
@@ -9811,13 +9837,30 @@ def split_sheet(path: str, crop: tuple[int, int, int, int]) -> list[tuple[str, t
         # as the sheet was sent, for the page to be turned and placed as any other
         x, y, *size = turn_crop((start, 0, seen.shape[1], tall), tall, end - start, (4 - side) % 4)
         name = f"{path.rsplit('.', 1)[0]}_{'ab'[i]}.png"
+        SIDES[name], CORNERS[name] = side, None
+        if flat is not seen:
+            left, right = (0, (edge + slant) / scale) if i == 0 else ((edge - slant) / scale, width - 1)
+            corners = [back((u, v)) for u, v in ((left, 0), (right, 0), (right, height - 1), (left, height - 1))]
+            CORNERS[name] = _turned(np.float32(corners) - np.float32([start, 0]), tall, end - start, (4 - side) % 4)
         cv2.imwrite(name, turn_page(page, (4 - side) % 4))
         result.append((name, (crop[0] + x, crop[1] + y, crop[2] or size[0], crop[3] or size[1])))
     return result
 '''
 
+# (a cut page is seen from above as its sheet is)
+AUTOCROP_L60 = [
+    ("""    top_left, top_right, bottom_right, bottom_left = quad
+    width = round(max(""", """    return flatten_quad(img, quad)
+
+
+def flatten_quad(img: NDArray, quad: NDArray) -> tuple[NDArray, Callable[[tuple[float, float]], tuple[float, float]]]:  # Melodraft L60
+    \"\"\"What is between four corners (the top left one first), seen from straight above, and the mapping of its points back.\"\"\"
+    top_left, top_right, bottom_right, bottom_left = quad
+    width = round(max("""),
+]
+
 MAIN_L60 = [
-    ("from homr.type_definitions import NDArray\n", "from homr.two_pages import SIDES, split_sheet  # Melodraft L60\nfrom homr.type_definitions import NDArray\n"),
+    ("from homr.type_definitions import NDArray\n", "from homr.two_pages import CORNERS, SIDES, split_sheet, straighten_half  # Melodraft L60\nfrom homr.type_definitions import NDArray\n"),
     ("def detect_upright_staffs(image_path: str, config: ProcessingConfig) -> SingleStaffs:  # Melodraft L23o3\n", '''FOUND: dict[str, SingleStaffs] = {}  # Melodraft L60: the staffs of a page looked at already
 
 
@@ -9869,6 +9912,12 @@ def detect_upright_staffs(image_path: str, config: ProcessingConfig) -> SingleSt
                 todo[:0] = [(page, one, i + 1, len(both)) for i, one in enumerate(both)]
                 halves.extend(both)
                 continue
+'''),
+    ('''    image, undo_straighten = straighten_page(image)  # Melodraft L23m
+''', '''    if image_path in CORNERS:  # Melodraft L60
+        image, undo_straighten = straighten_half(image_path, image, PAGE_TURNS.get(image_path, (0,))[0])
+    else:
+        image, undo_straighten = straighten_page(image)  # Melodraft L23m
 '''),
     ('''    if not xml_paths:
         raise NoStaffDetectedError("No staffs found on any page")
@@ -9998,6 +10047,7 @@ STEPS = [
     ('staff_detection.py', MARK_L23W2, STAFF_DETECTION_L23W2),
     ('relieur.py', 'staffsgone', RELIEUR_L23W2),
     ('main.py', MARK_L23W2, MAIN_L23W2),
+    ('autocrop.py', MARK_L60, AUTOCROP_L60),
     ('two_pages.py', MARK_L60, TWO_PAGES),
     ('main.py', MARK_L60, MAIN_L60),
     ('parts_after.py', 'dict.fromkeys(self.left)', PARTS_AFTER_L60),

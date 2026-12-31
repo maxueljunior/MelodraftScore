@@ -19,8 +19,15 @@ turn = {'np': np, 'cv2': cv2, 'NDArray': np.ndarray}
 code = homr_patch.TURN
 exec(code[code.index('def turn_page'):], turn)
 side = [0]
+from collections.abc import Callable
+paper = {'np': np, 'cv2': cv2, 'NDArray': np.ndarray, 'Callable': Callable, 'eprint': lambda *a: None}
+code = homr_patch.STRAIGHTEN
+for old, new in homr_patch.AUTOCROP_L60:
+    assert code.count(old) == 1
+    code = code.replace(old, new)
+exec(code, paper)
 module('homr'); module('homr.simple_logging', eprint=lambda *a: None); module('homr.type_definitions', NDArray=np.ndarray)
-module('homr.autocrop', even_light=lambda image: image, lines_run_down=lambda image: side[0], straighten_page=lambda image: (image, lambda point: point),
+module('homr.autocrop', even_light=lambda image: image, lines_run_down=lambda image: side[0], straighten_page=paper['straighten_page'], flatten_quad=paper['flatten_quad'],
        turn_crop=turn['turn_crop'], turn_page=turn['turn_page'])
 module('homr.two_pages')
 names = vars(sys.modules['homr.two_pages'])
@@ -75,7 +82,27 @@ with tempfile.TemporaryDirectory() as folder:
             (py, px), its = red(page), sent[y - 7 : y - 7 + page.shape[0], x - 5 : x - 5 + page.shape[1]]
             places.append([(w, h) == (sent.shape[1] + 11, sent.shape[0] + 13), red(its) == [py, px], int((page < 60).all(2).all(quarters % 2).sum())])
     side[0] = 0
-print(json.dumps({'cut': out, 'places': places}))
+    # a photo of the open book: each page is seen from above as the whole sheet is, and its points go back to the photo
+    photo, dots = np.full((1900, 2600, 3), 50, np.uint8), sheets['fold'].copy()
+    for x in (300, 1500): cv2.circle(dots, (x, 700), 12, (0, 0, 255), -1)
+    quad = np.float32([[260, 180], [2300, 260], [2420, 1700], [200, 1600]])
+    lens = cv2.getPerspectiveTransform(np.float32([[0, 0], [1999, 0], [1999, 1413], [0, 1413]]), quad)
+    cv2.warpPerspective(dots, lens, (2600, 1900), photo, borderMode=cv2.BORDER_TRANSPARENT)
+    red = lambda image: [float(v.mean()) for v in np.nonzero((image[:, :, 2] > 180) & (image[:, :, 1] < 60))][::-1]
+    above = []
+    for quarters in range(4):
+        side[0] = quarters % 2
+        for file, _ in cut(turn['turn_page'](photo, quarters)):
+            sent = cv2.imread(file)
+            for more in range(4):
+                page = turn['turn_page'](sent, more)
+                seen, back = names['straighten_half'](file, page, more)
+                (x, y), (u, v) = red(page), back(red(seen))
+                up = turn['turn_page'](seen, (8 - quarters - more) % 4)
+                ink = (up[:, :, 0] < 90).sum(1)
+                above.append([abs(x - u) < 1.5 and abs(y - v) < 1.5, int(ink.max()) > 0.7 * up.shape[1]])
+    side[0] = 0
+print(json.dumps({'cut': out, 'places': places, 'above': above}))
 
 `;
 
@@ -97,5 +124,11 @@ describe.skipIf(missing)('two pages on one sheet', () => {
   it('each says where it is on the sheet, however the photo was held, and has nothing of the band', () => {
     expect(seen.places).toHaveLength(8);
     for (const [size, corner, band] of seen.places) expect([size, corner, band]).toEqual([true, true, 0]);
+  });
+
+  it('are seen from above as the whole sheet is, in a photo of an open book', () => {
+    expect(seen.above).toHaveLength(32);
+    // (its points go back to the photo, and a staff's line is level: in one row of the image, nearly all of it)
+    expect(seen.above.every(([back, level]: boolean[]) => back && level)).toBe(true);
   });
 });
