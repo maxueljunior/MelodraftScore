@@ -229,6 +229,7 @@ export class InkPanel {
 
   remove(): void {
     clearTimeout(this.sayTimer);
+    this.sized.disconnect();
     this.el.remove();
   }
 
@@ -319,10 +320,22 @@ export class InkPanel {
     clearTimeout(this.sayTimer);
     this.words.textContent = text;
     this.words.hidden = !text;
+    this.sized.disconnect();
     if (text) {
+      this.sized.observe(document.querySelector('#score')!);
+      this.place();
       this.heard.textContent = text;
       this.sayTimer = window.setTimeout(() => this.say(''), this.stay(text));
     }
+  }
+  /** On a phone (item L73) what it says lies on the score's foot, and not on a band open between the score and the bar */
+  private readonly sized = new ResizeObserver(() => this.place());
+  private place(): void {
+    const bar = this.el.getBoundingClientRect();
+    const score = document.querySelector('#score')!.getBoundingClientRect();
+    this.words.style.setProperty('--say-foot', `${bar.bottom - score.bottom}px`);
+    this.words.style.setProperty('--say-left', `${score.left - bar.left}px`);
+    this.words.style.setProperty('--say-right', `${bar.right - score.right}px`);
   }
   /** As long as it takes to read. On a phone (item L73) it lies on the score, so no longer than a look at it */
   private stay(text: string): number {

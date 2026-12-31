@@ -574,9 +574,9 @@ html[data-invert] :is(.ink-svg, .ink-live) {
   }
   .ink-say {
     position: absolute;
-    right: 8px;
-    bottom: calc(100% + 8px);
-    left: 8px;
+    right: calc(var(--say-right) + 8px);
+    bottom: calc(var(--say-foot) + 8px);
+    left: calc(var(--say-left) + 8px);
     width: fit-content;
     max-width: 52ch;
     margin-inline: auto;

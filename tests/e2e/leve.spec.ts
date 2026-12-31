@@ -13052,11 +13052,12 @@ test.describe('light version', () => {
     await page.waitForTimeout(700);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(undo).toHaveAttribute('aria-label', /Excluir nota/);
-    // A drag scrolls the score, and writes nothing
+    // A drag scrolls the score, and writes nothing (on a lower phone: on this one the whole page is in view since item L73)
+    await page.setViewportSize({ width: 390, height: 664 });
     const top = await desk.evaluate((d) => d.scrollTop);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 500 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 420 }] });
     for (let i = 1; i <= 10; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 500 - i * 25 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 420 - i * 25 }] });
       await page.waitForTimeout(16);
     }
     // (held still before it is lifted: a fling would take the next tap to stop it)
