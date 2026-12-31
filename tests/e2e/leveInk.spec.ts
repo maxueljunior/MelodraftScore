@@ -511,10 +511,10 @@ test.describe('light version, the pen mode', () => {
     await page.context().close();
   });
 
-  test('a p and a clef are asked, not written: one answer makes it the note, the other rubs it out', async () => {
+  test('a p is asked, not written: one answer makes it the note, the other rubs it out', async () => {
     const { page, pen, errors } = await start(blank(6));
     const before = music(await mscxOf(page));
-    const p = [line({ x: 3, y: 1.1 }, { x: 3, y: 4 }), line({ x: 3, y: 1.6 }, { x: 3.3, y: 1.1 }, { x: 3.7, y: 1 }, { x: 4.2, y: 1.2 }, { x: 4.35, y: 1.7 }, { x: 4.1, y: 2.3 }, { x: 3.6, y: 2.5 }, { x: 3, y: 2.2 })];
+    const p = [line({ x: 5, y: 1.14 }, { x: 5, y: 3.94 }), line(...([[0, 0.4], [0.2, 0.1], [0.5, 0], [0.85, 0.15], [0.95, 0.5], [0.8, 0.9], [0.45, 1.1], [0, 0.9]] as const).map(([x, y]) => ({ x: 5 + 1.4 * x, y: 1 + 1.4 * y })))];
     const ask = page.locator('.ink-ask');
     // By itself: the hand is still, and nothing was written
     await pen.write(await pen.paper(), p);

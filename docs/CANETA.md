@@ -411,10 +411,40 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 
 **A mão que se apoia (2026-12-30, L56).** A palma não tira mais o traço do dedo nem aperta os botões da barra enquanto se escreve. A barra pode ficar em cima. Com a pauta menor que 5 px entre linhas, a partitura se aproxima. "O que dá para desenhar" está em Mais opções. A lista inteira da auditoria: registro, L56.
 
+**O que ele não lê é perguntado (2026-12-30, L56b).** Um "p", uma clave ou uma letra viravam nota sem pergunta. Agora, depois de ler, `leve/src/ink/inkOthers.ts` olha de novo cada nota e cada pausa e diz quanto aquilo parece outra coisa. Se parece, a tinta fica e aparece a pergunta de sempre: "Foi isto que você desenhou? Claves, dinâmicas e textos ficam nas Paletas.", com o que foi lido como resposta, em um toque, e a lixeira. Quando são vários pedaços juntos (uma palavra), é uma pergunta só, sem resposta para escolher.
+
+Como decide: cem árvores pequenas (`inkOthersTrees.ts`, feitas por `tests/ink/othersFit.py`) sobre a forma dos traços e a semelhança com desenhos nossos. Os desenhos das coleções não vão para o app.
+
+Medido na prova, de pessoas que não entraram no ajuste, lida uma vez, antes e depois:
+
+| Desenho que não é nota nem pausa | Virava nota sem pergunta | Agora |
+|---|---|---|
+| Todos (4514) | 58,4% | 10,0% |
+| Clave de sol / de fá / de dó | 49,0 / 74,5 / 54,0% | 0,0 / 14,5 / 8,0% |
+| "p" / "f" / duas letras (mf, mp...) | 76,7 / 66,7 / 74,4% | 8,3 / 10,0 / 7,2% |
+| Acidente solto | 53,6% | 15,2% |
+| Número / letra / maiúscula / palavra | 55,3 / 75,2 / 65,2 / 72,7% | 12,7 / 14,5 / 12,4 / 7,7% |
+| Rabisco | 39,7% | 22,3% |
+| Em páginas reais: dinâmicas / palavras | 58,5 / 75,2% | 5,1 / 4,5% |
+| Em páginas reais: clave de sol / fá / dó | 37,1 / 91,3 / 62,2% | 6,3 / 23,9 / 10,2% |
+
+| O que ele já lia | Certo | Perguntado | Errado |
+|---|---|---|---|
+| Símbolos soltos (4200) | 89,5 → 89,4% | 7,0 → 7,5% | 3,5 → 3,2% |
+| Compassos de mãos simuladas (2507) | 99,64%, igual (do que virou música) | 1,36%, igual | |
+| Pessoas que não ligam para as regras (2646) | 96,91 → 97,25% (do que virou música) | 4,57 → 5,00% | |
+| Páginas reais (3490) | 88,4 → 88,1% | 6,1 → 6,6% | 5,5 → 5,3% |
+
+**Onde piorou:** a pausa de semínima das páginas reais (98) foi de 86,7 para 80,6% certas e de 6,1 para 15,3% perguntadas; a de colcheia (174), de 85,1 para 82,8%. Nos símbolos soltos, a de semínima foi de 79,5 para 78,5%. O ajuste já mostrava a queda da pausa de semínima nas páginas (85,7 para 81,0%). A resposta certa costuma estar na pergunta. O leitor não foi mexido depois de ler a prova.
+
+**O que ainda passa:** um "p" cuja haste e cuja barriga têm a forma de uma mínima com a haste do lado errado, um "o" (é uma semibreve), a clave de fá e os rabiscos.
+
+As coleções, fora do Git: HOMUS (claves), UJI Pen Characters 2 (letras e números, CC BY 4.0), Quick, Draw! (rabiscos, CC BY 4.0) e MUSCIMA++ 2.0 (páginas, CC BY-NC-SA). Para medir: `node tests/ink/run.mjs strangers <pasta> [--apart]`.
+
 **Falta**
 
 - Na mão de verdade: os limites da palma com o dedo (64 px e 2,2 vezes, em `inkInput.ts`) e se a barra deveria vir em cima no tablet.
-- Um "p" ou uma clave desenhados viram nota, sem pergunta (L56b).
+- Na mão de verdade: o que ainda vira nota sem pergunta (L56b, acima), e se a pergunta a mais nas pausas de semínima incomoda.
 - Confirmar com o testador, no tablet dele, as correções do segundo vídeo e a tela preta (no vídeo de 12:21 ele amplia até 405% sem ela aparecer).
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
 

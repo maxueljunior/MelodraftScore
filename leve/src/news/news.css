@@ -300,6 +300,8 @@
 @media (max-height: 500px) {
   .news {
     width: min(600px, calc(100vw - 32px));
+    /* (with a single item too, the disc stays under the title) */
+    min-height: min(290px, calc(100dvh - 32px));
   }
   .news[open] {
     grid-template-columns: 200px minmax(0, 1fr);

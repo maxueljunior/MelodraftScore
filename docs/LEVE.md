@@ -73,7 +73,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L71. "Tocar e escrever" [Opus, high]**: tocar o teclado MIDI com o metrônomo, e cada nota entra na partitura aberta, na hora, com a duração tocada. **Só no site de teste** (branch `teste/tocar`) até o usuário mandar juntar (registro, "Tocar e escrever: o pedido").
-- [ ] **L56b. O que o Desenhar não lê vira nota [Opus]**: um “p” e uma clave de sol desenhados viram nota, sem pergunta. Perguntar, sem perder os acertos (`docs/CANETA.md`; registro, L56).
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L48c. A busca com frases de músicos de verdade [Opus]**: medir com `tools/leve/busca/mede.mjs`, e o tempo num celular de verdade (registro, L48).
