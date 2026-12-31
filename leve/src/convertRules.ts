@@ -158,15 +158,18 @@ export function partsAfter(xml: string): { pages: number[]; score?: string; musi
 /** Item L23w: the pages, by their place from 0, read too badly to be of use: the parts on a page came out with numbers of
  *  measures a fifth apart or more. Of 719 readings with several parts it spoke on 19: 18 with a tenth of the notes wrong
  *  or many more, and one with empty measures too many (docs/LEVE-REGISTRO.md, L23w). A page of one part never shows it,
- *  nor do most of the readings half wrong. Item L23o3: or homr was little sure of the page as a whole (badlyRead.ts). */
+ *  nor do most of the readings half wrong. Item L23o3: or homr was little sure of the page as a whole (badlyRead.ts).
+ *  Item L23w2: or it threw away a staff that may have been a good one (<!-- staffsgone: how many -->). */
 export function pagesMisread(xml: string): number[] {
   const pages = new Map<number, number[]>();
   const sures = new Map<number, number[]>();
+  const gone = new Set<number>();
   for (const part of xml.split(/<part\s/).slice(1)) {
     const counts = new Map<number, number>();
     let page = 0;
-    for (const [, mark, sure] of part.matchAll(/<!--\s*imgpage:\s*(\d+) |<!--\s*sure:\s*(\d+)|<\/measure>/g)) {
+    for (const [, mark, sure, lost] of part.matchAll(/<!--\s*imgpage:\s*(\d+) |<!--\s*sure:\s*(\d+)|<!--\s*(staffsgone):|<\/measure>/g)) {
       if (mark !== undefined) page = Number(mark);
+      else if (lost) gone.add(page);
       else if (sure !== undefined) {
         if (!sures.has(page)) sures.set(page, []);
         sures.get(page)!.push(Number(sure));
@@ -175,7 +178,7 @@ export function pagesMisread(xml: string): number[] {
     }
     for (const [of, count] of counts) pages.set(of, [...(pages.get(of) ?? []), count]);
   }
-  return [...pages].filter(([of, counts]) => Math.min(...counts) <= 0.8 * Math.max(...counts) || badlyRead(sures.get(of) ?? [])).map(([page]) => page).sort((a, b) => a - b);
+  return [...pages].filter(([of, counts]) => gone.has(of) || Math.min(...counts) <= 0.8 * Math.max(...counts) || badlyRead(sures.get(of) ?? [])).map(([page]) => page).sort((a, b) => a - b);
 }
 
 /** A job as the service tells it (GET /jobs/<id>; queue.mjs's status). */
