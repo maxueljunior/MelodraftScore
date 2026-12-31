@@ -249,6 +249,13 @@ export class AskWords {
     return this.known.find((k) => (!k.entry.cannot && [k.entry.name.pt, k.entry.name.en, k.entry.name.own ?? ''].some((name) => fold(name) === whole)) || k.phrases.some((p) => p.text === whole))?.entry;
   }
 
+  /** The function, when one of the words said is by itself one of its phrases */
+  named(id: string, text: string): AskEntry | undefined {
+    const { stem } = this.rules;
+    const said = new Set(this.parts(text).map(stem));
+    return this.known.find((k) => k.entry.id === id && k.phrases.some((p) => !p.text.includes(' ') && said.has(stem(p.text))))?.entry;
+  }
+
   byId(id: string): AskEntry | undefined {
     return this.known.find((k) => k.entry.id === id)?.entry;
   }

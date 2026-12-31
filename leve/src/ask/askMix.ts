@@ -36,7 +36,13 @@ function here(guess: Guess, byWords: AskAnswer): Guess {
   return [...sum].sort((a, b) => b[1] - a[1]);
 }
 
+/** Sounds from outside: whoever names a VST, a soundfont or Kontakt asks for what a browser does not open, whatever the rest of
+ *  the phrase says ("where can I find a strings soundfont": item L48c) */
+const OUTSIDE_SOUNDS = 'x-vst';
+
 export function mix(text: string, words: AskWords, byWords: AskAnswer, said: Guess | null): AskAnswer {
+  const outside = words.named(OUTSIDE_SOUNDS, text);
+  if (outside) return { kind: 'cannot', found: [outside], model: !!said?.length };
   let answer = byWords;
   if (!said?.length || answer.kind === 'empty' || answer.deleting) return answer;
   const guess = here(said, byWords);
