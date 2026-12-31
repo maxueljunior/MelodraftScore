@@ -9384,6 +9384,212 @@ WRITER_L23Y = [
 """),
 ]
 
+# Item L23w2: homr took a staff for one found twice when the boxes around two staffs touched. One line that jumps to a stem or
+# to the staff beside it is enough for that, and a good staff was gone; or, of a staff found in two pieces, one of them, with
+# its measures. Now the lines tell (docs/LEVE-REGISTRO.md, L23w2).
+MARK_L23W2 = '# Melodraft L23w2'
+
+SAME_STAFF = '''# Melodraft L23w2: a staff is found twice when its lines are at the same place, not when the boxes around it touch
+SAME_ROWS = 5.5  # staff spaces between the middles of two staffs, under which their lines are in each other's way
+SAME_LINES = 0.5  # the same, under which they are the same five lines
+ROWS_MET = 0.25  # the share of the columns both have, over which two staffs in each other's way can't both be there
+ADDED = 4  # the staff spaces that a piece adds to a staff, from which it is joined to it
+
+END = 15  # the staff spaces at the end of a piece which say where it goes on
+SURE_ANCHORS = 3  # a staff in the box of another one stays with this many clefs and bar lines, and half as wide as it
+
+
+def _middles(staff: RawStaff, columns: NDArray, unit: float) -> NDArray:
+    """The height of the middle line at each column, by most of the five lines; NaN where fewer than three are."""
+    result = np.full(len(columns), np.nan)
+    for i, x in enumerate(columns):
+        found = [
+            fragment.get_center_extrapolated(x) - (k - 2) * unit
+            for k, line in enumerate(staff.lines)
+            if (fragment := line.get_at(x)) is not None
+        ]
+        if len(found) >= 3:  # noqa: PLR2004
+            result[i] = np.median(found)
+    return result
+
+
+def _goes_on(middles: NDArray, columns: NDArray, to: float) -> float:
+    """The height, at a column, of the straight line through the middles at these columns."""
+    if len(columns) < END:
+        return float(np.median(middles[columns]))
+    return float(np.polyval(np.polyfit(columns, middles[columns], 1), to))
+
+
+def _alone(one: NDArray, two: NDArray) -> int:
+    """In how many columns in a row the first staff is and the second one is not."""
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], (one & ~two).astype(int), [0]))))
+    return int((edges[1::2] - edges[::2]).max()) if len(edges) else 0
+
+
+class _Meeting:
+    """How a staff lies on another one, when the boxes around the two touch."""
+
+    def __init__(self, staff: RawStaff, other: RawStaff):
+        unit = float(np.median([anchor.average_unit_size for anchor in staff.anchors + other.anchors]))
+        columns = np.arange(min(staff.min_x, other.min_x), max(staff.max_x, other.max_x), max(4.0, unit))
+        one, two = _middles(staff, columns, unit), _middles(other, columns, unit)
+        has_one, has_two = np.isfinite(one), np.isfinite(two)
+        both = has_one & has_two
+        self.adds, self.lacks = _alone(has_one, has_two), _alone(has_two, has_one)
+        if both.sum() >= max(ADDED, 0.1 * min(has_one.sum(), has_two.sum())):
+            apart = np.abs(one[both] - two[both]) / unit
+            self.in_the_way = bool((apart < SAME_ROWS).mean() >= ROWS_MET)
+            self.same_lines = bool((apart < SAME_LINES).mean() >= 0.8)  # noqa: PLR2004
+        elif has_one.any() and has_two.any():
+            # Two pieces side by side, or nearly: where their middles, going on straight, are halfway between them
+            first, then = sorted((one, two), key=lambda middles: np.flatnonzero(np.isfinite(middles)).mean())
+            end, begin = np.flatnonzero(np.isfinite(first))[-END:], np.flatnonzero(np.isfinite(then))[:END]
+            halfway = (end[-1] + begin[0]) / 2
+            step = abs(_goes_on(first, end, halfway) - _goes_on(then, begin, halfway))
+            self.in_the_way, self.same_lines = bool(step < SAME_ROWS * unit), bool(step < SAME_LINES * unit)
+        else:
+            self.in_the_way, self.same_lines = True, False
+
+
+def remove_duplicate_staffs(staffs: list[RawStaff]) -> list[RawStaff]:
+    """
+    Sometimes we find the same staff twice, but fail to connect them.
+    This function removes the duplicates. A staff whose lines are elsewhere stays, and
+    the pieces of one staff are joined.
+    """
+    result: list[RawStaff] = []
+    kept, joined = 0, 0
+    for staff in staffs:
+        touching = [other for other in result if staff.is_overlapping(other)]
+        rivals = [(o, m) for o, m in ((o, _Meeting(staff, o)) for o in touching) if m.in_the_way]
+        if len(rivals) == 0:
+            wide = max((0.5 * (other.max_x - other.min_x) for other in touching), default=0)
+            if not touching or (len(staff.anchors) >= SURE_ANCHORS and staff.max_x - staff.min_x >= wide):
+                result.append(staff)
+                kept += len(touching) > 0
+            continue
+        # The staff with the most anchors is the most reliable one
+        better = len(rivals) == 1 and len(rivals[0][0].anchors) < len(staff.anchors)
+        if all(m.same_lines for _, m in rivals) and any((m.lacks if better else m.adds) >= ADDED for _, m in rivals):
+            joined += 1
+            for other, _ in rivals:
+                staff = other.merge(staff)
+        elif not better:
+            # Think this through again, for the moment we just take the existing ones
+            continue
+        result = [s for s in result if all(s is not other for other, _ in rivals)]
+        result.append(staff)
+    if kept or joined:
+        eprint("Staffs whose boxes touch another's:", kept, "stay,", joined, "joined to their other piece")
+    return result
+
+
+# The staffs thrown away on the last page with music that no staff kept has: homr can't tell what they are, and the person is told
+GONE: list[Staff] = []
+
+
+def left_out(found: list[RawStaff], staffs: list[RawStaff]) -> list[RawStaff]:
+    """The staffs thrown away whose lines are, for a quarter of their width or more, where no staff is."""
+    result = []
+    usual = float(np.median([staff.max_x - staff.min_x for staff in staffs])) if staffs else 0
+    for staff in found:
+        if len(staff.anchors) < SURE_ANCHORS or staff.max_x - staff.min_x < 0.5 * usual:
+            continue
+        if any(staff is other for other in staffs):
+            continue
+        unit = float(np.median([anchor.average_unit_size for anchor in staff.anchors]))
+        columns = np.arange(staff.min_x, staff.max_x, max(4.0, unit))
+        middles = _middles(staff, columns, unit)
+        there = np.isfinite(middles)
+        free = there.copy()
+        for other in staffs:
+            if other.min_y - 9 * unit < staff.max_y and other.max_y + 9 * unit > staff.min_y:
+                apart = np.abs(_middles(other, columns, unit) - middles)
+                free &= ~(apart < SAME_ROWS * unit)
+        if free.sum() >= max(10, 0.25 * there.sum()):
+            result.append(staff)
+    return result
+'''
+
+STAFF_DETECTION_L23W2 = [
+    ('''def remove_duplicate_staffs(staffs: list[RawStaff]) -> list[RawStaff]:
+    """
+    Sometimes we find the same staff twice, but fail to connect them.
+    This function removes the duplicates.
+    """
+    result: list[RawStaff] = []
+    for staff in staffs:
+        overlapping = [other for other in result if staff.is_overlapping(other)]
+        if len(overlapping) == 0:
+            result.append(staff)
+            continue
+        staff_duplicates = 2
+        if len(overlapping) >= staff_duplicates:
+            # Think this through again, for the moment we just take the existing ones
+            continue
+        if len(overlapping[0].anchors) < len(staff.anchors):
+            # The staff with the most anchors is the most reliable one
+            result = [s for s in result if s != overlapping[0]]
+            result.append(staff)
+    return result
+''', SAME_STAFF),
+    ("""    staffs = resample_staffs(raw_staffs)
+
+    staffs = filter_edge_of_vision(staffs, image.shape)
+    staffs = filter_neighbor_page(staffs)
+""", """    staffs = resample_staffs(raw_staffs)
+    gone = resample_staffs(left_out(raw_staffs_with_possible_duplicates, raw_staffs))  # Melodraft L23w2
+    seen = filter_neighbor_page(filter_edge_of_vision(staffs + gone, image.shape)) if gone else []
+    GONE[:] = [staff for staff in seen if any(staff is one for one in gone)]
+
+    staffs = filter_edge_of_vision(staffs, image.shape)
+    staffs = filter_neighbor_page(staffs)
+"""),
+]
+
+RELIEUR_L23W2 = [
+    ("""def mark_page(path: str, page: int, crop: tuple[int, int, int, int], turn: int = 0) -> None:  # Melodraft L23n, L23o3
+""", """def mark_page(  # Melodraft L23n, L23o3, L23w2
+    path: str, page: int, crop: tuple[int, int, int, int], turn: int = 0, gone: int = 0
+) -> None:
+"""),
+    ("""            if turn:  # Melodraft L23o3
+""", """            if gone:  # Melodraft L23w2: staffs thrown away that may have been good ones
+                measure.insert(0, ET.Comment(f" staffsgone: {gone} "))
+            if turn:  # Melodraft L23o3
+"""),
+]
+
+MAIN_L23W2 = [
+    ("""    detect_staff,
+""", """    GONE,
+    detect_staff,
+"""),
+    ("""    staffs = printed_here(staffs, predictions.original)  # Melodraft L23o5
+""", """    gone = list(GONE)  # Melodraft L23w2
+    if gone:
+        gone = [staff for staff in printed_here(staffs + gone, predictions.original) if any(staff is one for one in gone)]
+        eprint("Staffs thrown away with music which no other has:", len(gone))
+    staffs = printed_here(staffs, predictions.original)  # Melodraft L23o5
+"""),
+    ("""    return SingleStaffs(predictions, debug, to_input_image, staffs, notes)
+""", """    single = SingleStaffs(predictions, debug, to_input_image, staffs, notes)
+    single.gone = len(gone)  # Melodraft L23w2
+    return single
+"""),
+    ("""    single = detect_flat_staffs(image_path, config)  # Melodraft L23m3
+""", """    single = detect_flat_staffs(image_path, config)  # Melodraft L23m3
+    STAFFS_GONE[image_path] = single.gone  # Melodraft L23w2
+"""),
+    ("""def share_with_clefs(""", """STAFFS_GONE: dict[str, int] = {}  # Melodraft L23w2: how many staffs of each image may have been lost
+
+
+def share_with_clefs("""),
+    ("""            mark_page(xml_path, page, crop, turn)  # Melodraft L23n
+""", """            mark_page(xml_path, page, crop, turn, STAFFS_GONE.get(image_file, 0))  # Melodraft L23n, L23w2
+"""),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 STEPS = [
@@ -9494,6 +9700,9 @@ STEPS = [
     ('staff_parsing.py', MARK_L23Y, STAFF_PARSING_L23Y),
     ('music_xml/builder.py', MARK_L23Y, BUILDER_L23Y),
     ('music_xml/writer.py', MARK_L23Y, WRITER_L23Y),
+    ('staff_detection.py', MARK_L23W2, STAFF_DETECTION_L23W2),
+    ('relieur.py', 'staffsgone', RELIEUR_L23W2),
+    ('main.py', MARK_L23W2, MAIN_L23W2),
 ]
 
 
