@@ -1674,11 +1674,19 @@ test.describe('light version, Convert file with the service', () => {
           }
         }
       };
+      // (on a phone what the pen's bar says lies on the score, and not on a band open between the two: item L73)
+      if (width < 600 || height < 500) {
+        const said = (await page.locator('.ink-say').boundingBox())!;
+        const score = (await page.locator('#score').boundingBox())!;
+        expect(said.y + said.height, at).toBeLessThanOrEqual(score.y + score.height);
+        expect(said.x + said.width, at).toBeLessThanOrEqual(score.x + score.width);
+        expect(said.x, at).toBeGreaterThanOrEqual(score.x);
+      }
       await apart('open');
       if (height < 500) {
         // (a phone on its side has no height for the row and a staff over the pen's bar)
         await expect(row, at).toBeHidden();
-        await page.locator('#draw-mode button').first().click();
+        await page.locator('#write').click();
         await expect(row, at).toBeVisible();
       } else {
         const box = row.getByRole('checkbox');
