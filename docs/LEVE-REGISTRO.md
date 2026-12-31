@@ -11171,3 +11171,10 @@ Da resposta, 140 ms são a espera de propósito pela próxima letra. O freio do 
 **Medido:** o Converter vai de 68,5 para 71,7 KB (Brotli), baixado só por quem o abre. A primeira tela fica igual.
 
 **Testes:** `npm test`, 1919; `leveConvert.spec.ts`, 47 de 47, contra o serviço de verdade no computador, com conversores de mentira; busca, novidades, apoio e consentimento, 70 de 70; `leve.spec.ts`, só os 54 de conversão, diálogos e salvar. Dois destes, os do conversor no navegador, falharam primeiro: o `homr.zip` do `.cache/leve/homr` deste computador era de antes do L59 (`convert_pdf()` com um argumento a menos), e o app passava calado para o serviço. Com o arquivo refeito, passam. A publicação monta o dela sozinha a cada mudança do `homr_patch.py`; neste computador, é preciso rodar `node tools/leve/homr-files.mjs`.
+
+## L71c. O site de teste com o arranjo do L73 (2026-12-31)
+
+Feito no branch `teste/tocar` (commit `291b342c`), nunca no `main`; o detalhe está no registro de lá. No ar em https://teste.notavia.pages.dev desde as 7h37, publicado à mão (`--branch=teste`); o app de verdade não mudou.
+
+- **Os três jeitos na mesma troca:** com espaço, os três nomes; sem ele, "Tocar e escrever" vira a figura do piano; se nem assim couber, os três ficam pendurados no lápis do fim da barra. No tablet só de toque e no celular, a terceira opção não aparece.
+- **Conferido no ar pelo orquestrador:** 1024×768 e 1280×800 (Chromium), 390×664 (Chromium e WebKit). A altura da partitura é a mesma do app no ar em cada modo; nenhum erro de página; o painel abre. O Chromium sem tela nega o MIDI: a gravação com um teclado de verdade continua por testar.
