@@ -1,6 +1,6 @@
 // The Vitrine: a Worker of its own, on an address of its own, so that what a stranger publishes never runs where the scores
-// are. The secrets live only at Cloudflare: SECRET, MAIL_TO, TURNSTILE_SECRET and, when they exist, GOOGLE_*, MICROSOFT_*,
-// DISCORD_* and RESEND_KEY (docs/VITRINE.md).
+// are. The secrets live only at Cloudflare: SECRET, MAIL_TO, TURNSTILE_SECRET and, when they exist,
+// DISCORD_SECRET and RESEND_KEY. GOOGLE_ID, MICROSOFT_ID and DISCORD_ID are public (docs/VITRINE.md).
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "vitrine",

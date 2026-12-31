@@ -4,7 +4,7 @@ import JS from 'page:script';
 import * as account from './account';
 import { digest, fromBase64Url } from './crypto';
 import { DAY, KINDS, ORDERS, type Context, type Env, type Kind, type Order } from './env';
-import { BROWSER, cookie, cookies, json, LANGUAGE, page, redirect, Refusal, secure, SESSION } from './http';
+import { BROWSER, cookie, cookies, json, LANGUAGE, OAUTH, page, redirect, Refusal, secure, SESSION } from './http';
 import { isLocale, LOCALES, path, preferred, words, type Locale } from './i18n';
 import { FAVICON } from './icons';
 import { decisionAllowed } from './mail';
@@ -152,6 +152,25 @@ async function decide(env: Env, request: Request, url: URL, view: views.View): P
   return page(views.decidePage(view, profile, await profiles.openReports(env, id), image, link, await account.closed(env)));
 }
 
+/** The way back from Google, Microsoft or Discord: the only form taken from another site. What proves it is the state, which only
+ *  the browser that left here can bring, and the company's signature. */
+async function signedInAt(env: Env, request: Request, url: URL, name: string): Promise<Response> {
+  let given = url.searchParams;
+  if (request.method === 'POST') {
+    const type = request.headers.get('Content-Type') ?? '';
+    const text = type.startsWith('application/x-www-form-urlencoded') && Number(request.headers.get('Content-Length') ?? 0) <= 65536 ? await request.text() : '';
+    given = new URLSearchParams(text.length <= 65536 ? text : '');
+  }
+  const { to, cookie: set } = await account.oauthBack(env, request, name, given).catch((error: unknown) => {
+    if (error instanceof Refusal) return { to: `${path(preferred(request.headers.get('Accept-Language')), 'enter')}?problem=${error.code}`, cookie: '' };
+    throw error;
+  });
+  const answer = redirect(inside(to));
+  answer.headers.append('Set-Cookie', cookie(OAUTH, '', 0));
+  if (set) answer.headers.append('Set-Cookie', set);
+  return answer;
+}
+
 async function route(env: Env, request: Request, context: Context): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split('/').filter(Boolean);
@@ -164,6 +183,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
   }
   if (first === 'decidir' && (request.method === 'GET' || request.method === 'POST'))
     return decide(env, request, url, { env, locale: 'pt-br', signedIn: false, at: '', assets: { css, js } });
+  if (first === 'auth' && third === 'callback' && (request.method === 'GET' || request.method === 'POST')) return signedInAt(env, request, url, second);
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
 
   if (url.pathname === css) return new Response(CSS, { headers: { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': forever } });
@@ -189,15 +209,6 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     return answer;
   }
   if (first === 'auth') {
-    if (third === 'callback') {
-      const { to, cookie: set } = await account.oauthBack(env, request, second, url.searchParams).catch((error: unknown) => {
-        if (error instanceof Refusal) return { to: `/enter?problem=${error.code}`, cookie: '' };
-        throw error;
-      });
-      const answer = redirect(inside(to), 302);
-      if (set) answer.headers.append('Set-Cookie', set);
-      return answer;
-    }
     const from = url.searchParams.get('from') ?? '';
     return account.oauthStart(env, request, second, path(isLocale(from) ? from : 'en', 'me'));
   }

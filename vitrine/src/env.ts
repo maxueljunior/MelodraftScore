@@ -29,10 +29,9 @@ export interface Env {
   MAIL_TO?: string;
   TURNSTILE_SITE?: string;
   TURNSTILE_SECRET?: string;
+  /** Google and Microsoft need only the public id: their answer is signed, and there is no key to keep. */
   GOOGLE_ID?: string;
-  GOOGLE_SECRET?: string;
   MICROSOFT_ID?: string;
-  MICROSOFT_SECRET?: string;
   DISCORD_ID?: string;
   DISCORD_SECRET?: string;
   RESEND_KEY?: string;

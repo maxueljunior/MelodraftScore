@@ -16,7 +16,7 @@ const mailed: { to: string[]; subject: string; text: string }[] = [];
 beforeAll(async () => {
   ({ mf, db, origin } = await start({
     bindings: {
-      GOOGLE_ID: 'g-id', GOOGLE_SECRET: 'g-secret', MICROSOFT_ID: 'm-id', MICROSOFT_SECRET: 'm-secret', DISCORD_ID: 'd-id', DISCORD_SECRET: 'd-secret',
+      GOOGLE_ID: 'g-id', MICROSOFT_ID: 'm-id', DISCORD_ID: 'd-id', DISCORD_SECRET: 'd-secret',
       RESEND_KEY: 'r', MAIL_FROM: 'vitrine@melodraft.com', TURNSTILE_SITE: 'site', TURNSTILE_SECRET: 'turnstile',
     },
     outbound: async (request: Request) => {
@@ -168,45 +168,133 @@ describe('the account', () => {
     expect(await row(id)).toBeTruthy();
   });
 
-  const jwt = (claims: any) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x`;
-  async function through(name: string, answerOf: (nonce: string) => any, who = new Browser(), change: (to: URL) => void = () => {}) {
-    const left = await who.ask(`/auth/${name}?from=pt-br`);
-    const to = new URL(left.headers.get('Location')!);
-    provider = (request) => Response.json(request.url.includes('users/@me') ? { id: '123456789' } : answerOf(to.searchParams.get('nonce')!));
-    const back = new URL(`${origin}/auth/${name}/callback`);
-    back.searchParams.set('code', 'c');
-    back.searchParams.set('state', to.searchParams.get('state')!);
-    change(back);
-    const answer = await who.ask(back.pathname + back.search);
-    return { to, at: answer.headers.get('Location'), who };
-  }
-  const exp = Math.floor(Date.now() / 1000) + 600;
-  const tid = '9188040d-6c67-4c5b-b112-36a304b66dad';
-  const right: Record<string, (nonce: string) => any> = {
-    google: (nonce) => ({ id_token: jwt({ iss: 'https://accounts.google.com', aud: 'g-id', sub: 'g1', nonce, exp }) }),
-    microsoft: (nonce) => ({ id_token: jwt({ iss: `https://login.microsoftonline.com/${tid}/v2.0`, aud: 'm-id', tid, oid: 'o1', nonce, exp }) }),
-    discord: () => ({ access_token: 't' }),
+  // The companies, by hand: they sign with a key whose public half is where theirs is.
+  const signer = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const other = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const part = (value: any) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const jwt = (claims: any, { head = {}, key = signer.privateKey }: { head?: any; key?: KeyObject } = {}) => {
+    const text = `${part({ alg: 'RS256', typ: 'JWT', kid: 'k1', ...head })}.${part(claims)}`;
+    return `${text}.${createSign('RSA-SHA256').update(text).sign(key).toString('base64url')}`;
   };
+  const tid = '9188040d-6c67-4c5b-b112-36a304b66dad';
+  const microsoft = (tenant: string) => `https://login.microsoftonline.com/${tenant}/v2.0`;
+  let asked: string[] = [];
+  const company = (request: Request) => {
+    asked.push(request.url);
+    if (/certs$|keys$/.test(request.url)) {
+      const { n, e } = signer.publicKey.export({ format: 'jwk' });
+      const key = { kty: 'RSA', use: 'sig', alg: 'RS256', n, e };
+      const issuer = request.url.includes('microsoft');
+      return Response.json({ keys: [{ ...key, kid: 'k1', ...(issuer && { issuer: microsoft('{tenantid}') }) }, { ...key, kid: 'k2', ...(issuer && { issuer: microsoft('another') }) }] });
+    }
+    return Response.json(request.url.includes('users/@me') ? { id: '123456789' } : { access_token: 't' });
+  };
+  const exp = Math.floor(Date.now() / 1000) + 600;
+  const good: Record<string, any> = {
+    google: { iss: 'https://accounts.google.com', aud: 'g-id', sub: 'g1', exp },
+    microsoft: { iss: microsoft(tid), aud: 'm-id', tid, oid: 'o1', exp },
+  };
+  const leave = async (name: string, who: Browser) => {
+    provider = company;
+    const answer = await who.ask(`/auth/${name}?from=pt-br`);
+    const to = new URL(answer.headers.get('Location')!);
+    return { answer, to, state: to.searchParams.get('state')!, nonce: to.searchParams.get('nonce')! };
+  };
+  const comeBack = async (name: string, who: Browser, given: Record<string, string>) => {
+    const text = new URLSearchParams(given).toString();
+    const answer = await (name === 'discord'
+      ? who.ask(`/auth/${name}/callback?${text}`)
+      : who.ask(`/auth/${name}/callback`, { method: 'POST', body: text, headers: { Origin: 'https://accounts.example', 'Content-Type': 'application/x-www-form-urlencoded' } }));
+    return { status: answer.status, at: answer.headers.get('Location'), in: who.jar.has('__Host-s') };
+  };
+  const token = (name: string, nonce: string, claims: any = {}, how?: any) => jwt({ ...good[name], nonce, ...claims }, how);
+  async function through(name: string, claims?: any, how?: any, who = new Browser()) {
+    const { state, nonce } = await leave(name, who);
+    return comeBack(name, who, name === 'discord' ? { state, code: 'c' } : { state, id_token: token(name, nonce, claims, how) });
+  }
+  const welcome = { status: 303, at: '/pt-br/me', in: true };
+  const no = { status: 303, at: '/pt-br/enter?problem=sign_in', in: false };
+
   it('opens with Google, Microsoft and Discord, one account each, and the same one the second time', async () => {
-    for (const name of Object.keys(right)) {
-      const { to, at } = await through(name, right[name]!);
-      expect(to.searchParams.get('code_challenge_method')).toBe('S256');
-      expect(at).toBe('/pt-br/me');
-      expect((await through(name, right[name]!)).at).toBe('/pt-br/me');
+    for (const name of ['google', 'microsoft', 'discord']) {
+      expect(await through(name), name).toEqual(welcome);
+      expect(await through(name), name).toEqual(welcome);
     }
     const { results } = await db.prepare("SELECT provider, COUNT(DISTINCT account_id) AS n FROM identities GROUP BY provider").all();
     expect(results.map((r: any) => r.n)).toEqual([1, 1, 1]);
+    // The public keys are asked for once, not at every sign-in.
+    expect(asked.filter((url) => url.endsWith('/certs'))).toHaveLength(1);
   });
-  it('refuses a wrong state, another browser, another audience, an old answer and a false tenant', async () => {
-    const no = '/enter?problem=sign_in';
-    expect((await through('google', right.google!, new Browser(), (u) => u.searchParams.set('state', 'other'))).at).toBe(no);
-    const claims = (change: any) => (nonce: string) => ({ id_token: jwt({ iss: 'https://accounts.google.com', aud: 'g-id', sub: 'g1', nonce, exp, ...change }) });
-    for (const change of [{ aud: 'x' }, { nonce: 'x' }, { exp: 1 }, { iss: 'https://evil.example' }, { sub: '' }]) expect((await through('google', claims(change))).at).toBe(no);
-    expect((await through('microsoft', (nonce) => ({ id_token: jwt({ iss: 'https://login.microsoftonline.com/other/v2.0', aud: 'm-id', tid, oid: 'o1', nonce, exp }) }))).at).toBe(no);
+  it('asks Google and Microsoft for a signed answer in a form, and lets the cookie come back with it', async () => {
+    for (const name of ['google', 'microsoft']) {
+      const { answer, to } = await leave(name, new Browser());
+      expect(Object.fromEntries(to.searchParams)).toMatchObject({ response_type: 'id_token', response_mode: 'form_post', redirect_uri: `${origin}/auth/${name}/callback` });
+      expect(answer.headers.get('Set-Cookie')).toMatch(/^__Host-o=.*; Secure; HttpOnly; SameSite=None$/);
+    }
+    const { answer, to } = await leave('discord', new Browser());
+    expect(Object.fromEntries(to.searchParams)).toMatchObject({ response_type: 'code', code_challenge_method: 'S256' });
+    expect(answer.headers.get('Set-Cookie')).toMatch(/SameSite=Lax$/);
+    // The cookie of who is signed in never travels from another site.
     const who = new Browser();
-    const thief = new Browser();
-    const { to } = await through('google', right.google!, who, (u) => u.searchParams.delete('code'));
-    expect((await thief.ask(`/auth/google/callback?code=c&state=${to.searchParams.get('state')}`)).headers.get('Location')).toBe(no);
+    const { state, nonce } = await leave('google', who);
+    const back = await who.ask('/auth/google/callback', {
+      method: 'POST', body: new URLSearchParams({ state, id_token: token('google', nonce) }).toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+    expect(back.headers.getSetCookie().find((line) => line.startsWith('__Host-s='))).toMatch(/SameSite=Lax$/);
+    expect(who.jar.has('__Host-o')).toBe(false);
+  });
+  it('refuses an answer the company did not sign', async () => {
+    expect(await through('google', {}, { key: other.privateKey })).toEqual(no);
+    expect(await through('google', {}, { head: { kid: 'unknown' } })).toEqual(no);
+    expect(await through('google', {}, { head: { kid: undefined } })).toEqual(no);
+    expect(await through('google', {}, { head: { alg: 'none' } })).toEqual(no);
+    expect(await through('google', {}, { head: { alg: 'HS256' } })).toEqual(no);
+    // The words changed after the signature, and pieces that are not a token.
+    for (const change of [
+      (t: string) => t.split('.').map((x, i) => (i === 1 ? part({ ...JSON.parse(Buffer.from(x, 'base64url').toString()), sub: 'someone else' }) : x)).join('.'),
+      (t: string) => t.split('.').slice(0, 2).join('.') + '.',
+      (t: string) => `${t}.x`,
+      () => 'nonsense',
+      () => '',
+    ]) {
+      const who = new Browser();
+      const { state, nonce } = await leave('google', who);
+      expect(await comeBack('google', who, { state, id_token: change(token('google', nonce)) })).toEqual(no);
+    }
+  });
+  it('refuses another audience, another sign-in, an old answer, a false tenant and a key of another one', async () => {
+    for (const change of [{ aud: 'x' }, { aud: ['g-id', 'x'] }, { nonce: 'x' }, { exp: 1 }, { exp: undefined }, { iss: 'https://evil.example' }, { sub: '' }]) expect(await through('google', change), JSON.stringify(change)).toEqual(no);
+    for (const change of [{ iss: microsoft('other') }, { tid: 'other', iss: microsoft('other') }, { oid: undefined }]) expect(await through('microsoft', change), JSON.stringify(change)).toEqual(no);
+    expect(await through('microsoft', {}, { head: { kid: 'k2' } })).toEqual(no);
+    // A token of one company is worth nothing at the door of the other.
+    const who = new Browser();
+    const { state, nonce } = await leave('microsoft', who);
+    expect(await comeBack('microsoft', who, { state, id_token: token('google', nonce) })).toEqual(no);
+  });
+  it('refuses a wrong state, another browser, a used one, and the way of another company', async () => {
+    const lost = { ...no, at: '/enter?problem=sign_in' };
+    const who = new Browser();
+    const { state, nonce } = await leave('google', who);
+    const right = { state, id_token: token('google', nonce) };
+    expect(await comeBack('google', new Browser(), right)).toEqual(lost);
+    const wrong = new Browser();
+    await leave('google', wrong);
+    expect(await comeBack('google', wrong, { ...right, state: 'other' })).toEqual(lost);
+    // Who tried with it did not spoil it for the one that left.
+    expect(await comeBack('google', who, right)).toEqual(welcome);
+    expect(await comeBack('google', who, right)).toMatchObject({ at: '/enter?problem=sign_in' });
+    // In the address, where the form should be.
+    const third = new Browser();
+    const again = await leave('google', third);
+    expect((await third.ask(`/auth/google/callback?state=${again.state}&id_token=${token('google', again.nonce)}`)).headers.get('Location')).toBe('/enter?problem=sign_in');
+    for (const path of ['/auth/google', '/pt-br/me']) expect((await third.ask(path, { method: 'POST', body: 'x' })).status).toBe(405);
+  });
+  it('goes back to the choice, in the same language and with nothing wrong to say, when the person cancels', async () => {
+    for (const name of ['google', 'microsoft', 'discord']) {
+      const who = new Browser();
+      const { state } = await leave(name, who);
+      expect(await comeBack(name, who, { state, error: 'access_denied' }), name).toEqual({ ...no, at: '/pt-br/enter' });
+    }
   });
   it('opens with the code by e-mail; a wrong one five times, or used, is worth nothing', async () => {
     const who = new Browser();

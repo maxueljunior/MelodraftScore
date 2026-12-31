@@ -2,7 +2,7 @@
 
 **Trava, por ordem do usuário (2026-12-31): nada da Vitrine vai ao ar enquanto isto não estiver feito.** Não enviar o branch `claude/jolly-hypatia-uc2q66` ao `main`, não ligar `INDEX=1`, não pôr o link no app nem no site. O ok que ele tinha dado para o `main` ficou suspenso.
 
-**Quem faz:** o Claude, pela extensão do Chrome no computador do usuário, com as contas dele já abertas. **O usuário não quer fazer nada.** Ler a skill `chrome-browser` antes do primeiro passo.
+**Quem faz:** o Claude, num navegador do computador do usuário em que ele mesmo entrou nas contas: a extensão do Chrome ou o navegador de dentro do app do Claude para computador (não precisa de extensão). No computador em que ele tentou em 2026-12-31, a extensão não funcionou. Uma sessão na nuvem não serve: o usuário não vê o navegador dela. **O usuário não quer fazer nada.** Ler a skill `chrome-browser` ou `built-in-browser` antes do primeiro passo.
 
 ## Por que falta
 
@@ -10,27 +10,18 @@ Os botões estão no código (`vitrine/src/account.ts`), mas só aparecem quando
 
 ## Antes de começar
 
-- **Precisa de:** a extensão do Chrome ligada à sessão, o usuário já dentro da conta Google dele e o conector da Cloudflare.
+- **Precisa de:** um desses navegadores ligado à sessão, o usuário já dentro da conta Google dele e o conector da Cloudflare.
 - **Senha, código por SMS e cartão:** nunca digitar por ele. Se um site pedir, parar e avisar.
 - **Aceitar termos de uso ou criar conta em nome dele:** dizer qual é e pedir o ok na hora.
 - **Nada pago.** Se uma opção pedir cartão, deixar essa de fora e contar a ele.
 - **Segredos:** nunca no chat, no Git nem em captura de tela. O repositório é público.
 - **Já existe algo parecido na conta?** Olhar antes, e não mexer no que não for da Vitrine (o Analytics do Melodraft está na conta Google dele).
 
-## 1. O código primeiro: entrar sem chave secreta
+## 1. O código: entrar sem chave secreta (feito em 2026-12-31)
 
-Hoje o código troca um `code` usando a chave secreta. Para Google e Microsoft, mudar para o `id_token` direto, que só precisa do ID público e não tem chave que vaza ou vence. **Ainda não feito.**
+Google e Microsoft respondem com um `id_token` assinado, que o navegador traz num formulário (`response_mode=form_post`). **Só precisam do ID, que é público:** não há chave para guardar, vazar ou vencer. `vitrine/src/account.ts` confere a assinatura com as chaves públicas da empresa, e também para quem é o token, de quem veio, a validade e se é deste mesmo login. O Discord continua com ID e chave.
 
-1. `oauthStart`: para os dois, `response_type=id_token`, `response_mode=form_post`, `scope=openid`, com `nonce` e `state`, sem PKCE.
-2. A volta passa a ser um `POST` em `/auth/<nome>/callback`. Ele vem de outro site, então o cookie `OAUTH` precisa de `SameSite=None` (os outros continuam `Lax`), e a checagem de origem dos `POST` precisa deixar passar só este caminho.
-3. **Conferir a assinatura do `id_token`** com as chaves públicas da empresa (RS256, com cache). Hoje só os dados são conferidos, o que bastava porque o token vinha direto da empresa; agora ele passa pelo navegador, e sem a assinatura qualquer um entraria na conta de outro. Manter `aud`, `iss`, `exp` e `nonce`.
-   - Google: `https://www.googleapis.com/oauth2/v3/certs`
-   - Microsoft: `https://login.microsoftonline.com/common/discovery/v2.0/keys`
-4. `provider()` aceita Google e Microsoft só com o ID. Discord continua com a chave.
-5. Testes em `vitrine/tests/`: assinatura errada, `aud` de outro, `nonce` trocado, token vencido, `state` de outro navegador, cancelar na empresa.
-6. A CSP (`form-action`) e a tela com todos os botões, nas 7 línguas e em 320, 390 e 1440.
-
-O Google documenta `form_post` e `id_token` em https://developers.google.com/identity/openid-connect/reference. Se na prática algum dos dois recusar, manter o caminho de hoje e pôr a chave direto no Worker.
+Testado com empresas de mentira que assinam de verdade (`vitrine/tests/server.test.ts`) e no Chromium: entrar, recarregar e cancelar. **Falta com as de verdade** (passo 7). Se alguma recusar esse caminho, o anterior, com `code` e chave, está no Git antes desta mudança.
 
 ## 2. Google
 
@@ -39,7 +30,7 @@ O Google documenta `form_post` e `id_token` em https://developers.google.com/ide
 3. Criar cliente, tipo **Aplicativo da Web**, nome `Vitrine`.
 4. URI de redirecionamento: `https://vitrine.melodraft.com/auth/google/callback`
 5. **Público-alvo > Publicar aplicativo.** Sem isso, só entram as contas de teste.
-6. Copiar o **ID do cliente** (termina em `.apps.googleusercontent.com`): é o `GOOGLE_ID`.
+6. Copiar o **ID do cliente** (termina em `.apps.googleusercontent.com`): é o `GOOGLE_ID`. A "chave secreta do cliente" não é usada: não copiar.
 
 ## 3. Microsoft (Hotmail, Outlook)
 
@@ -69,7 +60,7 @@ Serve para qualquer e-mail. Pela Cloudflare, mandar a qualquer pessoa só no pla
 
 - **IDs (públicos):** variáveis comuns do Worker `vitrine`, pelo conector da Cloudflare, com `keep_bindings` para não perder as que existem.
 - **Chaves (`DISCORD_SECRET`, `RESEND_KEY`):** no painel da Cloudflare, pelo Chrome, em **Workers > vitrine > Settings > Variables and Secrets**, tipo **Secret**.
-- Publicar o código do passo 1 no Worker (`docs/VITRINE.md`, "Como cuidar dela").
+- O código do passo 1 já está no Worker do endereço escondido.
 
 ## 7. Conferir
 
@@ -83,12 +74,13 @@ Serve para qualquer e-mail. Pela Cloudflare, mandar a qualquer pessoa só no pla
 
 Mostrar a tela ao usuário e **pedir o ok dele**. Com o ok:
 
-1. Trazer o `main` para o branch, rodar os testes e enviar ao `main` (publica o app 4.10.0 e o site com o link). Se outra versão já tiver usado o 4.10.0, subir o número.
+1. Trazer o `main` para o branch, rodar os testes e enviar ao `main` (publica o app 4.11.0 e o site com o link). Se outra versão já tiver usado o 4.11.0, subir o número.
 2. Conferir o item "Vitrine" no app e o link no site.
 3. Ligar `INDEX=1`, para o Google achar a página.
 4. Tirar a trava daqui, de `docs/VITRINE.md` e de `docs/LANDING.md`.
 
 ## Estado em 2026-12-31
 
-- O app e o site estão prontos no branch, já juntos com a 4.9.4, com todos os testes passando.
-- `https://vitrine.melodraft.com` responde a quem souber o endereço, mas sem link em lugar nenhum e fechada ao Google. O banco está vazio.
+- O app e o site estão prontos no branch, já juntos com a 4.10.0.
+- `https://vitrine.melodraft.com` responde a quem souber o endereço, mas sem link em lugar nenhum e fechada ao Google. O banco tem um perfil de uma pessoa de verdade: não mexer.
+- Falta só o que depende das contas do usuário: os passos 2 a 5, e pôr os valores no Worker.

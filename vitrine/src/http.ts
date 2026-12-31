@@ -25,8 +25,8 @@ export const BROWSER = '__Host-v';
 export const OAUTH = '__Host-o';
 export const LANGUAGE = '__Host-l';
 
-export const cookie = (name: string, value: string, seconds: number): string =>
-  `${name}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`;
+export const cookie = (name: string, value: string, seconds: number, site: 'Lax' | 'None' = 'Lax'): string =>
+  `${name}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=${site}`;
 
 const CSP = [
   "default-src 'none'",

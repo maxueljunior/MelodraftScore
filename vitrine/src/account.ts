@@ -239,13 +239,20 @@ export async function passkeyEnter(env: Env, body: Record<string, unknown>): Pro
   return open(env, key.account_id);
 }
 
-// Google, Microsoft, Discord. Each button exists only when its two values are in the Worker.
+// Google, Microsoft, Discord. Each button exists only when its values are in the Worker.
+//
+// Google and Microsoft answer with a signed id token, which the browser brings here in a form (OpenID Connect, response_type
+// id_token and response_mode form_post): only the public id is needed, and no key of ours can leak or run out. Because it comes
+// through the browser, its signature is checked against the company's public keys. Discord has no such token: a code and a key.
 
 interface Provider {
   authorize: string;
-  token: string;
   scope: string;
   id?: string;
+  /** Where the public keys of a signed answer are. */
+  keys?: string;
+  /** Where a code is changed for an answer, with our key. */
+  token?: string;
   secret?: string;
 }
 
@@ -256,17 +263,16 @@ function provider(env: Env, name: string): Provider | null {
   const all: Record<ProviderName, Provider> = {
     google: {
       authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
-      token: 'https://oauth2.googleapis.com/token',
+      keys: 'https://www.googleapis.com/oauth2/v3/certs',
       scope: 'openid',
       id: env.GOOGLE_ID,
-      secret: env.GOOGLE_SECRET,
     },
     microsoft: {
       authorize: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
-      token: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+      keys: 'https://login.microsoftonline.com/common/discovery/v2.0/keys',
+      // ("profile" is what brings the tenant and the person's number in it)
       scope: 'openid profile',
       id: env.MICROSOFT_ID,
-      secret: env.MICROSOFT_SECRET,
     },
     discord: {
       authorize: 'https://discord.com/oauth2/authorize',
@@ -277,7 +283,7 @@ function provider(env: Env, name: string): Provider | null {
     },
   };
   const found = Object.hasOwn(all, name) ? all[name as ProviderName] : null;
-  return found?.id && found.secret ? found : null;
+  return found?.id && (found.keys || found.secret) ? found : null;
 }
 
 export const providers = (env: Env): ProviderName[] => PROVIDERS.filter((name) => provider(env, name));
@@ -295,39 +301,73 @@ export async function oauthStart(env: Env, request: Request, name: string, back:
   to.search = new URLSearchParams({
     client_id: chosen.id!,
     redirect_uri: callback(env, name),
-    response_type: 'code',
     scope: chosen.scope,
     state,
-    nonce,
-    code_challenge: await digest(verifier),
-    code_challenge_method: 'S256',
-    ...(name === 'discord' ? {} : { prompt: 'select_account' }),
+    ...(chosen.keys
+      ? { response_type: 'id_token', response_mode: 'form_post', nonce, prompt: 'select_account' }
+      : { response_type: 'code', code_challenge: await digest(verifier), code_challenge_method: 'S256' }),
   }).toString();
   return new Response(null, {
     status: 302,
-    // The same browser that left has to be the one that comes back.
-    headers: { Location: to.href, 'Cache-Control': 'no-store', 'Set-Cookie': cookie(OAUTH, await digest(state), 600) },
+    // The same browser that left has to be the one that comes back. A form sent from the company's page brings only a cookie
+    // that may come from other sites: this one lasts ten minutes and says nothing by itself.
+    headers: { Location: to.href, 'Cache-Control': 'no-store', 'Set-Cookie': cookie(OAUTH, await digest(state), 600, chosen.keys ? 'None' : 'Lax') },
   });
 }
 
-/** The id token comes straight from the provider over TLS, so its claims are checked and not its signature (OIDC 3.1.3.7). */
-function claims(token: unknown): Record<string, unknown> {
-  const part = typeof token === 'string' ? fromBase64Url(token.split('.')[1] ?? '') : null;
-  try {
-    return part ? (JSON.parse(new TextDecoder().decode(part)) as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
+interface PublicKey extends JsonWebKey {
+  kid?: string;
+  /** Microsoft says of each key whose tokens it signs. */
+  issuer?: string;
+}
+const KEYS_FOR = 3600;
+const keptKeys = new Map<string, { keys: PublicKey[]; at: number }>();
+
+/** The company's public key with this name. They change now and then: one not known yet is asked for again, at most once a minute. */
+async function publicKey(address: string, kid: string): Promise<PublicKey | null> {
+  const find = (keys: PublicKey[]) => keys.find((key) => key.kid === kid && key.kty === 'RSA') ?? null;
+  const kept = keptKeys.get(address);
+  const age = kept ? now() - kept.at : Infinity;
+  const known = kept && age < KEYS_FOR ? find(kept.keys) : null;
+  if (known || age < 60) return known;
+  const answer = await fetch(address, { headers: { Accept: 'application/json' } });
+  if (!answer.ok) return null;
+  const { keys } = (await answer.json()) as { keys?: unknown };
+  if (!Array.isArray(keys)) return null;
+  keptKeys.set(address, { keys: keys as PublicKey[], at: now() });
+  return find(keys as PublicKey[]);
 }
 
-async function subject(name: string, chosen: Provider, nonce: string, answer: Record<string, unknown>): Promise<string | null> {
-  if (name === 'discord') {
-    const me = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: `Bearer ${String(answer.access_token)}` } });
-    const id = me.ok ? ((await me.json()) as { id?: unknown }).id : null;
-    return typeof id === 'string' && /^\d{5,25}$/.test(id) ? id : null;
+const part = (text: string | undefined): Record<string, unknown> | null => {
+  const bytes = text ? fromBase64Url(text) : null;
+  try {
+    const value: unknown = bytes && JSON.parse(new TextDecoder().decode(bytes));
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
   }
-  const said = claims(answer.id_token);
+};
+
+/** What the token says, only when the company signed it, for us, for this very sign-in, and it still counts. */
+async function signedClaims(chosen: Provider, nonce: string, token: unknown): Promise<Record<string, unknown> | null> {
+  const pieces = typeof token === 'string' ? token.split('.') : [];
+  const [head, said, signature] = [part(pieces[0]), part(pieces[1]), fromBase64Url(pieces[2] ?? '')];
+  if (pieces.length !== 3 || !head || !said || !signature || head.alg !== 'RS256' || typeof head.kid !== 'string') return null;
   if (said.aud !== chosen.id || said.nonce !== nonce || typeof said.exp !== 'number' || said.exp < now() - 60) return null;
+  const key = await publicKey(chosen.keys!, head.kid);
+  if (!key || (key.issuer && key.issuer.replace('{tenantid}', String(said.tid)) !== said.iss)) return null;
+  const rsa = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+  const good = await crypto.subtle
+    .importKey('jwk', { kty: 'RSA', n: key.n, e: key.e }, rsa, false, ['verify'])
+    .then((ready) => crypto.subtle.verify(rsa.name, ready, signature, new TextEncoder().encode(`${pieces[0]}.${pieces[1]}`)))
+    .catch(() => false);
+  return good ? said : null;
+}
+
+/** The person's number at the company, which is all that is kept. */
+async function signedPerson(name: string, chosen: Provider, nonce: string, token: unknown): Promise<string | null> {
+  const said = await signedClaims(chosen, nonce, token);
+  if (!said) return null;
   if (name === 'google') {
     const right = said.iss === 'https://accounts.google.com' || said.iss === 'accounts.google.com';
     return right && typeof said.sub === 'string' && said.sub ? said.sub : null;
@@ -338,31 +378,49 @@ async function subject(name: string, chosen: Provider, nonce: string, answer: Re
   return said.iss === `https://login.microsoftonline.com/${tid}/v2.0` ? `${tid}:${oid}` : null;
 }
 
-export async function oauthBack(env: Env, request: Request, name: string, query: URLSearchParams): Promise<{ to: string; cookie: string }> {
-  const chosen = provider(env, name);
-  const state = query.get('state') ?? '';
-  const pending = await take<{ name: string; verifier: string; nonce: string; back: string }>(env, 'oauth', state);
-  const mine = cookies(request).get(OAUTH) ?? '';
-  if (!chosen || !pending || pending.name !== name || !same(mine, await digest(state))) throw new Refusal(400, 'sign_in');
-  const code = query.get('code');
-  // "Cancel" at the provider: back to the choice, with nothing wrong to say.
-  if (!code) throw new Refusal(400, 'sign_in');
-  const answer = await fetch(chosen.token, {
+async function discordPerson(env: Env, chosen: Provider, code: string, verifier: string): Promise<string | null> {
+  const answer = await fetch(chosen.token!, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code,
-      redirect_uri: callback(env, name),
+      redirect_uri: callback(env, 'discord'),
       client_id: chosen.id!,
       client_secret: chosen.secret!,
-      code_verifier: pending.verifier,
+      code_verifier: verifier,
     }),
   });
-  if (!answer.ok) throw new Refusal(400, 'sign_in');
-  const who = await subject(name, chosen, pending.nonce, (await answer.json()) as Record<string, unknown>);
-  if (!who) throw new Refusal(400, 'sign_in');
-  return { to: pending.back, cookie: await enterAs(env, request, name, who) };
+  if (!answer.ok) return null;
+  const { access_token: token } = (await answer.json()) as { access_token?: unknown };
+  const me = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: `Bearer ${String(token)}` } });
+  const id = me.ok ? ((await me.json()) as { id?: unknown }).id : null;
+  return typeof id === 'string' && /^\d{5,25}$/.test(id) ? id : null;
+}
+
+/** Back from the company. `given` is the form it sent (Google, Microsoft) or the address (Discord). */
+export async function oauthBack(env: Env, request: Request, name: string, given: URLSearchParams): Promise<{ to: string; cookie: string }> {
+  const chosen = provider(env, name);
+  if (!chosen || (request.method === 'POST') !== !!chosen.keys) throw new Refusal(400, 'sign_in');
+  const state = given.get('state') ?? '';
+  // Another browser is refused before the state is used up: it cannot spoil the sign-in of the one that left.
+  if (!same(cookies(request).get(OAUTH) ?? '', await digest(state))) throw new Refusal(400, 'sign_in');
+  const pending = await take<{ name: string; verifier: string; nonce: string; back: string }>(env, 'oauth', state);
+  if (!pending || pending.name !== name) throw new Refusal(400, 'sign_in');
+  // From here on the language is known: whatever happens, the person goes back to the page they left.
+  const enter = pending.back.replace(/me$/, 'enter');
+  // "Cancel" at the company: back to the choice, with nothing wrong to say.
+  if (given.get('error') === 'access_denied') return { to: enter, cookie: '' };
+  try {
+    const who = chosen.keys
+      ? await signedPerson(name, chosen, pending.nonce, given.get('id_token'))
+      : await discordPerson(env, chosen, given.get('code') ?? '', pending.verifier);
+    if (!who) throw new Refusal(400, 'sign_in');
+    return { to: pending.back, cookie: await enterAs(env, request, name, who) };
+  } catch (error) {
+    if (error instanceof Refusal) return { to: `${enter}?problem=${error.code}`, cookie: '' };
+    throw error;
+  }
 }
 
 /** The account of a provider's person, made on the first time. Never joined to another by the e-mail. */
