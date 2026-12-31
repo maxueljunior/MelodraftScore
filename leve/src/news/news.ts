@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.10.1',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-check',
+        title: {
+          pt: 'Os instrumentos voltam os mesmos',
+          en: 'The instruments come back the same',
+          es: 'Los instrumentos vuelven iguales',
+          fr: 'Les instruments restent les mêmes',
+          de: 'Die Instrumente bleiben dieselben',
+          ja: '楽器がそのまま戻ります',
+          zh: '乐器保持不变',
+        },
+        text: {
+          pt: 'Um arquivo MIDI, MEI ou MNX exportado aqui e aberto de novo volta quase sempre com os mesmos instrumentos e os mesmos sons, também os de percussão.',
+          en: 'A MIDI, MEI or MNX file exported here and opened again nearly always comes back with the same instruments and sounds, percussion too.',
+          es: 'Un archivo MIDI, MEI o MNX exportado aquí y abierto de nuevo vuelve casi siempre con los mismos instrumentos y sonidos, también los de percusión.',
+          fr: 'Un fichier MIDI, MEI ou MNX exporté ici puis rouvert retrouve presque toujours les mêmes instruments et les mêmes sons, percussions comprises.',
+          de: 'Eine hier exportierte und wieder geöffnete MIDI-, MEI- oder MNX-Datei hat fast immer dieselben Instrumente und Klänge, auch beim Schlagzeug.',
+          ja: 'ここで書き出した MIDI、MEI、MNX ファイルを開き直すと、打楽器も含めて、ほとんどの場合同じ楽器と音色で戻ります。',
+          zh: '在这里导出的 MIDI、MEI 或 MNX 文件重新打开后，几乎总能保持原来的乐器和音色，打击乐器也一样。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.10.0',
     month: '2026-12',
     main: [
