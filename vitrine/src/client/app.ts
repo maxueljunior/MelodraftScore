@@ -1,7 +1,5 @@
-// What the page does by itself: the crate, the star without reloading, the profile's form, the passkey.
-// Without it the list, the profiles, the star and the report still work, as plain links and forms.
-import { fit } from '../fit';
-
+// What the page does by itself: the search while one types, the star without reloading, the profile's form, the passkey.
+// Without it the wall, the search, the profiles, the star and the report still work, as plain links and forms.
 interface Words {
   errors: Record<string, string>;
   copied: string;
@@ -79,7 +77,7 @@ let leave = (): void => {};
 async function person(place: HTMLElement): Promise<string> {
   if (!words.turnstile) return '';
   leave();
-  const box = Object.assign(document.createElement('div'), { className: 'person' });
+  const box = Object.assign(document.createElement('div'), { className: 'person-check' });
   const note = Object.assign(document.createElement('p'), { className: 'hint', textContent: words.checking });
   note.setAttribute('role', 'status');
   const frame = document.createElement('div');
@@ -136,201 +134,157 @@ addEventListener('keydown', (event) => {
   }
 });
 
-// The crate: one number, where the hand is, followed by a spring that never swings past it.
+// The wall. It answers while the person types, and when a kind, a language or an order is chosen: the server draws the
+// same page as ever, and only the wall and the filters are taken from it.
 
-const crate = one('[data-crate]');
-if (crate) {
-  const items = every<HTMLLIElement>('.crate__item', crate);
-  const label = one<HTMLAnchorElement>('.crate__label', crate)!;
-  const last = items.length - 1;
-  let at = Number(crate.dataset.start);
-  let target = at;
-  let speed = 0;
-  let before = 0;
-  let front = at;
-  let running = false;
+const find = one<HTMLFormElement>('#find');
+const inSight = () => {
+  // On a phone the kinds scroll sideways: the chosen one is brought into sight.
+  const row = one('.filters');
+  const chosen = row && one('[aria-current]', row);
+  if (row && chosen) row.scrollLeft = chosen.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
+};
+inSight();
+if (find && one('#found')) {
+  const box = one<HTMLInputElement>('[name=q]', find)!;
+  let asked: AbortController | null = null;
+  let typing: ReturnType<typeof setTimeout> | undefined;
 
-  const paint = () => {
-    items.forEach((item, i) => {
-      const depth = i - at;
-      const seen = depth > -1 && depth < 10;
-      item.style.visibility = seen ? 'visible' : 'hidden';
-      if (seen) item.style.setProperty('--d', depth.toFixed(4));
-    });
-  };
-  const name = () => {
-    const now = Math.min(last, Math.max(0, Math.round(target)));
-    if (now === front) return;
-    const [old, next] = [items[front]!, items[now]!];
-    one('a', old)!.tabIndex = -1;
-    const link = one<HTMLAnchorElement>('a', next)!;
-    link.tabIndex = 0;
-    front = now;
-    label.href = link.href;
-    label.replaceChildren(
-      Object.assign(document.createElement('strong'), { textContent: next.dataset.name }),
-      ...[next.dataset.note, next.dataset.place].filter(Boolean).map((text) => Object.assign(document.createElement('span'), { textContent: text })),
-    );
-  };
-  const step = (time: number) => {
-    const dt = Math.min(0.032, (time - before) / 1000);
-    before = time;
-    const pull = 13;
-    speed += (-2 * pull * speed - pull * pull * (at - target)) * dt;
-    at += speed * dt;
-    if (Math.abs(at - target) < 0.001 && Math.abs(speed) < 0.01) {
-      at = target;
-      speed = 0;
-      running = false;
-    } else requestAnimationFrame(step);
-    paint();
-  };
-  const go = (to: number) => {
-    target = Math.min(last, Math.max(0, to));
-    name();
-    if (calm.matches) {
-      at = target;
-      paint();
-    } else if (!running) {
-      running = true;
-      before = performance.now();
-      requestAnimationFrame(step);
+  /** Each tile goes from its old place to its new one. The names are only there meanwhile. */
+  const named = (on: boolean) => every('.tile[data-id]').forEach((tile, i) => tile.style.setProperty('view-transition-name', on && i < 30 ? `tile-${tile.dataset.id}` : 'none'));
+  const load = async (url: string, how: 'push' | 'replace' | 'none') => {
+    asked?.abort();
+    const own = (asked = new AbortController());
+    clearTimeout(typing);
+    try {
+      const answer = await fetch(url, { signal: own.signal, headers: { Accept: 'text/html' } });
+      const page = new DOMParser().parseFromString(await answer.text(), 'text/html');
+      const [found, filters, kind] = [one('#found', page), one('.filters', page), one('#find [name=kind]', page)];
+      if (!answer.ok || !found || !filters) throw new Error();
+      if (own.signal.aborted) return;
+      const swap = () => {
+        one('#found')!.replaceChildren(...found.childNodes);
+        const row = one('.filters')!;
+        const [scroll, inside] = [row.scrollLeft, row.contains(document.activeElement) ? document.activeElement!.getAttribute('data-key') : null];
+        row.replaceChildren(...filters.childNodes);
+        row.scrollLeft = scroll;
+        if (inside) one(`[data-key="${inside}"]`, row)?.focus({ preventScroll: true });
+        one('[name=kind]', find)?.remove();
+        if (kind) find.prepend(kind);
+      };
+      if (how !== 'none') history[how === 'push' ? 'pushState' : 'replaceState'](null, '', url);
+      if (!document.startViewTransition || calm.matches) return swap();
+      named(true);
+      const move = document.startViewTransition(() => {
+        swap();
+        named(true);
+      });
+      // (one that is overtaken by the next is no fault)
+      move.ready.catch(() => {});
+      await move.finished.catch(() => {});
+      if (asked === own) named(false);
+    } catch {
+      // The network failed: the browser goes there by itself, and says so.
+      if (!own.signal.aborted) location.assign(url);
     }
   };
-  // Past either end the crate begins again, so neither button is ever dead.
-  const turn = (by: number) => {
-    const to = Math.round(target) + by;
-    go(to > last ? 0 : to < 0 ? last : to);
+  const address = () => {
+    const query = new URLSearchParams();
+    for (const [key, value] of new FormData(find)) if (value && value !== 'featured') query.set(key, String(value).trim());
+    return `${find.getAttribute('action')}${query.size ? `?${query}` : ''}`;
   };
-
-  every('[data-turn]', crate).forEach((button) => button.addEventListener('click', () => turn(Number(button.dataset.turn))));
-  crate.addEventListener('keydown', (event) => {
-    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (!by) return;
+  box.addEventListener('input', () => {
+    clearTimeout(typing);
+    typing = setTimeout(() => void load(address(), 'replace'), 220);
+  });
+  find.addEventListener('submit', (event) => {
     event.preventDefault();
-    const inside = (event.target as HTMLElement).closest('.crate__item');
-    turn(by);
-    if (inside) one('a', items[front]!)!.focus({ preventScroll: true });
+    void load(address(), 'replace');
   });
-
-  const stage = one('.crate__stage', crate)!;
-  let from: { x: number; at: number; moved: boolean } | null = null;
-  let dragged = false;
-  stage.addEventListener('pointerdown', (event) => {
-    if (event.button) return;
-    from = { x: event.clientX, at: target, moved: false };
-    dragged = false;
+  document.addEventListener('change', (event) => {
+    if ((event.target as HTMLElement).matches('.filters select')) void load(address(), 'push');
   });
-  addEventListener('pointermove', (event) => {
-    if (!from) return;
-    const moved = from.x - event.clientX;
-    if (!from.moved && Math.abs(moved) < 8) return;
-    from.moved = dragged = true;
-    go(from.at + moved / 70);
+  document.addEventListener('click', (event) => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('.kinds a');
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void load(link.href, 'push');
   });
-  const drop = () => {
-    if (from?.moved) go(Math.round(target));
-    from = null;
-  };
-  addEventListener('pointerup', drop);
-  addEventListener('pointercancel', drop);
-  stage.addEventListener('dragstart', (event) => event.preventDefault());
-  stage.addEventListener('click', (event) => {
-    const item = (event.target as HTMLElement).closest<HTMLLIElement>('.crate__item');
-    if (dragged) event.preventDefault();
-    else if (item && items.indexOf(item) !== front) {
-      event.preventDefault();
-      go(items.indexOf(item));
-    }
-    dragged = false;
+  addEventListener('popstate', () => {
+    box.value = new URLSearchParams(location.search).get('q') ?? '';
+    void load(location.href, 'none');
   });
-  paint();
 }
 
-// On a phone the kinds scroll sideways: the chosen one is brought into sight.
+// The picture that was touched is the one that opens.
 
-const kinds = one('.kinds');
-const chosen = kinds && one('[aria-current]', kinds);
-if (kinds && chosen) kinds.scrollLeft = chosen.offsetLeft - (kinds.clientWidth - chosen.offsetWidth) / 2;
-
-// The filters answer as soon as they are chosen.
-
-every<HTMLSelectElement>('.find select').forEach((select) => select.addEventListener('change', () => select.form!.requestSubmit()));
-
-// The sleeve that was touched is the one that opens.
-
-every<HTMLAnchorElement>('.record__cover[href], .crate__item a').forEach((link) =>
-  link.addEventListener('click', (event) => {
-    if (!event.defaultPrevented) one('.sleeve', link)?.style.setProperty('view-transition-name', 'sleeve');
-  }),
-);
+document.addEventListener('click', (event) => {
+  const link = (event.target as HTMLElement).closest('.tag h2 a');
+  if (link && !event.defaultPrevented) one('.tile__picture', link.closest('.tile')!)?.style.setProperty('view-transition-name', 'person');
+});
 
 // Stars.
 
-every<HTMLFormElement>('.star-form').forEach((form) =>
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = one<HTMLButtonElement>('.star', form)!;
-    if (button.getAttribute('aria-busy') === 'true') return;
-    const field = form.elements.namedItem('on') as HTMLInputElement;
-    const on = field.value === '1';
-    const count = one('[data-count]', form)!;
-    const text = one('.star__label', form);
-    const old = count.textContent!;
-    const show = (given: boolean, stars: string) => {
-      button.setAttribute('aria-pressed', String(given));
-      field.value = given ? '0' : '1';
-      count.textContent = stars;
-      const label = given ? words.starred : words.star;
-      if (text) text.textContent = label;
-      else button.setAttribute('aria-label', `${label}: ${one('.record__cover', form.closest('li')!)?.getAttribute('aria-label') ?? ''}`);
-    };
-    form.nextElementSibling?.matches('.problem') && form.nextElementSibling.remove();
-    show(on, String(Math.max(0, Number(old) + (on ? 1 : -1))));
-    button.setAttribute('aria-busy', 'true');
-    if (on) {
-      button.classList.remove('just');
-      void button.offsetWidth;
-      button.classList.add('just');
-      const record = one('[data-record]');
-      if (record) {
-        record.classList.add('turn');
-        record.addEventListener('animationend', () => record.classList.remove('turn'), { once: true });
-      }
-    }
-    const id = (form.elements.namedItem('id') as HTMLInputElement).value;
+document.addEventListener('submit', async (event) => {
+  const form = event.target as HTMLFormElement;
+  if (!form.matches('.star-form')) return;
+  event.preventDefault();
+  const button = one<HTMLButtonElement>('.star', form)!;
+  if (button.getAttribute('aria-busy') === 'true') return;
+  const field = form.elements.namedItem('on') as HTMLInputElement;
+  const on = field.value === '1';
+  const count = one('[data-count]', form)!;
+  const text = one('.star__label', form);
+  const old = count.textContent!;
+  const show = (given: boolean, stars: string) => {
+    button.setAttribute('aria-pressed', String(given));
+    field.value = given ? '0' : '1';
+    count.textContent = stars;
+    const label = given ? words.starred : words.star;
+    if (text) text.textContent = label;
+    else button.setAttribute('aria-label', `${label}: ${button.dataset.name}`);
+  };
+  form.nextElementSibling?.matches('.problem') && form.nextElementSibling.remove();
+  show(on, String(Math.max(0, Number(old) + (on ? 1 : -1))));
+  button.setAttribute('aria-busy', 'true');
+  if (on) {
+    button.classList.remove('just');
+    void button.offsetWidth;
+    button.classList.add('just');
+  }
+  const id = (form.elements.namedItem('id') as HTMLInputElement).value;
+  try {
+    let result: { stars: number; on: boolean };
     try {
-      let result: { stars: number; on: boolean };
-      try {
-        result = await send('star', { id, on });
-      } catch (error) {
-        if (!(error instanceof Problem && error.code === 'human')) throw error;
-        result = await send('star', { id, on, turnstile: await person(form) });
-      }
-      show(result.on, String(result.stars));
+      result = await send('star', { id, on });
     } catch (error) {
-      show(!on, old);
-      const problem = Object.assign(document.createElement('p'), { className: 'problem', textContent: say(error) });
-      problem.setAttribute('role', 'alert');
-      form.after(problem);
-    } finally {
-      button.removeAttribute('aria-busy');
+      if (!(error instanceof Problem && error.code === 'human')) throw error;
+      result = await send('star', { id, on, turnstile: await person(form) });
     }
-  }),
-);
+    show(result.on, String(result.stars));
+  } catch (error) {
+    show(!on, old);
+    const problem = Object.assign(document.createElement('p'), { className: 'problem', textContent: say(error) });
+    problem.setAttribute('role', 'alert');
+    form.after(problem);
+  } finally {
+    button.removeAttribute('aria-busy');
+  }
+});
 
 // Sharing.
 
 every<HTMLButtonElement>('[data-share]').forEach((button) => {
   button.hidden = !(navigator.share || navigator.clipboard);
-  const text = button.textContent;
+  const label = one('span', button) ?? button;
+  const text = label.textContent;
   button.addEventListener('click', async () => {
     const url = one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
     if (navigator.share && matchMedia('(pointer: coarse)').matches) return void navigator.share({ title: document.title, url }).catch(() => {});
     try {
       await navigator.clipboard.writeText(url);
-      button.textContent = words.copied;
-      setTimeout(() => (button.textContent = text), 2500);
+      label.textContent = words.copied;
+      setTimeout(() => (label.textContent = text), 2500);
     } catch {
       prompt('', url);
     }
@@ -498,9 +452,12 @@ async function shrink(file: File): Promise<Blob> {
 
 const profile = one<HTMLFormElement>('[data-profile]');
 if (profile) {
-  const cover = one('[data-preview] .sleeve')!;
-  const title = one('.sleeve__name', cover)!;
-  const grooves = one('[data-preview] .grooves');
+  const card = one('[data-preview]')!;
+  const picture = one<HTMLImageElement>('img', card)!;
+  const title = one('h2', card)!;
+  const line = one('.tag p', card)!;
+  const drawing = one('[data-drawing]')!;
+  const kind = one<HTMLSelectElement>('#f-kind', profile)!;
   const empty = title.textContent!;
   const drop = one<HTMLButtonElement>('[data-photo-remove]')!;
   const file = one<HTMLInputElement>('[name=picture]', profile)!;
@@ -517,22 +474,30 @@ if (profile) {
   let photo: Blob | null = null;
   let gone = false;
   let shown = '';
+  // The drawing goes with the kind of person until they choose one themselves.
+  let own = !document.getElementById('f-agree');
+  let photographed = picture.src.includes('/photo/') ? picture.src : '';
   const draw = (src: string) => {
-    one('img', cover)?.remove();
-    cover.classList.toggle('has-photo', !!src);
-    if (src) cover.prepend(Object.assign(new Image(640, 640), { src, alt: '' }));
-    else if (grooves) cover.prepend(grooves);
-    if (src) one('.grooves', cover)?.remove();
+    photographed = src;
+    drawing.hidden = !!src;
     drop.hidden = !src;
+    preview();
   };
   const preview = () => {
     const form = new FormData(profile);
-    const name = String(form.get('name')).trim() || empty;
-    title.textContent = name;
-    title.className = `sleeve__name fit-${fit(name)}`;
-    cover.className = `sleeve s-${String(form.get('sleeve'))}${one('img', cover) ? ' has-photo' : ''}`;
+    title.textContent = String(form.get('name')).trim() || empty;
+    line.textContent = [kind.selectedOptions[0]!.textContent, String(form.get('city')).trim() || (form.get('online') ? 'online' : '')].filter(Boolean).join(', ');
+    const color = String(form.get('sleeve'));
+    const src = photographed || `/art/${String(form.get('art'))}-${color}.svg`;
+    if (picture.getAttribute('src') !== src) picture.src = src;
+    for (const image of every<HTMLImageElement>('.art img', drawing)) {
+      const next = image.getAttribute('src')!.replace(/-\w+\.svg$/, `-${color}.svg`);
+      if (image.getAttribute('src') !== next) image.src = next;
+    }
   };
   profile.addEventListener('input', (event) => {
+    if ((event.target as HTMLInputElement).name === 'art') own = true;
+    if (event.target === kind && !own) one<HTMLInputElement>(`[name=art][value=${kind.selectedOptions[0]!.dataset.art}]`, profile)!.checked = true;
     preview();
     const key = (event.target as HTMLElement).id.replace('f-', '');
     if (key) mark(key, '');

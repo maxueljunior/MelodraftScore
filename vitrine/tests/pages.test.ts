@@ -1,4 +1,4 @@
-// The pages in a real browser: every size, every language, the crate, the star, and the whole way from no account to a
+// The pages in a real browser: every size, every language, the wall, the star, and the whole way from no account to a
 // profile that is up, with a passkey made by the browser's own virtual device.
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -43,20 +43,24 @@ const broken = (page: Page) =>
     for (const e of document.querySelectorAll('.bar, .foot')) if (e.clientWidth !== document.documentElement.clientWidth) out.push(`${e.className} does not go from side to side`);
     if (wide > 0) out.push(`the page is ${wide}px too wide`);
     const name = (e: Element) => `${e.tagName}.${e.className} "${e.textContent!.trim().slice(0, 30)}"`;
-    for (const e of document.querySelectorAll<HTMLElement>('h1, h2, .button, .hero__lead, .sticker span, .kinds a, .sleeve__name, .fold__lead, .fold__text, .record__line p, label, .bar a')) {
-      if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.crate__item')) continue;
+    const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    for (const e of document.querySelectorAll<HTMLElement>('h1, h2, p, strong, em, label, .button, .way, .kinds a, .art span, .bar a, .bar summary, .foot a')) {
+      if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.sr-only, .skip')) continue;
       if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.push(`cut: ${name(e)} ${e.scrollWidth} > ${e.clientWidth}`);
       const box = e.getBoundingClientRect();
-      const sleeve = e.classList.contains('sleeve__name') && e.closest('.sleeve')?.getBoundingClientRect();
-      if (sleeve && box.bottom > sleeve.bottom + 1) out.push(`off the sleeve: ${name(e)}`);
-      if (!e.closest('.kinds') && box.width && (box.left < -1 || box.right > innerWidth + 1)) out.push(`off the screen: ${name(e)}`);
+      if (!e.closest('.filters') && box.width && (box.left < -1 || box.right > innerWidth + 1)) out.push(`off the screen: ${name(e)}`);
     }
-    const [text, sticker, crate, bar] = ['.hero__lead', '.sticker', '.crate', '.bar'].map((s) => document.querySelector(s)?.getBoundingClientRect());
-    const over = (a?: DOMRect, b?: DOMRect) => !!a && !!b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-    if (over(text, sticker)) out.push('the lead is under the sticker');
-    if (over(text, crate) || over(sticker, crate)) out.push('the crate is over the words');
-    const title = document.querySelector('.hero h1');
-    if (title && over(title.getBoundingClientRect(), bar)) out.push('the title is under the bar');
+    // The words of a tile stay in it, and the star is never over them.
+    for (const tile of document.querySelectorAll<HTMLElement>('.tile')) {
+      const all = tile.getBoundingClientRect();
+      const text = [...tile.querySelectorAll('h2, .tag p, strong, em, a > span')].map((x) => x.getBoundingClientRect()).filter((x) => x.width);
+      if (text.some((x) => x.top < all.top || x.bottom > all.bottom || x.left < all.left || x.right > all.right + 1)) out.push(`out of the tile: ${name(tile)}`);
+      if (text.some((x, n) => text.some((y, m) => n < m && over(x, y)))) out.push(`words over words: ${name(tile)}`);
+      const star = tile.querySelector('.star')?.getBoundingClientRect();
+      if (star && (star.top < all.top || text.some((x) => over(x, star)))) out.push(`the star is over the words: ${name(tile)}`);
+    }
+    const bar = [...document.querySelectorAll('.bar > *, .bar__nav > *')].filter((x) => !x.matches('.bar__nav')).map((x) => x.getBoundingClientRect()).filter((x) => x.width);
+    if (bar.some((x, n) => bar.some((y, m) => n < m && over(x, y)))) out.push('the bar is over itself');
     return out;
   });
 
@@ -75,6 +79,20 @@ describe('nothing breaks', () => {
     }));
   }, 180_000);
 
+  it.each([0, 1, 2, 3])('with %i people on the wall', async (many) => {
+    const few = await start();
+    await examples(few.db, many);
+    await Promise.all(SIZES.flatMap(([width, height]) => ['pt-br', 'de', 'ja'].map(async (locale) => {
+      const { page, close } = await open('/enter', { viewport: { width, height } });
+      await page.goto(`${few.origin}/${locale}/`);
+      await page.evaluate(() => document.fonts.ready);
+      expect(await broken(page), `${locale} ${width}`).toEqual([]);
+      expect(await page.locator('.tile').count()).toBe(many ? many + 1 : 9);
+      await close();
+    })));
+    await few.mf.dispose();
+  }, 90_000);
+
   it('with letters twice the size, and with spacing of the person\'s own', async () => {
     const { page, close } = await open('/de/', { viewport: { width: 640, height: 450 } });
     expect(await broken(page)).toEqual([]);
@@ -87,10 +105,14 @@ describe('nothing breaks', () => {
     await close();
   });
 
-  it('without the script: the shelf, the profile and the star still work', async () => {
+  it('without the script: the wall, the search, the profile and the star still work', async () => {
     const { page, close } = await open('/pt-br/', { javaScriptEnabled: false });
-    expect(await page.locator('.record').count()).toBe(24);
-    await page.locator('.record').nth(1).locator('.record__cover').click();
+    expect(await page.locator('.tile[data-id^=p]').count()).toBe(24);
+    await page.locator('[name=q]').fill('quarteto');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/q=quarteto/);
+    expect(await page.locator('.tile h2').first().textContent()).toContain('Quarteto');
+    await page.locator('.tile h2 a').first().click();
     await page.locator('.star--large').click();
     expect(await page.locator('.star--large').getAttribute('aria-pressed')).toBe('true');
     expect(page.url()).toContain('/pt-br/p/');
@@ -103,7 +125,7 @@ describe('nothing breaks', () => {
       const wrong = await page.evaluate(() => {
         const out: string[] = [];
         for (const e of document.querySelectorAll<HTMLElement>('a, button, input:not([type=hidden]), select, textarea, summary')) {
-          if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.closest('.crate__item') || e.classList.contains('skip')) continue;
+          if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.classList.contains('skip')) continue;
           const text = e.getAttribute('aria-label') ?? (e.textContent!.trim() || (e as HTMLInputElement).labels?.[0]?.textContent?.trim());
           if (!text) out.push(`no name: ${e.outerHTML.slice(0, 80)}`);
           const { width, height } = e.getBoundingClientRect();
@@ -118,35 +140,61 @@ describe('nothing breaks', () => {
   });
 });
 
-describe('the crate', () => {
-  const label = (page: Page) => page.locator('.crate__label strong').textContent();
-  it('turns with the buttons, the keys and the finger, and never leaves the crate empty', async () => {
+describe('the wall', () => {
+  const names = (page: Page) => page.locator('.tile[data-id^=p] h2').allTextContents();
+  it('answers while one types, keeps the address, and goes back', async () => {
     const { page, faults, close } = await open('/pt-br/');
-    const first = await label(page);
-    await page.locator('[data-turn="1"]').click();
-    const second = await label(page);
-    expect(second).not.toBe(first);
-    await page.keyboard.press('ArrowLeft');
-    expect(await label(page)).toBe(first);
-    await page.keyboard.press('ArrowLeft');
-    expect(await label(page)).not.toBe(first);
-    await page.waitForTimeout(1200);
-    const front = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.crate__item')].filter((x) => x.style.visibility === 'visible' && Math.abs(Number(x.style.getPropertyValue('--d'))) < 0.01).length);
-    expect(front).toBe(1);
-    const stage = (await page.locator('.crate__stage').boundingBox())!;
-    const before = await label(page);
-    await page.mouse.move(stage.x + 60, stage.y + 200);
-    await page.mouse.down();
-    await page.mouse.move(stage.x + 300, stage.y + 200, { steps: 8 });
-    await page.mouse.up();
-    expect(await label(page)).not.toBe(before);
-    expect(page.url()).toBe(`${origin}/pt-br/`);
+    const all = (await names(page)).length;
+    const box = page.locator('[name=q]');
+    await box.pressSequentially('violinista rec', { delay: 30 });
+    await page.waitForFunction(() => location.search.includes('q=violinista+rec'));
+    await expect.poll(async () => (await names(page)).every((x) => x.startsWith('Ana Exemplo'))).toBe(true);
+    expect(await box.evaluate((x) => x === document.activeElement)).toBe(true);
+    await box.fill('zzz');
+    await page.locator('.nobody').waitFor();
+    expect(await page.locator('[role=status]').textContent()).toContain('Ninguém');
+    await box.fill('');
+    await expect.poll(async () => (await names(page)).length).toBe(all);
+
+    await page.locator('.kinds a', { hasText: 'Bandas' }).click();
+    await expect.poll(async () => page.locator('.kinds [aria-current]').textContent()).toBe('Bandas');
+    expect(page.url()).toContain('kind=band');
+    // The kind stays while one types, and the star works in a tile that has just come.
+    await box.fill('quarteto');
+    await expect.poll(async () => (await names(page)).every((x) => x.startsWith('Quarteto'))).toBe(true);
+    expect(page.url()).toContain('kind=band');
+    await page.waitForTimeout(700);
+    await page.locator('.star').first().click();
+    await page.locator('.star:not([aria-busy])[aria-pressed=true]').waitFor();
+    await page.locator('[name=order]').selectOption('new');
+    await page.waitForURL(/order=new/);
+    await page.goBack();
+    await page.waitForFunction(() => !location.search.includes('order'));
+    await expect.poll(async () => page.locator('[name=order]').inputValue()).toBe('featured');
     expect(faults).toEqual([]);
     await close();
   });
-  it('opens the record in front', async () => {
+  it('shows the last thing that was typed, even when an older answer comes later', async () => {
+    const { page, faults, close } = await open('/pt-br/');
+    await page.route('**/*q=quarteto*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.continue().catch(() => {});
+    });
+    await page.locator('[name=q]').fill('quarteto');
+    await page.waitForTimeout(400);
+    await page.locator('[name=q]').fill('violinista');
+    await page.waitForTimeout(1500);
+    expect((await names(page))[0]).toContain('Ana Exemplo');
+    expect(page.url()).toContain('q=violinista');
+    expect(faults).toEqual([]);
+    await close();
+  });
+  it('opens the person from anywhere on the tile, but not from the star', async () => {
     const { page, close } = await open('/pt-br/');
-    await page.locator('.crate__item a[tabindex="0"]').click();
+    await page.locator('.star').first().click();
+    await page.locator('.star:not([aria-busy])[aria-pressed=true]').waitFor();
+    expect(page.url()).toBe(`${origin}/pt-br/`);
+    await page.locator('.tile').first().click({ position: { x: 30, y: 30 } });
     await page.waitForURL(/\/p\//);
     await close();
   });
@@ -160,13 +208,13 @@ describe('from nobody to a profile that is up', () => {
     await device.send('WebAuthn.addVirtualAuthenticator', {
       options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
     });
-    await page.locator('.sticker').click();
+    await page.locator('.bar__publish').click();
     await page.getByRole('button', { name: 'Criar minha conta' }).click();
     await page.waitForURL(/\/pt-br\/me$/);
     expect(await broken(page)).toEqual([]);
 
     // Nothing filled: each field says what is missing, and the focus goes to the first.
-    await page.locator('.button--main').click();
+    await page.locator('[data-save]').click();
     await page.locator('#e-name:not([hidden])').waitFor();
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('f-name');
 
@@ -176,25 +224,33 @@ describe('from nobody to a profile that is up', () => {
       for (let i = 0; i < 4000; i++) (pen.fillStyle = `hsl(${i % 360} 70% 50%)`), pen.fillRect(Math.random() * 1800, Math.random() * 1200, 60, 60);
       return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]!;
     });
+    // With no photo the drawing goes with the kind of person, until they choose one; then it is theirs.
+    const shown = () => page.locator('[data-preview] img').getAttribute('src');
+    await page.locator('#f-kind').selectOption('teacher');
+    expect(await shown()).toBe('/art/guitar-cobalt.svg');
+    await page.locator('input[name=art][value=flute]').check({ force: true });
+    await page.locator('input[name=sleeve][value=mustard]').check({ force: true });
+    await page.locator('#f-kind').selectOption('school');
+    expect(await shown()).toBe('/art/flute-mustard.svg');
+    expect(await broken(page)).toEqual([]);
     await page.locator('input[name=picture]').setInputFiles({ name: 'eu.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(picture, 'base64') });
-    await page.locator('[data-preview] img').waitFor();
+    await page.locator('[data-preview] img[src^=blob]').waitFor();
+    expect(await page.locator('[data-drawing]').isVisible()).toBe(false);
     await page.locator('#f-name').fill('Conceição da Rabeca');
-    expect(await page.locator('[data-preview] .sleeve__name').textContent()).toBe('Conceição da Rabeca');
+    expect(await page.locator('[data-preview] h2').textContent()).toBe('Conceição da Rabeca');
     await page.locator('#f-kind').selectOption('musician');
     await page.locator('#f-city').fill('Olinda');
     await page.locator('#f-phrase').fill('Rabeca, ciranda e coco.');
     await page.locator('#f-link0').fill('instagram.com/conceicao');
-    await page.locator('input[name=sleeve][value=mustard]').check({ force: true });
-    expect(await page.locator('[data-preview] .sleeve').getAttribute('class')).toContain('s-mustard');
     await page.locator('input[name=agree]').check();
-    await page.locator('.button--main').click();
+    await page.locator('[data-save]').click();
     await page.locator('[data-done]:not([hidden])').waitFor();
     expect(await broken(page)).toEqual([]);
 
     const link = (await page.locator('[data-done-link]').getAttribute('href'))!;
     const visitor = await open(link, { viewport: { width: 390, height: 844 } });
     expect(await visitor.page.locator('h1').textContent()).toBe('Conceição da Rabeca');
-    expect(await visitor.page.locator('.fold__label img').evaluate((x: HTMLImageElement) => x.decode().then(() => x.naturalWidth))).toBeGreaterThan(300);
+    expect(await visitor.page.locator('.person__picture img').evaluate((x: HTMLImageElement) => x.decode().then(() => x.naturalWidth))).toBeGreaterThan(300);
     await visitor.page.locator('.star--large').click();
     await visitor.page.locator('.star--large:not([aria-busy])[aria-pressed=true]').waitFor();
     expect(await visitor.page.locator('[data-count]').textContent()).toBe('1');
@@ -262,7 +318,7 @@ describe("the check that there is a person (Cloudflare's, played by a stand-in h
         } else {
           await page.getByText('Não conseguimos confirmar que você é uma pessoa').waitFor();
           expect(await make.isEnabled()).toBe(true);
-          await page.waitForFunction(() => (window as unknown as { removed?: number }).removed === 1 && !document.querySelector('.person'));
+          await page.waitForFunction(() => (window as unknown as { removed?: number }).removed === 1 && !document.querySelector('.person-check'));
         }
         await context.close();
       }

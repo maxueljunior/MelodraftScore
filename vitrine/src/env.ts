@@ -45,8 +45,11 @@ export interface Context {
 export const KINDS = ['musician', 'band', 'teacher', 'school', 'composer', 'luthier', 'studio', 'shop'] as const;
 export type Kind = (typeof KINDS)[number];
 
-export const SLEEVES = ['cobalt', 'ink', 'cream', 'green', 'wine', 'mustard'] as const;
+export const SLEEVES = ['cobalt', 'wine', 'green', 'mustard', 'cream', 'sky', 'ink'] as const;
 export type Sleeve = (typeof SLEEVES)[number];
+
+export const ARTS = ['violin', 'guitar', 'piano', 'accordion', 'drum', 'mic', 'voices', 'trumpet', 'flute', 'pandeiro', 'score', 'luthier', 'studio', 'disc'] as const;
+export type Art = (typeof ARTS)[number];
 
 export const REASONS = ['scam', 'sexual', 'minor', 'hate', 'impersonation', 'copyright', 'spam', 'other'] as const;
 export type Reason = (typeof REASONS)[number];

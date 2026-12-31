@@ -279,8 +279,31 @@ describe('the profile', () => {
     expect(slug).toMatch(/^m-[a-z0-9]+$/);
     await published({ name: 'Conceição Único' });
     const text = await (await new Browser().ask('/?q=conceicao+unico')).text();
-    expect(text).toContain('aria-label="Conceição Único"');
+    expect(text).toContain('>Conceição Único</a>');
     expect(await (await new Browser().ask('/?q=conceicao&kind=band')).text()).toContain('Nobody here with this search yet.');
+  });
+  it('is found by what the person plays, by what they are and by the city, in any order', async () => {
+    await published({ name: 'Bia Lua', kind: 'teacher', city: 'Belém', phrase: 'Rabeca para crianças e adultos.' });
+    const found = async (q: string) => (await (await new Browser().ask(`/?q=${encodeURIComponent(q)}`)).text()).includes('>Bia Lua</a>');
+    expect(await found('rabeca')).toBe(true);
+    expect(await found('BELEM rabeca')).toBe(true);
+    expect(await found('professora belém')).toBe(false);
+    expect(await found('professor belém')).toBe(true);
+    expect(await found('rabeca recife')).toBe(false);
+  });
+  it('shows the drawing that was chosen, the first one of its kind when none was, and only drawings that exist', async () => {
+    const page = async (slug: string) => (await new Browser().ask(`/p/${slug}`)).text();
+    const chosen = await published({ art: 'trumpet', sleeve: 'sky' });
+    expect(await page(chosen.slug)).toContain('/art/trumpet-sky.svg');
+    const odd = await published({ art: '"><script>', kind: 'school' });
+    expect(odd.profile.art).toBe('piano');
+    // A profile from before the drawings.
+    await db.prepare("UPDATE profiles SET art = '' WHERE id = ?").bind(odd.id).run();
+    expect(await page(odd.slug)).toContain('/art/piano-wine.svg');
+    const picture = await new Browser().ask('/art/trumpet-sky.svg');
+    expect(picture.headers.get('Content-Type')).toBe('image/svg+xml');
+    expect(await picture.text()).not.toMatch(/undefined|NaN/);
+    for (const bad of ['trumpet-pink.svg', 'tuba-sky.svg', 'trumpet-sky', 'constructor-sky.svg']) expect((await new Browser().ask(`/art/${bad}`)).status, bad).toBe(404);
   });
 
   const webp = (chunks: [string, Buffer][]) => {

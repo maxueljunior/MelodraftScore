@@ -1,4 +1,4 @@
-import type { Kind, Order, Reason, Sleeve } from '../env';
+import type { Art, Kind, Order, Reason, Sleeve } from '../env';
 import de from './de';
 import en from './en';
 import es from './es';
@@ -26,14 +26,9 @@ export interface Dict {
   description: string;
   nav: { skip: string; editor: string; signIn: string; mine: string; language: string };
   home: {
-    lead: string;
     publish: string;
     blank: string;
-    crate: string;
-    previous: string;
-    next: string;
-    open: string;
-    shelf: string;
+    wall: string;
     search: string;
     go: string;
     everyone: string;
@@ -49,7 +44,7 @@ export interface Dict {
     clear: string;
   };
   kinds: Record<Kind, [one: string, many: string]>;
-  profile: { online: string; star: string; starred: string; stars: string; share: string; copied: string; report: string; edit: string; shelf: string };
+  profile: { online: string; star: string; starred: string; stars: string; share: string; copied: string; report: string; edit: string; home: string };
   enter: {
     title: string;
     lead: string;
@@ -81,6 +76,8 @@ export interface Dict {
     phrase: string;
     phraseHint: string;
     lang: string;
+    art: string;
+    arts: Record<Art, string>;
     sleeve: string;
     sleeves: Record<Sleeve, string>;
     links: string;

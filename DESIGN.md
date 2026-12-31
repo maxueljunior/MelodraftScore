@@ -443,9 +443,15 @@ The captions say what each thing is: a simulated photo, a recording made with th
 ### The Singles
 The guides' list on the home page, between the liner notes and the close: a 2px ink rule, "Singles" in cobalt at the side-heading size with its line in faded black, and the links set like the liner notes' links, in two columns of at least 15em. The same links make a row in every footer, above the languages.
 
-### The Vitrine's sleeves (vitrine.melodraft.com)
+### The Vitrine's wall (vitrine.melodraft.com)
 
-A person picks the stock of their own sleeve among six: Cobalt `#1f3e9e`, Black (ink), Cream (card), Green `#1c5a45`, Wine `#7c1f38` and Mustard `#e2ae35`. They print only sleeves, never the interface, and tangerine is not among them: it is the action. Names are Archivo 900 at 62%, with a line of 0.98, because a cedilla over an accent needs the room. The rest of that surface is in `.impeccable/surfaces/vitrine.md`.
+The Vitrine is a surface of its own, chosen by the owner on 2026-12-31 among five drawn versions ("2. Mural"). It keeps this file's inks and Archivo, and departs from the record: a **white** ground, a wall of pictures of different sizes, round corners (22px a tile, 14px its tag and the fields, 28px a large card, pills for buttons and filters), headings in sentence case at 800 and width 86%, no tilt, no stamp and no paper shadow. Its source of truth is `vitrine/src/client/style.css`.
+
+- **Inks of the interface:** cobalt (the chosen filter, the search button, the foot), sky `#d2dbf4` (the search field, hover, notices), card for large cards, ink for text, tangerine for the one action.
+- **Inks of the drawings:** seven grounds a person picks from: Cobalt `#1f3e9e`, Wine `#7c1f38`, Green `#1c5a45`, Mustard `#e2ae35`, Cream `#e6e0d1`, Sky `#d2dbf4` and Black (ink). They colour only the fourteen drawings (`vitrine/src/art.ts`), never the interface. Tangerine is not among them.
+- The tiles are the content, not a layout for it: this is the one place of the brand where a grid of tiles is right.
+
+The rest is in `.impeccable/surfaces/vitrine.md`.
 
 ### Navigation
 - **Full** (on the sleeve, and as the header of the other pages): ink, 16px 600, underline on hover and on the current page; the language picker is a `details` with a caret that turns 180deg.

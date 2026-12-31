@@ -50,6 +50,7 @@ export async function examples(db, many) {
     ['Profa. Modelo', 'teacher', '', 'Teoria e harmonia, do zero ao vestibular.', 'mustard', 'pt-br'],
   ];
   const time = Math.floor(Date.now() / 1000);
+  const inks = ['cobalt', 'wine', 'mustard', 'green', 'sky', 'cream', 'ink'];
   for (let i = 0; i < many; i++) {
     const [name, kind, city, phrase, sleeve, lang] = people[i % people.length];
     const shown = i < people.length ? name : `${name} ${i}`;
@@ -59,10 +60,10 @@ export async function examples(db, many) {
       db.prepare('INSERT INTO accounts (id, created) VALUES (?, ?)').bind(`x${i}`, at),
       db
         .prepare(
-          `INSERT INTO profiles (id, account_id, slug, name, kind, city, online, phrase, lang, sleeve, links, photo, state, search, published, updated, stars, hot)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'public', ?, ?, ?, ?, ?)`,
+          `INSERT INTO profiles (id, account_id, slug, name, kind, city, online, phrase, lang, sleeve, links, photo, state, search, published, updated, stars, hot, art)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'public', ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(`p${i}`, `x${i}`, `exemplo-${i}`, shown, kind, city, i % 3 === 0 || !city ? 1 : 0, phrase, lang, sleeve, JSON.stringify(links), `${shown} ${city}`.toLowerCase(), at, at, (i * 7) % 23, at / 604800),
+        .bind(`p${i}`, `x${i}`, `exemplo-${i}`, shown, kind, city, i % 3 === 0 || !city ? 1 : 0, phrase, lang, i < people.length ? sleeve : inks[(i * 3) % 7], JSON.stringify(links), `${shown} ${city} ${phrase}`.toLowerCase(), at, at, (i * 7) % 23, at / 604800, ['violin', 'drum', 'piano', '', 'trumpet', 'mic', '', 'flute', 'voices', '', 'guitar', 'pandeiro'][i % 12]),
     ]);
   }
 }

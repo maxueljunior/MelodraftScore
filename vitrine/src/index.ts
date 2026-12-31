@@ -9,6 +9,7 @@ import { isLocale, LOCALES, path, preferred, words, type Locale } from './i18n';
 import { FAVICON } from './icons';
 import { decisionAllowed } from './mail';
 import * as profiles from './profiles';
+import { draw } from './art';
 import * as views from './views';
 
 let assets: { css: string; js: string } | null = null;
@@ -173,6 +174,11 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
   if (first === 'robots.txt')
     return new Response(env.INDEX === '1' ? `User-agent: *\nDisallow: /api/\nDisallow: /auth/\nSitemap: ${env.ORIGIN}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
   if (first === 'sitemap.xml') return sitemap(env);
+  if (first === 'art') {
+    const picture = draw(second);
+    if (!picture) throw new Refusal(404, 'not_found');
+    return new Response(picture, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=604800' } });
+  }
   if (first === 'photo') return photo(env, request, second, third);
 
   if (first === 'lang' && isLocale(second)) {
@@ -228,15 +234,15 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
       q: (asked.get('q') ?? '').trim().slice(0, 60),
       page: Math.min(200, Math.max(1, Math.floor(Number(asked.get('page')) || 1))),
     };
-    const plain = !query.kind && !query.lang && !query.q && query.order === 'featured' && query.page === 1;
     const found = await profiles.list(env, query);
-    const front = plain ? found : await profiles.list(env, { kind: null, lang: null, order: 'featured', q: '', page: 1 });
+    // Nobody at all is another page than nobody with this search.
+    const empty = !found.profiles.length && !(await env.DB.prepare("SELECT 1 FROM profiles WHERE state = 'public' LIMIT 1").first());
     const given = await profiles.starred(
       env,
       await profiles.voters(request, me),
       found.profiles.map(({ id }) => id),
     );
-    return page(views.home(view, query, found.profiles, found.more, given, front.profiles), 200, shared);
+    return page(views.home(view, query, found.profiles, found.more, given, empty), 200, shared);
   }
   if (rest[0] === 'p' && rest.length === 2) {
     const profile = await profiles.bySlug(env, rest[1]!);

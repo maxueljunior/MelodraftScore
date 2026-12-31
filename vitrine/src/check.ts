@@ -1,5 +1,6 @@
 // What a person may write in a profile, checked on the server whatever the page did before.
-import { KINDS, SLEEVES, type Kind, type Sleeve } from './env';
+import { FIRST } from './art';
+import { ARTS, KINDS, SLEEVES, type Art, type Kind, type Sleeve } from './env';
 import { Refusal } from './http';
 import { LOCALES, type Locale } from './i18n';
 
@@ -11,6 +12,7 @@ export interface Draft {
   phrase: string;
   lang: Locale;
   sleeve: Sleeve;
+  art: Art;
   links: string[];
 }
 
@@ -90,6 +92,7 @@ export function draft(form: FormData): Draft {
   if (!KINDS.includes(kind)) wrong.kind = 'required';
   const given = form.get('lang') as Locale;
   const color = form.get('sleeve') as Sleeve;
+  const drawing = form.get('art') as Art;
   const links: string[] = [];
   form
     .getAll('link')
@@ -109,6 +112,7 @@ export function draft(form: FormData): Draft {
     phrase,
     lang: LOCALES.includes(given) ? given : 'en',
     sleeve: SLEEVES.includes(color) ? color : 'cobalt',
+    art: ARTS.includes(drawing) ? drawing : FIRST[kind],
     links,
   };
 }

@@ -4,16 +4,18 @@ import { clean, draft, fold, photo, slugOf, type Draft } from './check';
 import { digest, random, toBase64Url } from './crypto';
 import { DAY, now, REASONS, URGENT, type Env, type Kind, type Order, type Reason, type Sleeve } from './env';
 import { BROWSER, cookie, cookies, Refusal } from './http';
-import type { Locale } from './i18n';
+import { words, type Locale } from './i18n';
 import { connection, count, human, limit } from './limits';
 import { decisionLink, tell } from './mail';
 
-export interface Profile extends Omit<Draft, 'links' | 'online'> {
+export interface Profile extends Omit<Draft, 'links' | 'online' | 'art'> {
   id: string;
   account_id: string;
   slug: string;
   online: number;
   links: string;
+  /** Empty in a profile from before the drawings. */
+  art: Draft['art'] | '';
   photo: string | null;
   state: 'public' | 'hidden' | 'review' | 'blocked';
   published: number;
@@ -43,8 +45,8 @@ export async function list(env: Env, query: Query): Promise<{ profiles: Profile[
   const values: unknown[] = [];
   if (query.kind) values.push(query.kind), where.push(`kind = ?${values.length}`);
   if (query.lang) values.push(query.lang), where.push(`lang = ?${values.length}`);
-  const q = fold(query.q);
-  if (q) values.push(q), where.push(`instr(search, ?${values.length}) > 0`);
+  // Every word, in any order: "violino recife".
+  for (const word of fold(query.q).split(' ').filter(Boolean).slice(0, 6)) values.push(word), where.push(`instr(search, ?${values.length}) > 0`);
   const order = { featured: 'hot DESC', stars: 'stars DESC, published DESC', new: 'published DESC' }[query.order];
   const select = (by: string, size: number, skip: number) =>
     env.DB.prepare(`SELECT * FROM profiles WHERE ${where.join(' AND ')} ORDER BY ${by} LIMIT ${size} OFFSET ${skip}`)
@@ -98,16 +100,16 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
     slug = taken ? `${base}-${random(4).toLowerCase().replace(/[^a-z0-9]/g, 'x')}` : base;
   }
   const picked = picture ? random(6) : form.get('photo_remove') === '1' ? null : (before?.photo ?? null);
-  // No accents and no capitals: "Sao Paulo" finds São Paulo.
-  const search = fold(`${values.name} ${values.city}`);
-  const { name, kind, city, phrase, lang, sleeve } = values;
+  const { name, kind, city, phrase, lang, sleeve, art } = values;
+  // No accents and no capitals: "Sao Paulo" finds São Paulo. What the person plays is in what they wrote.
+  const search = fold(`${name} ${city} ${words(lang).kinds[kind].join(' ')} ${phrase}`);
   const steps = [
     env.DB.prepare(
-      `INSERT INTO profiles (id, account_id, slug, name, kind, city, online, phrase, lang, sleeve, links, photo, state, search, published, updated, hot)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'public', ?13, ?14, ?14, ?15)
+      `INSERT INTO profiles (id, account_id, slug, name, kind, city, online, phrase, lang, sleeve, links, photo, state, search, published, updated, hot, art)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 'public', ?13, ?14, ?14, ?15, ?16)
        ON CONFLICT (account_id) DO UPDATE SET name = ?4, kind = ?5, city = ?6, online = ?7, phrase = ?8, lang = ?9, sleeve = ?10,
-         links = ?11, photo = ?12, search = ?13, updated = ?14`,
-    ).bind(id, account.id, slug, name, kind, city, values.online ? 1 : 0, phrase, lang, sleeve, JSON.stringify(values.links), picked, search, time, heat(time)),
+         links = ?11, photo = ?12, search = ?13, updated = ?14, art = ?16`,
+    ).bind(id, account.id, slug, name, kind, city, values.online ? 1 : 0, phrase, lang, sleeve, JSON.stringify(values.links), picked, search, time, heat(time), art),
   ];
   if (picture)
     steps.push(
