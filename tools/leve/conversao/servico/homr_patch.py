@@ -9936,6 +9936,88 @@ PARTS_AFTER_L60 = [
 
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
+# Item L23m4 (docs/LEVE-REGISTRO.md, L23m4): a title printed in two lines came out with the first alone ("TRY THIS ONE
+# OVER"). The line right under or over the one kept joins it only when it is the same heading: letters as large, no room
+# between them, the middles one over the other, both in capitals or neither, read with much certainty, and not a word of
+# whom the piece is by or for. Three such lines are left as they were. It never makes a title where there was none. One
+# space joins them, or the line break when the two are too wide for the page; with a subtitle too, that one is left as it
+# was (MuseScore would draw the subtitle over the second line).
+MARK_L23M4 = 'def _two_lines('
+
+TITLE_DETECTION_L23M4 = [
+    ('''def _melodraft_title(ranked''', '''_NOT_ITS_LINE = set(  # Melodraft L23m4: whom it is by or for, who prints it
+    "by words music lyrics lyric arr arranged arrangement arranger transcribed transcription orchestrated edited edition "
+    "composed composer adapted dedicated introducing featuring published publication publisher copyright opus series "
+    "accompaniment pianoforte orchestra".split()
+)
+_KIND = set("song ballad waltz waltzes valse march intermezzo fox trot foxtrot one two step polka tango rag serenade overture novelty dance classic for the and".split())
+
+
+def _may_go_on(text: TextBox) -> bool:  # Melodraft L23m4: a line which may be part of a title
+    import re
+    import unicodedata
+
+    line = text.text.strip()
+    latin = re.findall(rf"[{_LATIN}]", line)
+    foreign = any(letter.isalpha() and letter not in latin and letter not in "\\u00aa\\u00ba" for letter in line)
+    plain = "".join(c for c in unicodedata.normalize("NFKD", line.lower()) if not unicodedata.combining(c))
+    words = re.findall(r"[a-z]+", plain)
+    if len(latin) < 2 or foreign or len(line) > 40 or getattr(text, "sure", 0.0) < 0.9:  # noqa: PLR2004
+        return False
+    if re.search(r'^[(\\[]|[)\\]]$|["\\u201c\\u201d\\u00ab\\u00bb:\\u00a9]|www|\\b[A-Z]\\. |\\d', line):
+        return False  # "(Somewhere in France)", 'from "..."', "C. ARTHUR", "Op. 9"
+    if any(word in _NOT_ITS_LINE or word in _INSTRUMENTS or word == "piano" for word in words):
+        return False
+    if all(word in _KIND for word in words) or _is_instruction(line) or tempo_of_words(line)[1]:
+        return False
+    return not (any(len(word) > 2 for word in words) and _only_directions(line))
+
+
+def _two_lines(ranked: list[TextBox], width: int) -> tuple:  # Melodraft L23m4
+    \"\"\"The title in its one or two lines: what they say, a box around them, and the other texts.\"\"\"
+    from types import SimpleNamespace
+
+    head = ranked[0]
+    said = head.text.strip().strip('"').strip().lstrip(",.;: ")
+
+    def next_to(line: TextBox, other: TextBox) -> bool:  # as large, no room between, the middles one over the other
+        small, large = sorted((line.height, other.height))
+        gap = max(other.top - line.bottom, line.top - other.bottom)
+        return small >= 0.8 * large and -0.35 * small <= gap <= 0.5 * small and abs(other.center - line.center) <= 0.04 * width
+
+    near = [text for text in ranked[1:] if next_to(head, text) and _may_go_on(text)]
+    if len(near) != 1 or abs(head.center - width / 2) > 0.2 * width:
+        return said, head, ranked
+    other = near[0]
+    rest = [text for text in ranked if text is not head and text is not other]
+    row = [t for t in rest if min(t.bottom, other.bottom) - max(t.top, other.top) > 0.5 * min(t.height, other.height) and abs(t.center - head.center) < 0.1 * width]
+    third = [t for t in rest if next_to(other, t) and _may_go_on(t)]  # ("(Somewhere in France)" is not one)
+    capitals = [not any(letter.islower() for letter in line.text) for line in (head, other)]
+    if row or third or capitals[0] != capitals[1] or not (_may_go_on(head) and _may_go_on(other)):
+        return said, head, ranked
+    second = other.text.strip().lstrip(",.;: ")
+    first, last = (said, second) if head.top <= other.top else (second, said)
+    hyphen = len(first) > 1 and first[-1] == "-" and first[-2].isalpha()  # a word broken at the end of the line
+    both = SimpleNamespace(center=head.center, height=max(head.height, other.height), top=min(head.top, other.top), bottom=max(head.bottom, other.bottom))
+    said = first + ("" if hyphen else " ") + last
+    # MuseScore doesn't wrap a title: one too wide for the page (about 33 capitals) keeps the line break of the print
+    if not hyphen and sum(1 if letter.isupper() or letter.isdigit() else 0.7 for letter in said) > 33:  # noqa: PLR2004
+        said = first + "\\n" + last
+    return said, both, [both, *rest]
+
+
+def _melodraft_title(ranked'''),
+    ('''    title = _Title(text)
+    title.subtitle = "" if lesson else _subtitle(ranked, ranked[0], width)  # Melodraft L50
+''', '''    said, head, rest = (text, ranked[0], ranked) if lesson else _two_lines(ranked, width)  # Melodraft L23m4
+    title = _Title(said)
+    title.subtitle = "" if lesson else _subtitle([text for text in rest if text is not head], head, width)  # Melodraft L50
+    if title.subtitle and "\\n" in said:  # Melodraft L23m4: the subtitle would be drawn over the second line
+        title = _Title(text)
+        title.subtitle = _subtitle(ranked, ranked[0], width)
+'''),
+]
+
 STEPS = [
     ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
@@ -10051,6 +10133,7 @@ STEPS = [
     ('two_pages.py', MARK_L60, TWO_PAGES),
     ('main.py', MARK_L60, MAIN_L60),
     ('parts_after.py', 'dict.fromkeys(self.left)', PARTS_AFTER_L60),
+    ('title_detection.py', MARK_L23M4, TITLE_DETECTION_L23M4),
 ]
 
 

@@ -69,7 +69,17 @@ export const NEWS: Release[] = [
         },
       },
     ],
-    more: [],
+    more: [
+      {
+        pt: 'No Converter, um título impresso em duas linhas agora sai inteiro.',
+        en: 'In Convert file, a title printed on two lines now comes out whole.',
+        es: 'En el conversor, un título impreso en dos líneas ahora sale entero.',
+        fr: 'Dans la conversion, un titre imprimé sur deux lignes apparaît désormais en entier.',
+        de: 'Bei der Konvertierung wird ein zweizeilig gedruckter Titel jetzt vollständig übernommen.',
+        ja: '楽譜の画像を変換すると、2行で印刷されたタイトルも最後まで読み取られるようになりました。',
+        zh: '转换乐谱图片时，分两行印刷的标题现在可以完整识别。',
+      },
+    ],
   },
   {
     version: '4.11.0',
