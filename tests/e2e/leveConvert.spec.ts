@@ -437,6 +437,58 @@ test.describe('light version, Convert file with the service', () => {
     await on.done();
   });
 
+  test('a band with drums: warned before, in view with Convert, and after when the score is too full to read, one message only (item L75)', async () => {
+    test.setTimeout(180_000);
+    serve();
+    for (const [width, height] of [[1280, 800], [390, 664]]) {
+      const on = await open(width < 800);
+      const { page, dialog, question } = on;
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => requests.includes('GET /limits')).toBe(true);
+      const other = dialog.getByRole('radio', { name: T.sourceOther });
+      const go = async (text: string, source = T.sourceOther) => {
+        await choose(on, wav(text));
+        await dialog.getByRole('radio', { name: source }).check();
+        await convert(on);
+      };
+      await choose(on, wav('music crowded'));
+      await other.check();
+      await expect(dialog.getByText(T.sourceBand)).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByRole('button', { name: T.convert, exact: true })).toBeInViewport({ ratio: 1 });
+      await convert(on);
+      // (the score is open, and stays: the message has one button, over the ask of how it looks)
+      await expect(question).toContainText(T.tooFull, { timeout: 60_000 });
+      await expect(question).toContainText(T.misreadT);
+      await expect(question.locator('.dlg-foot button')).toHaveCount(1);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(page.locator('#cv-rate')).toBeVisible();
+
+      // Not of a score that can be read, nor of a piano's
+      for (const [text, source] of [['music', T.sourceOther], ['music crowded', T.sourcePiano]]) {
+        await command(page);
+        await go(text, source);
+        await expect(dialog).toBeHidden({ timeout: 60_000 });
+        await expect(page.locator('#cv-rate')).toBeVisible();
+        await page.waitForTimeout(300);
+        await expect(question).toHaveCount(0);
+      }
+
+      // What came of the instruments chosen is said, and nothing after it
+      await command(page);
+      await choose(on, wav('music crowded chose=aside'));
+      await other.check();
+      await dialog.getByRole('button', { name: T.insAsk }).click();
+      await dialog.getByRole('checkbox', { name: INSTRUMENT_NAMES.pt.violin, exact: true }).check();
+      await convert(on);
+      await expect(question).toContainText(T.insAside, { timeout: 60_000 });
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await page.waitForTimeout(300);
+      await expect(question).toHaveCount(0);
+      await on.done();
+    }
+  });
+
   test('the instruments of an audio on a phone and a tablet, and with a service from before them (item L41b)', async () => {
     test.setTimeout(180_000);
     serve();
@@ -1499,8 +1551,9 @@ test.describe('light version, Convert file with the service', () => {
       return downloaded(() => go.getByRole('button', { name: 'Exportar…' }).click());
     };
 
-    // Asked for while it is converted, with a pickup: number 1 is the first whole measure. The score opens so
-    await choose(on, png('dotted=0 pickup sleep=3000'));
+    // Asked for while it is converted, with a pickup: number 1 is the first whole measure; and the fifth, cut in two by a
+    // repeat, is counted once (item L49b). The score opens so
+    await choose(on, png('dotted=0 pickup halfway sleep=3000'));
     await convert(on);
     await expect(dialog).toHaveAttribute('data-page', 'progress');
     const early = dialog.getByRole('checkbox', { name: NUMBER });
@@ -1524,11 +1577,11 @@ test.describe('light version, Convert file with the service', () => {
     await page.keyboard.press('Control+Shift+z');
     await expect(box).toBeChecked();
 
-    // Exported, with the pickup as MusicXML says it
+    // Exported, with the pickup and the second half as MusicXML says them
     const pdfTexts = textsOf(await exported('pdf'));
     for (const n of range(1, 10)) expect(pdfTexts).toContain(String(n));
     const xml = (await exported('musicxml')).toString('utf8');
-    expect([...xml.matchAll(/<measure number="(\w+)"( implicit="yes")?/g)].map(([, n, out]) => n + (out ? '*' : ''))).toEqual(['0*', ...range(1, 10).map(String)]);
+    expect([...xml.matchAll(/<measure number="(\w+)"( implicit="yes")?/g)].map(([, n, out]) => n + (out ? '*' : ''))).toEqual(['0*', ...range(1, 5).map(String), 'X1*', ...range(6, 10).map(String)]);
     // Saved and opened again: numbered, as any score; the option is of what was just converted
     const { mscz } = await numbered(page);
     await page.locator('#file').setInputFiles({ name: 'salva.mscz', mimeType: 'application/octet-stream', buffer: mscz });

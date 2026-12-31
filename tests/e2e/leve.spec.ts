@@ -1733,7 +1733,7 @@ test.describe('light version', () => {
     await expect(voice).not.toBeChecked();
     await expect(other).not.toBeChecked();
     await expect(voice).toHaveAccessibleName(/Uma pessoa cantando sozinha, sem acompanhamento/);
-    await expect(other).toHaveAccessibleName(/um coral ou uma banda: uma pauta para cada instrumento/);
+    await expect(other).toHaveAccessibleName(/cada um na sua pauta\. Melhor com poucos\. Banda com bateria costuma sair com muitas notas erradas\./);
     await expect(choice).toContainText('O áudio vai para o serviço de conversão do Melodraft e é apagado depois de convertido.');
     await expect(choice).not.toContainText('A conversão deve levar');
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
@@ -3101,7 +3101,7 @@ test.describe('light version', () => {
     expect(copied).toMatch(/^Melodraft, medição de /);
     // (the system's clipboard may end the lines with CR LF)
     expect(copied).toMatch(/\nAbas abertas: 3 \(no máximo 3\)\r?\n/);
-    expect(copied).toMatch(/\nBlocos de áudio: \d+ \(/);
+    expect(copied).toMatch(/\nBlocos de áudio: [\d.]+ \(/);
     await panel.getByRole('button', { name: 'Zerar' }).click();
     await expect(value('Soltas')).toHaveText('1 aba agora; o motor soltou 0 vezes');
 
@@ -15372,6 +15372,54 @@ test.describe('light version', () => {
     await openShort(page, { name: 'again.mscz', mimeType: 'application/octet-stream', buffer: Buffer.from(mscz, 'base64') });
     expect(await lyrics()).toEqual(typed);
   });
+
+  // Item L58b: Option (Alt) pressed and let go around the space, as a hand does: the typing goes on in the text. It went to
+  // the menu File, for Alt let go counted as Alt alone. On a Mac, Option alone does not go to the menus either.
+  for (const mac of [false, true]) {
+    test(`Texts: Option+Space and the typing goes on, in a lyric, a chord symbol and a text${mac ? ' (a Mac)' : ''}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      if (mac) await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' }));
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await start(page);
+      await openShort(page, 'tests/fixtures/chords/base.mscz');
+      const box = page.locator('.text-edit-input');
+      const file = page.getByRole('menuitem', { name: 'Arquivo' });
+      const saved = async () => {
+        const { files } = await dumpOf(page);
+        return Buffer.from(files[Object.keys(files).find((name) => name.endsWith('.mscx') && !name.includes('/'))!], 'latin1').toString('utf8');
+      };
+      for (const [key, first, then, text] of [
+        ['l', 'vi', 'a', '<text>vi\u00a0a</text>'],
+        // (a chord symbol keeps a plain space in its file)
+        ['k', 'C', '7', '<name> 7</name>'],
+        ['t', 'mf', 'dolce', '<text>mf\u00a0dolce</text>'],
+      ]) {
+        await expect(async () => {
+          await page.locator('#score').focus();
+          await page.keyboard.press('Control+Home');
+          await page.keyboard.press('ArrowRight');
+          await page.keyboard.press(`Control+${key}`);
+          await expect(page.locator('.edit-text .text-frame')).toHaveCount(1, { timeout: 3000 });
+        }).toPass({ timeout: 20_000 });
+        await page.keyboard.type(first);
+        await page.keyboard.down('Alt');
+        await page.keyboard.press('Space');
+        await page.keyboard.up('Alt');
+        await expect(box).toBeFocused();
+        await page.keyboard.type(then);
+        // Alt alone: the menus, but on a Mac
+        if (key === 't') {
+          await page.keyboard.press('Alt');
+          await expect(mac ? box : file).toBeFocused();
+          if (!mac) await page.keyboard.press('Alt');
+        }
+        await page.locator('#score').focus();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.edit-text .text-frame')).toHaveCount(0);
+        await expect.poll(saved).toContain(text);
+      }
+    });
+  }
 
   // Item L58: the same space by a button of the text bar, where the lyric is written: with its key beside it on a computer,
   // and for a finger on a tablet and a phone (their keyboard's space goes to the next note). Only while a lyric is edited.
