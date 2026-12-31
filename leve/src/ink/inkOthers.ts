@@ -5,7 +5,7 @@
 import { cloud, type Cloud } from './inkGlyphs';
 import { headLook, sharpest } from './inkLook';
 import type { Printed, ReadItem, ReadNote, ReadRest } from './inkRead';
-import { TREES } from './inkOthersTrees';
+import { START, TREES } from './inkOthersTrees';
 import { singles } from './inkSingle';
 import { reversals, splitAtStems, xAt, type Pt, type Shape } from './inkShapes';
 
@@ -210,8 +210,8 @@ export function unitsOf(items: ReadItem[], shapes: Shape[], printed: Printed[]):
 }
 
 type Tree = number | { look: number; most: number; no: Tree; yes: Tree };
-/** Small trees, each adding to how much it is no note, out of how people write both (docs/CANETA.md, L56b); a rest has its own */
-const trees: { note?: Tree[]; rest?: Tree[] } = {};
+/** Small trees, each adding to how much it is no note, out of how people write both (docs/CANETA.md, L56b) */
+let trees: Tree[] | null = null;
 function treeOf(text: string): Tree {
   const parts = text.split(' ');
   const next = (): Tree => {
@@ -220,19 +220,18 @@ function treeOf(text: string): Tree {
   };
   return next();
 }
-/** From here on it is asked, and from there when it is right beside something asked. Rests are all over the music, and a crotchet
-    rest is the likest to a scribble: they are asked less */
-const asked = (item: ReadNote | ReadRest): number => (item.type === 'note' ? 1.5 : item.base === 4 ? 2.5 : 2);
-const beside = (item: ReadNote | ReadRest): number => (item.type === 'note' ? 0 : 1);
+/** From here on it is asked, and from there when it is right beside something asked */
+const ASKED = 1.5;
+const BESIDE = 0;
 
 /** How much what was read is something else: under 0 a note, over 0 not */
 export function strangeness(told: number[]): number {
-  const of = told[0] ? 'rest' : 'note';
-  return (trees[of] ??= TREES[of].trees.map(treeOf)).reduce<number>((sum, tree) => {
+  trees ??= TREES.map(treeOf);
+  return trees.reduce<number>((sum, tree) => {
     let at = tree;
     while (typeof at !== 'number') at = told[at.look] <= at.most ? at.no : at.yes;
     return sum + at;
-  }, TREES[of].start);
+  }, START);
 }
 /** An accidental in its place, a dot, or a beam with all of its notes are hardly there by chance */
 const music = (items: Unit['items']): number =>
@@ -242,11 +241,12 @@ const gap = (a: Shape[], b: Shape[]): number => {
   for (const p of a) for (const q of b) least = Math.min(least, Math.hypot(Math.max(0, p.x0 - q.x1, q.x0 - p.x1), Math.max(0, p.y0 - q.y1, q.y0 - p.y1)));
   return least;
 };
-/** What was read as notes and is likelier something else, put together when it is one beside the other: a word, a clef */
+/** What was read as notes and is likelier something else, put together when it is one beside the other: a word, a clef.
+    Rests are left as they were read: looked at again, too many of the real ones were asked (docs/CANETA.md, L56b) */
 export function othersIn(items: ReadItem[], shapes: Shape[], printed: Printed[]): Unit[][] {
-  const units = unitsOf(items, shapes, printed).map((u) => ({ u, by: strangeness(u.looks) - music(u.items) }));
-  const odd = units.filter(({ u, by }) => by > asked(u.items[0]));
-  for (const o of odd) for (const n of units) if (!odd.includes(n) && n.by > beside(n.u.items[0]) && gap(o.u.shapes, n.u.shapes) < 0.8) odd.push(n);
+  const units = unitsOf(items.filter((i) => i.type === 'note'), shapes, printed).map((u) => ({ u, by: strangeness(u.looks) - music(u.items) }));
+  const odd = units.filter(({ by }) => by > ASKED);
+  for (const o of odd) for (const n of units) if (!odd.includes(n) && n.by > BESIDE && gap(o.u.shapes, n.u.shapes) < 0.8) odd.push(n);
   const out: Unit[][] = [];
   for (const { u } of odd) {
     const by = out.filter((g) => g.some((o) => gap(o.shapes, u.shapes) < 0.8));

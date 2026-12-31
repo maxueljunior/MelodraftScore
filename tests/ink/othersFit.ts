@@ -33,7 +33,6 @@ const TALL: Record<string, number> = { 'Barline': 4, 'Quarter-Note': 3.2, 'Half-
 const middle = (v: number[]): number => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
 const homus = join(folder, 'homus/HOMUS');
 const heads: Pt[][][] = [];
-const pens = new Map<string, { who: number; strokes: Pt[][] }[]>();
 for (const who of readdirSync(homus).map(Number).filter((w) => w && (w % 2 === 0) === apart).sort((a, b) => a - b)) {
   const all = readdirSync(join(homus, `${who}`)).sort().map((file) => {
     const [name, ...lines] = readFileSync(join(homus, `${who}`, file), 'utf8').split('\n').map((l) => l.trim()).filter(Boolean);
@@ -45,7 +44,6 @@ for (const who of readdirSync(homus).map(Number).filter((w) => w && (w % 2 === 0
   all.forEach((s, k) => {
     const want = WANT[s.name];
     if (!want) return;
-    if (want[0] === 'rest') pens.set(s.name, [...(pens.get(s.name) ?? []), { who, strokes: s.strokes }]);
     const r = rng(who * 977 + k * 31 + 7);
     for (let i = 0; i < 4; i += 1) r();
     const cy = want[0] === 'rest' ? (want[1] ? 1.75 + between(r, -0.4, 0.4) : k % 2 ? 1.26 : 1.74) : between(r, 0.6, 3.4);
@@ -107,33 +105,6 @@ interface Measure { who: number; voices: number; truth: TItem[]; links: [number,
       return [{ id, x: o.x, heads: o.heads!, up, stem: o.base === 1 ? null : up ? { x: o.x + 0.55, tip: Math.min(...o.heads!) - 3.5 } : { x: o.x - 0.55, tip: Math.max(...o.heads!) + 3.5 }, base: o.base as Printed['base'], dots: 0 }];
     });
     for (const u of read(pts(m.strokes.filter((s) => ids.has(s.id))), printed)) if (u.items.length === 1 && wanted(u, [t])) rows.push({ good: 1, from: 'pages alone', who: m.who, x: round(u.looks) });
-  }
-});
-// The rests of the same pages again, all of them, in their measure and drawn by a real pen as big as they were there: what is
-// asked the most without need, so inkOthers.ts judges them by trees of their own
-const PEN: Record<string, string> = { restQuarter: 'Quarter-Rest', rest8th: 'Eighth-Rest', rest16th: 'Sixteenth-Rest' };
-const size = (q: Pt[][]): [number, number, number, number] => { const p = q.flat(); return [Math.min(...p.map((v) => v.x)), Math.min(...p.map((v) => v.y)), Math.max(...p.map((v) => v.x)), Math.max(...p.map((v) => v.y))]; };
-(JSON.parse(readFileSync(join(folder, `mus/${apart ? 'even' : 'odd'}.json`), 'utf8')) as Measure[]).filter((m) => m.voices === 1 && m.strokes.some((s) => PEN[s.of])).forEach((m, k) => {
-  for (const turn of [0, 1, 2]) {
-    const by = new Map<number, number>();
-    const strokes: Pt[][] = [];
-    for (const s of m.strokes) {
-      const from = pens.get(PEN[s.of] ?? '');
-      if (!from || turn === 0) { strokes.push(s.pts.map(([x, y]) => ({ x, y }))); continue; }
-      if (by.has(s.id)) continue;
-      const pen = from[(s.id * 7919 + k * 104729 + turn * 31337) % from.length];
-      by.set(s.id, pen.who);
-      const [a0, b0, a1, b1] = size(pen.strokes);
-      const [c0, d0, c1, d1] = size(m.strokes.filter((o) => o.id === s.id).map((o) => o.pts.map(([x, y]) => ({ x, y }))));
-      const f = Math.hypot(c1 - c0, d1 - d0) / Math.max(1, Math.hypot(a1 - a0, b1 - b0));
-      for (const q of pen.strokes) strokes.push(q.map((p) => ({ x: (c0 + c1) / 2 + (p.x - (a0 + a1) / 2) * f, y: (d0 + d1) / 2 + (p.y - (b0 + b1) / 2) * f })));
-    }
-    const ids = m.truth.filter((t) => t.type === 'rest');
-    for (const u of read(strokes, [])) {
-      const [i] = u.items;
-      const t = i.type === 'rest' ? ids.find((o) => Math.abs(o.x - i.x) < 0.95 && o.base === i.base) : undefined;
-      if (t) rows.push({ good: 1, from: turn ? 'rests by pens' : 'rests of pages', who: by.get(t.ids[0]) ?? m.who, x: round(u.looks) });
-    }
   }
 });
 writeFileSync(to, JSON.stringify({ looks: LOOKS, rows }));

@@ -42,13 +42,16 @@ describe('the pen: what a drawing is', () => {
       ['a p on the staff', [way(5, 1, 1.4, [0, 0.1], [0, 2.1]), way(5, 1, 1.4, ...belly)], []],
       ['an f under a note', [way(5, 6, 1.3, [1.3, 0.2], [1.1, 0], [0.8, 0.3], [0.5, 1.6], [0.3, 2.2], [0, 2.3]), way(5, 6, 1.3, [0.3, 0.9], [1.1, 0.9])], [written]],
       ['a treble clef', [way(5, -1.2, 1, ...clef)], []],
-      ['a bass clef', [way(5, 0, 1, [0.2, 1], [0.5, 1.2], [0.6, 0.8], [0.2, 0.6], [0.3, 0.2], [0.9, 0], [1.5, 0.5], [1.4, 1.6], [0.8, 2.6], [0, 3.2]), way(5, 0, 1, [2, 0.5], [2.08, 0.55]), way(5, 0, 1, [2, 1.4], [2.08, 1.45])], []],
     ];
     for (const [name, strokes, on] of cases) {
       it(name, () => {
         for (const done of [false, true]) expect(readInk(strokes.map((points, id) => ({ id, points })), on, done).items).toEqual([]);
       });
     }
+    it('but for what was read as a rest, which is not looked at again: a bass clef is still an eighth rest', () => {
+      const clef = [way(5, 0, 1, [0.2, 1], [0.5, 1.2], [0.6, 0.8], [0.2, 0.6], [0.3, 0.2], [0.9, 0], [1.5, 0.5], [1.4, 1.6], [0.8, 2.6], [0, 3.2]), way(5, 0, 1, [2, 0.5], [2.08, 0.55]), way(5, 0, 1, [2, 1.4], [2.08, 1.45])];
+      expect(readInk(clef.map((points, id) => ({ id, points })), [], true).items.map((i) => [i.type, 'base' in i && i.base])).toEqual([['rest', 8]]);
+    });
     it('with what it was read as for the answer, and its strokes in one question', () => {
       const [, strokes, on] = cases[0];
       const { doubts } = readInk(strokes.map((points, id) => ({ id, points })), on, true);
