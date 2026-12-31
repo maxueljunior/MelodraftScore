@@ -10947,6 +10947,32 @@ Pedido de um usuário, confirmado pelo dono do app depois de ver um vídeo do Hy
 
 **Os vídeos** não entram agora: nenhum "em breve", nenhum lugar vazio à espera deles.
 
+## L73. Clicar e Desenhar no celular, sem atrapalhar: o pedido (2026-12-31)
+
+**O usuário:** os botões de Clicar, Desenhar "e o outro" (Tocar e escrever, L71) "precisam ficar em lugares melhores para o celular, porque está atrapalhando"; usar a impeccable, "só que além disso não pode atrapalhar a experiência do usuário".
+
+**O que se vê hoje (4.9.0 no ar, Chromium como celular), em altura da partitura à vista:**
+
+| | Só ler | Clicar | Desenhar |
+|---|---|---|---|
+| Em pé, 390 por 664 | 498 | 263 | 313 |
+| Deitado, 750 por 342 | 246 | 194 | 84 |
+
+- **Clicar, em pé:** a troca ocupa metade da barra das figuras. Só se veem duas (fusa e semicolcheia); semínima e mínima ficam escondidas atrás dela.
+- **Desenhar, em pé:** empilham-se o recado, a barra da caneta, a troca (uma linha inteira só para ela) e os painéis.
+- **Desenhar, deitado:** sobra um quarto da tela; a barra das figuras continua lá, sem servir; e na barra da caneta os textos se encavalam ("Por compasso" sobre "Eu converto").
+
+**O caminho recomendado (o agente confere e melhora, com a impeccable):** no celular, a troca sai da barra de baixo. O lápis do alto, que já liga a escrita, passa a ser o lugar dela: tocar nele abre a escolha curta (Clicar notas, Desenhar), lembra a última, e mostra qual está ligada. A barra da caneta fica no lugar da barra das figuras, numa linha só, e não por cima da partitura. O recado some sozinho e não empurra nada.
+
+**Pronto quando, no celular:**
+- as figuras mais usadas (de semibreve a semicolcheia) e a pausa estão à vista ao entrar em Clicar, sem rolar;
+- em pé, a partitura fica com pelo menos 300 no Clicar e 420 no Desenhar; deitado, 190 nos dois;
+- nenhuma função fica a mais toques do que hoje, e trocar de modo continua a no máximo dois;
+- nada encavala nas sete línguas, de 360 a 430 de largura, em pé e deitado; alvo de toque de 44;
+- quem já usava acha o Desenhar: a busca, a Ajuda e as explicações dizem o lugar novo.
+
+**No tablet e no computador** a troca fica como está, se couber sem cobrir figura; conferir em 820 por 1180 e em janela estreita. O "Tocar e escrever" só existe no branch `teste/tocar`: depois de pronto, o mesmo desenho vai para lá, e nas telas em que ele aparece os três cabem sem cobrir nada.
+
 ## Os ignorados (2026-12-30)
 
 Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se ele pedir ("os ignorados"), porque é mais fácil esperar alguém reclamar do que perseguir cada caso raro. **Nenhum agente pega um destes sozinho.** Se um relato novo cair num deles, dizer isso ao usuário e pôr aquele item de volta na fila, com o relato. Uma sobra nova entra aqui com o mesmo texto que teria na fila.
