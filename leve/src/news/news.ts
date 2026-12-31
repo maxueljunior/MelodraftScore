@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.9.3',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Menos pautas perdidas ao converter',
+          en: 'Fewer staves lost in a conversion',
+          es: 'Menos pentagramas perdidos al convertir',
+          fr: 'Moins de portées perdues à la conversion',
+          de: 'Weniger verlorene Notenzeilen',
+          ja: '変換で抜ける五線が減りました',
+          zh: '转换时更少丢失谱表',
+        },
+        text: {
+          pt: 'Numa foto ou num PDF com muitas pautas, às vezes faltava uma pauta inteira, ou um pedaço dela. Agora elas vêm. E, se ainda ficar dúvida, o Melodraft avisa.',
+          en: 'From a photo or PDF with many staves, a whole staff, or a piece of one, was sometimes missing. Now they come along. And if there is still a doubt, Melodraft tells you.',
+          es: 'En una foto o un PDF con muchos pentagramas, a veces faltaba uno entero o un trozo. Ahora vienen. Y si aún queda alguna duda, Melodraft te avisa.',
+          fr: 'Dans une photo ou un PDF à nombreuses portées, il manquait parfois une portée ou un morceau. Elles sont maintenant là. Et s’il reste un doute, Melodraft vous prévient.',
+          de: 'Aus einem Foto oder PDF mit vielen Notenzeilen fehlte manchmal eine ganze Zeile oder ein Stück davon. Jetzt sind sie da. Und bleibt ein Zweifel, sagt Melodraft Bescheid.',
+          ja: '五線の多い写真やPDFでは、五線が丸ごと、または一部抜けることがありました。今は入ります。まだ疑わしいときは、Melodraftがお知らせします。',
+          zh: '谱表较多的照片或 PDF，有时会缺少整行或一段谱表。现在都会转换出来。如果仍有疑问，Melodraft 会提醒你。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.9.0',
     month: '2026-12',
     main: [
