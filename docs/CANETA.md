@@ -30,7 +30,7 @@ Outro aplicativo, caneta num notebook Windows, 37 s, dois compassos escritos. Va
 
 ## O que a pessoa vai ver
 
-- Uma chave de duas posições na barra de notas, sempre à vista: **Clicar | Desenhar** (Desenhar com selo "Beta"; pedido do usuário).
+- Uma chave de duas posições na barra de notas, sempre à vista: **Clicar | Desenhar** (Desenhar com selo "Beta"; pedido do usuário). No celular ela fica no lápis do alto, desde o L73.
   - **Clicar** é o de hoje, sem nenhuma mudança, e é como o app abre na primeira vez.
   - **Desenhar** liga a tinta. O app lembra a última escolha naquele aparelho.
   - Troca com um toque, a qualquer momento, sem perder nada: a tinta pendente é convertida, ou fica como dúvida.
@@ -195,7 +195,7 @@ Dizer aos testadores: o Converter não aceita arquivos nesse endereço, e as par
 - Desfazer uma conversão tira as notas e não traz a tinta de volta.
 - A folha de escrita pode ficar por cima do compasso escrito seguinte.
 - Começa na pauta de cima, no primeiro compasso com lugar.
-- No celular, Desenhar fica junto do lápis e em Adicionar > Notas.
+- No celular, Desenhar fica no lápis (L73) e em Adicionar > Notas.
 - Enquanto um texto é editado, "Clicar | Desenhar" sai: a barra de texto precisa da linha inteira no tablet.
 - As pausas escritas à mão não são lembradas depois de recarregar a página: só contam como pausas comuns.
 

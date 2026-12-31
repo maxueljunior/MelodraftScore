@@ -685,7 +685,8 @@ input {
 .app[data-draw] .keys {
   display: none;
 }
-/* docs/CANETA.md: Click | Draw, at the end of the bar, always in view: the block goes from one to the other */
+/* docs/CANETA.md: Click | Draw, at the end of the bar, always in view: the block goes from one to the other. On a phone it
+   hangs from the pencil instead (item L73, below) */
 .note > .notes,
 .note > .textbar {
   flex: 1 1 0;
@@ -693,7 +694,7 @@ input {
 .draw-mode {
   position: relative;
   display: grid;
-  grid-template-columns: auto auto;
+  grid-auto-flow: column;
   flex: none;
   isolation: isolate;
   margin-left: 8px;
@@ -861,7 +862,8 @@ input {
    the bottom, while there is a selection or note input). The notes are bold letters, as the voices are
    numerals; the chord key marks the letters with a plus while on. */
 .keys,
-.tip-touch {
+.tip-touch,
+.tip-phone {
   display: none;
 }
 .keys {
@@ -2903,6 +2905,7 @@ body.mnemonics .menubar u {
     grid-template:
       'head' auto
       'tool' auto
+      'pent' auto
       'desk' minmax(0, 1fr)
       'numb' auto
       'find' auto
@@ -2910,6 +2913,7 @@ body.mnemonics .menubar u {
       'drum' auto
       'piano' auto
       'note' auto
+      'pen' auto
       'rail' auto / minmax(0, 1fr);
   }
   .note {
@@ -2917,31 +2921,12 @@ body.mnemonics .menubar u {
     border-bottom: 0;
     border-top: 1px solid var(--ink);
   }
+  .note,
+  .notes {
+    min-height: 48px;
+  }
   .notes {
     padding: 0 4px;
-  }
-  /* docs/CANETA.md: with Draw on, the bar has only the switch, across it, and none of the keys; the buttons come over it
-     while a note is selected */
-  /* (only over the score: Draw stays on while Home is seen, whose grid has no place for the bar) */
-  .app[data-area='score'][data-draw] .note {
-    display: flex !important;
-    padding: 6px 8px;
-    min-height: 0;
-  }
-  .app[data-draw]:not([data-texting], [data-writing]) .note > :not(.draw-mode) {
-    display: none !important;
-  }
-  .app[data-draw][data-writing]:not([data-texting]) .note {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .app[data-draw][data-writing] .notes {
-    flex-basis: 100%;
-  }
-  .app[data-draw] .draw-mode {
-    flex: 1;
-    grid-template-columns: 1fr 1fr;
-    margin: 0;
   }
   .keys {
     flex-wrap: wrap;
@@ -2960,8 +2945,19 @@ body.mnemonics .menubar u {
   .kundo {
     display: inline-flex !important;
   }
+  /* (over the buttons: when it goes, the keys stay under the finger) */
   .note-tip {
-    padding-left: 10px;
+    order: -1;
+    padding: 0 0 0 10px;
+    border-top: 0;
+    border-bottom: 1px solid var(--rule);
+    line-height: 1.25;
+  }
+  .tip-touch {
+    display: none;
+  }
+  .tip-phone {
+    display: inline;
   }
   /* (over the keys, a message would hide them: it shows above the score's bottom instead) */
   body:has(.app[data-writing]) :is(.toast, .notice) {
@@ -3077,7 +3073,7 @@ body.mnemonics .menubar u {
    input bar comes up at the bottom while there is a selection or note input; here on one row, the durations beside the
    keys, each half scrolling by itself. */
 @media (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
-  .app:not([data-writing], [data-draw]) .note,
+  .app:not([data-writing]) .note,
   .note-tip,
   .stat {
     display: none !important;
@@ -3093,13 +3089,15 @@ body.mnemonics .menubar u {
     grid-template:
       'head head head' auto
       'tool tool tool' auto
+      'pent pent pent' auto
       'rail panel desk' minmax(0, 1fr)
       'rail panel numb' auto
       'rail panel find' auto
       'rail panel time' auto
       'rail panel drum' auto
       'rail panel piano' auto
-      'note note note' auto / var(--rail-w) 0 minmax(0, 1fr);
+      'note note note' auto
+      'pen pen pen' auto / var(--rail-w) 0 minmax(0, 1fr);
   }
   .tool {
     height: 48px;
@@ -3110,10 +3108,14 @@ body.mnemonics .menubar u {
     border-bottom: 0;
     border-top: 1px solid var(--ink);
   }
+  .note,
+  .notes,
+  .keys {
+    min-height: 48px;
+  }
   .notes,
   .keys {
     flex: 1 1 0;
-    min-height: 48px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -3134,6 +3136,48 @@ body.mnemonics .menubar u {
     top: calc(108px + var(--slip, 0px) + var(--notice, 0px));
   }
 }
+/* Phone, upright or on its side (item L73; the same query as phone.ts): the ways to write hang from the pencil, at the right of
+   the playback toolbar, for as long as they are asked for. They were in the note input bar, over the durations. */
+@media (max-width: 600px), (min-width: 601px) and (max-height: 500px) and (pointer: coarse) {
+  .tool {
+    position: relative;
+    z-index: 5;
+  }
+  .draw-mode {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 4px;
+    max-width: calc(100vw - 8px);
+    margin: 0;
+    background: var(--card);
+    box-shadow: var(--shadow);
+  }
+  .draw-mode[data-open] {
+    display: grid;
+  }
+  .draw-mode .b {
+    height: 48px;
+    padding: 0 16px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .draw-mode .b + .b {
+    border-left: 1px solid var(--ink);
+  }
+  /* (open is not on: the pencil is dark only while it writes) */
+  #write[aria-pressed='false'] {
+    background: none;
+    color: inherit;
+  }
+  .toast[data-quiet] {
+    opacity: 0;
+  }
+  /* (what just happened is said under them) */
+  body:has(.draw-mode[data-open]):has(.app[data-writing]) :is(.toast, .notice) {
+    top: calc(168px + var(--slip, 0px) + var(--notice, 0px));
+  }
+}
+
 /* (the narrow ones: Export without its word, which the score's name needs more) */
 @media (min-width: 601px) and (max-width: 820px) and (max-height: 500px) and (pointer: coarse) {
   .tool .exp {

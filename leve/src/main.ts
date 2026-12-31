@@ -93,6 +93,7 @@ import {
   type PluginAction,
 } from './plugins';
 import { engineAwaited, engineBroken, pieceNews, startNotices } from './notice';
+import { onPhone } from './phone';
 import { ahead, first, piecesTold } from './pieces';
 import { looksAgain } from './looksAgain';
 import { clearRecent, getRecent, listRecent, putRecent, recentId, recentNameOf, updateRecent, type Recent } from './recent';
@@ -130,6 +131,8 @@ translate(document);
 
 let toastTimer = 0;
 function tell(text: string): void {
+  // (item L73: on a phone the pencil and the keys show that the writing began or ended: only for the screen reader there)
+  toast.toggleAttribute('data-quiet', text === t('inputByNoteNameMode') || text === t('normalMode'));
   toast.textContent = text;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 3500);
@@ -3757,8 +3760,91 @@ const kept = (key: string, value?: string): string | null => {
   return null;
 };
 let drawing = kept(DRAW_KEPT) === '1';
-const drawButtons = $$<HTMLButtonElement>('#draw-mode button');
-drawButtons.forEach((button, i) => button.addEventListener('click', () => setDrawing(i === 1)));
+/** The ways to write. Item L73: where there is width the choice is at the end of the note input bar; on a phone it hangs from
+ *  the pencil of the playback toolbar, out of the way of the durations and of the score. A third way is one more button in
+ *  index.html (its data-write), a drawing i-write-<way>, and its case in write() and writingNow(). */
+type Way = 'click' | 'draw';
+const ways = $('#draw-mode');
+const wayButtons = [...ways.querySelectorAll<HTMLButtonElement>('[data-write]')];
+const pencil = $<HTMLButtonElement>('#write');
+const WAY_KEPT = 'leve-write';
+/** The way the pencil writes: the last one used */
+let lastWay: Way = drawing || kept(WAY_KEPT) === 'draw' ? 'draw' : 'click';
+const writingNow = (): Way | null => (drawing ? 'draw' : selectionShown?.input && app.dataset.area === 'score' ? 'click' : null);
+/** The pencil and the ways as they are now */
+function showWays(): void {
+  const now = writingNow();
+  if (now && now !== lastWay) kept(WAY_KEPT, (lastWay = now));
+  // (in the bar one of the two is always on: a click or a touch does what it does without Draw)
+  for (const button of wayButtons) button.setAttribute('aria-pressed', String(button.dataset.write === (onPhone.matches ? now : (now ?? 'click'))));
+  pencil.setAttribute('aria-pressed', String(!!now));
+  pencil.querySelector('use')!.setAttribute('href', `#i-write-${lastWay}`);
+  const name = `${actionTitle('note-input')}: ${t(lastWay === 'draw' ? 'drawDraw' : 'drawClick')}`;
+  if (pencil.title !== name) {
+    pencil.title = name;
+    pencil.setAttribute('aria-label', name);
+  }
+}
+async function write(way: Way): Promise<void> {
+  if (way === writingNow()) return;
+  if (way === 'draw') return setDrawing(true);
+  if (drawing) {
+    setDrawing(false);
+    await inkTurning;
+  }
+  if (onPhone.matches && !inNoteInput()) COMMANDS['note-input'].run();
+}
+let waysTimer = 0;
+/** The ways, for whoever wants another than the one the pencil took: gone at the next touch, or by itself */
+function openWays(open: boolean): void {
+  clearTimeout(waysTimer);
+  ways.toggleAttribute('data-open', open);
+  pencil.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  // (from the pencil's edge, as far as the screen goes)
+  const edge = ways.parentElement!.getBoundingClientRect().right;
+  ways.style.right = `${Math.max(4, Math.min(edge - pencil.getBoundingClientRect().right, edge - ways.offsetWidth - 4))}px`;
+  waysTimer = window.setTimeout(() => (ways.contains(document.activeElement) ? openWays(true) : openWays(false)), 6000);
+}
+function placeWays(): void {
+  openWays(false);
+  if (onPhone.matches) $('.tp').after(ways);
+  else $('#notes').after(ways);
+  showWays();
+}
+onPhone.addEventListener('change', placeWays);
+document.addEventListener('pointerdown', (event) => {
+  const { target } = event;
+  if (ways.hasAttribute('data-open') && target instanceof Node && !ways.contains(target) && !pencil.contains(target)) openWays(false);
+}, true);
+for (const el of [pencil, ways]) {
+  el.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !ways.hasAttribute('data-open')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (ways.contains(document.activeElement)) pencil.focus();
+    openWays(false);
+  });
+}
+pencil.addEventListener('mousedown', (event) => event.preventDefault());
+// One tap writes, or ends the writing, as before; another way is one more
+pencil.addEventListener('click', () => {
+  const command = COMMANDS['note-input'];
+  const now = writingNow();
+  if (!now && command.enabled?.() === false) return tell(command.why?.() ?? t('notYet'));
+  if (now === 'draw') setDrawing(false);
+  else if (now) command.run();
+  else void write(lastWay);
+  openWays(true);
+});
+for (const button of wayButtons) {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    if (ways.contains(document.activeElement) && ways.hasAttribute('data-open')) pencil.focus();
+    openWays(false);
+    void write(button.dataset.write as Way);
+  });
+}
 function setDrawing(on: boolean): void {
   drawing = on;
   kept(DRAW_KEPT, on ? '1' : '0');
@@ -3767,7 +3853,7 @@ function setDrawing(on: boolean): void {
   showDrawing();
 }
 function showDrawing(): void {
-  drawButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(drawing === (i === 1))));
+  showWays();
   app.toggleAttribute('data-draw', drawing);
   if (drawing || ink) inkTurning = inkTurning.then(turnInk).catch(drawFailed);
 }
@@ -3865,7 +3951,7 @@ async function settleInk(): Promise<void> {
 desk.addEventListener('pointerdown', (event) => {
   if (event.pointerType !== 'pen' || drawing || kept('leve-draw-hint')) return;
   kept('leve-draw-hint', '1');
-  tell(t('drawHint'));
+  tell(t(onPhone.matches ? 'drawHintPhone' : 'drawHint'));
 });
 
 /** The measures of the score shown (the Timeline's), or null with one of its parts shown. */
@@ -6134,18 +6220,27 @@ async function openCustomize(): Promise<void> {
   });
 }
 
-/** The toolbar's other parts, set up once: the phone's pencil, the touch keys and the tip. */
-function setupNoteKeys(): void {
-  // The phone's pencil in the playback toolbar: Note input (the toolbar shows at the bottom once there is a selection
-  // or note input, item L9i)
-  for (const pencil of $$('.tp [data-a="note-input"]')) {
-    pencil.addEventListener('mousedown', (event) => event.preventDefault());
-    pencil.addEventListener('click', () => {
-      const command = COMMANDS['note-input'];
-      if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
-      else command.run();
-    });
+/** The tip put away, for good. */
+function hideTip(): void {
+  tipHidden = true;
+  try {
+    localStorage.setItem(TIP_STORE, '1');
+  } catch {
+    // no storage here: hidden until the page loads again
   }
+  showNoteBar();
+}
+/** Item L73: a phone's bar as it comes up, from the 16th on: the durations most used, up to the whole note, the dot and the rest
+ *  are in view with no scrolling (the longer row starts with the input modes and the 64th). */
+let durationsSeen = false;
+let wasInput = false;
+function showDurations(): void {
+  durationsSeen = true;
+  const first = ['pad-note-16', 'pad-note-8', 'pad-note-4'].map((code) => noteButtons.get(code)).find((button) => button);
+  if (first && onPhone.matches) noteBar.scrollLeft += first.getBoundingClientRect().left - noteBar.getBoundingClientRect().left - 4;
+}
+/** The toolbar's other parts, set up once: the touch keys and the tip. */
+function setupNoteKeys(): void {
   // Item L9i: the touch keys do what their keys do (a letter, with the chord key on Shift and the letter), by the same
   // commands; Undo and Redo are the toolbar's (undoButtons, below)
   for (const button of noteKeys.querySelectorAll<HTMLButtonElement>('button')) {
@@ -6160,19 +6255,13 @@ function setupNoteKeys(): void {
       const command = COMMANDS[code];
       if (command.enabled?.() === false) tell(command.why?.() ?? t('notYet'));
       else command.run();
+      // (item L73: on a phone the first note written is the end of the tip, whose line goes to the score)
+      if (onPhone.matches && button.closest('.knotes, .kfrets') && inNoteInput() && !tipHidden) hideTip();
     });
   }
   // (the tip's button takes no focus either: the keys typed next still go to the score)
   $('#note-tip-hide').addEventListener('mousedown', (event) => event.preventDefault());
-  $('#note-tip-hide').addEventListener('click', () => {
-    tipHidden = true;
-    try {
-      localStorage.setItem(TIP_STORE, '1');
-    } catch {
-      // no storage here: hidden until the page loads again
-    }
-    showNoteBar();
-  });
+  $('#note-tip-hide').addEventListener('click', hideTip);
 }
 
 /** The toolbar as the engine's last answer says (NoteInputBarModel::updateState): its buttons on while the score has
@@ -6188,17 +6277,19 @@ function showNoteBar(): void {
     if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(!!bar?.checked.includes(code)));
   }
   const inInput = shown && !!selectionShown?.input;
-  for (const pencil of $$('.tp [data-a="note-input"]')) pencil.setAttribute('aria-pressed', String(inInput));
   noteTip.hidden = tipHidden || !inInput;
   // Item L9i: on a phone the toolbar, with the touch keys, while there is a selection or note input (style.css); the
   // keys' notes, rest, arrows and Delete on as the toolbar's buttons are (Undo and Redo have their own state)
   const writing = inInput || (shown && !!selectionShown && !selectionShown.none);
   // (note input asked for with Draw on is to click the notes in)
   if (inInput && drawing && ink) setDrawing(false);
+  showWays();
   if (app.hasAttribute('data-writing') !== writing) {
     app.toggleAttribute('data-writing', writing);
     resetToolbars();
   }
+  if ((inInput && !wasInput) || (writing && !durationsSeen)) showDurations();
+  wasInput = inInput;
   if (!writing && chordMode) setChordMode(false);
   // Item L9r11: in note input on a tablature the keys are the frets and the strings (the keyboard's contexts,
   // shortcutAllowed), with no chord key: the string moved to and a fret add a note to the chord there
@@ -6927,6 +7018,7 @@ function noteActionNow(code: string, args?: string, pasted?: string, midi = fals
 }
 buildNoteBar();
 setupNoteKeys();
+placeWays();
 
 // --- Switched-off controls: they show where each thing goes, and say it is not there yet
 

@@ -13020,14 +13020,16 @@ test.describe('light version', () => {
     const deskBox = (await desk.boundingBox())!;
     const keysBox = (await keys.boundingBox())!;
     expect(keysBox.y).toBeGreaterThan(deskBox.y + deskBox.height - 1);
-    // N by the pencil; the tip speaks of the finger
+    // N by the pencil; the tip speaks of the finger, in few words, until the first note (item L73)
     await page.locator('.tp [data-a="note-input"]').tap();
     await expect(cursor).toBeVisible();
-    await expect(page.locator('#note-tip .tip-touch')).toBeVisible();
+    await expect(page.locator('#note-tip .tip-phone')).toBeVisible();
+    await expect(page.locator('#note-tip .tip-touch')).toBeHidden();
     await expect(page.locator('#note-tip .tip-keys')).toBeHidden();
     await page.locator('#notes [data-note="pad-note-4"]').tap();
     await keys.locator('[data-key="c"]').tap();
     await expect(status).toContainText('C5');
+    await expect(page.locator('#note-tip')).toBeHidden();
     await expect(undo).toHaveAttribute('aria-label', /Digitar nota/);
     // The chord key: the letters add to the chord, until it is pressed again
     const chord = page.locator('#chord-mode');
@@ -13050,11 +13052,12 @@ test.describe('light version', () => {
     await page.waitForTimeout(700);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(undo).toHaveAttribute('aria-label', /Excluir nota/);
-    // A drag scrolls the score, and writes nothing
+    // A drag scrolls the score, and writes nothing (on a lower phone: on this one the whole page is in view since item L73)
+    await page.setViewportSize({ width: 390, height: 664 });
     const top = await desk.evaluate((d) => d.scrollTop);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 500 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 420 }] });
     for (let i = 1; i <= 10; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 500 - i * 25 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 420 - i * 25 }] });
       await page.waitForTimeout(16);
     }
     // (held still before it is lifted: a fling would take the next tap to stop it)
