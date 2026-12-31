@@ -1,20 +1,21 @@
 # Item L41: the notes of MT3 and of YourMT3+ on the same audio, as one. YourMT3+ is far ahead of MT3 on music played by people,
 # and most of all it names the right instruments; MT3 is ahead on a choir alone and on a plain synthesizer's tone, and hears
 # notes in woodwinds which YourMT3+ misses. No rule of "one or the other" kept every set at least as good as MT3 alone; this
-# does (docs/LEVE-REGISTRO.md, L41, where the sets it was chosen on and the new ones it was proved on are apart):
-#   - a choir (CHOIR of MT3's notes are voices): MT3's, as before. In the 19 sets measured only choirs get there, but a song
-#     whose singing MT3 writes as a choir does too, and stays as it was (a user's file; L41c);
-#   - a keyboard alone by MT3, when YourMT3+ confirms it (AGREE: of the notes of the two, those that both have): MT3's;
-#   - anything else: YourMT3+'s, and those of MT3 which it does not have, but for the ones that are mostly MT3's mistakes: a
-#     harmonic of a note that sounds then, a new start of one that is held, and those shorter than SHORT. They go to the
-#     instrument of the nearest note of YourMT3+ (MT3's own guess of the instrument is the weaker one). Then one sound is one
-#     note: of two instruments which begin the same pitch together, the one with more notes keeps it.
+# does (docs/LEVE-REGISTRO.md, L41 and L41c, where the sets it was chosen on and the ones it was proved on are apart):
+#   - the notes: YourMT3+'s, and those of MT3 which it does not have, but for the ones that are mostly MT3's mistakes: a harmonic
+#     of a note that sounds then, a new start of one that is held, and those shorter than SHORT. They go to the instrument of the
+#     nearest note of YourMT3+ (MT3's own guess of the instrument is the weaker one). Then one sound is one note: of two
+#     instruments which begin the same pitch together, the one with more notes keeps it;
+#   - but the instruments are MT3's (each note goes to the nearest of its) where YourMT3+ hears others that are not there: a
+#     choir alone (ALONE of MT3's notes are voices) and a keyboard alone that the two hear alike (AGREE: of the notes of the
+#     two, those that both have). Until L41c both had MT3's notes too, and so had any music with a third of voices;
+#   - and all is MT3's in a choir which the two hear alike: a synthesizer's, as no choir of people is.
 # Notes are (start, end, pitch, program, is_drum), in seconds, each program's own as mt3_run.write_midi leaves them. Only
 # Python here, no numpy: the tests run it anywhere (tests/unit/conversaoServico.test.ts).
 from bisect import bisect_left
 from collections import Counter
 
-CHOIR = 1 / 3
+ALONE = 0.9
 AGREE = 0.75
 SAME = 0.1  # s between the starts of a note that both have
 SHORT = 0.1  # s
@@ -80,19 +81,25 @@ def once(notes):
     return sorted(n for same in kept.values() for n in same)
 
 
+def on_theirs(notes, theirs):
+    """The notes, each on the instrument of the nearest of theirs."""
+    ordered = sorted(theirs)
+    starts, longest = [n[0] for n in ordered], max(n[1] - n[0] for n in ordered)
+    return [(*n[:3], nearest(n, ordered, starts, longest), False) for n in notes]
+
+
 def join(mt3, ymt3):
-    """The notes of the score, and who wrote them: 'mt3' or 'both'. The drums are of who wrote the rest (YourMT3+'s, of both)."""
+    """The notes of the score, and who wrote them: 'mt3', 'both', or 'named', the notes of both on MT3's instruments. The drums
+    are of who wrote the rest (YourMT3+'s, of both)."""
     a, b = ([tuple(n) for n in notes if not n[4]] for notes in (mt3, ymt3))
     if not b:
         return list(mt3), 'mt3'
     has = in_common(a, b)
-    if a and sum(n[3] in VOICES for n in a) >= CHOIR * len(a):
-        return list(mt3), 'mt3'
-    if a and all(n[3] in KEYBOARDS for n in a) and 2 * len(has) >= AGREE * (len(a) + len(b)):
+    alike = bool(a) and 2 * len(has) >= AGREE * (len(a) + len(b))
+    choir = bool(a) and sum(n[3] in VOICES for n in a) >= ALONE * len(a)
+    if choir and alike:
         return list(mt3), 'mt3'
     theirs = by_pitch(b)
-    ordered = sorted(b)
-    starts, longest = [n[0] for n in ordered], max(n[1] - n[0] for n in b)
     more = []
     for n in a:
         if n in has or n[1] - n[0] < SHORT:
@@ -101,5 +108,8 @@ def join(mt3, ymt3):
             continue
         if sounding(theirs.get(n[2], ()), n[0] - 0.1, n[0] + 0.03):
             continue
-        more.append((*n[:3], nearest(n, ordered, starts, longest), False))
-    return once(b + more) + [tuple(n) for n in ymt3 if n[4]], 'both'
+        more.append(n)
+    notes, drums = once(b + on_theirs(more, b)), [tuple(n) for n in ymt3 if n[4]]
+    if choir or alike and all(n[3] in KEYBOARDS for n in a):
+        return once(on_theirs(notes, a)) + drums, 'named'
+    return notes + drums, 'both'

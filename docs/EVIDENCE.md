@@ -8680,3 +8680,57 @@ Each sheet is looked at before homr reads it (`homr_patch.py`, `two_pages.py`), 
 
 The last sheet of a score with an odd number of pages has one page and an empty half (12 sheets): not cut. Pages which look like two (`wide-*`, `coda-*`, `columns*`): 80, none cut. Older sets and reports: 2963 pages, 240 of them wide enough to be looked at closely, none cut. The first proof, before the fix: 68 of 72 cut, the other 4 were photos; none of its one-page sheets.
 The same first 6 scans and 6 photos of the second proof with the homr from before: 988 and 861 of 1955 notes, 144 and 143 of 230 measures; after: 1940 and 1880.
+
+### L41c: whose notes the other instruments have, by a narrower rule (2026-12-31)
+
+`join_notes.py`. Before: MT3's notes alone when a third of them were voices, or when it heard only keyboards and the two programs agreed (75%). Now
+the notes are always those of the two joined; the instruments are MT3's when 90% of its notes are voices, or for those keyboards; and all is
+MT3's only in a choir which the two hear alike (75%). Chosen on L41's twelve old sets, frozen (sha256 `acb14039...`), then read once on the rest.
+No model was run again. F1 of the notes, mean of the recordings, before > after; "other" is how many recordings the rule changes.
+
+| set | n | other | 50 ms | family, 50 ms | 200 ms | family, 200 ms |
+|---|---|---|---|---|---|---|
+| *chosen on:* demos | 6 | 1 | 84.8 > 84.9 | 69.3 > 69.5 | 85.9 > 86.0 | 70.0 > 70.0 |
+| trechos | 52 | 52 | 96.1 > 96.0 | 96.1 > 96.0 | 96.2 > 96.2 | 96.2 > 96.2 |
+| trechos2 | 49 | 48 | 96.9 > 96.9 | 96.9 > 96.9 | 97.1 > 97.1 | 97.1 > 97.1 |
+| classicos | 12 | 1 | 37.0 > 37.6 | 33.2 > 33.8 | 60.0 > 60.7 | 52.7 > 53.4 |
+| coro | 3 | 3 | 18.1 > 24.9 | 18.1 > 24.9 | 46.5 > 54.9 | 46.4 > 54.9 |
+| coro2 | 20 | 20 | 17.8 > 24.0 | 15.6 > 20.1 | 47.4 > 55.1 | 41.9 > 46.5 |
+| *read once, never seen by a rule for the join:* p6_outros | 52 | 12 | 68.8 > 69.2 | 58.2 > 58.6 | 72.2 > 72.6 | 60.4 > 60.9 |
+| p6_musicnet | 40 | 1 | 59.3 > 59.1 | 57.8 > 57.7 | 87.6 > 87.6 | 85.6 > 85.6 |
+| p6_rwc | 36 | 1 | 41.0 > 41.0 | 30.8 > 30.7 | 53.4 > 53.6 | 40.0 > 40.0 |
+| p6_lied | 24 | 0 | 55.5 | 53.7 | 74.3 | 70.9 |
+| novo_outros | 60 | 8 | 68.4 > 68.6 | 56.1 > 56.5 | 70.8 > 71.1 | 57.9 > 58.4 |
+| novo_musicnet | 49 | 3 | 52.4 > 52.2 | 50.6 > 50.4 | 83.2 > 83.2 | 80.3 > 80.3 |
+| *read once, L41's new sets:* novos_trechos | 49 | 49 | 96.8 > 97.1 | 96.8 > 97.1 | 97.0 > 97.4 | 97.0 > 97.4 |
+| novo_jazz | 11 | 1 | 49.6 > 50.3 | 41.8 > 42.5 | 60.8 > 61.4 | 50.8 > 51.4 |
+| nova_banda | 10 | 1 | 45.2 > 46.2 | 32.3 > 32.8 | 53.3 > 54.3 | 36.7 > 37.3 |
+| novas_demos | 5 | 3 | 83.4 > 85.9 | 77.8 > 80.3 | 85.0 > 86.6 | 79.2 > 80.8 |
+| novo_coro | 14 | 10 | 20.9 > 25.2 | 13.9 > 22.5 | 45.3 > 50.1 | 29.7 > 45.3 |
+
+conjuntos, sala, metais_reais, madeiras, orquestra, banda, novo_classico and mistura: no recording changes. The rows of L41's sets are of the MIDI as
+the service writes it, before the beats; the six of L23k5 and L23k6, of the joined notes. The right notes of these six: MusicNet's and the
+Winterreise's own, RWC's aligned MIDI, and for the synthesized ones the events they were played with (the same seed; the sound made again
+is the file's, sample by sample).
+
+Each recording changed in the proof, but for novos_trechos: with MT3's instruments (29), 50 ms 68.2 > 69.2 and 200 ms 76.9 > 79.7; the most lost,
+`34_pd_abendliedop85no5ca` 75 > 65 and `1828` 75 > 66; the five keyboards which L41 named: `RWC_J020` 48 > 55, `RWC_P080` 77 > 86, `Reunion` 91 > 99,
+`Triumph` 90 > 93, `Unclaimed_Gift` 92 > 95. The ones with a third of voices or more, but not 90% (11), now YourMT3+'s instruments too: 50 ms
+32.2 > 38.9, family 19.2 > 32.4, 200 ms 51.0 > 56.5, family 27.3 > 47.8; none loses at 50 ms, one at 200 ms (`SC2_FT_take2`, 49 > 45).
+
+**The seconds left while it listens [run]**: the three recordings of R30 through `both_run.py` (4 processors of this computer, 5 GB, YourMT3+'s
+library read from a Windows folder, and so slow to open), what each program said kept with its time, and told again to `progress.mjs` of
+before and of now:
+
+| recording | first told at | truly left then | told before | told now | off by, mean / most: before | now |
+|---|---|---|---|---|---|---|
+| 1 | 81 s | 204 s | 825 s | 192 s | 149 / 732 s | 6 / 12 s |
+| 2 | 77 s | 387 s | 770 s | 451 s | 72 / 589 s | 19 / 64 s |
+| 3 | 77 s | 341 s | 763 s | 260 s | 81 / 657 s | 34 / 87 s |
+
+The whole score by the rhythm the service has now (`l23k5_compasso.py`, k6; 396 pieces of nine sets, 127 of them changed), notes in the
+right place / right figure / the meter and every bar line right: the three draws of plain tones (150) 58.9 > 59.6 / 79.1 > 77.1 /
+51.3 > 52.0; the six other sets (246) 32.1 > 32.4 / 31.4 > 31.9 / 26.0 > 26.0. The place is better by 2 points or more in 25 pieces and worse
+in 26. The figures of the plain tones fall by four pieces of the 150 whose figures now come out wrong (`m38_00` -97, `m68_07` -96, `bach_05` -82,
+`m38_02` -27), and none gains as much; of one set alone the whole score moves by up to 5 points, trechos down and trechos2 up. Ending the notes of a keyboard where MT3 says was tried on the two old
+sets for it, and left out: `bach_05` still turns, and the place gains nothing (59.9 without the rule, 61.4 with it, 59.6 with it and those ends).
