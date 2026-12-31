@@ -55,7 +55,7 @@ file-save@Speichert die Partitur auf Ihrem Gerät.@speichern;sichern;Datei speic
 file-save-as@Speichert die Partitur unter einem anderen Namen oder in einem anderen Ordner.@speichern unter;unter anderem Namen speichern;Dateinamen ändern;Datei umbenennen
 file-save-a-copy@Speichert eine Kopie und lässt das Original, wie es ist.@Kopie speichern;Partitur duplizieren;Kopie der Datei
 file-export@Erzeugt PDF, Bild, MP3, MIDI, MusicXML oder Video.@exportieren;als pdf speichern;pdf machen;pdf erstellen;mp3;Audiodatei;Partitur herunterladen;Bild der Partitur;png;als midi exportieren;musicxml;Video der Partitur;in ein Bild umwandeln
-file-convert-to-score@Liest ein Foto, ein PDF oder eine Aufnahme und schreibt die Noten, samt gedrucktem Liedtext. Die Seiten des PDF und die Instrumente der Aufnahme lassen sich auswählen. Kann sich bei einigen Noten irren.@Datei umwandeln;Foto der Noten;Foto in Noten;pdf in Noten;Audio in Noten;Noten scannen;digitalisieren;Aufnahme transkribieren;vom Papier in den Computer;PDF bearbeitbar machen;bearbeitbar machen;langes PDF umwandeln;PDF mit vielen Seiten;Seiten des PDF auswählen;Instrumente der Aufnahme auswählen;welche Instrumente in der Aufnahme spielen;mp3 in Noten
+file-convert-to-score@Liest ein Foto, ein PDF, eine Aufnahme oder den Ton eines Videos und schreibt die Noten, samt gedrucktem Liedtext. Die Seiten des PDF und die Instrumente der Aufnahme lassen sich auswählen. Kann sich bei einigen Noten irren.@Datei umwandeln;Foto der Noten;Foto in Noten;pdf in Noten;Audio in Noten;Noten scannen;digitalisieren;Aufnahme transkribieren;vom Papier in den Computer;PDF bearbeitbar machen;bearbeitbar machen;langes PDF umwandeln;PDF mit vielen Seiten;Seiten des PDF auswählen;Instrumente der Aufnahme auswählen;welche Instrumente in der Aufnahme spielen;mp3 in Noten;Video umwandeln;Video in Noten;mp4 in Noten;Video transkribieren;Noten aus einem Video holen;ich habe ein Video und will die Noten;mp4 öffnen;Video öffnen;webm
 print@Druckt die Partitur.@drucken;Drucker;ausdrucken;auf Papier bringen;Druck
 parts@Zeigt oder erzeugt das Blatt für jedes Instrument.@Auszüge;Einzelstimmen;Stimmen;Stimmenauszug;Noten für jedes Instrument;nach Instrumenten trennen;Blatt für jeden Musiker;Orchesterstimmen;eine Seite für jeden Musiker;ein Blatt für mich, eins fürs Klavier;Stimmen herausziehen
 project-properties@Bewahrt die Angaben zum Werk: Titel, Autor, Rechte.@Projekteigenschaften;Urheberrecht;Copyright;Angaben zum Werk;Informationen zur Partitur
@@ -98,7 +98,7 @@ x-enviar@Melodraft verschickt keine Nachrichten. Sie exportieren die Datei und s
 x-compor@Melodraft komponiert nicht. Es schreibt, spielt und druckt die Musik, die Sie machen.@komponiere mir ein Lied;schreib mir ein Lied;Musik automatisch erzeugen;eine Melodie erfinden;automatisches Arrangement;automatische Musik
 x-gravar@Melodraft nimmt nicht über das Mikrofon auf. Noten geben Sie mit Maus, Finger oder Keyboard ein, und eine fertige Aufnahme können Sie umwandeln.@meine Stimme aufnehmen;Ton aufnehmen;mich beim Spielen aufnehmen;Audio aufnehmen;Mikrofon;aufnehmen
 x-vst@Der Browser öffnet weder VST-Instrumente noch fremde Klangbibliotheken.@vst;vsti;Soundfont;Klänge installieren;Klangbibliothek;Kontakt;sf2;andere Soundfont benutzen
-x-link@Es gibt keine Stelle, um den Link eines Videos einzufügen. In Chrome oder Edge am Computer können Sie den Ton des Tabs aufnehmen.@YouTube-Link;YouTube;Link des Videos einfügen;Spotify
+x-link@Es gibt keine Stelle, um den Link eines Videos einzufügen. Liegt das Video auf Ihrem Gerät, können Sie es umwandeln; in Chrome oder Edge am Computer können Sie den Ton des Tabs aufnehmen.@YouTube-Link;YouTube;Link des Videos einfügen;Spotify
 x-conta@Melodraft hat weder Konto noch Passwort. Öffnen und loslegen.@Konto erstellen;einloggen;anmelden;in mein Konto;Passwort;registrieren;Registrierung;Passwort vergessen
 menu-file-open@Zeigt die Partituren, die Sie zuletzt geöffnet haben.@zuletzt geöffnet;letzte Partituren;zuletzt verwendete Dateien;frühere Partituren
 file-close@Schließt die geöffnete Partitur.@schließen;Partitur schließen;Datei schließen;Tab schließen;zumachen
@@ -204,7 +204,7 @@ a-novidades@Sagt, was sich in Melodraft mit jeder Version geändert hat.@Neuigke
 a-apoiar@Hilft, Melodraft online zu halten, mit einem Betrag Ihrer Wahl.@unterstützen;spenden;Spende;beitragen
 a-original@Zeigt das umgewandelte Foto oder PDF neben der Partitur.@Original;Originalfoto ansehen;mit dem pdf vergleichen;Foto daneben
 a-conferir@Listet die Takte auf, die beim Umwandeln vielleicht falsch gelesen wurden.@prüfen;Fehler der Umwandlung;zweifelhafte Takte;unsichere Noten
-a-gravar-aba@Nimmt den Ton eines Browser-Tabs auf und schreibt die Noten. Nur in Chrome und Edge am Computer. Kann sich bei einigen Noten irren.@Ton eines Tabs aufnehmen;Ton des Browsers;Video transkribieren
+a-gravar-aba@Nimmt den Ton eines Browser-Tabs auf und schreibt die Noten. Nur in Chrome und Edge am Computer. Kann sich bei einigen Noten irren.@Ton eines Tabs aufnehmen;Ton des Browsers;Ton eines Videos aufnehmen
 a-instalar@Richtet Melodraft als App auf dem Gerät ein.@installieren;App installieren;App;Symbol auf dem Startbildschirm;ohne Internet benutzen
 `;
 

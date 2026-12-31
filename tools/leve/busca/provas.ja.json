@@ -486,5 +486,7 @@
 ["Melodraftの新機能は", "a-novidades", "L46"],
 ["この新しいバージョンには何が入った", "a-novidades", "L46"],
 ["一度ペンを使ったら指では楽譜が動くだけになった", "b-desenhar", "L56"],
-["左利きなのでバーが手の下に隠れる", "b-desenhar", "L56"]
+["左利きなのでバーが手の下に隠れる", "b-desenhar", "L56"],
+["スマホで撮った演奏の動画を楽譜にしたい", "file-convert-to-score", "L74"],
+["このmp4の音符がほしい", "file-convert-to-score", "L74"]
 ]

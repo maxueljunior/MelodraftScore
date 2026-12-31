@@ -815,5 +815,10 @@
 ["sou canhoto e a barra fica embaixo da minha mão", "b-desenhar", "L56", "pt"],
 ["i used a pen once and now my finger only drags the score", "b-desenhar", "L56", "en"],
 ["my palm gets in the way when i write", "b-desenhar", "L56", "en"],
-["i'm left handed and the bar is under my hand", "b-desenhar", "L56", "en"]
+["i'm left handed and the bar is under my hand", "b-desenhar", "L56", "en"],
+["passar um vídeo meu tocando para partitura", "file-convert-to-score", "L74", "pt"],
+["quero as notas da música deste mp4", "file-convert-to-score", "L74", "pt"],
+["dá para usar um vídeo do meu celular?", "file-convert-to-score", "L74", "pt"],
+["turn my mov into sheet music", "file-convert-to-score", "L74", "en"],
+["can I upload a video of a song and get the notes", "file-convert-to-score", "L74", "en"]
 ]

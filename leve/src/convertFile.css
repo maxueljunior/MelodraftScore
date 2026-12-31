@@ -327,6 +327,10 @@
 .cv-file:last-child {
   border-bottom: 0;
 }
+/* Item L74: the video whose sound is being taken has no button at the end of its row: the size keeps the row's own margin */
+.cv-sound .cv-file {
+  padding-right: 12px;
+}
 .cv-kind {
   display: inline-flex;
   color: var(--accent-ink);

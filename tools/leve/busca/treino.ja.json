@@ -1155,7 +1155,7 @@
 ["怪しい音符", "a-conferir", "dic"],
 ["タブの音を録音", "a-gravar-aba", "dic"],
 ["ブラウザーの音", "a-gravar-aba", "dic"],
-["動画を採譜", "a-gravar-aba", "dic"],
+["動画を採譜", "file-convert-to-score", "dic"],
 ["インストール", "a-instalar", "dic"],
 ["アプリを入れる", "a-instalar", "dic"],
 ["アプリ", "a-instalar", "dic"],
@@ -2674,5 +2674,13 @@
 ["画面に手を置く", "b-desenhar", "dic"],
 ["ペンのバーを上に", "b-desenhar", "dic"],
 ["左利き", "b-desenhar", "dic"],
-["描けるもの", "b-desenhar", "dic"]
+["描けるもの", "b-desenhar", "dic"],
+["動画を変換", "file-convert-to-score", "dic"],
+["動画を楽譜に", "file-convert-to-score", "dic"],
+["動画から楽譜", "file-convert-to-score", "dic"],
+["mp4を楽譜に", "file-convert-to-score", "dic"],
+["動画から楽譜を作る", "file-convert-to-score", "dic"],
+["mp4を開く", "file-convert-to-score", "dic"],
+["動画を開く", "file-convert-to-score", "dic"],
+["webm", "file-convert-to-score", "dic"]
 ]

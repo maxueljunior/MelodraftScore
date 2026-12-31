@@ -15,7 +15,8 @@ const WAIT_MS = 60_000;
 /** The device did not hand a file over. */
 export class NotHanded extends Error {}
 
-async function piece(part: Blob, waitMs: number): Promise<ArrayBuffer> {
+/** One piece of a file, whole; NotHanded when it does not come in time. */
+export async function piece(part: Blob, waitMs: number): Promise<ArrayBuffer> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new NotHanded('late')), waitMs)));
   try {
