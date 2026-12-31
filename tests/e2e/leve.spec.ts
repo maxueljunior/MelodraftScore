@@ -1733,7 +1733,7 @@ test.describe('light version', () => {
     await expect(voice).not.toBeChecked();
     await expect(other).not.toBeChecked();
     await expect(voice).toHaveAccessibleName(/Uma pessoa cantando sozinha, sem acompanhamento/);
-    await expect(other).toHaveAccessibleName(/um coral ou uma banda: uma pauta para cada instrumento/);
+    await expect(other).toHaveAccessibleName(/cada um na sua pauta\. Melhor com poucos\. Banda com bateria costuma sair com muitas notas erradas\./);
     await expect(choice).toContainText('O áudio vai para o serviço de conversão do Melodraft e é apagado depois de convertido.');
     await expect(choice).not.toContainText('A conversão deve levar');
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
@@ -3101,7 +3101,7 @@ test.describe('light version', () => {
     expect(copied).toMatch(/^Melodraft, medição de /);
     // (the system's clipboard may end the lines with CR LF)
     expect(copied).toMatch(/\nAbas abertas: 3 \(no máximo 3\)\r?\n/);
-    expect(copied).toMatch(/\nBlocos de áudio: \d+ \(/);
+    expect(copied).toMatch(/\nBlocos de áudio: [\d.]+ \(/);
     await panel.getByRole('button', { name: 'Zerar' }).click();
     await expect(value('Soltas')).toHaveText('1 aba agora; o motor soltou 0 vezes');
 

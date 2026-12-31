@@ -506,6 +506,9 @@
   color: var(--ink-soft);
   line-height: 1.45;
 }
+.cv-option-warn {
+  color: var(--ink);
+}
 /* (Convert with nothing chosen: the list outlined, as an invalid Save as) */
 .cv-source[data-invalid] .cv-options {
   outline: 2px solid var(--sticker-rim);
