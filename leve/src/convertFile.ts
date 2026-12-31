@@ -2733,7 +2733,8 @@ function rate(converted: Converted): void {
     const { height, bottom } = panel.getBoundingClientRect();
     document.documentElement.style.setProperty('--rate', `${height && bottom > innerHeight / 2 ? height + 8 : 0}px`);
   }).observe(panel);
-  document.body.append(panel);
+  // (in the app, where on a phone it takes its turn with the bands under the score: bandTurns.ts)
+  document.querySelector('.app')!.append(panel);
 }
 
 /** After Bad: what went wrong, in words (the desktop's 3000 characters, the count shown in the last 100), and the box that

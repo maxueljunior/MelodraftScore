@@ -4047,8 +4047,13 @@ async function loadSameMark(file: File): Promise<import('./sameMarkBar').SameMar
 }
 // Item L49: "Number every measure" of a converted score (numberBar.ts), in a row of its own over those bands.
 let numberBar: import('./numberBar').NumberBar | null = null;
+// Item L76: on a phone, one of these bands at a time (bandTurns.ts), with "How does your score look?" (convertFile.ts)
+let turns: import('./bandTurns').BandTurns | null = null;
+/** The score whose notes and measures to check were asked for with the rail's button: they go before the others */
+let checksAsked: OpenScore | null = null;
 async function loadNumbers(): Promise<import('./numberBar').NumberAsk> {
-  const { NumberBar } = await import('./numberBar');
+  const [{ NumberBar }, { BandTurns }] = await Promise.all([import('./numberBar'), import('./bandTurns')]);
+  turns ??= new BandTurns({ app, checksFirst: () => !!checksAsked && checksAsked === current, turned: showChecksButton });
   if (!numberBar) {
     numberBar = new NumberBar({ view, run: askScore, tell, leave: () => desk.focus({ preventScroll: true }) });
     app.append(numberBar.el);
@@ -4066,10 +4071,18 @@ function showReview(): void {
   sameMarkBar?.show(whole?.sameMark ?? null);
   measureBar?.show(odd?.open ? odd : null);
   tempoBar?.show(current?.tempo && !current.tempo.closed && current.parts.view < 0 ? current.tempo : null);
+  doubtBar?.show(review?.open ? review : null);
+  if (!review?.open && !odd?.open) checksAsked = null;
+  turns?.update();
+  showChecksButton();
+}
+/** The rail's button: there when there is something to check, and on while it is shown */
+function showChecksButton(): void {
+  const { review, odd } = current && current.parts.view < 0 ? current : ({} as Partial<OpenScore>);
   const measures = !!odd?.left;
   doubtsButton.hidden = !review && !measures;
-  doubtsButton.setAttribute('aria-expanded', String(!!review?.open || (measures && odd.open)));
-  doubtBar?.show(review?.open ? review : null);
+  const open = !!review?.open || (measures && !!odd?.open);
+  doubtsButton.setAttribute('aria-expanded', String(open && (!turns?.on || turns.checking)));
 }
 function setReviewOpen(open: boolean): void {
   if (current?.review) current.review.open = open;
@@ -4078,6 +4091,13 @@ function setReviewOpen(open: boolean): void {
 }
 doubtsButton.title = t('doubts');
 doubtsButton.addEventListener('click', () => {
+  // (on a phone what is shown now waits, and is there again after them)
+  if (turns?.on) {
+    const open = !turns.checking;
+    checksAsked = open ? current ?? null : null;
+    setReviewOpen(open);
+    return;
+  }
   // (asked for while the tempo is being chosen, or a mark on all the notes is asked about, they take its place)
   if ((tempoBar && !tempoBar.el.hidden) || (sameMarkBar && !sameMarkBar.el.hidden)) {
     if (tempoBar && !tempoBar.el.hidden) tempoBar.close();
@@ -4668,16 +4688,19 @@ function showZoom(): void {
 
 /** Item L10m: the zoom fitted to the view by `type` (Page width, Whole page, Two pages), kept so that it fits again when
  *  the view changes size (NotationViewInputController::updateZoomAfterSizeChange). */
-function fitZoom(type: ZoomType): void {
+function fitZoom(type: ZoomType, resized = false): void {
   if (!current) return;
-  setZoom(zoomOf(type, paperOf(current)) * 100, undefined, type);
+  // (item L76: at the beginning of the score it stays there: a wider view, as when the original beside it is closed, enlarged
+  // the page around the middle, and the music went out of it)
+  const at = resized && desk.scrollTop <= 0 ? { x: desk.clientWidth / 2, y: 0 } : undefined;
+  setZoom(zoomOf(type, paperOf(current)) * 100, at, type);
 }
 let fittedSize = '';
 new ResizeObserver(() => {
   const size = `${desk.clientWidth}x${desk.clientHeight}`;
   if (size === fittedSize) return;
   fittedSize = size;
-  if (current && current.zoomType !== 0 && app.dataset.area === 'score' && desk.clientWidth > 0) fitZoom(current.zoomType);
+  if (current && current.zoomType !== 0 && app.dataset.area === 'score' && desk.clientWidth > 0) fitZoom(current.zoomType, true);
 }).observe(desk);
 
 function setZoom(percent: number, at?: { x: number; y: number }, type: ZoomType = 0): void {

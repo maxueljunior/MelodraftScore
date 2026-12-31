@@ -89,6 +89,27 @@ export const NEWS: Release[] = [
           zh: '转换之后，乐谱下方的提示会一个一个出现。回答或关闭一个，下一个才出来。',
         },
       },
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Mais partitura à vista no celular',
+          en: 'More of the score in view on a phone',
+          es: 'Más partitura a la vista en el móvil',
+          fr: 'Plus de partition visible sur téléphone',
+          de: 'Mehr Noten im Blick auf dem Handy',
+          ja: 'スマートフォンで楽譜が広く見えます',
+          zh: '手机上能看到更多乐谱',
+        },
+        text: {
+          pt: 'Depois de converter, os avisos aparecem um de cada vez embaixo da partitura. Ao responder ou fechar um, vem o próximo.',
+          en: 'After a conversion, the notices under the score come one at a time. Answer or close one, and the next one comes.',
+          es: 'Después de convertir, los avisos aparecen uno por uno debajo de la partitura. Al responder o cerrar uno, viene el siguiente.',
+          fr: 'Après une conversion, les messages sous la partition viennent un par un. Répondez à l’un ou fermez-le, et le suivant arrive.',
+          de: 'Nach dem Umwandeln erscheinen die Hinweise unter den Noten einer nach dem anderen. Ist einer beantwortet oder geschlossen, kommt der nächste.',
+          ja: '変換した後、楽譜の下のお知らせは一つずつ出ます。答えるか閉じると、次のお知らせが出ます。',
+          zh: '转换之后，乐谱下方的提示会一个一个出现。回答或关闭一个，下一个才出来。',
+        },
+      },
     ],
     more: [
       {
