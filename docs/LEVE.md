@@ -73,6 +73,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
+- [ ] **L76. Os avisos depois de converter, no celular [Opus]**: três de uma vez tapam mais da metade da tela; mostrar um de cada vez, e medir quanto da partitura sobra (registro, L76 e L77).
+- [ ] **L77. M4A e AAC no Converter [Opus]**: o Gravador do iPhone grava em M4A, e o app o recusa; o código do L74 já lê o formato (registro, L76 e L77).
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L41c. Quando o áudio fica só com o MT3 [Opus, high]**: voltou dos ignorados com os relatos do R30. Ver antes por qual caminho aquelas três músicas passaram; as duas portas do L41 parecem largas demais (registro, R30, L41 e L40c).
