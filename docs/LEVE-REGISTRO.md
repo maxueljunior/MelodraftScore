@@ -11352,7 +11352,7 @@ Um usuário, no Mac: ao dar o Option+Espaço, "saía da caixa de texto". **Repet
 - **De lado ou de cabeça para baixo:** a ordem das páginas continua certa (um coro virado nas três posições: 26 compassos, na ordem).
 - **O limite de páginas** conta folhas, como antes. **A barra** divide a folha em duas e não volta para trás. **O original ao lado** mostra a folha inteira, e a marca do compasso cai na metade certa (testes de unidade; não aberto na tela com uma folha dupla).
 
-**O relato (R29): 13 folhas, 25 páginas, 125 compassos.** Antes, 68. Agora, {REP}. Os 5 a mais não são do corte: em 5 páginas a linha azul do tocador, que o vídeo deixou no meio de um compasso, foi lida como barra. Folhas 5 e 9 conferidas a olho contra a imagem: compassos na ordem certa e as notas das madeiras e das cordas quase todas iguais; na página 18 o Violino I saiu na pauta do trompete.
+**O relato (R29): 13 folhas, 25 páginas, 125 compassos.** Antes, 68. Agora, 130, nas 12 pautas. Os 5 a mais não são do corte: em 5 páginas a linha azul do tocador, que o vídeo deixou no meio de um compasso, foi lida como barra. Folhas 5 e 9 conferidas a olho contra a imagem: compassos na ordem certa e as notas das madeiras e das cordas quase todas iguais; na página 18 o Violino I saiu na pauta do trompete.
 
 **A prova.** `duplas_make.py`: partituras nossas de quarteto, piano, flauta, coro, orquestra e sopros, duas páginas por folha. A primeira prova achou um engano (a borda da folha na foto contava como coisa impressa entre as páginas, e 4 das 18 fotos não eram cortadas). Consertado, ela virou material de ajuste, e uma **segunda prova**, de partituras novas, foi lida uma vez só, com a regra fechada:
 
