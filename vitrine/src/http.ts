@@ -80,6 +80,31 @@ export const json = (body: unknown, status = 200): Response =>
 export const redirect = (to: string, status = 303): Response =>
   new Response(null, { status, headers: { Location: to, 'Cache-Control': 'no-store' } });
 
+/** What was sent, read only as far as it may go: the size a request says it has is only what it says. */
+export async function sent(request: Request, most: number): Promise<Response> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  const over = () => new Refusal(413, 'fields', { photo: 'photo' });
+  if (Number(request.headers.get('Content-Length') ?? 0) > most) throw over();
+  const reader = request.body?.getReader();
+  for (let next = await reader?.read(); next && !next.done; next = await reader!.read()) {
+    size += next.value.byteLength;
+    if (size > most) {
+      await reader!.cancel().catch(() => {});
+      throw over();
+    }
+    parts.push(next.value as Uint8Array<ArrayBuffer>);
+  }
+  return new Response(new Blob(parts), { headers: { 'Content-Type': request.headers.get('Content-Type') ?? '' } });
+}
+/** The same as a form; what is not one is refused, and is no fault of ours. */
+export const formOf = async (request: Request, most: number): Promise<FormData> => {
+  const body = await sent(request, most);
+  return body.formData().catch(() => {
+    throw new Refusal(400, 'general');
+  });
+};
+
 /** The browser's address as a kept code can be: an IPv6 house has a whole /64, so only that part counts. */
 export function network(request: Request): string {
   const ip = request.headers.get('CF-Connecting-IP') ?? '0.0.0.0';
