@@ -7,6 +7,7 @@ import { THEMES } from '../../leve/src/ask/askData';
 import { askTitle, HINTS } from '../../leve/src/ask/askOpen';
 import { mix, type Guess } from '../../leve/src/ask/askMix';
 import { mayComeAhead } from '../../leve/src/ask/askAhead';
+import { asAsked } from '../../leve/src/ask/askFold';
 import { AskModel } from '../../leve/src/ask/askModel';
 import { AskWords } from '../../leve/src/ask/askWords';
 import { paletteOf, placeOf } from '../../leve/src/ask/askPlaces';
@@ -169,6 +170,20 @@ describe('the small model', async () => {
     for (const text of ['receita de bolo de chocolate', 'quem descobriu o brasil', 'previsão do tempo amanhã', 'who was beethoven', 'tell me a joke']) expect(ask(text).kind, text).toBe('none');
     expect(ask('história da bossa nova')).toMatchObject({ kind: 'unsure', weak: true });
     expect(ask('tá alto demais pra eu cantar').weak).toBeFalsy();
+  });
+  it('reads what musicians write in the forums (item L48c): a program\'s name, all in capitals, a sound from outside', () => {
+    const real = (text: string) => ask(asAsked(text));
+    expect(real('COMO OCULTAR PAUSAS NO MUSESCORE 4').found[0].id).toBe('k-ocultar');
+    expect(real('MuseScore 3: how do I write triplets').found.map((entry) => entry.id)).toContain('triplet');
+    for (const text of ['Where can I find a strings soundfont without vibrato', 'usar o Kontakt com o Melodraft', 'Guitar VST problem']) expect(real(text), text).toMatchObject({ kind: 'cannot', found: [{ id: 'x-vst' }] });
+    // Not a promise: the app does not teach theory
+    expect(real('learn music theory').kind).not.toBe('sure');
+    // Click and Draw, that hang from the pencil on a phone (item L73)
+    for (const text of ['modo clicar', 'click mode']) expect(real(text).found[0].id, text).toBe('note-input');
+    for (const text of ['onde fica o Desenhar no celular', 'handwriting on my phone']) expect(real(text).found[0].id, text).toBe('b-desenhar');
+  });
+  it('leaves out only the names of programs', () => {
+    expect(['MuseScore', 'transpor no Sibelius', 'how to add a tie in MuseScore 3?', 'grand finale', 'compasso 4/4 no MuseScore', 'D.C.', 'MIDI'].map(asAsked)).toEqual(['MuseScore', 'transpor', 'how to add a tie ?', 'grand finale', 'compasso 4/4', 'D.C.', 'MIDI']);
   });
   it('knows every function of the catalog', () => {
     const sums = (model as unknown as { meta: { kinds: string[] } }).meta.kinds;
