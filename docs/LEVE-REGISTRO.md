@@ -11431,3 +11431,19 @@ O limite de 4 GB vem daí: é o maior que foi medido. A memória depende da dura
 **Privacidade.** A política (`landing/`) continua verdadeira, mas não fala de vídeo; os textos a mudar foram no relatório do item.
 
 **Testes do item:** unidade, 344 de 344 nos 10 arquivos tocados (`leveVideoSound.test.ts` é novo, 11). No navegador, neste computador: `leveConvert.spec.ts` inteiro, novidades, busca e os 7 de `leve.spec.ts` ligados ao Converter. Dois testes novos estavam errados na primeira vez (liam além do fim do som; o limite curto contava o segundo de tolerância) e passam. O WebKit do Windows não tem Web Audio e pula o teste do vídeo; no Linux, em Docker, os 3 do item passam, também no WebKit.
+
+## A publicação da 4.9.4 (2026-12-31)
+
+**No ar desde as 14h23 de Brasília** (commit `40bd4e26`; rodadas 52990805448, sem publicar, e 52994803851, a que publicou na segunda tentativa: na primeira, a instalação dos navegadores no GitHub passou do tempo). Só o app: L49b, L75 e L58b. **Conferido no endereço de verdade:** as Novidades e a nota da banda, no computador e como celular; o Option+Espaço na letra, na cifra e no texto da pauta, no Chromium e no WebKit, com o teclado na caixa depois de soltar. Falta um Mac de verdade.
+
+## A publicação da 4.10.0 (2026-12-31)
+
+**No ar desde as 15h24 de Brasília** (commit `0e6c75ce`; rodadas 53009295533, sem publicar, e 53013352890, a que publicou). Leva o L74 e o L60. A ordem: o serviço às 15h01 (imagem `2026-12-31-d01e431d`), a política nas sete línguas perto das 15h05, à mão, e o app.
+
+**Conferido no endereço de verdade,** sem erro de página:
+
+- As Novidades, com as três linhas, no computador e como celular (Chromium e WebKit).
+- Uma folha dupla nossa, como livro aberto no escâner (`flute1_fold`), ainda com o app 4.9.4: a página da esquerda e depois a da direita, no arranjo que a medida do item previa (81 dos 84 compassos; eram 56). Falta a última pauta, muito curta.
+- Um vídeo nosso com 20 segundos de piano, no tamanho do celular: virou partitura em 53 segundos. O que saiu do aparelho foi um WAV, sem nada do vídeo dentro. No computador, o mesmo vídeo foi enviado e esperava a vez quando o roteiro acabou. Falta um iPhone de verdade.
+
+**O que se soube na publicação.** O `exposed` reprovou na primeira rodada por um endereço de exemplo num teste de outro branch: sem o último commit publicado no histórico do que se manda, ele lê todos os branches. **Antes de mandar um `ci/...`, juntar o `origin/main`.** O `deploy-pages.mjs` rodado neste computador acusa imagens "not the file published": as feitas aqui e as do GitHub têm o mesmo nome e bytes diferentes; não é defeito, e a publicação do GitHub iguala.
