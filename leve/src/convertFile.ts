@@ -27,7 +27,7 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, VIDEO_SUFFIXES, MOST_VIDEO, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, isVideo, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { FULL, KEPT_MS, againIn, noAnswer, unknownThere } from './convertAgain';
@@ -35,7 +35,7 @@ import { tooFull } from './convertCrowded';
 import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { joinPieces, timesAfter, type Piece } from './convertJoin';
 import { pagesPicker, takePages, type PagesPicker } from './convertPages';
-import { readToSend, stillThere } from './convertRead';
+import { NotHanded, readToSend, stillThere } from './convertRead';
 import { withSlursPaired } from './convertSlurs';
 import { progressView, type ProgressNow, type ProgressView } from './convertProgress';
 import { cn, ct, sentences } from './convertTexts';
@@ -49,6 +49,7 @@ import { clock, recordRate, recordTab, type RecordEnd, type RecordRefusal, type 
 import { askSupport } from './supportAsk';
 import { tabRecording } from './tabRecording';
 import { lang, langTag, t } from './i18n';
+import { NoSound, wavOfVideo } from './videoSound';
 import { allowedName } from './workspaces';
 import { Progress, type Told } from '../../tools/leve/conversao/servico/progress.mjs';
 
@@ -130,6 +131,8 @@ interface Conversion {
   toldInstruments?: boolean;
   /** the sound of a tab recorded here (item L23f), and not a file chosen */
   recorded?: boolean;
+  /** the name of the video this sound was taken from (item L74) */
+  video?: string;
   /** all the measures numbered in the score, chosen while it is converted (item L49) */
   numbered?: boolean;
   /** where it goes, once chosen: for the events of item L28b, one when it begins and one when it ends */
@@ -175,7 +178,7 @@ interface Conversion {
  *  or choose another. */
 type WayOut = 'see' | 'retry' | 'another';
 
-type Page = 'select' | 'record' | 'chosen' | 'progress' | 'ready';
+type Page = 'select' | 'record' | 'sound' | 'chosen' | 'progress' | 'ready';
 
 /** How a conversion on this computer goes: the bytes of the first download, then what homr says (item L27). */
 interface HereProgress {
@@ -222,7 +225,7 @@ let serviceStartS = 15;
 const audioFactor: Record<Source, number> = { piano: 2, voice: 0.15, other: 2 };
 let dialog: ReturnType<typeof makeDialog> | null = null;
 /** the files chosen, before Convert */
-let chosen: { files: File[]; category: Category; name: string; source?: Source; instruments?: Instrument[]; recorded?: boolean; seconds?: number | null; from?: FromPages; numbered?: boolean; together?: boolean } | null = null;
+let chosen: { files: File[]; category: Category; name: string; source?: Source; instruments?: Instrument[]; recorded?: boolean; video?: string; seconds?: number | null; from?: FromPages; numbered?: boolean; together?: boolean } | null = null;
 /** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
  *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
 let picker: PagesPicker | null = null;
@@ -232,6 +235,8 @@ const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
 let rest: { file: File; pages: number[]; left?: LongLeft } | null = null;
 let recording: Recording | null = null;
 let conversion: Conversion | null = null;
+/** Item L74: the video whose sound is being taken, and what stops it */
+let taking: { video: File; stop: AbortController } | null = null;
 /** Item L43d: the last sending ended with no answer, and may have come: Retry says so to the service */
 let unsure = false;
 /** the progress page's picture and steps, and the slip shown while the window is closed (items L27 and L27b) */
@@ -264,9 +269,11 @@ const CAMERA_ICON = svg('<path d="M2.8 6.4h3.4l1.4-2h4.8l1.4 2h3.4v9.6H2.8Z"/><c
 const ADVICE_ICON = svg('<path d="M10 3.2 17.6 16.4H2.4Z"/><path d="M10 8.2v3.8M10 13.8v.2"/>', 18);
 const useIcon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#${name}"/></svg>`;
 
-/** A size as the desktop's DataFormatter::formatFileSize: KB under a megabyte, MB with one decimal at most. */
+/** A size as the desktop's DataFormatter::formatFileSize: KB under a megabyte, MB with one decimal at most;
+ *  and GB, for a video. */
 function sizeText(bytes: number): string {
   const number = (n: number, digits: number) => new Intl.NumberFormat(langTag, { maximumFractionDigits: digits }).format(n);
+  if (bytes >= 1024 ** 3) return ct('gb', number(bytes / 1024 ** 3, 1));
   return bytes >= 1024 * 1024 ? ct('mb', number(bytes / (1024 * 1024), 1)) : ct('kb', number(Math.max(1, Math.round(bytes / 1024)), 0));
 }
 /** A wait or what is left, in whole minutes, or "less than a minute". */
@@ -338,6 +345,8 @@ function refusalWarning(refusal: Refusal): Warning {
       return { title: ct('tooManyImagesT'), text: cn('tooManyImages', refusal.limit) };
     case 'tooLarge':
       return { title: ct('tooLargeT'), text: ct('tooLarge', sizeText(refusal.limit)), code: 'file_too_large' };
+    case 'videoTooLarge':
+      return { title: ct('tooLargeT'), text: ct('videoLarge', sizeText(refusal.limit)), code: 'file_too_large' };
     case 'combinedTooLarge':
       return { title: ct('combinedT'), text: ct('combined', sizeText(refusal.limit)), code: 'combined_image_too_large' };
   }
@@ -526,6 +535,10 @@ function build(): void {
       dropRecording();
       page = 'select';
     }
+    if (page === 'sound') {
+      dropSound();
+      page = 'select';
+    }
     if (page === 'chosen' && !conversion) {
       chosen = null;
       page = 'select';
@@ -561,7 +574,7 @@ async function requestClose(): Promise<void> {
 
 const pageTitle = (): string => {
   const category = conversion?.category ?? chosen?.category;
-  if (page === 'record') return ct('titleAudio');
+  if (page === 'record' || page === 'sound') return ct('titleAudio');
   return category === 'pdf' ? ct('titlePdf') : category === 'image' ? ct('titleImages') : category === 'audio' ? ct('titleAudio') : ct('titleAny');
 };
 
@@ -583,6 +596,7 @@ function render(): void {
   }
   if (page === 'select') renderSelect();
   else if (page === 'record') renderRecord();
+  else if (page === 'sound') renderSound();
   else if (page === 'chosen') renderChosen();
   else if (page === 'progress') renderProgress();
   else renderReady();
@@ -663,6 +677,7 @@ function requirements(category: Category | null): HTMLElement {
       ct('reqAudio'),
       [ct('format', formats), ct('maxSize', sizeText(limits.audio.maxBytes)), cn('maxMinutes', Math.floor(limits.audio.maxSeconds / 60)), cn('perConversion', limits.audio.maxFiles), ct('soloOnly')],
     ]);
+    sections.push([ct('reqVideo'), [ct('format', VIDEO_SUFFIXES.map((s) => s.toUpperCase()).join(', ')), ct('maxSize', sizeText(MOST_VIDEO)), ct('videoNote')]]);
   }
   for (const [title, items] of sections) {
     const section = document.createElement('section');
@@ -1041,6 +1056,10 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
     await warn(refusalWarning(checked), all);
     return;
   }
+  if (isVideo(all[0].name)) {
+    await takeSound(all[0]);
+    return;
+  }
   const name = chosen?.name ?? (saveAsField ? saveAsField.value : photoName(all[0].name));
   chosen = { files: all, category: checked.category, name: name || ct('untitled'), source: chosen?.source, recorded: chosen?.recorded };
   page = 'chosen';
@@ -1049,6 +1068,108 @@ async function add(given: File[], replacing: File | null = null): Promise<void> 
     if (at < 0) focusPage();
     else dialog.body.querySelectorAll<HTMLElement>('.cv-thumb')[at]?.focus();
   }
+}
+
+// --- The sound of a video (item L74: videoSound.ts), taken here before the page of the files chosen
+
+/** The page while it is taken: which video, how far, and Cancel. */
+function renderSound(): void {
+  const d = dialog!;
+  if (!taking) return;
+  const row = document.createElement('div');
+  row.className = 'cv-file';
+  const kind = document.createElement('span');
+  kind.className = 'cv-kind';
+  kind.innerHTML = ICONS.audio;
+  const name = document.createElement('span');
+  name.className = 'cv-name';
+  name.title = name.textContent = taking.video.name;
+  const size = document.createElement('span');
+  size.className = 'cv-size';
+  size.textContent = sizeText(taking.video.size);
+  row.append(kind, name, size);
+  const box = document.createElement('div');
+  box.className = 'cv-list cv-sound';
+  box.append(row);
+  const status = document.createElement('p');
+  status.className = 'cv-status';
+  status.setAttribute('role', 'status');
+  status.textContent = ct('videoTaking');
+  const bar = document.createElement('div');
+  bar.className = 'dlg-progress';
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', ct('videoTaking'));
+  bar.dataset.busy = '';
+  bar.append(document.createElement('span'));
+  const note = document.createElement('p');
+  note.className = 'cv-note';
+  note.textContent = ct('videoNote');
+  d.body.append(box, status, bar, note);
+  const cancel = button(ct('cancel'), 'btn');
+  cancel.addEventListener('click', () => {
+    dropSound();
+    page = 'select';
+    render();
+    focusPage();
+  });
+  d.foot.append(cancel);
+}
+
+/** How much of the sound was read; then, while it is decoded, only that it goes on. */
+function showSound(share: number): void {
+  const bar = dialog?.body.querySelector<HTMLElement>('.cv-sound ~ .dlg-progress');
+  if (!bar) return;
+  bar.toggleAttribute('data-busy', share >= 1);
+  if (share < 1) bar.setAttribute('aria-valuenow', String(Math.round(share * 100)));
+  else bar.removeAttribute('aria-valuenow');
+  bar.querySelector<HTMLElement>('span')!.style.transform = share < 1 ? `scaleX(${share})` : '';
+}
+
+/** The video, if any, let go. */
+function dropSound(): void {
+  taking?.stop.abort();
+  taking = null;
+}
+
+/** A video chosen: its sound becomes a WAV file, chosen as an audio file is. When it has none, or it cannot be read, that is
+ *  said, and nothing was sent. */
+async function takeSound(video: File): Promise<void> {
+  dropSound();
+  const mine = { video, stop: new AbortController() };
+  taking = mine;
+  page = 'sound';
+  render();
+  focusPage();
+  try {
+    const wav = await wavOfVideo(video, limits.audio, {
+      signal: mine.stop.signal,
+      read: (share) => {
+        if (taking === mine) showSound(share);
+      },
+    });
+    if (taking !== mine) return;
+    const name = photoName(video.name) || ct('untitled');
+    chosen = { files: [new File([wav], `${baseName(video.name)}.wav`, { type: 'audio/wav' })], category: 'audio', name, video: video.name };
+    taking = null;
+    page = 'chosen';
+    render();
+    focusPage();
+  } catch (error) {
+    if (taking !== mine) return;
+    taking = null;
+    page = 'select';
+    render();
+    await warn(soundWarning(error), [video]);
+    if (page === 'select') focusPage();
+  }
+}
+function soundWarning(error: unknown): Warning {
+  if (error instanceof NotHanded) return notHanded();
+  const why = error instanceof NoSound ? error.why : 'unreadable';
+  if (why === 'silent') return { title: ct('videoSilentT'), text: ct('videoSilent') };
+  if (why === 'long') return { title: ct('videoLongT'), text: ct('videoLong', cn('minutes', Math.ceil((error as NoSound).seconds / 60)), cn('minutes', Math.floor(limits.audio.maxSeconds / 60))), code: 'too_long' };
+  countRefused({ code: 'invalid_file' });
+  return { title: ct('unreadableT'), text: ct('videoUnreadable'), code: 'invalid_file' };
 }
 
 /** Item L23r: a photo's row begins with its small picture, which shows it large. */
@@ -1112,10 +1233,10 @@ function renderChosen(): void {
     let kind: HTMLElement;
     const name = document.createElement('span');
     name.className = 'cv-name';
-    name.title = file.name;
+    name.title = now.video ?? file.name;
     // (an image is a page of the score: its number, and its file's name under it; every camera photo of an iPhone has
     // the same name)
-    const what = many ? ct('page', index + 1) : file.name;
+    const what = many ? ct('page', index + 1) : (now.video ?? file.name);
     if (many) {
       kind = thumbButton(now, file, index);
       const of = document.createElement('span');
@@ -1173,6 +1294,12 @@ function renderChosen(): void {
     }
   });
   box.append(list);
+  if (now.video) {
+    const note = document.createElement('p');
+    note.className = 'cv-note';
+    note.textContent = ct('videoNote');
+    box.append(note);
+  }
 
   const under = document.createElement('div');
   under.className = 'cv-under';
@@ -1642,7 +1769,7 @@ async function start(again = false): Promise<void> {
     if (!going || chosen !== now || conversion) return;
   }
   const name = now.name.trim() || ct('untitled');
-  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, numbered: now.numbered, together: now.together, name, again, choosing: now.category !== 'audio', ...begun() };
+  const c: Conversion = { ...going, category: now.category, source: now.source, instruments: now.instruments, recorded: now.recorded, video: now.video, numbered: now.numbered, together: now.together, name, again, choosing: now.category !== 'audio', ...begun() };
   conversion = c;
   chosen = null;
   notice = null;
@@ -1954,7 +2081,7 @@ async function convertHereByHomr(c: Conversion): Promise<void> {
 /** A conversion that did not start: the files chosen again, as they were. */
 function backToChosen(c: Conversion): void {
   conversion = null;
-  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, from: c.from, numbered: c.numbered, together: c.together };
+  chosen = { files: c.from ? [c.from.whole] : c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, video: c.video, from: c.from, numbered: c.numbered, together: c.together };
   page = 'chosen';
   showProgress();
   if (dialog?.el.open) render();
@@ -2350,7 +2477,7 @@ const pageList = (pages: number[]): string =>
 /** The photos chosen again, to take one of them anew; or the audio, to choose its instruments. */
 function takeAgain(c: Conversion): void {
   if (conversion) return;
-  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded };
+  chosen = { files: c.files, category: c.category, name: c.name, source: c.source, instruments: c.instruments, recorded: c.recorded, video: c.video };
   page = 'chosen';
   render();
   dialog!.el.showModal();

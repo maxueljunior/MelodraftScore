@@ -817,6 +817,132 @@ test.describe('light version, Convert file with the service', () => {
   const SENDS = ['POST /jobs', 'POST /jobs?again=1'];
   const sends = () => requests.filter((r) => r.startsWith('POST /jobs'));
 
+  // Item L74: the sound of a video, taken here. The videos are of tests/fixtures/video-sound/ (a tone at 440 Hz on the left, at
+  // 660 on the right, for 3 seconds); what each is and what is read of it, in tests/unit/leveVideoSound.test.ts.
+  const video = (name: string, called = name): Given => ({ name: called, mimeType: name.endsWith('webm') ? 'video/webm' : name.endsWith('mov') ? 'video/quicktime' : 'video/mp4', buffer: readFileSync(`tests/fixtures/video-sound/${name}`) });
+  const MIDI = Buffer.from('4d546864000000060000000101e04d54726b0000000d00903c508f00803c0000ff2f00', 'hex');
+  /** How loud a tone is in the WAV file sent, a second in, and what its header says */
+  const heard = (body: Buffer) => {
+    const from = body.indexOf('RIFF');
+    const rate = body.readUInt32LE(from + 24);
+    const pcm = Array.from({ length: rate }, (_, i) => body.readInt16LE(from + 44 + (Math.floor(rate / 2) + i) * 2) / 32768);
+    const tone = (hz: number) => (2 * Math.hypot(...[Math.cos, Math.sin].map((f) => pcm.reduce((sum, v, i) => sum + v * f((2 * Math.PI * hz * i) / rate), 0)))) / rate;
+    return { channels: body.readUInt16LE(from + 22), bits: body.readUInt16LE(from + 34), rate, seconds: body.readUInt32LE(from + 40) / 2 / rate, tones: [440, 660, 550].map((hz) => Math.round(tone(hz) * 100) / 100) };
+  };
+  for (const name of ['webkit', 'chromium'] as const) {
+    test(`only the sound of a video is sent, and it becomes a score, in ${name} (item L74)`, async () => {
+      test.setTimeout(180_000);
+      const own = name === 'webkit' ? await openWebkit() : null;
+      serve({ DAILY_JOBS_PER_DEVICE: '20' });
+      const bodies: Buffer[] = [];
+      between = ({ body, pass, answer }) => {
+        bodies.push(body);
+        void pass(body).then((from) => answer(from.status, from.body));
+      };
+      const on = await open(true, own?.safari ?? browser);
+      const { page, dialog } = on;
+      // (Playwright's WebKit for Windows has no Web Audio; GitHub's, on Linux, does, as Safari)
+      const sounds = await page.evaluate(() => typeof OfflineAudioContext === 'function');
+      if (sounds) {
+        await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ status: 200, contentType: 'audio/midi', headers: { 'Access-Control-Allow-Origin': '*' }, body: MIDI }));
+        for (const file of ['phone.mp4', 'iphone.mov', 'live.mp4', 'browser.webm', 'camera.mov']) {
+          if (!(await dialog.isVisible())) await command(page);
+          await choose(on, video(file, `IMG ${file}`));
+          await expect(dialog.getByRole('listitem').filter({ hasText: `IMG ${file}` })).toBeVisible();
+          await expect(dialog).toContainText(T.videoNote);
+          await dialog.getByRole('radio').first().check();
+          await convert(on);
+          await expect(page.getByRole('heading', { level: 1, name: new RegExp(`IMG ${file.split('.')[0]}`) })).toBeVisible({ timeout: 40_000 });
+          const body = bodies.at(-1)!;
+          expect(body.includes(`filename="IMG ${file.split('.')[0]}.wav"`)).toBe(true);
+          expect(['ftyp', 'avc1', 'V_VP8'].filter((of) => body.includes(of)), file).toEqual([]);
+          const wav = heard(body);
+          expect([wav.channels, wav.bits, wav.rate], file).toEqual([1, 16, 44100]);
+          expect(Math.abs(wav.seconds - (file === 'camera.mov' ? 1 : 3)), file).toBeLessThan(0.3);
+          if (file !== 'camera.mov') {
+            // (both channels, each at half: 0.3 and 0.2)
+            expect(Math.abs(wav.tones[0] - 0.15), file).toBeLessThan(0.02);
+            expect(Math.abs(wav.tones[1] - 0.1), file).toBeLessThan(0.02);
+            expect(wav.tones[2], file).toBeLessThan(0.02);
+          }
+        }
+        expect(bodies).toHaveLength(5);
+      }
+      await on.done();
+      await own?.close();
+      test.skip(!sounds, 'this WebKit has no Web Audio');
+    });
+  }
+
+  test('a video with no sound, too long, too large or that cannot be read is said before anything is sent, and it can be stopped (item L74)', async () => {
+    serve({ TRANSKUN_MAX_SECONDS: '2' });
+    const on = await open();
+    const { page, dialog, question } = on;
+    await expect.poll(() => requests.includes('GET /limits')).toBe(true);
+    const input = dialog.locator('input[type=file][multiple]');
+    const said = async (file: Given, title: string, text: string) => {
+      await input.setInputFiles(file);
+      await expect(question).toContainText(title);
+      await expect(question).toContainText(text);
+      await question.getByRole('button', { name: T.ok, exact: true }).click();
+      await expect(question).toHaveCount(0);
+      await expect(dialog).toHaveAttribute('data-page', 'select');
+    };
+    await said(video('nosound.mp4'), T.videoSilentT, T.videoSilent);
+    await said(video('phone.mp4'), T.videoLongT, '1 minuto');
+    await said({ ...video('phone.mp4'), buffer: video('phone.mp4').buffer.subarray(0, 9000) }, T.unreadableT, T.videoUnreadable);
+    await said({ ...video('phone.mp4'), name: 'nota.mov', buffer: Buffer.from('a letter by the name of a video') }, T.unreadableT, T.videoUnreadable);
+    await page.unrouteAll();
+    // Silence from its beginning to its end
+    await service!.close();
+    serve();
+    await page.reload();
+    await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
+    await command(page);
+    await said(video('mute.mp4'), T.videoSilentT, T.videoSilent);
+
+    // The formats, where they are said, and the picker's
+    await dialog.getByRole('button', { name: T.requirements }).click();
+    await expect(dialog.locator('.cv-req-list')).toContainText('MP4, MOV, M4V, WEBM');
+    expect(await input.getAttribute('accept')).toContain('.mp4,.mov,.m4v,.webm');
+
+    // Large, by its size alone; and stopped while it is taken: the first page again, and the sound that comes late goes nowhere
+    await page.evaluate(() => {
+      const [large, slow] = ['grande.mp4', 'lento.mp4'].map((name) => new File(['x'], name, { type: 'video/mp4' }));
+      Object.defineProperty(large, 'size', { value: 5 * 1024 ** 3 });
+      const never = new File(['x'.repeat(100)], 'x');
+      never.arrayBuffer = () => new Promise(() => {});
+      Object.defineProperty(slow, 'slice', { value: () => never });
+      Object.assign(window, { large, slow });
+    });
+    const drop = (which: 'large' | 'slow') =>
+      page.evaluate((key) => {
+        const event = new DragEvent('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'dataTransfer', { value: { files: [(window as unknown as Record<string, File>)[key]], types: ['Files'] } });
+        document.querySelector('#convert-dlg')!.dispatchEvent(event);
+      }, which);
+    await drop('large');
+    await expect(question).toContainText(T.tooLargeT);
+    await expect(question).toContainText('4 GB');
+    await question.getByRole('button', { name: T.ok, exact: true }).click();
+    await expect(question).toHaveCount(0);
+    for (const how of ['button', 'Escape'] as const) {
+      await drop('slow');
+      await expect(dialog).toHaveAttribute('data-page', 'sound');
+      await expect(status(on)).toHaveText(T.videoTaking);
+      await expect(dialog.getByRole('progressbar', { name: T.videoTaking })).toBeVisible();
+      if (how === 'button') await dialog.getByRole('button', { name: T.cancel, exact: true }).click();
+      else {
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await command(page);
+      }
+      await expect(dialog).toHaveAttribute('data-page', 'select');
+    }
+    expect(posted()).toBe(0);
+    await on.done();
+  });
+
   for (const name of ['webkit', 'chromium'] as const) {
     test(`a first sending that comes broken ends in a score, with nothing done by the person, in ${name} (item L43d)`, async () => {
       test.setTimeout(240_000);

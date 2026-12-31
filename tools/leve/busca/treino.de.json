@@ -1162,7 +1162,7 @@
 ["unsichere Noten", "a-conferir", "dic"],
 ["Ton eines Tabs aufnehmen", "a-gravar-aba", "dic"],
 ["Ton des Browsers", "a-gravar-aba", "dic"],
-["Video transkribieren", "a-gravar-aba", "dic"],
+["Video transkribieren", "file-convert-to-score", "dic"],
 ["installieren", "a-instalar", "dic"],
 ["App installieren", "a-instalar", "dic"],
 ["App", "a-instalar", "dic"],
@@ -2704,5 +2704,13 @@
 ["Hand auf dem Bildschirm ablegen", "b-desenhar", "dic"],
 ["Stiftleiste oben", "b-desenhar", "dic"],
 ["Linkshänder", "b-desenhar", "dic"],
-["was man zeichnen kann", "b-desenhar", "dic"]
+["was man zeichnen kann", "b-desenhar", "dic"],
+["Video umwandeln", "file-convert-to-score", "dic"],
+["Video in Noten", "file-convert-to-score", "dic"],
+["mp4 in Noten", "file-convert-to-score", "dic"],
+["Noten aus einem Video holen", "file-convert-to-score", "dic"],
+["ich habe ein Video und will die Noten", "file-convert-to-score", "dic"],
+["mp4 öffnen", "file-convert-to-score", "dic"],
+["Video öffnen", "file-convert-to-score", "dic"],
+["webm", "file-convert-to-score", "dic"]
 ]

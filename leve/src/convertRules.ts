@@ -49,11 +49,20 @@ export function limitsFrom(body: unknown): Limits {
 
 /** The suffixes of each kind (the desktop's allowedExtensions, and the formats the service reads). */
 export const SUFFIXES: Record<Category, string[]> = { pdf: ['pdf'], image: ['png', 'jpg', 'jpeg'], audio: ['mp3', 'wav', 'flac'] };
-export const ALL_SUFFIXES = Object.values(SUFFIXES).flat();
+/** Item L74: the videos whose sound is taken here (videoSound.ts) and goes on as an audio file, and the largest of them:
+ *  ten minutes from a phone in its best quality. Only the pieces with the sound are read, whatever the size (measured up to
+ *  it; docs/LEVE-REGISTRO.md, L74). */
+export const VIDEO_SUFFIXES = ['mp4', 'mov', 'm4v', 'webm'];
+export const MOST_VIDEO = 4 * 1024 * MiB;
+export const ALL_SUFFIXES = [...Object.values(SUFFIXES).flat(), ...VIDEO_SUFFIXES];
 
-/** A file's kind by its name, as the desktop's resolveFileCategory; null for any other. */
+const suffixOf = (name: string): string => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+export const isVideo = (name: string): boolean => VIDEO_SUFFIXES.includes(suffixOf(name));
+
+/** A file's kind by its name, as the desktop's resolveFileCategory; null for any other. A video is its sound. */
 export function categoryOf(name: string): Category | null {
-  const suffix = /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
+  const suffix = suffixOf(name);
+  if (VIDEO_SUFFIXES.includes(suffix)) return 'audio';
   for (const [category, suffixes] of Object.entries(SUFFIXES) as [Category, string[]][]) if (suffixes.includes(suffix)) return category;
   return null;
 }
@@ -66,6 +75,7 @@ export type Refusal =
   | { refused: 'tooManyAudio'; limit: number }
   | { refused: 'tooManyImages'; limit: number }
   | { refused: 'tooLarge'; limit: number }
+  | { refused: 'videoTooLarge'; limit: number }
   | { refused: 'combinedTooLarge'; limit: number };
 
 /** ConvertFileToScoreService::validateFiles, in its order: the kind of each file, one kind for all, an audio file's size,
@@ -79,7 +89,9 @@ export function checkFiles(files: readonly { name: string; size: number }[], lim
     if (!category) return { refused: 'unsupported' };
     if (!first) first = category;
     else if (category !== first) return { refused: 'mixed' };
-    if (category === 'audio' && file.size > limits.audio.maxBytes) return { refused: 'tooLarge', limit: limits.audio.maxBytes };
+    if (isVideo(file.name)) {
+      if (file.size > MOST_VIDEO) return { refused: 'videoTooLarge', limit: MOST_VIDEO };
+    } else if (category === 'audio' && file.size > limits.audio.maxBytes) return { refused: 'tooLarge', limit: limits.audio.maxBytes };
     total += file.size;
   }
   const category = first!;
@@ -115,6 +127,8 @@ export function refusedOf(refusal: Refusal, files: readonly { name: string }[]):
       return { code: 'too_many_images' };
     case 'tooLarge':
       return { code: categoryOf(files[0]?.name ?? '') === 'audio' ? 'audio_file_too_large' : 'file_too_large' };
+    case 'videoTooLarge':
+      return { code: 'file_too_large' };
     case 'combinedTooLarge':
       return { code: 'combined_image_too_large' };
   }

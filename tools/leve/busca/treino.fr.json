@@ -1087,7 +1087,7 @@
 ["notes douteuses", "a-conferir", "dic"],
 ["enregistrer le son d'un onglet", "a-gravar-aba", "dic"],
 ["son du navigateur", "a-gravar-aba", "dic"],
-["transcrire une vidéo", "a-gravar-aba", "dic"],
+["transcrire une vidéo", "file-convert-to-score", "dic"],
 ["installer", "a-instalar", "dic"],
 ["installer l'appli", "a-instalar", "dic"],
 ["application", "a-instalar", "dic"],
@@ -2600,5 +2600,13 @@
 ["poser la main sur l’écran", "b-desenhar", "dic"],
 ["barre du stylet en haut", "b-desenhar", "meu"],
 ["gaucher", "b-desenhar", "dic"],
-["ce que l’on peut dessiner", "b-desenhar", "dic"]
+["ce que l’on peut dessiner", "b-desenhar", "dic"],
+["convertir une vidéo", "file-convert-to-score", "dic"],
+["vidéo en partition", "file-convert-to-score", "dic"],
+["mp4 en partition", "file-convert-to-score", "dic"],
+["tirer les notes d'une vidéo", "file-convert-to-score", "dic"],
+["j'ai une vidéo et je veux la partition", "file-convert-to-score", "dic"],
+["ouvrir mp4", "file-convert-to-score", "dic"],
+["ouvrir une vidéo", "file-convert-to-score", "dic"],
+["webm", "file-convert-to-score", "dic"]
 ]

@@ -563,7 +563,7 @@ test.describe('light version', () => {
     await expect(band).toContainText('o Melodraft escreve as notas e abre a partitura numa aba nova');
     await expect(page.locator('#cvb-where')).toHaveText('Também em Arquivo > Convert file');
     // Item L23j: the way from YouTube, plainly: no link, a file or the sound of a tab (Chrome or Edge on a computer)
-    await expect(band.locator('#cvb-yt')).toHaveText(/YouTube\? Não há link para colar: escolha um arquivo de áudio que você já tem, ou grave o som da aba do vídeo \(Chrome ou Edge, no computador\)\./);
+    await expect(band.locator('#cvb-yt')).toHaveText(/YouTube\? Não há link para colar: escolha um áudio ou vídeo que você já tem, ou grave o som da aba do vídeo \(Chrome ou Edge, no computador\)\./);
     // The drawing: three sheets on each side of the line, hidden from screen readers; the pass runs by itself, once
     const stage = band.locator('.cvb-stage');
     await expect(stage).toHaveAttribute('aria-hidden', 'true');
@@ -626,7 +626,7 @@ test.describe('light version', () => {
         route.fulfill({ status: 404, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"error":"not_found"}' }),
       );
       await start(page);
-      const how = /YouTube\? Não há link para colar: escolha um arquivo de áudio que você já tem, ou abra o Melodraft no computador, no Chrome ou no Edge, para gravar o som do vídeo\./;
+      const how = /YouTube\? Não há link para colar: escolha um áudio ou vídeo que você já tem, ou abra o Melodraft no computador, no Chrome ou no Edge, para gravar o som do vídeo\./;
       await expect(page.locator('#cvb-yt')).toHaveText(how);
       await page.locator('#convert-band').getByRole('button', { name: 'Converter um arquivo' }).click();
       await expect(page.locator('#convert-dlg .cv-yt')).toHaveText(how);
@@ -1354,7 +1354,7 @@ test.describe('light version', () => {
     expect(await loaded()).toBe(true);
     await expect(dialog.getByRole('heading', { name: 'Converter um arquivo em partitura' })).toBeVisible();
     await expect(dialog).toContainText('Arraste o seu arquivo para cá');
-    await expect(dialog).toContainText('Use um PDF, imagens ou um arquivo de áudio');
+    await expect(dialog).toContainText('Use um PDF, imagens, um áudio ou um vídeo');
     await expect(dialog).toContainText('Sem conta.');
     const requirements = dialog.getByRole('button', { name: 'Requisitos do arquivo' });
     await expect(requirements).toHaveAttribute('aria-expanded', 'false');
@@ -1958,7 +1958,7 @@ test.describe('light version', () => {
       const context = await browser.newContext({ locale: 'pt-BR', viewport, isMobile: true, hasTouch: true });
       const page = await context.newPage();
       await openConvert(page);
-      await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens ou um arquivo de áudio');
+      await expect(page.locator('#convert-dlg')).toContainText('Use um PDF, imagens, um áudio ou um vídeo');
       await expect(page.locator('#convert-dlg .cv-tab')).toHaveCount(0);
       await expect(page.locator('#convert-dlg .cv-yt')).toContainText('abra o Melodraft no computador, no Chrome ou no Edge');
       await context.close();
