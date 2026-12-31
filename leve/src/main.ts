@@ -8066,13 +8066,19 @@ function shortcutOf(event: KeyboardEvent): string {
   return parts.join('+');
 }
 
+// Alt pressed and let go by itself goes to the menus (Windows). Item L58b: any other key ends that, seen here on its way down,
+// before the text edited keeps it for itself: letting go of Option after Option+Space left the text for the menus. On a Mac,
+// where Option writes characters and opens no menu, it never goes to them.
 let altAlone = false;
+document.addEventListener(
+  'keydown',
+  (event) => {
+    altAlone = event.key === 'Alt' && !APPLE_KEYBOARD && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  },
+  true,
+);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Alt') {
-    altAlone = !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    return;
-  }
-  altAlone = false;
+  if (event.key === 'Alt') return;
   // (item L10g2: a menu opened by the mouse leaves the keyboard on its button; Esc closes it there too)
   if (event.key === 'Escape' && !event.defaultPrevented && menusOpen()) {
     event.preventDefault();
