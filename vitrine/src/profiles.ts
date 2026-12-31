@@ -136,11 +136,46 @@ export async function show(env: Env, account: Account, visible: boolean): Promis
     .run();
 }
 
-// Stars. One for an account, or one for a browser.
+// Stars. One for each person, who is an account, a browser and a device at once: signing out makes nobody somebody new.
 
-export async function voters(request: Request, account: Account | null): Promise<string[]> {
+const browserOf = async (request: Request): Promise<string | null> => {
   const browser = cookies(request).get(BROWSER);
-  return [account ? `a:${account.id}` : '', browser ? `b:${await digest(browser)}` : ''].filter(Boolean);
+  return browser ? `b:${await digest(browser)}` : null;
+};
+/** The connection and the browser together. The connection alone would take a whole school, or a house, for one person. */
+const deviceOf = async (env: Env, request: Request): Promise<string> =>
+  `d:${(await sign(env.SECRET, `device:${await connection(env, request)}:${(request.headers.get('User-Agent') ?? '').slice(0, 400)}`)).slice(0, 22)}`;
+
+/** Everyone the person asking may have been: the account, the browser, and the accounts that were used in this browser. */
+export async function voters(env: Env, request: Request, account: Account | null): Promise<string[]> {
+  const browser = await browserOf(request);
+  const before = browser ? (await env.DB.prepare('SELECT account_id FROM devices WHERE code = ? LIMIT 20').bind(browser).all<{ account_id: string }>()).results : [];
+  return [...new Set([account ? `a:${account.id}` : '', browser ?? '', ...before.map((row) => `a:${row.account_id}`)])].filter(Boolean);
+}
+
+/**
+ * Ties the account to the browser and the device it is used in. The stars this browser gave before are now the account's:
+ * one that the account had also given, or that is on its own profile, goes away. Returns the browser's cookie when it is new.
+ */
+export async function tie(env: Env, request: Request, account: Account): Promise<string | null> {
+  let browser = await browserOf(request);
+  let fresh: string | null = null;
+  if (!browser) {
+    const drawn = random(16);
+    fresh = cookie(BROWSER, drawn, 400 * DAY);
+    browser = `b:${await digest(drawn)}`;
+  }
+  const twice = `SELECT s.profile_id FROM stars s JOIN profiles p ON p.id = s.profile_id
+    WHERE s.voter = ?1 AND (p.account_id = ?2 OR EXISTS (SELECT 1 FROM stars t WHERE t.profile_id = s.profile_id AND t.voter = 'a:' || ?2))`;
+  const seen = env.DB.prepare('INSERT INTO devices (code, account_id, seen) VALUES (?1, ?2, ?3) ON CONFLICT (code, account_id) DO UPDATE SET seen = ?3');
+  await env.DB.batch([
+    seen.bind(browser, account.id, now()),
+    seen.bind(await deviceOf(env, request), account.id, now()),
+    env.DB.prepare(`UPDATE profiles SET stars = MAX(0, stars - 1) WHERE id IN (${twice})`).bind(browser, account.id),
+    env.DB.prepare(`DELETE FROM stars WHERE voter = ?1 AND profile_id IN (${twice})`).bind(browser, account.id),
+    env.DB.prepare("UPDATE stars SET voter = 'a:' || ?2 WHERE voter = ?1").bind(browser, account.id),
+  ]);
+  return fresh;
 }
 
 export async function starred(env: Env, voter: string[], ids: string[]): Promise<Set<string>> {
@@ -164,9 +199,9 @@ export async function star(
 ): Promise<{ stars: number; on: boolean; cookie: string | null }> {
   const profile = await byId(env, id);
   if (!profile || profile.state !== 'public') throw new Refusal(404, 'not_found');
-  if (account && profile.account_id === account.id) throw new Refusal(403, 'own');
-  let who = await voters(request, account);
-  let fresh: string | null = null;
+  let fresh = account && (await tie(env, request, account));
+  let who = await voters(env, request, account);
+  if (on && who.includes(`a:${profile.account_id}`)) throw new Refusal(403, 'own');
   if (!who.length) {
     const browser = random(16);
     fresh = cookie(BROWSER, browser, 400 * DAY);
@@ -174,14 +209,28 @@ export async function star(
   }
   const already = (await starred(env, who, [id])).has(id);
   if (already === on) return { stars: profile.stars, on, cookie: fresh };
-  const time = now();
   if (on) {
+    const device = await deviceOf(env, request);
+    const same = await env.DB.prepare(
+      `SELECT voter FROM stars WHERE profile_id = ?1 AND device = ?2
+       UNION ALL SELECT 'a:' || account_id FROM devices WHERE code = ?2 AND account_id = ?3`,
+    )
+      .bind(id, device, profile.account_id)
+      .all<{ voter: string }>();
+    // A private window, or cookies erased. Two people with the same telephone in one house look the same: each can sign in.
+    if (!account && same.results.length) throw new Refusal(409, 'device');
+    const nameless = same.results.find(({ voter }) => voter.startsWith('b:'))?.voter;
+    if (account && nameless) {
+      // The star this device gave with no account becomes the account's, and the count stays.
+      await env.DB.prepare('UPDATE stars SET voter = ? WHERE profile_id = ? AND voter = ?').bind(`a:${account.id}`, id, nameless).run();
+      return { stars: profile.stars, on, cookie: fresh };
+    }
     const from = await connection(env, request);
     // A school or a house shares one connection, so many stars are first asked to show there is a person, then refused.
     const [here, all] = [await count(env, `star:${from}:${id}`, DAY), await count(env, `star:${from}`, DAY)];
     if (here > 40 || all > 300) throw new Refusal(429, 'slow_down');
     if ((here > 4 || all > 40) && !(await human(env, request, token))) throw new Refusal(403, 'human');
-    const done = await env.DB.prepare('INSERT OR IGNORE INTO stars (profile_id, voter, created) VALUES (?, ?, ?)').bind(id, who[0], time).run();
+    const done = await env.DB.prepare('INSERT OR IGNORE INTO stars (profile_id, voter, created, device) VALUES (?, ?, ?, ?)').bind(id, who[0], now(), device).run();
     if (done.meta.changes)
       await env.DB.prepare('UPDATE profiles SET stars = stars + 1 WHERE id = ?').bind(id).run();
   } else {
@@ -251,7 +300,7 @@ export async function report(
   if (!REASONS.includes(reason)) throw new Refusal(422, 'reason');
   const from = await connection(env, request);
   await limit(env, `report:${from}`, 15, DAY);
-  let who = (await voters(request, account))[0];
+  let who = (await voters(env, request, account))[0];
   let fresh: string | null = null;
   if (!who) {
     const browser = random(16);
@@ -310,6 +359,9 @@ export async function sweep(env: Env): Promise<void> {
     on('DELETE FROM sessions WHERE expires < ?', time),
     on('DELETE FROM challenges WHERE expires < ?', time),
     on('DELETE FROM limits WHERE until < ?', time),
+    on("DELETE FROM devices WHERE seen < ? AND code LIKE 'd:%'", time - 30 * DAY),
+    on('DELETE FROM devices WHERE seen < ?', time - 400 * DAY),
+    on('UPDATE stars SET device = NULL WHERE created < ? AND device IS NOT NULL', time - 30 * DAY),
     on('DELETE FROM visits WHERE day < ?', Math.floor(time / DAY) - 400),
     on('UPDATE reports SET ip = NULL WHERE created < ? AND ip IS NOT NULL', time - 30 * DAY),
   ]);

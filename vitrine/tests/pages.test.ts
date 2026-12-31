@@ -25,8 +25,10 @@ afterAll(async () => {
   await mf?.dispose();
 });
 
+let people = 0;
 async function open(path: string, options: BrowserContextOptions = {}): Promise<{ page: Page; faults: string[]; close: () => Promise<void> }> {
-  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 }, ...options });
+  // (each person with a browser of their own: the star is one for each device)
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 }, userAgent: `Mozilla/5.0 Chrome/140 Person/${++people}`, ...options });
   const page = await context.newPage();
   const faults: string[] = [];
   page.on('pageerror', (error) => faults.push(error.message));
@@ -44,7 +46,7 @@ const broken = (page: Page) =>
     if (wide > 0) out.push(`the page is ${wide}px too wide`);
     const name = (e: Element) => `${e.tagName}.${e.className} "${e.textContent!.trim().slice(0, 30)}"`;
     const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-    for (const e of document.querySelectorAll<HTMLElement>('h1, h2, p, strong, em, label, .button, .way, .kinds a, .art span, .bar a, .bar summary, .foot a')) {
+    for (const e of document.querySelectorAll<HTMLElement>('.strip span, h1, h2, p, strong, em, label, .button, .way, .kinds a, .art span, .bar a, .bar summary, .foot a')) {
       if (!e.checkVisibility({ visibilityProperty: true }) || e.closest('.sr-only, .skip')) continue;
       if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.push(`cut: ${name(e)} ${e.scrollWidth} > ${e.clientWidth}`);
       const box = e.getBoundingClientRect();
@@ -241,8 +243,8 @@ describe('from nobody to a profile that is up', () => {
     const shown = () => page.locator('[data-preview] img').getAttribute('src');
     await page.locator('#f-kind').selectOption('teacher');
     expect(await shown()).toBe('/art/guitar-cobalt.svg');
-    await page.locator('input[name=art][value=flute]').check({ force: true });
-    await page.locator('input[name=sleeve][value=mustard]').check({ force: true });
+    await page.locator('.art:has([value=flute])').click();
+    await page.locator('.color:has([value=mustard])').click();
     await page.locator('#f-kind').selectOption('school');
     expect(await shown()).toBe('/art/flute-mustard.svg');
     expect(await broken(page)).toEqual([]);
@@ -423,6 +425,27 @@ describe('a profile that comes filled in', () => {
     const src = (await page.locator('.person__picture img').getAttribute('src'))!;
     const wide = (address: string) => page.evaluate(async (a) => (await createImageBitmap(await (await fetch(a)).blob())).width, address);
     expect([await wide(src), await wide(`${src}/small`)]).toEqual([1280, 640]);
+    // The picture for a story shows the photo whole too, and says that the link was copied.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
+    await page.locator('[data-story-make]').click();
+    const story = page.locator('[data-story-ready]:not([hidden]) img');
+    await story.waitFor();
+    expect(
+      await story.evaluate((x: HTMLImageElement) => {
+        const large = Object.assign(document.createElement('canvas'), { width: x.naturalWidth, height: x.naturalHeight });
+        const pen = large.getContext('2d')!;
+        pen.drawImage(x, 0, 0);
+        const at = (a: number, b: number) => [...pen.getImageData(a, b, 1, 1).data].slice(0, 3).map((v) => (v > 200 ? 1 : v < 70 ? 0 : 2)).join('');
+        // 20 points from the edges of the square, past its round corners, and the ground just outside it.
+        return [at(180, 332), at(980, 412), at(180, 1212), at(900, 1212), at(180, 300), at(180, 1240)].map((key) => ({ '100': 'r', '010': 'g', '001': 'b', '110': 'y' })[key] ?? '-').join('');
+      }),
+    ).toBe(`${seen}--`);
+    const down = page.waitForEvent('download');
+    await page.locator('[data-story-save]').click();
+    expect((await down).suggestedFilename()).toBe('melodraft-vitrine.png');
+    await page.locator('[data-story-linked]:not([hidden])').waitFor();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+    expect(await broken(page)).toEqual([]);
     for (const width of [390, 820, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${origin}/pt-br/?q=foto+exemplo`);

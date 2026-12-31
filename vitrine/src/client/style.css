@@ -198,6 +198,18 @@ select {
 }
 
 /* The bar */
+/* The way to the editor: a button at the top, and on a phone, where the top is full, a strip over it that goes away as one reads. */
+.strip {
+  display: none;
+}
+
+.bar .bar__editor {
+  min-height: 44px;
+  margin-right: 6px;
+  padding: 0 18px 0 14px;
+  white-space: nowrap;
+}
+
 .bar {
   position: sticky;
   top: 0;
@@ -1468,19 +1480,18 @@ fieldset > [data-field] + [data-field] {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 16px;
+  gap: 18px;
 }
 
 .story__ready img {
-  width: min(190px, 46%);
+  width: min(270px, 100%);
   height: auto;
-  border-radius: 16px;
-  box-shadow: 0 0 0 1px rgb(13 17 32 / 0.16);
+  border-radius: 20px;
 }
 
 .story__do {
   display: grid;
-  flex: 0 1 230px;
+  flex: 0 1 270px;
   gap: 10px;
 }
 
@@ -1742,7 +1753,7 @@ fieldset > [data-field] + [data-field] {
 
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .bar {
     flex-wrap: wrap;
   }
@@ -1773,7 +1784,9 @@ fieldset > [data-field] + [data-field] {
   .kinds ul {
     flex-wrap: nowrap;
   }
+}
 
+@media (max-width: 900px) {
   .me__desk {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1786,6 +1799,32 @@ fieldset > [data-field] + [data-field] {
 }
 
 @media (max-width: 760px) {
+  .strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 max(var(--side), env(safe-area-inset-right)) 0 max(var(--side), env(safe-area-inset-left));
+    background: var(--jacket);
+    color: #fff;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .strip .icon:last-child {
+    margin-left: auto;
+  }
+
+  .strip:focus-visible {
+    outline-color: #fff;
+    outline-offset: -5px;
+  }
+
+  .bar .bar__editor {
+    display: none;
+  }
+
   .bar {
     padding-block: 10px;
   }

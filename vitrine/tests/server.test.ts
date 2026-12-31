@@ -38,9 +38,9 @@ afterAll(() => mf?.dispose());
 /** A browser: keeps its cookies, and has a connection of its own. */
 class Browser {
   jar = new Map<string, string>();
-  constructor(readonly ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`) {}
+  constructor(readonly ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`, readonly agent = `Browser ${Math.random()}`) {}
   async ask(path: string, init: any = {}): Promise<Response> {
-    const headers: Record<string, string> = { 'CF-Connecting-IP': this.ip, 'Accept-Language': 'en', ...init.headers };
+    const headers: Record<string, string> = { 'CF-Connecting-IP': this.ip, 'User-Agent': this.agent, 'Accept-Language': 'en', ...init.headers };
     if (this.jar.size) headers.Cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     const answer = await mf.dispatchFetch(origin + path, { redirect: 'manual', ...init, headers });
     for (const line of answer.headers.getSetCookie()) {
@@ -323,7 +323,7 @@ describe('the account', () => {
     await db.prepare('INSERT INTO visits (profile_id, day, views) VALUES (?, 1, 1)').bind(id).run();
     expect((await row(other.id)).stars).toBe(1);
     expect((await who.post('erase', {})).status).toBe(200);
-    for (const [table, column, value] of [['accounts', 'id', profile.account_id], ['passkeys', 'account_id', profile.account_id], ['sessions', 'account_id', profile.account_id], ['profiles', 'id', id], ['stars', 'profile_id', id], ['stars', 'voter', `a:${profile.account_id}`], ['reports', 'profile_id', id], ['visits', 'profile_id', id], ['photos', 'profile_id', id]])
+    for (const [table, column, value] of [['accounts', 'id', profile.account_id], ['passkeys', 'account_id', profile.account_id], ['sessions', 'account_id', profile.account_id], ['profiles', 'id', id], ['stars', 'profile_id', id], ['stars', 'voter', `a:${profile.account_id}`], ['reports', 'profile_id', id], ['visits', 'profile_id', id], ['devices', 'account_id', profile.account_id], ['photos', 'profile_id', id]])
       expect(await db.prepare(`SELECT 1 FROM ${table} WHERE ${column} = ?`).bind(value).first(), table).toBeNull();
     expect((await row(other.id)).stars).toBe(0);
     expect((await who.ask('/me')).status).toBe(303);
@@ -477,6 +477,69 @@ describe('stars', () => {
     expect((await visitor.post('star', { id, on: 0 })).body).toEqual({ stars: 1, on: false });
     expect((await visitor.post('star', { id, on: 0 })).body.stars).toBe(1);
     expect(await (await other.ask('/')).text()).toContain('aria-pressed="true"');
+  });
+  const give = async (who: Browser, id: string, on = 1) => {
+    const { status, body } = await who.post('star', { id, on });
+    return status === 200 ? body.stars : body.error;
+  };
+  it('are not given again by whoever signs out, nor to oneself', async () => {
+    const { who: owner, id } = await published();
+    const { who } = await member();
+    expect(await give(who, id)).toBe(1);
+    await who.post('leave', {});
+    expect(await (await who.ask('/')).text()).toContain('aria-pressed="true"');
+    expect(await give(who, id)).toBe(1);
+    // (and it can still be taken back)
+    expect(await give(who, id, 0)).toBe(0);
+    expect(await give(who, id)).toBe(1);
+    await owner.post('leave', {});
+    expect(await give(owner, id)).toBe('own');
+    // The session ends by itself, or its cookie is erased alone: the page of the profile had already tied the two.
+    const { who: other } = await member();
+    await other.ask('/me');
+    expect(await give(other, id)).toBe(2);
+    other.jar.delete('__Host-s');
+    expect(await give(other, id)).toBe(2);
+    expect((await row(id)).stars).toBe(2);
+  });
+  it('that were given before signing in become the account\'s, and the same one twice is one', async () => {
+    const [{ id }, { id: second }] = [await published(), await published()];
+    // The account gives one at the computer; the telephone, still with no account, gives the same one and another.
+    const { who } = await member();
+    expect(await give(who, id)).toBe(1);
+    const phone = new Browser();
+    expect([await give(phone, id), await give(phone, second)]).toEqual([2, 1]);
+    phone.jar.set('__Host-s', who.jar.get('__Host-s')!);
+    await phone.ask('/me');
+    expect([(await row(id)).stars, (await row(second)).stars]).toEqual([1, 1]);
+    expect(await give(who, second)).toBe(1);
+  });
+  it('are one for a device with no account, also in a private window; and another person there can sign in', async () => {
+    const { who: owner, id } = await published();
+    await owner.ask('/me');
+    const first = new Browser();
+    expect(await give(first, id)).toBe(1);
+    const hidden = new Browser(first.ip, first.agent);
+    expect(await give(hidden, id)).toBe('device');
+    // In the same school, with another browser; and with the same browser, somewhere else.
+    expect(await give(new Browser(first.ip), id)).toBe(2);
+    expect(await give(new Browser(undefined, first.agent), id)).toBe(3);
+    expect(await give(new Browser(owner.ip, owner.agent), id)).toBe('device');
+    // The person signs in: it is still one star. A second person signs in on the same kind of device: two.
+    const signIn = async () => {
+      const { who } = await member();
+      const there = new Browser(first.ip, first.agent);
+      there.jar.set('__Host-s', who.jar.get('__Host-s')!);
+      return there;
+    };
+    expect(await give(await signIn(), id)).toBe(3);
+    expect(await give(await signIn(), id)).toBe(4);
+    const { n } = await db.prepare('SELECT COUNT(*) AS n FROM stars WHERE profile_id = ?').bind(id).first();
+    expect((await row(id)).stars).toBe(n);
+    // After 30 days the device is forgotten.
+    await db.prepare('UPDATE stars SET created = created - 31 * 86400 WHERE profile_id = ?').bind(id).run();
+    await sweep({ DB: db } as any);
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM stars WHERE profile_id = ? AND device IS NOT NULL').bind(id).first()).n).toBe(0);
   });
   it('ask for a person when many come from one connection', async () => {
     const { id } = await published();

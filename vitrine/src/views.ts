@@ -4,7 +4,7 @@ import { artUrl, FIRST } from './art';
 import { ARTS, KINDS, REASONS, SLEEVES, type Env, type Kind, type Sleeve } from './env';
 import { fit } from './fit';
 import { data, html, raw, type Raw } from './html';
-import { down, flag, key, left, letter, mark, pictureIcon, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
+import { down, flag, key, left, letter, mark, notes, pictureIcon, pin, place, plus, right, search, share, star as starIcon, WAYS } from './icons';
 import { LOCALES, NAMES, path, TAGS, words, type Dict, type Locale, type Text } from './i18n';
 import { MAX } from './check';
 import { analytics } from './http';
@@ -69,10 +69,12 @@ ${head.image && html`<meta property="og:image" content="${env.ORIGIN}${head.imag
 </head>
 <body class="on-${head.kind ?? 'page'}">
 <a class="skip" href="#content">${t.nav.skip}</a>
+<a class="strip" href="${app(locale)}">${notes}<span>${t.nav.editor}</span>${right}</a>
 <header class="bar">
   <a class="bar__brand" href="${path(locale)}"${head.kind === 'home' && raw(' aria-current="page"')}>${mark}<span>Vitrine</span></a>
   ${head.bar}
   <nav class="bar__nav">
+    <a class="button bar__editor" href="${app(locale)}">${notes}<span>${t.nav.editor}</span></a>
     <details class="menu">
       <summary aria-label="${t.nav.language}: ${NAMES[locale]}"><span>${TAGS[locale].slice(0, 2).toUpperCase()}</span>${down}</summary>
       <ul>${LOCALES.map(
@@ -238,8 +240,8 @@ function linkList(profile: Profile): Raw | false {
 
 /** The picture for a story, made in the browser (client/story.ts), for whoever owns the profile. */
 const story = (t: Dict, kind?: Kind): Raw =>
-  html`<div class="story" data-story${kind && raw(` data-kind="${kind}"`)}><button type="button" class="button" data-story-make>${pictureIcon}<span>${t.form.story}</span></button>
-  <div class="story__ready" data-story-ready hidden><img alt="${t.form.story}" width="1080" height="1920"><div class="story__do"><button type="button" class="button button--main" data-story-share hidden>${t.profile.share}</button><a class="button" data-story-save download="melodraft-vitrine.png">${t.form.storySave}</a></div></div><p class="problem" role="alert" hidden></p></div>`;
+  html`<div class="story" data-story${kind && raw(` data-kind="${kind}"`)}><button type="button" class="button" data-story-make>${pictureIcon}<span>${t.form.storyMake}</span></button>
+  <div class="story__ready" data-story-ready hidden><img alt="${t.form.story}" width="1080" height="1920"><div class="story__do"><button type="button" class="button button--main" data-story-share hidden>${t.profile.share}</button><a class="button" data-story-save download="melodraft-vitrine.png">${t.form.storySave}</a><p class="hint" data-story-linked role="status" hidden>${t.form.storyLinked}</p></div></div><p class="problem" role="alert" hidden></p></div>`;
 
 export function profilePage(view: View, profile: Profile, own: boolean, on: boolean): string {
   const { env, locale } = view;

@@ -53,6 +53,7 @@ export async function erase(env: Env, account: string): Promise<void> {
     on('DELETE FROM passkeys WHERE account_id = ?', account),
     on('DELETE FROM identities WHERE account_id = ?', account),
     on('DELETE FROM sessions WHERE account_id = ?', account),
+    on('DELETE FROM devices WHERE account_id = ?', account),
     on('DELETE FROM accounts WHERE id = ?', account),
   ]);
 }

@@ -63,7 +63,7 @@ O código pelo Resend dispensa os US$ 5 por mês da Cloudflare. Passou de 100 no
 
 **Publicar:** entrar, preencher uma tela só (nome, o que faz, cidade ou "online", uma frase, foto, até 4 links), marcar que tem 18 anos ou mais e aceita as regras, e Publicar. Um perfil por conta. Editar, esconder e apagar a conta na mesma tela; apagar leva tudo na hora.
 
-**Estrela:** um toque dá, outro tira. Uma por conta, ou uma por navegador para quem não entrou. Ninguém dá estrela a si mesmo.
+**Estrela:** um toque dá, outro tira. Uma por pessoa, e a pessoa é a conta, o navegador e o aparelho juntos (`tie()`, `voters()` e `star()` em `profiles.ts`, tabela `devices`, migração 0005; pedido do usuário em 2026-12-31, que achou como dar duas). Quem sai da conta não vira outra pessoa, nem para dar estrela a si mesmo. Quem entra leva para a conta as estrelas que o navegador já tinha dado, e a repetida some. O aparelho é um código da conexão com o tipo de navegador, esquecido em 30 dias: pega a janela anônima e quem apaga os cookies. Só o IP não serve, porque uma escola ou uma casa inteira contaria como uma pessoa. Quem é barrado por ter um aparelho igual ao de outro na mesma rede entra na conta e dá a sua. O que ainda passa: outro navegador ou outra rede, sem conta.
 - Voto sem login sempre pode ser burlado (janela anônima, outro aparelho). Reduzimos com limite por conexão e a verificação Turnstile quando houver exagero; não some de todo.
 - Ordem: sempre por mais estrelas; com o mesmo número, quem chegou por último vem antes. O usuário tirou a escolha de ordem e a "Em destaque" em 2026-12-31. Com filtro por tipo, cidade e língua.
 
@@ -160,6 +160,10 @@ Pedido do usuário em 2026-12-31: a pessoa enquadra a imagem como quer, e a imag
 - **Dois tamanhos** (migração 0004): 1280 pontos e até 480 KB para o perfil e o ladrilho grande, 640 pontos e até 150 KB para o mural. Antes era um só, de 640 pontos e 98 KB, esticado até o dobro. As fotos de antes continuam aparecendo, mas só ficam nítidas se a pessoa escolher a imagem outra vez, porque o arquivo original nunca foi guardado.
 - **iPhone e Safari:** o navegador escreve notas no JPEG, e o servidor recusa notas (é onde vai o local). `bare()` as tira antes do envio.
 - **Espaço:** cada foto ocupa perto de 0,2 a 0,8 MB do D1, e o banco grátis tem 500 MB. Com mais de 500 fotos, olhar o tamanho e pensar no R2.
+
+## O story
+
+O botão "Criar story do Instagram" (`client/story.ts`) desenha uma imagem de 1080 por 1920 no próprio navegador. A foto vai inteira, no quadrado em que a pessoa a enquadrou, e o nome dela é o maior texto; o Melodraft só assina em cima. O alto e o pé ficam livres para os botões do Instagram. Ao compartilhar ou baixar, o link do perfil é copiado, e a página diz como colar na figurinha "Link", porque uma imagem não leva link.
 
 ## Números
 

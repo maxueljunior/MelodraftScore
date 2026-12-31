@@ -96,6 +96,8 @@ export interface Dict {
     saved: string;
     see: string;
     story: string;
+    storyMake: string;
+    storyLinked: string;
     /** What the picture for a story says: of one person, and of a band, a school, a studio or a brand. */
     storyOne: string;
     storyMany: string;

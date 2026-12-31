@@ -332,28 +332,30 @@ if (story) {
   const make = one<HTMLButtonElement>('[data-story-make]', story)!;
   const [picture, pass, save] = [one<HTMLImageElement>('img', story)!, one<HTMLButtonElement>('[data-story-share]', story)!, one<HTMLAnchorElement>('[data-story-save]', story)!];
   const problem = one('.problem', story);
+  const linked = one('[data-story-linked]', story)!;
+  const address = () => one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
   let file: File | null = null;
   make.addEventListener('click', async () => {
     make.disabled = true;
     tell(problem, '');
     try {
       const form = one<HTMLFormElement>('[data-profile]');
-      const link = one<HTMLAnchorElement>('[data-done-link]')?.href ?? location.origin + location.pathname;
       const text = (selector: string) => one(selector)?.textContent!.trim() ?? '';
       const kind = form ? one<HTMLSelectElement>('#f-kind', form)!.value : story.dataset.kind!;
       const blob = await drawStory({
         title: ['band', 'school', 'studio', 'shop'].includes(kind) ? words.story.many : words.story.one,
         name: text(form ? '[data-preview] h2' : 'h1'),
         line: form ? text('[data-preview] .tag p') : [text('.person__kind'), text('.person__place')].filter(Boolean).join(', '),
-        address: decodeURI(link).replace(/^https?:\/\//, ''),
+        site: location.host,
         picture: one<HTMLImageElement>(form ? '[data-preview] img' : '.person__picture img')!.src,
-        lang: document.documentElement.lang,
       });
       file = new File([blob], 'melodraft-vitrine.png', { type: 'image/png' });
       URL.revokeObjectURL(picture.src);
       picture.src = save.href = URL.createObjectURL(blob);
       await picture.decode();
       pass.hidden = !navigator.canShare?.({ files: [file] });
+      save.classList.toggle('button--main', pass.hidden);
+      linked.hidden = true;
       one('[data-story-ready]', story)!.hidden = false;
       make.hidden = true;
       (pass.hidden ? save : pass).focus();
@@ -363,7 +365,19 @@ if (story) {
       make.disabled = false;
     }
   });
-  pass.addEventListener('click', () => void navigator.share({ files: [file!] }).catch(() => {}));
+  // A picture has no link in it: the person pastes this one in the link sticker.
+  const copy = () => {
+    tally('vitrine_share');
+    navigator.clipboard?.writeText(address()).then(
+      () => (linked.hidden = false),
+      () => {},
+    );
+  };
+  pass.addEventListener('click', () => {
+    copy();
+    void navigator.share({ files: [file!] }).catch(() => {});
+  });
+  save.addEventListener('click', copy);
 }
 
 // Reporting.

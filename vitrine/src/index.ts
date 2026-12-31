@@ -112,8 +112,12 @@ async function api(env: Env, request: Request, name: string, context: Context): 
     case 'show':
       await profiles.show(env, signedIn(), String(get('on')) === '1');
       return done({ ok: true });
-    case 'leave':
-      return done({ ok: true }, await account.signOut(env, request));
+    case 'leave': {
+      const browser = me && (await profiles.tie(env, request, me));
+      const answer = done({ ok: true }, await account.signOut(env, request));
+      if (browser) answer.headers.append('Set-Cookie', browser);
+      return answer;
+    }
     case 'erase':
       await account.erase(env, signedIn().id);
       return done({ ok: true }, cookie(SESSION, '', 0));
@@ -252,7 +256,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     const empty = !found.profiles.length && !(await env.DB.prepare("SELECT 1 FROM profiles WHERE state = 'public' LIMIT 1").first());
     const given = await profiles.starred(
       env,
-      await profiles.voters(request, me),
+      await profiles.voters(env, request, me),
       found.profiles.map(({ id }) => id),
     );
     return page(views.home(view, query, found.profiles, found.more, given, empty), 200, shared);
@@ -261,7 +265,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     const profile = await profiles.bySlug(env, rest[1]!);
     const own = !!profile && profile.account_id === me?.id;
     if (!profile || (profile.state !== 'public' && !own)) throw new Refusal(404, 'not_found');
-    const given = await profiles.starred(env, await profiles.voters(request, me), [profile.id]);
+    const given = await profiles.starred(env, await profiles.voters(env, request, me), [profile.id]);
     return page(views.profilePage(view, profile, own, given.has(profile.id)), 200, shared);
   }
   if (rest.length === 1) {
@@ -270,7 +274,11 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
       if (!me) return redirect(path(locale, 'enter'));
       const keys = await env.DB.prepare('SELECT 1 FROM passkeys WHERE account_id = ? LIMIT 1').bind(me.id).first();
       const mine = await profiles.mine(env, me);
-      return page(views.mePage(view, mine, !!keys, mine?.state === 'public' ? await profiles.seen(env, mine.id) : null));
+      const answer = page(views.mePage(view, mine, !!keys, mine?.state === 'public' ? await profiles.seen(env, mine.id) : null));
+      // Every way in ends here: from now on this browser is the account's, for the stars, also after signing out.
+      const browser = await profiles.tie(env, request, me);
+      if (browser) answer.headers.append('Set-Cookie', browser);
+      return answer;
     }
     if (rest[0] === 'rules') return page(views.textPage(view, t.rules), 200, shared);
     if (rest[0] === 'privacy') return page(views.textPage(view, t.privacy), 200, shared);
