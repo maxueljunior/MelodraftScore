@@ -3870,7 +3870,8 @@ new ResizeObserver(([entry]) => {
   const width = Math.round(entry.contentRect.width);
   if (width === barWidth) return;
   barWidth = width;
-  if (width) placeWays();
+  // (on a phone the pencil itself brings the bar, and the ways it has just opened stay)
+  if (width && !onPhone.matches) placeWays();
 }).observe(barOfNotes.parentElement!);
 document.addEventListener('pointerdown', (event) => {
   const { target } = event;
