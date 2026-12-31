@@ -151,6 +151,16 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 - **A Vitrine é a 4.11.0:** a 4.10.0 saiu com o vídeo no Conversor. O `main` até `4.10.0` já está junto no branch.
 - **Se o D1 não bastar:** o usuário tem um PostgreSQL próprio e ofereceu usá-lo (2026-12-31). O D1 grátis dá 5 milhões de linhas lidas e 100 mil escritas por dia, e 500 MB. Trocar é mexer em `Database` (`vitrine/src/env.ts`) e nas consultas, com o Hyperdrive no meio.
 
+## A foto
+
+Pedido do usuário em 2026-12-31: a pessoa enquadra a imagem como quer, e a imagem não perde qualidade.
+
+- **Enquadrar** (`client/frame.ts`): ao escolher a imagem, ela aparece numa moldura quadrada. A pessoa arrasta com o dedo ou o mouse e aproxima com a barra, dois dedos, a roda ou as teclas. No menor zoom a imagem cabe inteira, sobre a cor dos próprios cantos (um logo no branco) ou o azul claro. Imagem pequena recebe um aviso.
+- **Aparece como foi enquadrada:** a foto é sempre mostrada inteira, em quadrado, no mural, no perfil e na prévia. O nome fica num pé embaixo dela. Só os desenhos ocupam ladrilhos altos.
+- **Dois tamanhos** (migração 0004): 1280 pontos e até 480 KB para o perfil e o ladrilho grande, 640 pontos e até 150 KB para o mural. Antes era um só, de 640 pontos e 98 KB, esticado até o dobro. As fotos de antes continuam aparecendo, mas só ficam nítidas se a pessoa escolher a imagem outra vez, porque o arquivo original nunca foi guardado.
+- **iPhone e Safari:** o navegador escreve notas no JPEG, e o servidor recusa notas (é onde vai o local). `bare()` as tira antes do envio.
+- **Espaço:** cada foto ocupa perto de 0,2 a 0,8 MB do D1, e o banco grátis tem 500 MB. Com mais de 500 fotos, olhar o tamanho e pensar no R2.
+
 ## Números
 
 Pedido do usuário em 2026-12-31: os dois, cada um para quem precisa dele.

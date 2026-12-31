@@ -33,12 +33,12 @@ async function font(env: Env): Promise<Response> {
 /** Where a form goes back to: only an address of ours. */
 const inside = (value: unknown): string => (typeof value === 'string' && /^\/(?![/\\])[^\s\\]*$/.test(value) && value.length < 400 ? value : '/');
 
-async function photo(env: Env, request: Request, id: string, version: string): Promise<Response> {
+async function photo(env: Env, request: Request, id: string, version: string, size: string): Promise<Response> {
   const profile = await profiles.byId(env, id);
-  if (!profile?.photo || profile.photo !== version) throw new Refusal(404, 'not_found');
+  if (!profile?.photo || profile.photo !== version || (size && size !== 'small')) throw new Refusal(404, 'not_found');
   const open = profile.state === 'public';
   if (!open && (await account.current(env, request))?.id !== profile.account_id) throw new Refusal(404, 'not_found');
-  const file = await profiles.photoOf(env, id);
+  const file = await profiles.photoOf(env, id, size === 'small');
   const bytes = file && fromBase64Url(file.bytes);
   if (!bytes) throw new Refusal(404, 'not_found');
   return new Response(bytes, {
@@ -72,7 +72,7 @@ async function sitemap(env: Env): Promise<Response> {
 async function api(env: Env, request: Request, name: string, context: Context): Promise<Response> {
   // Every change comes from a page of ours: another site cannot send one in the person's name.
   if (request.headers.get('Origin') !== env.ORIGIN) throw new Refusal(403, 'origin');
-  if (Number(request.headers.get('Content-Length') ?? 0) > 300_000) throw new Refusal(413, 'fields', { photo: 'photo' });
+  if (Number(request.headers.get('Content-Length') ?? 0) > 700_000) throw new Refusal(413, 'fields', { photo: 'photo' });
   const type = request.headers.get('Content-Type') ?? '';
   const form = type.includes('form') ? await request.formData() : null;
   const body = form ? null : ((await request.json().catch(() => null)) as Record<string, unknown> | null);
@@ -150,7 +150,7 @@ async function decide(env: Env, request: Request, url: URL, view: views.View): P
     const back = new URLSearchParams({ p: id, e: String(given.get('e')), s: String(given.get('s')) });
     return redirect(`/decidir?${back}`);
   }
-  const file = profile.photo ? await profiles.photoOf(env, id) : null;
+  const file = profile.photo ? await profiles.photoOf(env, id, true) : null;
   const image = file && `data:${file.type};base64,${file.bytes.replaceAll('-', '+').replaceAll('_', '/')}`;
   const link = { p: id, e: String(given.get('e')), s: String(given.get('s')) };
   return page(views.decidePage(view, profile, await profiles.openReports(env, id), image, link, await account.closed(env)));
@@ -178,7 +178,7 @@ async function signedInAt(env: Env, request: Request, url: URL, name: string): P
 async function route(env: Env, request: Request, context: Context): Promise<Response> {
   const url = new URL(request.url);
   const parts = url.pathname.split('/').filter(Boolean);
-  const [first = '', second = '', third = ''] = parts;
+  const [first = '', second = '', third = '', fourth = ''] = parts;
   const { css, js } = await names();
 
   if (first === 'api') {
@@ -203,7 +203,7 @@ async function route(env: Env, request: Request, context: Context): Promise<Resp
     if (!picture) throw new Refusal(404, 'not_found');
     return new Response(picture, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=604800' } });
   }
-  if (first === 'photo') return photo(env, request, second, third);
+  if (first === 'photo') return photo(env, request, second, third, fourth);
 
   if (first === 'lang' && isLocale(second)) {
     // Someone who chooses a language keeps it: the first page then no longer guesses by the browser.

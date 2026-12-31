@@ -412,13 +412,22 @@ select {
 }
 
 /* The wall */
+.found {
+  container-type: inline-size;
+}
+
 .wall {
+  --cols: 4;
+  --gap: 12px;
+  /* A tile is a square, where a photo is seen whole, and under it a foot for the name. The largest is two of them wide. */
+  --foot: 44px;
+  --col: calc((min(100cqw, var(--most, 100cqw)) - 2 * var(--side) - (var(--cols) - 1) * var(--gap)) / var(--cols));
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(270px, 46vw), 1fr));
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   /* (a row grows only when large letters need it) */
-  grid-auto-rows: minmax(clamp(108px, 11.5vw, 168px), auto);
+  grid-auto-rows: minmax(calc((var(--col) + var(--foot) - var(--gap)) / 2), auto);
   grid-auto-flow: dense;
-  gap: 12px;
+  gap: var(--gap);
   padding: 0 var(--side);
 }
 
@@ -463,6 +472,11 @@ select {
   height: 100%;
   object-fit: cover;
   transition: transform 0.8s var(--ease);
+}
+
+.tile__picture--photo img {
+  height: auto;
+  aspect-ratio: 1;
 }
 
 @media (hover: hover) {
@@ -613,7 +627,10 @@ select {
 .wall--1,
 .wall--2,
 .wall--3 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  --cols: 4;
+  --most: 1500px;
+  max-width: var(--most);
+  margin-inline: auto;
 }
 
 .wall--1 .tile--you {
@@ -621,7 +638,11 @@ select {
   grid-column: span 2;
 }
 
-.wall--2 .tile:not(.tile--big),
+.wall--2 .tile--you {
+  grid-row: span 1;
+  grid-column: 1 / -1;
+}
+
 .wall--3 .tile--you {
   grid-row: span 4;
 }
@@ -638,7 +659,8 @@ select {
 }
 
 .wall--opening {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  --cols: 5;
+  grid-auto-rows: minmax(clamp(108px, 11.5vw, 168px), auto);
 }
 
 .tile--first {
@@ -735,7 +757,7 @@ select {
   outline-offset: 3px;
 }
 
-input:not([type='checkbox'], [type='radio'], [type='file']),
+input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']),
 select,
 textarea {
   display: block;
@@ -899,6 +921,18 @@ textarea {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* A photo is seen as it was framed: in a square. */
+.person--photo {
+  min-height: 0;
+}
+
+.person--photo .person__picture {
+  align-self: start;
+  min-height: 0;
+  aspect-ratio: 1;
+  border-radius: 0;
 }
 
 .person__text {
@@ -1188,7 +1222,7 @@ input[type='checkbox'] {
 }
 
 .me__preview .tile {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 1 / 1.13;
   margin-top: 8px;
 }
 
@@ -1226,6 +1260,70 @@ fieldset > [data-field] + [data-field] {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* The square in which the photo is framed. */
+.frame {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 340px);
+  margin-top: 14px;
+}
+
+.frame[hidden] {
+  display: none;
+}
+
+.frame canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 20px;
+  background: var(--sky);
+  cursor: grab;
+  /* (the finger moves the picture here, and the page everywhere else) */
+  touch-action: none;
+}
+
+.frame canvas:active {
+  cursor: grabbing;
+}
+
+.frame .hint {
+  margin: 0;
+}
+
+.frame__zoom {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  font-weight: 650;
+}
+
+.frame__zoom input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--jacket);
+  cursor: pointer;
+}
+
+.frame__few {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--sky);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.frame__few[hidden] {
+  display: none;
 }
 
 .pick label {
@@ -1617,29 +1715,31 @@ fieldset > [data-field] + [data-field] {
   font-size: 0.875rem;
 }
 
+@media (min-width: 1560px) {
+  .wall:not(.wall--1, .wall--2, .wall--3) {
+    --cols: 5;
+  }
+}
+
+@media (min-width: 1900px) {
+  .wall:not(.wall--1, .wall--2, .wall--3, .wall--opening) {
+    --cols: 6;
+  }
+}
+
 @media (max-width: 1100px) {
+  .wall:not(.wall--1, .wall--2, .wall--3, .wall--opening) {
+    --cols: 3;
+  }
+
   .wall--opening {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    --cols: 4;
   }
 
   .wall--opening .tile--first {
     grid-column: 1 / -1;
   }
 
-  .wall--1,
-  .wall--2,
-  .wall--3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .wall--2 .tile:not(.tile--big) {
-    grid-row: span 3;
-  }
-
-  .wall--1 .tile--you {
-    grid-row: span 2;
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 900px) {
@@ -1712,9 +1812,18 @@ fieldset > [data-field] + [data-field] {
   }
 
   .wall.wall {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --cols: 2;
+    --gap: 8px;
+    --foot: 40px;
+  }
+
+  .wall--opening {
     grid-auto-rows: minmax(27vw, auto);
-    gap: 8px;
+  }
+
+  .wall--1 .tile--you {
+    grid-row: span 2;
+    grid-column: 1 / -1;
   }
 
   .tile {
@@ -1771,8 +1880,11 @@ fieldset > [data-field] + [data-field] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .person__picture {
+  .person:not(.person--photo) .person__picture {
     min-height: min(100vw, 50vh);
+  }
+
+  .person__picture {
     border-radius: 28px 28px 0 0;
   }
 

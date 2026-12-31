@@ -1,5 +1,6 @@
 // The Worker with a real local database: what goes in, what is refused, and what the person's rights leave behind.
 // @vitest-environment node
+import { bare } from '../src/client/frame';
 import { createHmac, createSign, generateKeyPairSync, createHash, type KeyObject } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error a plain script
@@ -412,6 +413,31 @@ describe('the profile', () => {
     form.set('photo', new Blob([new Uint8Array(bytes)]), 'photo');
     return form;
   };
+  it('keeps a photo in two sizes, and an old one, with only one, still shows', async () => {
+    const { who } = await member();
+    const form = withPhoto(webp([vp8(1280, 400_000)]));
+    form.set('photo_small', new Blob([new Uint8Array(webp([vp8(640, 90_000)]))]), 'photo');
+    const { slug } = (await who.post('profile', form)).body;
+    const text = await (await new Browser().ask(`/p/${slug}`)).text();
+    const [, small, large] = /srcset="(\S+) 640w, (\S+) 1280w"/.exec(text)!;
+    const size = async (src: string) => (await (await new Browser().ask(src)).arrayBuffer()).byteLength;
+    expect(await size(large!)).toBe(webp([vp8(1280, 400_000)]).length);
+    expect(await size(small!)).toBe(webp([vp8(640, 90_000)]).length);
+    expect((await new Browser().ask(`${large}/medium`)).status).toBe(404);
+    form.set('photo_small', new Blob([new Uint8Array(webp([vp8(1280)]))]), 'photo');
+    expect((await who.post('profile', form)).body.fields).toEqual({ photo: 'photo' });
+
+    form.delete('photo_small');
+    await who.post('profile', form);
+    const again = /srcset="(\S+) 640w/.exec(await (await new Browser().ask(`/p/${slug}`)).text())![1]!;
+    expect(await size(again)).toBe(webp([vp8(1280, 400_000)]).length);
+  });
+  it('leaves out of a JPEG what some browsers write in it, and nothing else', () => {
+    const part = (marker: number, text: string) => Buffer.concat([Buffer.from([0xff, marker, 0, text.length + 2]), Buffer.from(text)]);
+    const [start, jfif, exif, color, table, scan] = [Buffer.from([0xff, 0xd8]), part(0xe0, 'JFIF'), part(0xe1, 'Exif the place'), part(0xe2, 'ICC'), part(0xdb, 'table'), Buffer.concat([part(0xda, 'scan'), Buffer.from([1, 2, 0xff, 0, 0xff, 0xe1, 3, 0xff, 0xd9])])];
+    const clean = bare(new Uint8Array(Buffer.concat([start, jfif, exif, color, part(0xfe, 'comment'), table, scan])));
+    expect(Buffer.from(clean).equals(Buffer.concat([start, jfif, color, table, scan]))).toBe(true);
+  });
   it('takes a small photo, and refuses a false one, a large one and one that tells the place', async () => {
     const { who } = await member();
     const saved = await who.post('profile', withPhoto(webp([vp8(640)])));
@@ -425,7 +451,7 @@ describe('the profile', () => {
     const bad: Record<string, Buffer> = {
       page: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)">'.padEnd(200)),
       wide: webp([vp8(3000)]),
-      heavy: webp([vp8(640, 110_000)]),
+      heavy: webp([vp8(640, 490_000)]),
       gps: webp([vp8(640), ['EXIF', Buffer.alloc(40)]]),
       jpegGps: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 60]), Buffer.alloc(200)]),
     };

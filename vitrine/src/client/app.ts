@@ -1,6 +1,7 @@
 // What the page does by itself: the search while one types, the star without reloading, the profile's form, the passkey.
 // Without it the wall, the search, the profiles, the star and the report still work, as plain links and forms.
 import { tally } from './consent';
+import { framer } from './frame';
 import { drawStory } from './story';
 
 interface Words {
@@ -537,29 +538,6 @@ if (coming && start.get('name')) {
 
 // The profile's form, with the sleeve beside it changing as one writes.
 
-/** Draws the middle square again, small. What the camera wrote in the file, the place included, does not come along. */
-async function shrink(file: File): Promise<Blob> {
-  const picture = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
-  if (!picture) throw new Problem('photo');
-  const side = Math.min(picture.width, picture.height);
-  for (const [size, quality] of [[640, 0.82], [640, 0.68], [560, 0.6], [420, 0.55], [320, 0.5]] as const) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const pen = canvas.getContext('2d')!;
-    // A cut-out logo lies on the light blue of the page: on white it would have no edge.
-    pen.fillStyle = '#d2dbf4';
-    pen.fillRect(0, 0, size, size);
-    pen.imageSmoothingQuality = 'high';
-    pen.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, size, size);
-    for (const type of ['image/webp', 'image/jpeg']) {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
-      // A browser that cannot write WebP gives a PNG without a word.
-      if (blob?.type === type && blob.size <= 98_000) return blob;
-    }
-  }
-  throw new Problem('photo');
-}
-
 const profile = one<HTMLFormElement>('[data-profile]');
 if (profile) {
   const card = one('[data-preview]')!;
@@ -581,7 +559,7 @@ if (profile) {
       field.setAttribute('aria-errormessage', `e-${key}`);
     } else field.removeAttribute('aria-invalid');
   };
-  let photo: Blob | null = null;
+  let framed = false;
   let gone = false;
   let shown = '';
   // The drawing goes with the kind of person until they choose one themselves.
@@ -589,6 +567,7 @@ if (profile) {
   let photographed = picture.src.includes('/photo/') ? picture.src : '';
   const draw = (src: string) => {
     photographed = src;
+    picture.parentElement!.classList.toggle('tile__picture--photo', !!src);
     drawing.hidden = !!src;
     drop.hidden = !src;
     preview();
@@ -612,22 +591,46 @@ if (profile) {
     const key = (event.target as HTMLElement).id.replace('f-', '');
     if (key) mark(key, '');
   });
+  const show = (blob: Blob) => {
+    const before = shown;
+    draw((shown = URL.createObjectURL(blob)));
+    URL.revokeObjectURL(before);
+  };
+  // The tile beside the form follows the square, a moment behind the finger.
+  let soon = 0;
+  let turn = 0;
+  const frame = framer(one('[data-frame]')!, () => {
+    framed = true;
+    clearTimeout(soon);
+    soon = window.setTimeout(
+      async () => {
+        const mine = ++turn;
+        const blob = await frame.look();
+        if (blob && mine === turn) show(blob);
+      },
+      photographed === shown && shown ? 90 : 0,
+    );
+  });
+  const still = () => {
+    clearTimeout(soon);
+    turn++;
+  };
   file.addEventListener('change', async () => {
     const chosen = file.files?.[0];
     file.value = '';
     if (!chosen) return;
     mark('photo', '');
     try {
-      photo = await shrink(chosen);
+      await frame.open(chosen);
       gone = false;
-      URL.revokeObjectURL(shown);
-      draw((shown = URL.createObjectURL(photo)));
     } catch {
       mark('photo', 'photo');
     }
   });
   drop.addEventListener('click', () => {
-    photo = null;
+    still();
+    frame.close();
+    framed = false;
     gone = true;
     draw('');
     file.focus();
@@ -638,12 +641,21 @@ if (profile) {
     if (button.disabled) return;
     const form = new FormData(profile);
     form.delete('picture');
-    if (photo) form.set('photo', photo, 'photo');
-    else if (gone) form.set('photo_remove', '1');
+    if (gone) form.set('photo_remove', '1');
     tell(problem, '');
     ['photo', 'name', 'kind', 'city', 'phrase', 'link0', 'link1', 'link2', 'link3', 'agree'].forEach((key) => mark(key, ''));
     button.disabled = true;
     try {
+      if (framed) {
+        const taken = await frame.take().catch(() => {
+          throw new Problem('fields', { photo: 'photo' });
+        });
+        form.set('photo', taken.large, 'photo');
+        form.set('photo_small', taken.small, 'photo');
+        // (the picture for a story is made from this one)
+        still();
+        show(taken.large);
+      }
       const { slug } = await send<{ slug: string }>('profile', form);
       const first = !!document.getElementById('f-agree');
       if (first) tally('vitrine_publish');
@@ -660,7 +672,7 @@ if (profile) {
       one('[data-story-ready]')!.hidden = true;
       one('[data-story-make]')!.hidden = false;
       button.textContent = button.dataset.save!;
-      photo = null;
+      framed = false;
       gone = false;
       done.hidden = false;
       done.focus({ preventScroll: true });

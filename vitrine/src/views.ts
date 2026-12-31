@@ -108,10 +108,13 @@ ${
 
 export const photoUrl = (profile: Pick<Profile, 'id' | 'photo'>): string => `/photo/${profile.id}/${profile.photo}`;
 
-/** The person's photo or, with none, the drawing they chose. Both fill whatever place they are given. */
-const picture = (profile: Profile, eager = false, alt = ''): Raw =>
+/**
+ * The person's photo or, with none, the drawing they chose. A drawing fills whatever place it is given; a photo is shown
+ * whole, in the square the person framed it in. `sizes` says how wide it is drawn, for the browser to choose between the two.
+ */
+const picture = (profile: Profile, sizes: string, eager = false, alt = ''): Raw =>
   profile.photo
-    ? html`<img src="${photoUrl(profile)}" alt="${alt}" width="640" height="640" decoding="async"${!eager && raw(' loading="lazy"')}>`
+    ? html`<img src="${photoUrl(profile)}" srcset="${photoUrl(profile)}/small 640w, ${photoUrl(profile)} 1280w" sizes="${sizes}" alt="${alt}" width="1280" height="1280" decoding="async"${!eager && raw(' loading="lazy"')}>`
     : html`<img src="${artUrl(profile.art || FIRST[profile.kind], profile.sleeve)}" alt="" width="800" height="1000" decoding="async"${!eager && raw(' loading="lazy"')}>`;
 
 const where = (t: Dict, profile: Profile): string => [profile.city, profile.online ? t.profile.online : ''].filter(Boolean).join(', ');
@@ -127,15 +130,17 @@ function starButton(view: View, profile: Profile, on: boolean, large: boolean): 
 
 /**
  * The wall. The first tile is the largest and a few are tall, always at the same places, so that the wall reads as one
- * picture; the browser fills the gaps. The third tile is for whoever is looking.
+ * picture (never a photo, which is shown whole); the browser fills the gaps. The third tile is for whoever is looking.
  */
 const TALL = [2, 3, 6, 9, 11, 14, 17, 20, 22];
 function wall(view: View, profiles: Profile[], given: Set<string>, asks: boolean): Raw {
   const { locale } = view;
   const t = words(locale);
+  // (two people are the same size)
+  const big = profiles.length === 2 ? 2 : 1;
   const tiles = profiles.map(
-    (profile, i) => html`<li class="tile${i === 0 ? ' tile--big' : TALL.includes(i) && (i < 4 || i < profiles.length - 5) ? ' tile--tall' : ''}" data-id="${profile.id}">
-      <span class="tile__picture">${picture(profile, i < 5)}</span>
+    (profile, i) => html`<li class="tile${i < big ? ' tile--big' : !profile.photo && TALL.includes(i) && (i < 4 || i < profiles.length - 5) ? ' tile--tall' : ''}" data-id="${profile.id}">
+      <span class="tile__picture${profile.photo ? ' tile__picture--photo' : ''}">${picture(profile, i < big ? '(max-width: 760px) 100vw, 50vw' : '(max-width: 760px) 50vw, (max-width: 1100px) 33vw, 25vw', i < 5)}</span>
       <div class="tag"><div><h2 lang="${TAGS[profile.lang]}"><a href="${path(locale, `p/${profile.slug}`)}">${profile.name}</a></h2><p>${[t.kinds[profile.kind][0], profile.city || t.profile.online].join(', ')}</p></div>${starButton(view, profile, given.has(profile.id), false)}</div>
     </li>`,
   );
@@ -253,8 +258,8 @@ export function profilePage(view: View, profile: Profile, own: boolean, on: bool
     },
     html`<p class="back"><a href="${path(locale)}">${left}${t.profile.home}</a></p>
 ${own && profile.state !== 'public' && html`<p class="notice">${stateNote(t, profile)}</p>`}
-<article class="person"${!own && raw(` data-person="${profile.id}"`)}>
-  <div class="person__picture">${picture(profile, true, profile.name)}</div>
+<article class="person${profile.photo ? ' person--photo' : ''}"${!own && raw(` data-person="${profile.id}"`)}>
+  <div class="person__picture">${picture(profile, '(max-width: 760px) 100vw, 590px', true, profile.name)}</div>
   <div class="person__text">
     <h1 class="fit-${fit(profile.name)}" lang="${TAGS[profile.lang]}">${profile.name}</h1>
     <p class="person__kind">${kind}</p>
@@ -355,10 +360,14 @@ export function mePage(view: View, profile: Profile | null, hasPasskey: boolean,
   <div class="done" data-done tabindex="-1" hidden><p data-done-text></p><a class="button button--main" data-done-link href="${profile ? path(locale, `p/${profile.slug}`) : ''}">${f.see}</a><button type="button" class="button" data-share hidden>${t.profile.share}</button>${story(t)}</div>
   ${visits && totals(t, locale, visits)}
   <div class="me__desk">
-  <aside class="me__preview" aria-label="${f.preview}"><p class="hint">${f.preview}</p><div class="tile" data-preview><span class="tile__picture"><img src="${profile?.photo ? photoUrl(profile) : artUrl(art, color)}" alt="" width="640" height="640"></span><div class="tag"><div><h2>${profile?.name ?? f.name}</h2><p></p></div>${starIcon}</div></div></aside>
+  <aside class="me__preview" aria-label="${f.preview}"><p class="hint">${f.preview}</p><div class="tile" data-preview><span class="tile__picture${profile?.photo ? ' tile__picture--photo' : ''}"><img src="${profile?.photo ? photoUrl(profile) : artUrl(art, color)}" alt="" width="640" height="640"></span><div class="tag"><div><h2>${profile?.name ?? f.name}</h2><p></p></div>${starIcon}</div></div></aside>
   <form class="me__form" method="post" action="/api/profile" enctype="multipart/form-data" data-profile novalidate>
     <div class="field" data-field="photo"><span class="label" id="l-photo">${f.photo}</span>
       <div class="pick"><label class="button"><input type="file" name="picture" accept="image/*" class="sr-only" aria-describedby="h-photo">${f.pick}</label><button type="button" class="button" data-photo-remove${!profile?.photo && raw(' hidden')}>${f.remove}</button></div>
+      <div class="frame" data-frame hidden><canvas width="720" height="720" tabindex="0" role="img" aria-label="${f.frame.label}" aria-describedby="h-frame"></canvas>
+        <p class="hint" id="h-frame">${f.frame.hint}</p>
+        <label class="frame__zoom"><span>${f.frame.zoom}</span><input type="range" min="0" max="100" step="any" value="0" autocomplete="off"></label>
+        <p class="frame__few" data-frame-few role="status" hidden>${f.frame.few}</p></div>
       <p class="hint" id="h-photo">${f.photoHint}</p><p class="problem" id="e-photo" hidden></p></div>
     <div class="drawing" data-drawing${!!profile?.photo && raw(' hidden')}>
       <fieldset><legend>${f.art}</legend><div class="arts">${ARTS.map((a) => html`<label class="art"><input type="radio" name="art" value="${a}"${a === art && raw(' checked')}><img src="${artUrl(a, color)}" alt="" width="800" height="1000"><span>${f.arts[a]}</span></label>`)}</div></fieldset>

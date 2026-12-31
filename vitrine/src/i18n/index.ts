@@ -69,6 +69,12 @@ export interface Dict {
     pick: string;
     remove: string;
     photoHint: string;
+    frame: {
+      label: string;
+      hint: string;
+      zoom: string;
+      few: string;
+    };
     name: string;
     kind: string;
     city: string;

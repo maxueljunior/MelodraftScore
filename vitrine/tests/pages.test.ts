@@ -200,6 +200,19 @@ describe('the wall', () => {
   });
 });
 
+/** Someone with a new account, on the page of their profile. */
+const signedIn = async () => {
+  const opened = await open('/pt-br/enter', { viewport: { width: 1440, height: 900 } });
+  const device = await opened.page.context().newCDPSession(opened.page);
+  await device.send('WebAuthn.enable');
+  await device.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  await opened.page.getByRole('button', { name: 'Criar minha conta' }).click();
+  await opened.page.waitForURL(/\/pt-br\/me$/);
+  return opened;
+};
+
 describe('from nobody to a profile that is up', () => {
   it('makes the account with a passkey, fills one screen, publishes, edits, and comes back later', async () => {
     const { page, faults, close } = await open('/pt-br/', { viewport: { width: 390, height: 844 } });
@@ -236,6 +249,7 @@ describe('from nobody to a profile that is up', () => {
     await page.locator('input[name=picture]').setInputFiles({ name: 'eu.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(picture, 'base64') });
     await page.locator('[data-preview] img[src^=blob]').waitFor();
     expect(await page.locator('[data-drawing]').isVisible()).toBe(false);
+    expect(await broken(page)).toEqual([]);
     await page.locator('#f-name').fill('Conceição da Rabeca');
     expect(await page.locator('[data-preview] h2').textContent()).toBe('Conceição da Rabeca');
     await page.locator('#f-kind').selectOption('musician');
@@ -250,7 +264,7 @@ describe('from nobody to a profile that is up', () => {
     const link = (await page.locator('[data-done-link]').getAttribute('href'))!;
     const visitor = await open(link, { viewport: { width: 390, height: 844 } });
     expect(await visitor.page.locator('h1').textContent()).toBe('Conceição da Rabeca');
-    expect(await visitor.page.locator('.person__picture img').evaluate((x: HTMLImageElement) => x.decode().then(() => x.naturalWidth))).toBeGreaterThan(300);
+    expect(await visitor.page.locator('.person__picture img').evaluate(async (x: HTMLImageElement) => (await createImageBitmap(await (await fetch(x.src)).blob())).width)).toBe(1200);
     await visitor.page.locator('.star--large').click();
     await visitor.page.locator('.star--large:not([aria-busy])[aria-pressed=true]').waitFor();
     expect(await visitor.page.locator('[data-count]').textContent()).toBe('1');
@@ -330,6 +344,97 @@ describe("the check that there is a person (Cloudflare's, played by a stand-in h
 
 describe('a profile that comes filled in', () => {
   const invitation = new URLSearchParams([['name', 'Rabeca & Cia'], ['kind', 'teacher'], ['art', 'violin'], ['sleeve', 'wine'], ['city', 'Olinda'], ['online', '1'], ['phrase', 'Aulas de rabeca, "ao vivo" <b>e</b> online.'], ['link', 'https://exemplo.org/'], ['link', 'instagram.com/rabeca'], ['agree', '1'], ['id', 'x']]);
+  it('lets the person frame the photo, by the finger, the wheel, the keys and the range, and keeps it sharp', async () => {
+    const { page, faults, close } = await signedIn();
+    // Four colours, each in its corner, and a file larger than what is kept.
+    const file = async (width: number, height: number) => ({
+      name: 'eu.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        await page.evaluate(
+          ([w, h]) => {
+            const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+            const pen = canvas.getContext('2d')!;
+            ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].forEach((color, i) => ((pen.fillStyle = color), pen.fillRect((i % 2) * (w! / 2), i > 1 ? h! / 2 : 0, w! / 2, h! / 2)));
+            return canvas.toDataURL('image/png').split(',')[1]!;
+          },
+          [width, height],
+        ),
+        'base64',
+      ),
+    });
+    const canvas = page.locator('.frame canvas');
+    /** The colours at the four corners of a picture: r, g, b, y, or "-" for the ground. */
+    const corners = (selector: string) =>
+      page.locator(selector).evaluate(async (x) => {
+        if (x instanceof HTMLImageElement) await x.decode();
+        const small = Object.assign(document.createElement('canvas'), { width: 40, height: 40 });
+        const pen = small.getContext('2d')!;
+        pen.drawImage(x as HTMLImageElement, 0, 0, 40, 40);
+        return [[2, 2], [37, 2], [2, 37], [37, 37]]
+          .map(([a, b]) => [...pen.getImageData(a!, b!, 1, 1).data].slice(0, 3).map((v) => (v > 200 ? 1 : v < 70 ? 0 : 2)).join(''))
+          .map((key) => ({ '100': 'r', '010': 'g', '001': 'b', '110': 'y' })[key] ?? '-')
+          .join('');
+      });
+    await page.locator('input[name=picture]').setInputFiles(await file(3000, 2000));
+    await expect.poll(() => corners('.frame canvas')).toBe('rgby');
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+    // Drawn to the right, only the left side is seen; closer, still that corner; and the tile beside it follows.
+    await page.mouse.move(box.x + 60, box.y + 60);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -400), await page.waitForTimeout(40);
+    await expect.poll(async () => Number(await page.locator('.frame input').inputValue())).toBe(100);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 330, box.y + 330, { steps: 5 });
+    await page.mouse.up();
+    await page.mouse.move(box.x + 60, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 330, box.y + 330, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => corners('.frame canvas')).toBe('rrrr');
+    await expect.poll(() => corners('[data-preview] img')).toBe('rrrr');
+    // The whole picture fits too, on a ground; and the keys move it.
+    const range = page.locator('.frame input');
+    await range.focus();
+    await page.keyboard.press('Home');
+    await expect.poll(() => corners('.frame canvas')).toBe('----');
+    await range.evaluate((x: HTMLInputElement) => ((x.value = '100'), x.dispatchEvent(new Event('input', { bubbles: true }))));
+    await canvas.focus();
+    for (let i = 0; i < 40; i++) await page.keyboard.press('Shift+ArrowRight');
+    for (let i = 0; i < 40; i++) await page.keyboard.press('Shift+ArrowDown');
+    await expect.poll(() => corners('.frame canvas')).toBe('yyyy');
+    expect(await page.locator('.frame__few').isVisible()).toBe(true);
+    await range.evaluate((x: HTMLInputElement) => ((x.value = '30'), x.dispatchEvent(new Event('input', { bubbles: true }))));
+    expect(await page.locator('.frame__few').isVisible()).toBe(false);
+    const seen = await corners('.frame canvas');
+
+    // What goes on air is what was in the square, in the two sizes, and whole on the profile and on the wall.
+    await page.locator('#f-name').fill('Foto Exemplo');
+    await page.locator('#f-city').fill('Olinda');
+    await page.locator('#f-phrase').fill('Uma foto bem enquadrada.');
+    await page.locator('input[name=agree]').check();
+    await page.locator('[data-save]').click();
+    await page.locator('[data-done]:not([hidden])').waitFor();
+    const link = (await page.locator('[data-done-link]').getAttribute('href'))!;
+    await page.goto(new URL(link, origin).href);
+    expect(await corners('.person__picture img')).toBe(seen);
+    expect(await page.locator('.person__picture').evaluate((x) => Math.abs(x.clientWidth - x.clientHeight))).toBeLessThan(2);
+    const src = (await page.locator('.person__picture img').getAttribute('src'))!;
+    const wide = (address: string) => page.evaluate(async (a) => (await createImageBitmap(await (await fetch(a)).blob())).width, address);
+    expect([await wide(src), await wide(`${src}/small`)]).toEqual([1280, 640]);
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${origin}/pt-br/?q=foto+exemplo`);
+      const tile = page.locator('.tile__picture--photo img');
+      expect(await tile.evaluate((x) => Math.abs(x.clientWidth - x.clientHeight)), `${width}`).toBeLessThan(2);
+      // The name lies on the foot and covers little of the photo.
+      expect(await page.locator('.tile .tag').evaluate((x) => (x.closest('.tile')!.querySelector('img')!.getBoundingClientRect().bottom - x.getBoundingClientRect().top) / x.closest('.tile')!.clientWidth), `${width}`).toBeLessThan(0.16);
+      expect(await broken(page), `${width}`).toEqual([]);
+    }
+    expect(faults).toEqual([]);
+    await close();
+  }, 60_000);
   it('is shown at the way in, waits for the account, never goes to the server by itself, and gives the picture for a story', async () => {
     const { page, faults, close } = await open('/', { viewport: { width: 390, height: 844 } });
     const sent: string[] = [];

@@ -125,36 +125,37 @@ export const slugOf = (name: string): string =>
     .slice(0, 40)
     .replace(/-+$/, '');
 
-export const PHOTO_BYTES = 100 * 1024;
-const PHOTO_SIDE = 1024;
+/** In bytes: the large photo, for the profile, and the small one, for the wall (src/client/frame.ts draws both). */
+export const PHOTO_BYTES = { large: 480_000, small: 150_000 };
+const PHOTO_SIDE = { large: 1280, small: 640 };
 
 /**
  * The photo arrives already small and redrawn by the page, which leaves out what a camera writes in it (the place, by
  * GPS). Here it is only accepted if that is so: a WebP or a JPEG, small, with no such notes inside.
  */
-export function photo(bytes: Uint8Array): 'image/webp' | 'image/jpeg' {
+export function photo(bytes: Uint8Array, size: 'large' | 'small' = 'large'): 'image/webp' | 'image/jpeg' {
   const bad = () => new Refusal(422, 'fields', { photo: 'photo' });
-  if (bytes.length > PHOTO_BYTES || bytes.length < 64) throw bad();
+  if (bytes.length > PHOTO_BYTES[size] || bytes.length < 64) throw bad();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
-  const fits = (w: number, h: number) => w >= 32 && h >= 32 && w <= PHOTO_SIDE && h <= PHOTO_SIDE;
+  const fits = (w: number, h: number) => w >= 32 && h >= 32 && w <= PHOTO_SIDE[size] && h <= PHOTO_SIDE[size];
   if (tag(0) === 'RIFF' && tag(8) === 'WEBP') {
     let at = 12;
-    let size: [number, number] | null = null;
+    let sides: [number, number] | null = null;
     while (at + 8 <= bytes.length) {
       const kind = tag(at);
       const length = view.getUint32(at + 4, true);
       const body = at + 8;
       if (body + length > bytes.length) throw bad();
       if (!['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP'].includes(kind)) throw bad();
-      if (kind === 'VP8 ' && length > 10) size = [view.getUint16(body + 6, true) & 0x3fff, view.getUint16(body + 8, true) & 0x3fff];
+      if (kind === 'VP8 ' && length > 10) sides = [view.getUint16(body + 6, true) & 0x3fff, view.getUint16(body + 8, true) & 0x3fff];
       if (kind === 'VP8L' && length > 5) {
         const bits = view.getUint32(body + 1, true);
-        size = [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
+        sides = [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
       }
       at = body + length + (length & 1);
     }
-    if (!size || !fits(...size)) throw bad();
+    if (!sides || !fits(...sides)) throw bad();
     return 'image/webp';
   }
   if (bytes[0] === 0xff && bytes[1] === 0xd8) {

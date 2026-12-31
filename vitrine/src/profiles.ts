@@ -1,6 +1,6 @@
 // Profiles, stars and reports in the database.
 import type { Account } from './account';
-import { clean, draft, fold, photo, slugOf, type Draft } from './check';
+import { clean, draft, fold, photo, PHOTO_BYTES, slugOf, type Draft } from './check';
 import { digest, random, sign, toBase64Url } from './crypto';
 import { DAY, now, REASONS, URGENT, type Env, type Kind, type Reason, type Sleeve } from './env';
 import { BROWSER, cookie, cookies, Refusal } from './http';
@@ -55,8 +55,15 @@ export const byId = (env: Env, id: string) => env.DB.prepare('SELECT * FROM prof
 export const mine = (env: Env, account: Account) =>
   env.DB.prepare('SELECT * FROM profiles WHERE account_id = ?').bind(account.id).first<Profile>();
 
-export const photoOf = (env: Env, id: string) =>
-  env.DB.prepare('SELECT type, bytes FROM photos WHERE profile_id = ?').bind(id).first<{ type: string; bytes: string }>();
+/** The small one, for the wall, when there is one: a photo from before the two sizes is only itself. */
+export const photoOf = (env: Env, id: string, small = false) =>
+  env.DB.prepare(
+    small
+      ? "SELECT CASE small WHEN '' THEN type ELSE small_type END AS type, CASE small WHEN '' THEN bytes ELSE small END AS bytes FROM photos WHERE profile_id = ?"
+      : 'SELECT type, bytes FROM photos WHERE profile_id = ?',
+  )
+    .bind(id)
+    .first<{ type: string; bytes: string }>();
 
 export async function save(env: Env, account: Account, form: FormData, after: (work: Promise<unknown>) => void): Promise<Profile> {
   await limit(env, `save:${account.id}`, 40, 3600);
@@ -70,13 +77,15 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
     throw error instanceof Refusal && error.fields ? new Refusal(error.status, error.code, { ...error.fields, ...agree }) : error;
   }
   if (agree.agree) throw new Refusal(422, 'fields', agree);
-  const file = form.get('photo');
-  let picture: { type: string; bytes: string } | null = null;
-  if (file && typeof file !== 'string' && file.size) {
-    if (file.size > 200_000) throw new Refusal(422, 'fields', { photo: 'photo' });
+  const sent = async (name: string, size: 'large' | 'small') => {
+    const file = form.get(name);
+    if (!file || typeof file === 'string' || !file.size) return null;
+    if (file.size > PHOTO_BYTES[size]) throw new Refusal(422, 'fields', { photo: 'photo' });
     const bytes = new Uint8Array(await file.arrayBuffer());
-    picture = { type: photo(bytes), bytes: toBase64Url(bytes) };
-  }
+    return { type: photo(bytes, size), bytes: toBase64Url(bytes) };
+  };
+  const picture = await sent('photo', 'large');
+  const small = picture && (await sent('photo_small', 'small'));
   const time = now();
   const id = before?.id ?? random(9);
   let slug = before?.slug ?? '';
@@ -101,8 +110,9 @@ export async function save(env: Env, account: Account, form: FormData, after: (w
   if (picture)
     steps.push(
       env.DB.prepare(
-        'INSERT INTO photos (profile_id, type, bytes) VALUES (?1, ?2, ?3) ON CONFLICT (profile_id) DO UPDATE SET type = ?2, bytes = ?3',
-      ).bind(id, picture.type, picture.bytes),
+        `INSERT INTO photos (profile_id, type, bytes, small, small_type) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (profile_id) DO UPDATE SET type = ?2, bytes = ?3, small = ?4, small_type = ?5`,
+      ).bind(id, picture.type, picture.bytes, small?.bytes ?? '', small?.type ?? ''),
     );
   else if (!picked) steps.push(env.DB.prepare('DELETE FROM photos WHERE profile_id = ?').bind(id));
   await env.DB.batch(steps);
