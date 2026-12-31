@@ -10,5 +10,6 @@ export const PEOPLE: { kind: Kind; art: string; sleeve: string }[] = [
   { kind: 'luthier', art: 'luthier', sleeve: 'cream' },
 ];
 export const WALL = ['piano-cobalt', 'trumpet-sky', 'disc-cobalt', 'pandeiro-ink', 'score-sky', 'mic-wine', 'studio-ink', 'drum-mustard', 'flute-green'];
-export const TEACHER = 'guitar-cream';
+// (not a cobalt guitar: on a phone it melts into the cobalt under it)
+export const TEACHER = 'guitar-green';
 export const SHOWN = [...new Set([...PEOPLE.map(({ art, sleeve }) => `${art}-${sleeve}`), ...WALL, TEACHER])];
