@@ -437,7 +437,8 @@ async function shrink(file: File): Promise<Blob> {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const pen = canvas.getContext('2d')!;
-    pen.fillStyle = '#fff';
+    // A cut-out logo lies on the light blue of the page: on white it would have no edge.
+    pen.fillStyle = '#d2dbf4';
     pen.fillRect(0, 0, size, size);
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, size, size);

@@ -448,6 +448,16 @@ select {
   border-radius: inherit;
 }
 
+.tile__picture::after,
+.person__picture::after {
+  /* A photo with a white ground still ends somewhere. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgb(13 17 32 / 0.16);
+}
+
 .tile__picture img {
   width: 100%;
   height: 100%;
@@ -471,6 +481,7 @@ select {
   padding: 10px 6px 10px 15px;
   border-radius: 14px;
   background: #fff;
+  box-shadow: 0 0 0 1px rgb(13 17 32 / 0.1), 0 8px 20px -10px rgb(13 17 32 / 0.4);
 }
 
 .tag > div {
@@ -877,6 +888,7 @@ textarea {
 .person__picture {
   position: relative;
   min-height: 100%;
+  border-radius: 28px 0 0 28px;
   overflow: hidden;
   view-transition-name: person;
 }
@@ -1574,6 +1586,7 @@ fieldset > [data-field] + [data-field] {
     bottom: calc(100% + 6px);
     border-radius: 99px;
     background: #fff;
+    box-shadow: 0 0 0 1px rgb(13 17 32 / 0.1);
   }
 
   .tile--big .tag {
@@ -1600,6 +1613,7 @@ fieldset > [data-field] + [data-field] {
 
   .person__picture {
     min-height: min(100vw, 50vh);
+    border-radius: 28px 28px 0 0;
   }
 
   .person__text {
