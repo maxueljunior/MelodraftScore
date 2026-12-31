@@ -2912,6 +2912,12 @@ test.describe('light version, Convert file with the service', () => {
     await convert(on);
     await dialog.locator('.dlg-head .b.ic').click();
     await expect(slip).toContainText(T.noMusicT, { timeout: 30_000 });
+    // (nothing of the slip out of the phone's screen: its cross once was)
+    for (const act of await slip.getByRole('button').all()) {
+      const { x, width, height } = (await act.boundingBox())!;
+      expect(x + width).toBeLessThanOrEqual(378);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
     await slip.getByRole('button', { name: T.tell }).click();
     await form.getByRole('textbox').fill('Pela tira.');
     await form.getByRole('button', { name: T.submitFeedback }).click();

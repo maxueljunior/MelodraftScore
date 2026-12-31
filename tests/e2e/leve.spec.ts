@@ -1417,7 +1417,7 @@ test.describe('light version', () => {
     await (await chooser).setFiles(pdf);
     answers = [{ id: 'job1', state: 'failed', error: { code: 'dont_recognize_notes' } }];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
-    await expect(question).toContainText('Nenhuma música foi achada', { timeout: 10_000 });
+    await expect(question).toContainText('Nenhuma música encontrada', { timeout: 10_000 });
     await expect(question).toContainText('não achou pautas com notas em ‘coral’');
     await question.getByRole('button', { name: 'OK' }).click();
 
@@ -1523,7 +1523,7 @@ test.describe('light version', () => {
     // Then page after page, with the time a page takes here; a blank page has no music
     await expect(dialog.getByRole('status')).toHaveText('Achando as pautas…', { timeout: 120_000 });
     await expect(dialog.locator('.cvp-steps li[data-state=done]')).toHaveText([/^Baixar o conversor/, /^Abrir o conversor/]);
-    await expect(question).toContainText('Nenhuma música foi achada', { timeout: 180_000 });
+    await expect(question).toContainText('Nenhuma música encontrada', { timeout: 180_000 });
     await expect(question).toContainText('não achou pautas com notas em ‘branco’');
     await question.getByRole('button', { name: 'OK' }).click();
     await expect(page.locator('iframe')).toHaveCount(0);

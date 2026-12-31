@@ -889,6 +889,15 @@ body:has(.app[data-draw][data-area='score']) .cv-rate:not(.cv-feedback) {
   #cv-tell-dlg {
     margin: 8px auto auto;
   }
+  .cv-rate.cv-feedback {
+    padding-bottom: 8px;
+  }
+  .cv-feedback-file {
+    margin-top: 6px;
+  }
+  .cv-feedback-row {
+    margin-top: 0;
+  }
   .cv-feedback-text {
     height: 64px;
     min-height: 64px;

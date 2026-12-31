@@ -225,7 +225,7 @@ let chosen: { files: File[]; category: Category; name: string; source?: Source; 
 /** Item L43: the PDF chosen, open to count its pages and to choose among them; Convert pressed while it opens; and, of each
  *  PDF with too many pages, the ones converted since the app was opened, with the last such PDF, to go on with. */
 let picker: PagesPicker | null = null;
-let readying = false;
+let readying: Promise<unknown> | null = null;
 const converted = new Map<string, Set<number>>();
 const pdfKey = (file: File): string => `${file.name}\u0000${file.size}`;
 let rest: { file: File; pages: number[]; left?: LongLeft } | null = null;
@@ -544,6 +544,8 @@ async function requestClose(): Promise<void> {
     ]);
     if (answer !== 'cancel' || page !== 'record') return;
   }
+  // (Convert just pressed, the PDF being read: the conversion is about to begin, and goes on with the window closed)
+  await readying?.catch(() => {});
   if (page === 'chosen') {
     const answer = await ask(ct('sureCancel'), ct('selectionLost'), [
       { label: ct('stay'), value: 'stay', primary: true },
@@ -1621,13 +1623,14 @@ async function start(again = false): Promise<void> {
   if (readying) return;
   let going: Pick<Conversion, 'files' | 'from' | 'pages' | 'long'> | null = { files: now.files };
   if (now.category === 'pdf' && picker) {
-    readying = true;
     const press = dialog!.foot.querySelector('[data-convert]');
     press?.setAttribute('aria-busy', 'true');
-    going = await pdfToSend(now, picker).finally(() => {
-      readying = false;
+    const pages = pdfToSend(now, picker).finally(() => {
+      readying = null;
       press?.removeAttribute('aria-busy');
     });
+    readying = pages;
+    going = await pages;
     if (!going || chosen !== now || conversion) return;
   }
   const name = now.name.trim() || ct('untitled');
