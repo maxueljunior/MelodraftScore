@@ -7879,13 +7879,35 @@ sounds, notes and the rest of the score of both engines: 874 the same; 15 change
 spanners or events, which two readings by the engine of before also do. `compare-engines.mjs`: 3057 files,
 3054 the same, 3 the same things in another order (one is an `.mscx`). The `musicxml` part: 844,198 to 848,452 bytes, 187,212 to 188,591 with Brotli.
 
-**Other formats [run], not fixed (L45b).** Every instrument with a note, written and opened again; wrong id / wrong sound:
+**Other formats [run] (L45b, 2026-12-31).** `node tools/leve/check-instruments.mjs --format mid|mei|mnx` (`--engine-alone` for before): every
+instrument with a note (percussion, each drum), written and opened again as the page opens it; wrong instrument / wrong sound, before > after:
 
-| | 508 pitched | 108 with a drumset |
-|---|---|---|
-| MIDI | 419 / 388 | 71 / 71 |
-| MEI | 247 / 180 | 106 / 106 |
-| MNX | 485 / 484 (22 do not open or are not written) | 107 / 107 |
+| | 508 pitched, English | 108 with a drumset, English | 508 pitched, Portuguese | 108 with a drumset, Portuguese |
+|---|---|---|---|---|
+| MIDI | 418 / 379 > 47 / 12 | 71 / 71 > 2 / 2 | 418 / 379 > 48 / 14 | 71 / 71 > 2 / 2 |
+| MEI | 247 / 180 > 33 / 7 | 106 / 106 > 2 / 2 | 251 / 184 > 32 / 7 | 108 / 108 > 2 / 2 |
+| MNX | 485 / 484 > 12 / 6 (and 22 not written) | 107 / 107 > 0 / 0 | 485 / 484 > 13 / 7 (22) | 107 / 107 > 0 / 0 |
+
+(L45 measured MIDI 419 / 388 with its own test note.) What is left is what the files do not say:
+- MIDI has a part's name and its program. Alike in both: the 22 tablatures and their instrument, a singer's C clef, a horn, trombone, euphonium or
+  sousaphone in treble or bass clef, lutes and a bouzouki by their courses, `ukulele-low-g`, `5-string-electric-bass-high-c`. At most 460 of the 508 can
+  be told apart by those two.
+- MEI adds the abbreviated name, the transposition, the lines and the clef: the 21 tablatures, the Central European baritone horns, the lutes, and `strings`,
+  whose name the exporter leaves out.
+- In MIDI and MEI, `drumset`, `drum-kit-4` and `drum-kit-5` have the same name and program.
+- MNX has no program, but a drumset's drums. The 22 not written are the 22 tablatures: MuseScore's exporter skips a tablature part, and a score with
+  nothing else is not written. Every score which was written opens.
+- Written with the app in Portuguese and opened in English, a part whose Portuguese name is not the English one is told by nothing: MIDI 418 as
+  before, MEI 358 (377 before), MNX 408; MNX's drumsets, 3 (by their drums).
+
+**No file worse [run].** `check-known-instruments.mjs --ms <MuseScore's source>`: the importers' own tests, by the engine alone and as the page: 98 MIDI, 28 of 29
+`.mnx` and 48 `.json` the same; `restPosition.mnx`, a piano, is its oboe; one of each does not open, nor did before. 66 MEI: 5 better (clarinets,
+horns, trumpets and violins which were pianos), none worse; `lyric-02` and `lyric-03` draw their lyrics' lines in another way each time, with the engine alone too.
+`--exports`: our 679 scores (`tests/fixtures`) exported and opened again with the names in English, instruments right alone > as the page:
+MIDI 218 > 227 of 564 parts, MEI 815 > 865 of 1022, MNX 221 > 867 of 932. Most of the MIDI ones left are our flutes with program 0, a piano in the file.
+No music changed, but for a guitar in 2 MIDIs, now written an octave up as guitars are (it sounds the same). Two hand-made MEIs changed from the right
+instrument to another: `electric-guitar` with a plain treble clef is now `electric-guitar-treble-clef`, with the same sound. Nine have no MNX (seven with
+a tablature staff, two without notes), and those two do not open in MEI either, nor did before.
 
 ### L41b: the instruments a person says play in an audio (2026-12-26)
 
