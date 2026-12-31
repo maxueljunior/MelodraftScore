@@ -131,7 +131,7 @@ export default {
       score: 'Partition',
       youtube: {
         heading: 'À partir d’une vidéo YouTube\u00a0? Il n’y a pas de lien à coller.',
-        steps: ['Choisissez un fichier audio que vous avez déjà.', 'Ou enregistrez le son de l’onglet de la vidéo, dans Chrome ou Edge, sur un ordinateur.'],
+        steps: ['Choisissez un fichier audio ou vidéo que vous avez déjà.', 'Ou enregistrez le son de l’onglet de la vidéo, dans Chrome ou Edge, sur un ordinateur.'],
       },
       fine: 'La photo, le PDF et l’audio partent au service de conversion de Melodraft et n’entraînent aucune IA. Ils sont effacés une fois convertis, sauf si vous choisissez de nous en envoyer un pour nous aider à progresser. Dans Chrome et Edge, sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur même.',
       privacy: 'Ce qui est envoyé, et pour combien de temps',
@@ -430,7 +430,7 @@ export default {
         lead: 'L’IA écoute l’enregistrement et écrit les notes : un premier jet à corriger, écouter et imprimer.',
         link: 'Convertir un audio en partition',
         facts: [
-          { term: 'Accepte', value: 'MP3, WAV, FLAC' },
+          { term: 'Accepte', value: 'MP3, WAV, FLAC et vidéo' },
           { term: 'Durée', value: 'Jusqu’à 10 min' },
           { term: 'Prix', value: 'Gratuit' },
           { term: 'Inscription', value: 'Aucune' },
@@ -444,7 +444,7 @@ export default {
             heading: 'Comment convertir',
             steps: [
               'Ouvrez Melodraft et appuyez sur « Convertir un fichier ».',
-              'Appuyez sur « Sélectionner » et choisissez un fichier MP3, WAV ou FLAC de 10 minutes au plus.',
+              'Appuyez sur « Sélectionner » et choisissez un fichier MP3, WAV ou FLAC, ou une vidéo MP4, MOV, M4V ou WEBM, de 10 minutes au plus.',
               'Dites ce qu’on y entend, « Piano », « Voix » ou « D’autres instruments », puis appuyez sur « Convertir ». La partition s’ouvre dans un nouvel onglet.',
             ],
           },
@@ -465,14 +465,14 @@ export default {
           {
             heading: 'Où va votre fichier',
             body: [
-              'Au service de conversion de Melodraft, qui l’efface une fois converti, sauf si vous choisissez de nous l’envoyer pour nous aider à progresser. Il n’entraîne aucune IA.',
+              'Au service de conversion de Melodraft, qui l’efface une fois converti, sauf si vous choisissez de nous l’envoyer pour nous aider à progresser. Il n’entraîne aucune IA. D’une vidéo, seul le son est envoyé : l’image reste sur votre appareil.',
               'Il n’y a ni compte ni rien à payer, seulement une limite de conversions par jour.',
             ],
           },
         ],
         question: {
           q: 'Peut-on tirer une partition d’une vidéo YouTube ?',
-          a: 'Il n’y a pas de lien à coller. Choisissez un fichier audio que vous avez déjà ou, dans Chrome ou Edge sur un ordinateur, utilisez « Enregistrer un onglet » pour enregistrer le son de l’onglet où la vidéo est lue.',
+          a: 'Il n’y a pas de lien à coller. Choisissez un fichier audio ou vidéo que vous avez déjà ou, dans Chrome ou Edge sur un ordinateur, utilisez « Enregistrer un onglet » pour enregistrer le son de l’onglet où la vidéo est lue.',
         },
       },
       online: {
@@ -810,7 +810,7 @@ export default {
     convert: {
       heading: 'Convertir un fichier en partition',
       body: [
-        'Dans l’application, Fichier › Convert file transforme une photo, un PDF ou un fichier audio en partition. Pour cela, le fichier que vous choisissez part au service de conversion de Melodraft, sur convert.melodraft.com : un programme sur un serveur que la personne responsable de ce site loue à Hostinger, distribué par Cloudflare. L’IA qui le lit ou l’écoute tourne sur ce même serveur : le fichier ne part vers aucun autre service d’IA. Tout l’audio y part, piano ou tout autre instrument ou voix, de même que le son d’un onglet enregistré avec « Enregistrer un onglet » (dans Chrome et Edge sur un ordinateur), qui devient d’abord un fichier audio. Seulement dans Chrome et Edge sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur lui-même, quand c’est plus rapide ou que le service ne peut pas le prendre ; il ne quitte alors pas votre appareil, sauf si vous nous l’envoyez avec votre commentaire, comme expliqué plus bas.',
+        'Dans l’application, Fichier › Convert file transforme une photo, un PDF ou un fichier audio en partition. Pour cela, le fichier que vous choisissez part au service de conversion de Melodraft, sur convert.melodraft.com : un programme sur un serveur que la personne responsable de ce site loue à Hostinger, distribué par Cloudflare. L’IA qui le lit ou l’écoute tourne sur ce même serveur : le fichier ne part vers aucun autre service d’IA. Tout l’audio y part, piano ou tout autre instrument ou voix, de même que le son d’un onglet enregistré avec « Enregistrer un onglet » (dans Chrome et Edge sur un ordinateur), qui devient d’abord un fichier audio. D’une vidéo, l’application extrait d’abord le son, sur votre appareil, et seul le son est envoyé, même quand vous choisissez de nous envoyer le fichier : l’image ne quitte pas votre appareil. Seulement dans Chrome et Edge sur un ordinateur, une photo ou un PDF peut être converti dans le navigateur lui-même, quand c’est plus rapide ou que le service ne peut pas le prendre ; il ne quitte alors pas votre appareil, sauf si vous nous l’envoyez avec votre commentaire, comme expliqué plus bas.',
         'Ce que vous envoyez à convertir est effacé dès la fin de sa conversion, ou quand vous l’annulez. Il ne sert à entraîner aucune IA. La partition obtenue est effacée dès que l’application la télécharge, ou 30 minutes après qu’elle est prête si l’application ne le fait pas. Il n’y a ni compte ni nom. Pour limiter le nombre de conversions de chaque personne par jour, l’application envoie avec le fichier un nombre tiré au hasard sur votre appareil, remplacé par un autre chaque jour : il ne dit pas qui vous êtes et ne relie pas un jour à l’autre. Le service garde ce nombre et votre adresse IP seulement sous forme de codes brouillés, en mémoire et jamais sur le disque, et les oublie le lendemain. Son journal ne garde que le convertisseur, le nombre de pages ou de secondes du fichier, la durée et la mémoire utilisée : rien sur qui a envoyé quoi.',
         'Le service garde aussi des totaux pour chaque jour : combien d’appareils l’ont utilisé, combien de conversions de photos, de PDF et d’audio ont commencé, abouti, échoué ou été annulées et pourquoi, combien de fichiers ont été refusés et pourquoi (si le format n’est pas accepté, aussi l’extension du fichier, comme « docx », jamais son nom) et combien de temps on a attendu dans la file. Ce ne sont que des sommes, qui ne disent rien de l’identité de quiconque ; elles comptent donc tout le monde, y compris les personnes qui refusent les cookies.',
         'Après une conversion, l’application demande à quoi ressemble votre partition. Si vous répondez Mauvais, une zone vous laisse écrire ce qui n’a pas fonctionné ; le texte n’est envoyé que si vous appuyez sur Envoyer le commentaire. Ce texte part au service de conversion avec le jour (pas l’heure), le type de fichier, le convertisseur utilisé et la langue de l’application : ni nom, ni adresse IP. Le fichier et la partition ne partent avec lui que si vous cochez l’option décrite plus bas. Le texte est gardé sur ce serveur pour améliorer la conversion, et les textes de chaque mois sont effacés 12 mois après la fin de ce mois. N’y écrivez rien qui dise qui vous êtes.',

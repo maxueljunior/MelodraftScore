@@ -8666,3 +8666,17 @@ whole, the other 102 were not. Notes in their own measure of their own part:
 8 are better, 16 the same, none worse. In 4 orchestra PDFs the fourth staff of the second system is missing both before and after, with no warning; in the one looked into, homr never finds that staff, which is another fault.
 A good staff is still thrown away on 1 of the 125 (`choir6_photo`: homr mixed the lines of
 two staffs into one; 204 of 231 notes, before and after), and there the warning (`staffsgone`) comes up. It came up on none of the 180 readings of the older sets. homr.zip: 383,484 to 386,155 bytes. Time and memory were not measured.
+
+### L60: two pages side by side on one sheet (2026-12-31)
+
+Each sheet is looked at before homr reads it (`homr_patch.py`, `two_pages.py`), and cut in two files when a strip near its middle crosses no staff. The proof is made by `tools/leve/conversao/duplas_make.py` (seeds: "sessenta" to develop, "L60 prova" for the first proof, spent on the fault it showed, "L60 segunda prova" read once with the rule finished).
+
+| second proof | sheets with two pages | cut | files read by homr | notes | right |
+|---|---|---|---|---|---|
+| plain PDF | 18 | 18 | 6 | 1955 | 1941 |
+| dark band | 18 | 18 | 6 | 1955 | 1935 |
+| scan with the fold | 18 | 18 | 18 | 5737 | 5692 |
+| photo | 18 | 18 | 18 | 5737 | 5662 |
+
+The last sheet of a score with an odd number of pages has one page and an empty half (12 sheets): not cut. Pages which look like two (`wide-*`, `coda-*`, `columns*`): 80, none cut. Older sets and reports: 2963 pages, 240 of them wide enough to be looked at closely, none cut. The first proof, before the fix: 68 of 72 cut, the other 4 were photos; none of its one-page sheets.
+The same first 6 scans and 6 photos of the second proof with the homr from before: 988 and 861 of 1955 notes, 144 and 143 of 230 measures; after: 1940 and 1880.

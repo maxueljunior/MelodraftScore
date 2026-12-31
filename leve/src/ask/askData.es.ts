@@ -55,7 +55,7 @@ file-save@Guarda la partitura en tu dispositivo.@guardar;guardar el archivo;grab
 file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
 file-save-a-copy@Guarda una copia y deja la original como está.@guardar una copia;duplicar la partitura;copia del archivo
 file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura;convertir en imagen;guardar como imagen
-file-convert-to-score@Lee una foto, un PDF o un audio y escribe la partitura, con la letra que esté impresa. Se pueden elegir las páginas del PDF y los instrumentos del audio. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura;convertir un pdf largo;pdf con muchas páginas;elegir las páginas del pdf;elegir los instrumentos del audio;qué instrumentos suenan en la grabación;mp3 a partitura
+file-convert-to-score@Lee una foto, un PDF, un audio o el sonido de un video y escribe la partitura, con la letra que esté impresa. Se pueden elegir las páginas del PDF y los instrumentos del audio. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura;convertir un pdf largo;pdf con muchas páginas;elegir las páginas del pdf;elegir los instrumentos del audio;qué instrumentos suenan en la grabación;mp3 a partitura;convertir video;video a partitura;mp4 a partitura;transcribir un video;sacar las notas de un video;tengo un video y quiero la partitura;convertir un video;abrir mp4;abrir un video;webm
 print@Imprime la partitura.@imprimir;impresora;pasar al papel;imprimir en papel;sacar en papel;en papel
 parts@Muestra o crea la hoja de cada instrumento.@partes;partichelas;particellas;partitura de cada instrumento;separar por instrumento;hoja de cada músico;parte individual;extraer partes;extraer las partes
 project-properties@Guarda los datos de la obra: título, autor, derechos.@propiedades del proyecto;derechos de autor;copyright;datos de la obra
@@ -98,7 +98,7 @@ x-enviar@Melodraft no envía mensajes. Exportas el archivo y lo envías desde tu
 x-compor@Melodraft no compone. Escribe, toca e imprime la música que tú creas.@componer una canción para mí;hazme una canción;crear música solo;inventar melodía;arreglo automático;música automática
 x-gravar@Melodraft no graba el micrófono. Las notas entran con el ratón, con el dedo o con el teclado, y puedes convertir un audio que ya tengas.@grabar mi voz;grabar audio;grabarme tocando;grabar el sonido;micrófono
 x-vst@El navegador no abre instrumentos VST ni bibliotecas de sonido de fuera.@vst;vsti;soundfont;instalar sonidos;biblioteca de sonidos;kontakt;sf2;usar otra soundfont
-x-link@No hay dónde pegar el enlace de un video. En Chrome o en Edge de la computadora puedes grabar el sonido de la pestaña.@enlace de youtube;link de youtube;youtube;pegar el enlace del video;spotify
+x-link@No hay dónde pegar el enlace de un video. Si el video está en tu dispositivo, puedes convertirlo; en Chrome o en Edge de la computadora puedes grabar el sonido de la pestaña.@enlace de youtube;link de youtube;youtube;pegar el enlace del video;spotify
 x-conta@El editor no tiene cuenta ni contraseña: solo ábrelo y úsalo. Solo quien publica en la Vitrine crea una.@crear una cuenta;iniciar sesión;entrar en mi cuenta;contraseña;registrarse;registro;olvidé mi contraseña
 menu-file-open@Muestra las últimas partituras que abriste.@abrir recientes;partituras recientes;últimas partituras;archivos recientes
 file-close@Cierra la partitura abierta.@cerrar;cerrar la partitura;cerrar el archivo;cerrar la pestaña
@@ -205,7 +205,7 @@ a-vitrine@Abre, en otra pestaña, la página donde músicos, profesores, bandas,
 a-apoiar@Ayuda a mantener Melodraft en línea, con cualquier valor.@apoyar;donar;donación;contribuir
 a-original@Muestra la foto o el PDF convertido al lado de la partitura.@original;ver la foto original;comparar con el pdf;foto al lado
 a-conferir@Lista los compases que la conversión pudo haber leído mal.@revisar;errores de la conversión;compases dudosos;notas dudosas
-a-gravar-aba@Graba el sonido de una pestaña del navegador y escribe la partitura. Solo en Chrome y Edge de la computadora. Puede equivocarse en algunas notas.@grabar el sonido de una pestaña;sonido del navegador;transcribir un video
+a-gravar-aba@Graba el sonido de una pestaña del navegador y escribe la partitura. Solo en Chrome y Edge de la computadora. Puede equivocarse en algunas notas.@grabar el sonido de una pestaña;sonido del navegador;grabar el sonido de un video
 a-instalar@Pone Melodraft como aplicación en el dispositivo.@instalar;instalar la app;aplicación;icono en la pantalla;usar sin internet
 `;
 

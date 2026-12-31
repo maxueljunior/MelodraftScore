@@ -129,7 +129,7 @@ export default {
       score: 'Partitura',
       youtube: {
         heading: 'De um vídeo do YouTube? Não há link para colar.',
-        steps: ['Escolha um arquivo de áudio que você já tem.', 'Ou grave o som da aba do vídeo, no Chrome ou no Edge do computador.'],
+        steps: ['Escolha um áudio ou um vídeo que você já tem.', 'Ou grave o som da aba do vídeo, no Chrome ou no Edge do computador.'],
       },
       fine: 'A foto, o PDF e o áudio vão para o serviço de conversão do Melodraft e não treinam nenhuma IA. São apagados depois de convertidos, a não ser que você escolha nos enviar um para ajudar a melhorar. No Chrome e no Edge do computador, a foto e o PDF podem ser convertidos no próprio navegador.',
       privacy: 'O que é enviado, e por quanto tempo',
@@ -429,7 +429,7 @@ export default {
         lead: 'A IA ouve a gravação e escreve as notas: um primeiro rascunho para corrigir, tocar e imprimir.',
         link: 'Transformar áudio em partitura',
         facts: [
-          { term: 'Recebe', value: 'MP3, WAV, FLAC' },
+          { term: 'Recebe', value: 'MP3, WAV, FLAC e vídeo' },
           { term: 'Duração', value: 'Até 10 min' },
           { term: 'Preço', value: 'Grátis' },
           { term: 'Cadastro', value: 'Nenhum' },
@@ -443,7 +443,7 @@ export default {
             heading: 'Como converter',
             steps: [
               'Abra o Melodraft e aperte “Converter um arquivo”.',
-              'Aperte “Selecionar” e escolha um arquivo MP3, WAV ou FLAC de até 10 minutos.',
+              'Aperte “Selecionar” e escolha um arquivo MP3, WAV ou FLAC, ou um vídeo MP4, MOV, M4V ou WEBM, de até 10 minutos.',
               'Diga o que toca nele, “Piano”, “Voz” ou “Outros instrumentos”, e aperte “Converter”. A partitura abre numa aba nova.',
             ],
           },
@@ -464,14 +464,14 @@ export default {
           {
             heading: 'Para onde vai o arquivo',
             body: [
-              'Para o serviço de conversão do Melodraft, que o apaga depois de convertido, a não ser que você escolha nos enviar para ajudar a melhorar. Ele não treina nenhuma IA.',
+              'Para o serviço de conversão do Melodraft, que o apaga depois de convertido, a não ser que você escolha nos enviar para ajudar a melhorar. Ele não treina nenhuma IA. De um vídeo, só o som é enviado: a imagem fica no seu aparelho.',
               'Não há conta nem nada a pagar, só um limite de conversões por dia.',
             ],
           },
         ],
         question: {
           q: 'Dá para transformar um vídeo do YouTube em partitura?',
-          a: 'Não há link para colar. Escolha um arquivo de áudio que você já tenha ou, no Chrome ou no Edge do computador, use “Gravar uma aba” para gravar o som da aba em que o vídeo toca.',
+          a: 'Não há link para colar. Escolha um arquivo de áudio ou de vídeo que você já tenha ou, no Chrome ou no Edge do computador, use “Gravar uma aba” para gravar o som da aba em que o vídeo toca.',
         },
       },
       online: {
@@ -806,7 +806,7 @@ export default {
     convert: {
       heading: 'Converter um arquivo em partitura',
       body: [
-        'No app, Arquivo › Convert file transforma uma foto, um PDF ou um arquivo de áudio em partitura. Para isso, o arquivo que você escolhe vai ao serviço de conversão do Melodraft, em convert.melodraft.com: um programa num servidor que quem responde por este site aluga da Hostinger, entregue pela Cloudflare. A IA que o lê ou ouve roda nesse mesmo servidor: o arquivo não vai a nenhum outro serviço de IA. Todo áudio vai para lá, de piano ou de qualquer outro instrumento ou voz, e também o som de uma aba gravado com “Gravar uma aba” (no Chrome e no Edge do computador), que antes vira um arquivo de áudio. Só no Chrome e no Edge do computador uma foto ou um PDF pode ser convertido no próprio navegador, quando isso é mais rápido ou o serviço não pode recebê-lo; aí ele não sai do seu aparelho, a não ser que você o envie com o seu comentário, como explicado abaixo.',
+        'No app, Arquivo › Convert file transforma uma foto, um PDF ou um arquivo de áudio em partitura. Para isso, o arquivo que você escolhe vai ao serviço de conversão do Melodraft, em convert.melodraft.com: um programa num servidor que quem responde por este site aluga da Hostinger, entregue pela Cloudflare. A IA que o lê ou ouve roda nesse mesmo servidor: o arquivo não vai a nenhum outro serviço de IA. Todo áudio vai para lá, de piano ou de qualquer outro instrumento ou voz, e também o som de uma aba gravado com “Gravar uma aba” (no Chrome e no Edge do computador), que antes vira um arquivo de áudio. De um vídeo, o app tira antes o som, no seu aparelho, e só o som é enviado, também quando você escolhe nos enviar o arquivo: a imagem não sai do aparelho. Só no Chrome e no Edge do computador uma foto ou um PDF pode ser convertido no próprio navegador, quando isso é mais rápido ou o serviço não pode recebê-lo; aí ele não sai do seu aparelho, a não ser que você o envie com o seu comentário, como explicado abaixo.',
         'O que você envia para converter é apagado assim que a conversão termina, ou quando você a cancela. Não é usado para treinar nenhuma IA. A partitura que sai dela é apagada assim que o app a baixa, ou 30 minutos depois de pronta, se o app não a baixar. Não há conta nem nome. Para limitar quantas conversões cada pessoa faz por dia, o app envia junto com o arquivo um número sorteado no seu aparelho, trocado por outro a cada dia: ele não diz quem você é nem liga um dia ao outro. O serviço guarda esse número e o seu endereço IP só como códigos embaralhados, na memória e nunca no disco, e os esquece no dia seguinte. O registro dele guarda só o conversor, quantas páginas ou segundos o arquivo tinha, quanto tempo levou e a memória usada: nada sobre quem enviou o quê.',
         'O serviço também guarda totais de cada dia: quantos aparelhos o usaram, quantas conversões de foto, PDF e áudio começaram, terminaram, falharam ou foram canceladas e por quê, quantos arquivos foram recusados e por quê (quando o formato não é aceito, também a extensão do arquivo, como “docx”, nunca o nome dele) e quanto se esperou na fila. São só números somados, que não dizem quem é ninguém; por isso contam todos, também quem recusa os cookies.',
         'Depois de uma conversão, o app pergunta como ficou a sua partitura. Se você responder Ruim, uma caixa deixa escrever o que deu errado; o texto só é enviado se você apertar Enviar comentário. Esse texto vai ao serviço de conversão com o dia (não a hora), o tipo de arquivo, o conversor usado e o idioma do app: nada de nome nem de endereço IP. O arquivo e a partitura só vão junto se você marcar a opção descrita abaixo. O texto fica guardado naquele servidor para melhorar a conversão, e os textos de cada mês são apagados 12 meses depois do fim desse mês. Não escreva nada que diga quem você é.',

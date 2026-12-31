@@ -87,6 +87,14 @@ describe('the places of the measures', () => {
     expect(placeAt(places, 2, 130, 140)).toEqual({ measure: 1, staff: 0 });
   });
 
+  it('are each in its half of a sheet with two pages (item L60)', () => {
+    const half = (x: number) => `<!-- imgpage: 3 ${x} 0 4000 2000 -->`;
+    const places = readPlaces(score(part('P1', measure(note([500, 300]), half(0)), measure(note([500, 300]), half(2000)))), false)!;
+    expect(places.pages).toEqual(new Map([[3, { width: 4000, height: 2000 }]]));
+    expect([placeAt(places, 3, 500, 300)?.measure, placeAt(places, 3, 2500, 300)?.measure]).toEqual([0, 1]);
+    expect(shapesOf(places, 1)!.quads[0].every(([x]) => x > 2000)).toBe(true);
+  });
+
   it('are of the page as it was turned to be read (item L23o3)', () => {
     const places = readPlaces(score(part('P1', measure(note([100, 100]), '<!-- imgpage: 0 0 0 0 0 --><!-- imgturn: 2 -->'), measure(note([100, 100]), '<!-- imgpage: 1 0 0 0 0 -->'))), false)!;
     expect(places.pages.get(0)).toEqual({ width: 0, height: 0, turn: 2 });

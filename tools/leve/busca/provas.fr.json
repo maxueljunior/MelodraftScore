@@ -487,6 +487,8 @@
 ["qu’apporte cette nouvelle version", "a-novidades", "L46"],
 ["j’ai utilisé un stylet une fois et maintenant le doigt déplace seulement la partition", "b-desenhar", "L56"],
 ["je suis gaucher et la barre est sous ma main", "b-desenhar", "L56"],
+["mettre une vidéo de moi au piano en partition", "file-convert-to-score", "L74"],
+["je veux les notes de ce mp4", "file-convert-to-score", "L74"],
 ["je donne des cours de chant et je cherche des élèves", "a-vitrine", "D"],
 ["y a-t-il un endroit pour me promouvoir", "a-vitrine", "D"],
 ["il me faut quelqu'un qui joue de l'accordéon à une fête", "a-vitrine", "D"]

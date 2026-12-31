@@ -23,7 +23,7 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
-    version: '4.10.0',
+    version: '4.11.0',
     month: '2026-12',
     main: [
       {
@@ -66,6 +66,76 @@ export const NEWS: Release[] = [
           de: 'In der Vitrine gibt jede Person jedem Profil einen Stern, mit oder ohne Konto. Sterne helfen anderen, es zu finden, und auch wer neu ist, hat dort seinen Platz.',
           ja: 'Vitrineでは、アカウントがあってもなくても、ひとつのプロフィールに一人ひとつ星を送れます。星が多いほど見つけてもらいやすくなり、来たばかりの人にも場所があります。',
           zh: '在 Vitrine，无论有没有账号，每个人都可以给每份资料一颗星。星星能让更多人找到它，刚加入的人也有自己的位置。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
+    version: '4.10.0',
+    month: '2026-12',
+    main: [
+      {
+        icon: 'i-play',
+        title: {
+          pt: 'Vídeo vira partitura',
+          en: 'Video, made into a score',
+          es: 'Un video, convertido en partitura',
+          fr: 'Une vidéo, changée en partition',
+          de: 'Aus Video wird eine Partitur',
+          ja: '動画も楽譜に',
+          zh: '视频也能变成乐谱',
+        },
+        text: {
+          pt: 'O Converter agora aceita vídeos em MP4, MOV, M4V e WEBM, de até 10 minutos.',
+          en: 'Convert file now takes MP4, MOV, M4V and WEBM videos, up to 10 minutes long.',
+          es: 'El conversor ahora acepta videos en MP4, MOV, M4V y WEBM, de hasta 10 minutos.',
+          fr: 'La conversion accepte maintenant les vidéos MP4, MOV, M4V et WEBM, jusqu’à 10 minutes.',
+          de: 'Die Konvertierung nimmt jetzt auch Videos als MP4, MOV, M4V und WEBM, bis zu 10 Minuten lang.',
+          ja: 'MP4、MOV、M4V、WEBM の動画（10 分まで）も変換できるようになりました。',
+          zh: '现在也可以转换 MP4、MOV、M4V 和 WEBM 视频，最长 10 分钟。',
+        },
+      },
+      {
+        icon: 'i-check',
+        title: {
+          pt: 'A imagem do vídeo fica com você',
+          en: 'The picture stays with you',
+          es: 'La imagen del video se queda contigo',
+          fr: 'L’image de la vidéo reste chez vous',
+          de: 'Das Bild bleibt bei Ihnen',
+          ja: '映像は手元に残ります',
+          zh: '画面留在您这里',
+        },
+        text: {
+          pt: 'O som é tirado do vídeo no próprio aparelho, e só ele é enviado para virar partitura.',
+          en: 'The sound is taken out of the video on your own device, and only the sound is sent to become a score.',
+          es: 'El sonido se saca del video en tu propio dispositivo, y solo él se envía para convertirse en partitura.',
+          fr: 'Le son est extrait de la vidéo sur votre appareil, et lui seul est envoyé pour devenir une partition.',
+          de: 'Der Ton wird auf Ihrem eigenen Gerät aus dem Video geholt, und nur er wird für die Partitur gesendet.',
+          ja: '音は端末の中で動画から取り出され、楽譜にするために送信されるのは音だけです。',
+          zh: '声音在您自己的设备上从视频中提取，只有声音会被发送去制作乐谱。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Duas páginas na mesma folha',
+          en: 'Two pages on one sheet',
+          es: 'Dos páginas en la misma hoja',
+          fr: 'Deux pages sur une même feuille',
+          de: 'Zwei Seiten auf einem Blatt',
+          ja: '見開き2ページの読み取り',
+          zh: '一张纸上的两页',
+        },
+        text: {
+          pt: 'Um livro aberto, ou duas páginas lado a lado na mesma folha, agora é convertido uma página depois da outra. Antes, muitos compassos se perdiam.',
+          en: 'An open book, or two pages side by side on one sheet, is now converted one page after the other. Many measures used to be lost.',
+          es: 'Un libro abierto, o dos páginas lado a lado en la misma hoja, ahora se convierte una página después de la otra. Antes se perdían muchos compases.',
+          fr: 'Un livre ouvert, ou deux pages côte à côte sur une même feuille, est maintenant converti une page après l’autre. Avant, beaucoup de mesures se perdaient.',
+          de: 'Ein offenes Buch oder zwei Seiten nebeneinander auf einem Blatt werden jetzt eine Seite nach der anderen umgewandelt. Bisher gingen dabei viele Takte verloren.',
+          ja: '開いた本や、1枚に2ページ並んだ楽譜を、左のページから順に変換します。これまでは多くの小節が抜けていました。',
+          zh: '翻开的书，或一张纸上并排的两页，现在会一页接一页地转换。以前会丢失很多小节。',
         },
       },
     ],

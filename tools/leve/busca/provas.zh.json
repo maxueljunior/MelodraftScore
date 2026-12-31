@@ -487,6 +487,8 @@
 ["这个新版本带来了什么", "a-novidades", "L46"],
 ["用过一次笔之后手指只能移动乐谱", "b-desenhar", "L56"],
 ["我是左撇子，工具栏被手挡住了", "b-desenhar", "L56"],
+["把我弹琴的视频变成乐谱", "file-convert-to-score", "L74"],
+["想要这个 mp4 里的音符", "file-convert-to-score", "L74"],
 ["我教唱歌，想招学生", "a-vitrine", "D"],
 ["有没有地方可以介绍我自己", "a-vitrine", "D"],
 ["聚会上需要一个会拉手风琴的人", "a-vitrine", "D"]

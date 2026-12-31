@@ -136,7 +136,7 @@ const en = {
       score: 'Score',
       youtube: {
         heading: 'From a YouTube video? There is no link to paste.',
-        steps: ['Choose an audio file you already have.', 'Or record the video’s sound from its tab, in Chrome or Edge on a computer.'],
+        steps: ['Choose an audio or video file you already have.', 'Or record the video’s sound from its tab, in Chrome or Edge on a computer.'],
       },
       fine: 'The photo, the PDF and the audio go to Melodraft’s conversion service and train no AI. They are deleted once converted, unless you choose to send us one to help us improve. In Chrome and Edge on a computer, a photo or a PDF can be converted in the browser instead.',
       privacy: 'What is sent, and for how long',
@@ -445,7 +445,7 @@ const en = {
         lead: 'The AI listens to it and writes the notes: a first draft to correct, play and print.',
         link: 'Turn audio into sheet music',
         facts: [
-          { term: 'Takes', value: 'MP3, WAV, FLAC' },
+          { term: 'Takes', value: 'MP3, WAV, FLAC and video' },
           { term: 'Length', value: 'Up to 10 min' },
           { term: 'Price', value: 'Free' },
           { term: 'Sign-up', value: 'None' },
@@ -459,7 +459,7 @@ const en = {
             heading: 'How to convert it',
             steps: [
               'Open Melodraft and press “Convert a file”.',
-              'Press “Select” and choose an MP3, WAV or FLAC file of up to 10 minutes.',
+              'Press “Select” and choose an MP3, WAV or FLAC file, or an MP4, MOV, M4V or WEBM video, of up to 10 minutes.',
               'Say what plays in it, “Piano”, “Voice” or “Other instruments”, and press “Convert”. The score opens in a new tab.',
             ],
           },
@@ -480,14 +480,14 @@ const en = {
           {
             heading: 'Where your file goes',
             body: [
-              'To Melodraft’s conversion service, where it is deleted once converted, unless you choose to send it to us to help improve it. It trains no AI.',
+              'To Melodraft’s conversion service, where it is deleted once converted, unless you choose to send it to us to help improve it. It trains no AI. From a video, only the sound is sent: the picture stays on your device.',
               'There is no account and nothing to pay, only a limit of conversions per day.',
             ],
           },
         ],
         question: {
           q: 'Can I turn a YouTube video into sheet music?',
-          a: 'There is no link to paste. Choose an audio file you already have or, in Chrome or Edge on a computer, use “Record a tab” to record the sound of the tab where the video plays.',
+          a: 'There is no link to paste. Choose an audio or video file you already have or, in Chrome or Edge on a computer, use “Record a tab” to record the sound of the tab where the video plays.',
         },
       },
       online: {
@@ -829,7 +829,7 @@ const en = {
     convert: {
       heading: 'Convert a file to score',
       body: [
-        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at convert.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. The AI that reads or listens to it runs on that server: the file goes to no other AI service. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device, unless you send it to us with your feedback, as explained below.',
+        'In the app, File › Convert file turns a photo, a PDF or an audio file into a score. For that, the file you choose goes to Melodraft’s conversion service, at convert.melodraft.com: a program on a server that the person responsible for this website rents from Hostinger, delivered by Cloudflare. The AI that reads or listens to it runs on that server: the file goes to no other AI service. All audio goes there, piano or any other instrument or voice, and so does the sound of a tab recorded with “Record a tab” (in Chrome and Edge on a computer), which becomes an audio file first. From a video, the app first takes out the sound, on your device, and only the sound is sent, also when you choose to send us the file: the picture does not leave your device. Only in Chrome and Edge on a computer can a photo or a PDF be converted in the browser instead, when that is quicker or the service cannot take it; then it does not leave your device, unless you send it to us with your feedback, as explained below.',
         'What you send to be converted is deleted as soon as its conversion ends, or when you cancel it. It is not used to train any AI. The score it becomes is deleted as soon as the app downloads it, or 30 minutes after it is ready if the app never does. There is no account and no name. To limit how many conversions each person makes in a day, the app sends with the file a number drawn at random on your device and replaced by another each day: it does not say who you are, nor link one day to the next. The service keeps that number and your IP address only as scrambled codes, in memory and never on disk, and forgets them the next day. Its log keeps only the converter, how many pages or seconds the file had, how long it took and the memory it used: nothing about who sent what.',
         'The service also keeps totals for each day: how many devices used it, how many conversions of photos, PDFs and audio started, finished, failed or were cancelled and why, how many files were refused and why (when the format is not accepted, also the file’s extension, such as “docx”, never its name), and how long the wait in line was. They are only sums, which say nothing about who anyone is; so they count everyone, including people who decline the cookies.',
         'After a conversion, the app asks how your score looks. If you answer Bad, a box lets you write what went wrong; it is sent only if you press Submit feedback. That text goes to the conversion service, with the day (not the time), the kind of file, the converter used and the app’s language: no name and no IP address. The file and the score go with it only if you tick the option described below. The text is kept on that server so that the conversion can be improved, and each month’s texts are deleted 12 months after that month ends. Leave out anything that says who you are.',

@@ -487,6 +487,8 @@
 ["was bringt diese neue Version", "a-novidades", "L46"],
 ["ich habe einmal den Stift benutzt und jetzt schiebt der Finger nur die Partitur", "b-desenhar", "L56"],
 ["ich bin Linkshänder und die Leiste liegt unter meiner Hand", "b-desenhar", "L56"],
+["aus meinem Handyvideo Noten machen", "file-convert-to-score", "L74"],
+["ich will die Noten aus dieser mp4", "file-convert-to-score", "L74"],
 ["ich gebe Gesangsunterricht und suche Schüler", "a-vitrine", "D"],
 ["gibt es einen Ort, wo ich mich vorstellen kann", "a-vitrine", "D"],
 ["ich brauche jemanden, der auf einem Fest Akkordeon spielt", "a-vitrine", "D"]
