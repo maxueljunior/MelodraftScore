@@ -10963,6 +10963,16 @@ Pedido de um usuário, confirmado pelo dono do app depois de ver um vídeo do Hy
 
 **Medido e testado.** A primeira tela deixou de baixar a imagem da faixa (10 KB), e saiu a parte do guia que só baixava ao abrir (uns 17 KB com Brotli, medida do L11). `npm test`: 1915 passaram. Na tela: Novidades, busca, apoio, Analytics, publicação, cabeçalhos e mudança de endereço, inteiros; de `leve.spec.ts`, 41 do Início, do Converter, de Preferências, de Nova partitura, dos plugins e do celular. Falta a passada inteira no branch `ci/...`, antes de publicar.
 
+## A publicação da 4.9.1 (2026-12-31)
+
+**No ar desde 2h47** (app e site), com o L56b e o L72, no commit `050619d3`. Pedida pelo usuário por causa do guia, sem esperar o fim da fila. O serviço do Converter não mudou.
+
+**Testes:** `ci/491` (rodada 52904940815), as seis partes e o site; no `main` (52907968621), tudo de novo antes de ir ao ar. Uns 25 minutos cada.
+
+**Conferido no endereço de verdade**, em 1440×900, 820×1180 e 390×664: quem chega pela primeira vez não vê o guia nem o aviso de Novidades, nem na segunda visita; quem vinha da 4.9.0 vê o aviso uma vez (computador e celular) e ele não volta. Nenhum erro de página. Para ver o aviso num navegador de teste é preciso `leve.newsTest`.
+
+**O que vier depois** (L73, L23w2) abre a 4.9.2.
+
 ## L73. Clicar e Desenhar no celular, sem atrapalhar: o pedido (2026-12-31)
 
 **O usuário:** os botões de Clicar, Desenhar "e o outro" (Tocar e escrever, L71) "precisam ficar em lugares melhores para o celular, porque está atrapalhando"; usar a impeccable, "só que além disso não pode atrapalhar a experiência do usuário".
