@@ -31,6 +31,7 @@ import {
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { FULL, KEPT_MS, againIn, noAnswer, unknownThere } from './convertAgain';
+import { tooFull } from './convertCrowded';
 import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { joinPieces, timesAfter, type Piece } from './convertJoin';
 import { pagesPicker, takePages, type PagesPicker } from './convertPages';
@@ -2113,7 +2114,7 @@ async function openResult(c: Conversion): Promise<void> {
     if (c.long && (await tellLong(c.long, c.from!))) return;
     if (c.category === 'pdf' && (await tellParts(c, c.long?.parts ?? partsAfter(await file.text()).pages.map((i) => c.from?.pages[i] ?? i)))) return;
     if (c.category === 'audio') {
-      await tellChoice(c);
+      if (!(await tellChoice(c)) && c.source === 'other' && tooFull(await file.arrayBuffer())) await ask(ct('misreadT'), ct('tooFull'), [{ label: ct('ok'), value: 'ok', primary: true }]);
       return;
     }
     const xml = await file.text();
@@ -2323,17 +2324,18 @@ async function tellLeftOut(c: Conversion, xml: string): Promise<boolean> {
   return true;
 }
 /** Item L41b: a choice of instruments the score could not follow, or that left notes with no place in it, is said, with the
- *  audio chosen again to change it. */
-async function tellChoice(c: Conversion): Promise<void> {
-  if (!c.toldInstruments) return;
+ *  audio chosen again to change it. Whether something was said: one message is enough. */
+async function tellChoice(c: Conversion): Promise<boolean> {
+  if (!c.toldInstruments) return false;
   const { used, left_out: out = 0 } = c.job?.instruments ?? {};
-  if (used && !out) return;
+  if (used && !out) return false;
   const text = !used ? ct('insAside') : cn(c.instruments!.includes('drums') ? 'insOutOthers' : 'insOutDrums', out);
   const answer = await ask(ct(used ? 'insOutT' : 'insAsideT'), text, [
     { label: ct('insAgain'), value: 'again' },
     { label: ct('ok'), value: 'ok', primary: true },
   ]);
   if (answer === 'again') takeAgain(c);
+  return true;
 }
 const pageList = (pages: number[]): string =>
   new Intl.ListFormat(langTag, { style: 'narrow', type: 'conjunction' }).format(pages.map((i) => ct('page', i + 1)));
