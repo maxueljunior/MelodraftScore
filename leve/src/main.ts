@@ -3303,8 +3303,8 @@ document.addEventListener('drop', (event) => {
 
 // --- File > Convert file… (item L23c of docs/LEVE.md: convertFile.ts, downloaded when first used)
 
-/** The files the conversion service reads, and the videos whose sound it does (convertRules.ts's ALL_SUFFIXES), kept here so the app does not download the
- *  rules to know a dropped file is one. */
+/** The files the conversion service reads, and the videos whose sound it does (convertRules.ts's ALL_SUFFIXES), kept here so
+ *  the app does not download the rules to know a dropped file is one. */
 const CONVERTIBLE = /\.(pdf|png|jpe?g|hei[cf]|mp3|wav|flac|mp4|mov|m4v|webm)$/i;
 const convertHost: import('./convertFile').ConvertHost = {
   open: async (given, from, numbered) => {

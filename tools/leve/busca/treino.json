@@ -5877,6 +5877,8 @@
 ["abrir mp4", "file-convert-to-score", "dic"],
 ["abrir um vídeo", "file-convert-to-score", "dic"],
 ["arquivo mov", "file-convert-to-score", "dic"],
+["tenho um vídeo no celular", "file-convert-to-score", "dic"],
+["vídeo do celular", "file-convert-to-score", "dic"],
 ["webm", "file-convert-to-score", "dic"],
 ["convert video", "file-convert-to-score", "dic"],
 ["video to score", "file-convert-to-score", "dic"],
