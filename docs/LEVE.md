@@ -72,6 +72,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
+- [ ] **L72. Tirar o guia "Sua primeira partitura" [Opus]**: pedido do usuário (2026-12-30), o primeiro da fila. Sai de todo lugar: a abertura sozinha, a faixa do Início, a Ajuda, Aprender e a busca (registro, L72). Depois vêm vídeos no YouTube, quando ele os tiver.
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L56b. O que o Desenhar não lê vira nota [Opus]**: um “p” e uma clave de sol desenhados viram nota, sem pergunta. Perguntar, sem perder os acertos (`docs/CANETA.md`; registro, L56).
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
