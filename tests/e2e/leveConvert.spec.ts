@@ -821,12 +821,12 @@ test.describe('light version, Convert file with the service', () => {
   // 660 on the right, for 3 seconds); what each is and what is read of it, in tests/unit/leveVideoSound.test.ts.
   const video = (name: string, called = name): Given => ({ name: called, mimeType: name.endsWith('webm') ? 'video/webm' : name.endsWith('mov') ? 'video/quicktime' : 'video/mp4', buffer: readFileSync(`tests/fixtures/video-sound/${name}`) });
   const MIDI = Buffer.from('4d546864000000060000000101e04d54726b0000000d00903c508f00803c0000ff2f00', 'hex');
-  /** How loud a tone is in the WAV file sent, a second in, and what its header says */
-  const heard = (body: Buffer) => {
+  /** How loud a tone is in half a second of the WAV file sent, and what its header says */
+  const soundOf = (body: Buffer) => {
     const from = body.indexOf('RIFF');
     const rate = body.readUInt32LE(from + 24);
-    const pcm = Array.from({ length: rate }, (_, i) => body.readInt16LE(from + 44 + (Math.floor(rate / 2) + i) * 2) / 32768);
-    const tone = (hz: number) => (2 * Math.hypot(...[Math.cos, Math.sin].map((f) => pcm.reduce((sum, v, i) => sum + v * f((2 * Math.PI * hz * i) / rate), 0)))) / rate;
+    const pcm = Array.from({ length: rate / 2 }, (_, i) => body.readInt16LE(from + 44 + (Math.floor(rate / 4) + i) * 2) / 32768);
+    const tone = (hz: number) => (2 * Math.hypot(...[Math.cos, Math.sin].map((f) => pcm.reduce((sum, v, i) => sum + v * f((2 * Math.PI * hz * i) / rate), 0)))) / pcm.length;
     return { channels: body.readUInt16LE(from + 22), bits: body.readUInt16LE(from + 34), rate, seconds: body.readUInt32LE(from + 40) / 2 / rate, tones: [440, 660, 550].map((hz) => Math.round(tone(hz) * 100) / 100) };
   };
   for (const name of ['webkit', 'chromium'] as const) {
@@ -856,7 +856,7 @@ test.describe('light version, Convert file with the service', () => {
           const body = bodies.at(-1)!;
           expect(body.includes(`filename="IMG ${file.split('.')[0]}.wav"`)).toBe(true);
           expect(['ftyp', 'avc1', 'V_VP8'].filter((of) => body.includes(of)), file).toEqual([]);
-          const wav = heard(body);
+          const wav = soundOf(body);
           expect([wav.channels, wav.bits, wav.rate], file).toEqual([1, 16, 44100]);
           expect(Math.abs(wav.seconds - (file === 'camera.mov' ? 1 : 3)), file).toBeLessThan(0.3);
           if (file !== 'camera.mov') {
@@ -875,7 +875,7 @@ test.describe('light version, Convert file with the service', () => {
   }
 
   test('a video with no sound, too long, too large or that cannot be read is said before anything is sent, and it can be stopped (item L74)', async () => {
-    serve({ TRANSKUN_MAX_SECONDS: '2' });
+    serve({ TRANSKUN_MAX_SECONDS: '1' }); // (and a second over it is let pass)
     const on = await open();
     const { page, dialog, question } = on;
     await expect.poll(() => requests.includes('GET /limits')).toBe(true);

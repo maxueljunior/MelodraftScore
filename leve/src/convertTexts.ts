@@ -943,7 +943,7 @@ const fr: ConvertTexts = {
   titleImages: 'Convertir des images en partition',
   titleAudio: 'Convertir un fichier audio en partition',
   drag: 'Faites glisser votre fichier ici',
-  use: 'Utilisez un PDF, des images, un audio ou une vidéo',
+  use: 'Un PDF, des images, un audio ou une vidéo',
   testing: 'La conversion fonctionne déjà bien, mais elle est encore en test : vérifiez la partition avant de l’utiliser.',
   requirements: 'Exigences des fichiers',
   select: 'Sélectionner',
