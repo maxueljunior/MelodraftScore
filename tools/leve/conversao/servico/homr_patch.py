@@ -9734,7 +9734,7 @@ def find_gap(gray: NDArray) -> Gap | None:
     how = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
     strip = cv2.warpAffine(gray, upright, (width, height), flags=how, borderMode=cv2.BORDER_REPLICATE)
     ink = cv2.warpAffine(ink, upright, (width, height), flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP)
-    marks = ink[:, start:end]
+    marks = ink[edge : height - edge, start:end]
     # how light the paper is down the strip, of the paper beside it, where it is lightest of four parts of the height
     light = np.max([
         np.median(part[:, start:end], axis=0)
