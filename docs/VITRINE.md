@@ -134,7 +134,7 @@ Combinado em 2026-12-31: se o banco da Cloudflare (D1) deixar de ser suficiente,
 
 ## Onde estamos
 
-- **Está no `main`, sem publicar** (2026-12-31, pedido do usuário): sai junto com a próxima publicação do app, feita por outra sessão. O usuário já deu o ok para abrir. Leia "Para quem publicar", logo abaixo.
+- **Sai na 4.11.0** (publicação da outra sessão, em 2026-12-31). O usuário já deu o ok para abrir. Leia "Para quem publicar", logo abaixo: o que conferir no ar, a variável `INDEX` e o que ficou para a próxima.
 - **O visual é o Mural, escolhido pelo usuário em 2026-12-31** entre cinco versões desenhadas (https://claude.ai/artifact/7JT3qQSNKAATZmAMrajwST, privado). A primeira, a loja de discos com o caixote, "não ficou incrível" e saiu; o que este arquivo diz dela acima ("A página incrível") é história. Regras do Mural: `.impeccable/surfaces/vitrine.md`. A busca responde enquanto se digita e procura também na frase; quem não tem foto escolhe um de 14 desenhos (`vitrine/src/art.ts`). O usuário não quer configurar nada, só ver o resultado.
 - **Entrar:** a conta simples é a chave de acesso do próprio aparelho (digital, rosto ou PIN), que não depende de conta em outra empresa. Google, Microsoft, Discord e o código por e-mail estão prontos no código e cada botão aparece quando os valores dele existirem no Worker (nomes em `vitrine/src/env.ts`).
 - **Código:** em `vitrine/`. `npm run dev:vitrine` abre aqui, com perfis de exemplo; `npm run test:vitrine` testa o servidor e as páginas (8 tamanhos, 7 línguas); `npm run build:vitrine` faz `dist-vitrine/worker.js`.
@@ -170,12 +170,16 @@ Metas para decidir, um mês depois de no ar, se vale vender espaço (palpite com
 
 ## Para quem publicar
 
+**Ficou para a próxima publicação** (enviado ao `main` enquanto a 4.11.0 saía): os textos de cookies e de privacidade do site e uma frase do aviso de cookies do app, nas sete línguas, que dizem que a resposta vale também para a Vitrine. O contador e o Analytics já estão no ar na Vitrine, então é bom não demorar. Como a frase muda o app, a próxima versão precisa de um número novo (`check-version.mjs`); não é preciso novidade só para isso.
+
+O que segue é o roteiro da 4.11.0:
+
+
 1. **Nada a juntar:** o código já está no `main`. O próximo envio que publica o app e o site leva a Vitrine junto, porque `publish.yml` compara com a última publicação que deu certo.
 2. **O número:** a Vitrine é a 4.11.0, em `landing/src/version.ts` e no topo de `leve/src/news/news.ts`. Se outra versão sair na mesma publicação, juntar as novidades numa só ou pôr a outra depois dela. Nunca um número menor.
 3. **O que não rodou na nuvem:** os testes que pedem os sons, o Firefox e o Safari. A publicação de 2026-12-31 foi cancelada antes de eles terminarem, então é nela que a Vitrine passa por eles pela primeira vez.
 4. **Depois de no ar:** conferir o item "Vitrine" no Início do app, o aviso depois de exportar, a seção "Apareça na Vitrine" e o rodapé do site.
 5. **Só então**, pelo conector da Cloudflare, pôr a variável `INDEX` em `1` no Worker `vitrine` (as outras ficam, com `inherit`), para o Google achar a página. Avisar o usuário: ele espera isso para mandar um convite.
-
 6. **Conferir no Tempo real do Analytics** que as visitas à Vitrine chegam (`vitrine.melodraft.com`), depois de aceitar os cookies nela.
 
 O Worker `vitrine` já está com o código do `main`: não precisa publicar de novo.
