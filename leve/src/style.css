@@ -3023,6 +3023,17 @@ body.mnemonics .menubar u {
   .hd {
     flex-wrap: wrap;
   }
+  /* (item L72: the two ways to begin side by side under the page's name, and no place to drop a file, which a phone has not) */
+  [data-home='scores'] > .hd .disp {
+    flex: 1 0 100%;
+  }
+  [data-home='scores'] > .hd .btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+  .drop {
+    display: none;
+  }
   .tbl .c3 {
     display: none;
   }

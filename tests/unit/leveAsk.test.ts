@@ -104,6 +104,28 @@ describe('the sound of the chord symbols, taught to the models after the rest (i
   });
 });
 
+describe('how to begin, now without the guide "Your first score" (item L72)', () => {
+  // The models still know the guide, which the app does not have: what helps comes in its place, never nothing nor a place that is gone
+  const HELP = ['file-new', 'online-handbook'];
+  const WANTED: Record<string, { start: string[]; learn: string[] }> = {
+    pt: { start: ['como começo', 'como começar', 'não sei por onde começar', 'sou iniciante', 'primeira vez aqui'], learn: ['tutorial', 'onde tem um tutorial', 'me ensina', 'me ensina a usar', 'aprender a usar'] },
+    en: { start: ['how do i start', 'getting started', 'i am a beginner'], learn: ['tutorial', 'where is a tutorial', 'teach me to use it'] },
+    es: { start: ['cómo empezar', 'por dónde empiezo', 'soy nuevo'], learn: ['tutorial', 'enséñame a usarlo'] },
+    fr: { start: ['comment commencer', 'par où je commence', 'je suis nouveau'], learn: ['tutoriel', 'apprends-moi à l’utiliser'] },
+    de: { start: ['wie fange ich an', 'womit fange ich an', 'ich bin neu hier'], learn: ['Tutorial', 'bring mir bei, wie man es benutzt'] },
+    ja: { start: ['始め方', 'どこから始める', '初めてです'], learn: ['チュートリアル', '使い方を教えて'] },
+    zh: { start: ['怎么开始', '从哪里开始', '我是新来的'], learn: ['教程', '教我怎么用'] },
+  };
+  it.each(Object.entries(WANTED))('leads to New score or to the handbook: %s', async (lang, { start, learn }) => {
+    const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];
+    const known = other ? new AskWords(buildCatalog(MENUS, undefined, other, titlesIn(lang as keyof typeof OTHERS)), other.words) : words;
+    const model = await AskModel.from(new Blob([readFileSync(`leve/src/models/ask-small${other ? `-${lang}` : ''}.bin`)]));
+    const ask = (text: string) => mix(text, known, known.search(text), model.guess(text)).found.map((entry) => entry.id);
+    for (const text of start) expect(ask(text)[0], text).toBe('file-new');
+    for (const text of learn) expect(HELP, text).toContain(ask(text)[0]);
+  });
+});
+
 describe('the small model', async () => {
   const model = await AskModel.from(new Blob([readFileSync('leve/src/models/ask-small.bin')]));
   const ask = (text: string) => {

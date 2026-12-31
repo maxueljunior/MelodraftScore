@@ -32,7 +32,7 @@ acrescentar algo na IA.
 | nome novo de uma função, menu, paleta ou painel | corrigir em `askData.ts` e no `askData` de cada língua; o nome antigo fica como outra palavra, porque as pessoas ainda o usam |
 | função em outro lugar | corrigir o caminho, no computador, no tablet e no celular (o caminho do toque é outro) |
 | função que faz algo a mais ou de outro jeito | reler a explicação dela e as frases; se já se pede outra coisa com ela, frases novas e ensinar de novo |
-| função retirada | tirar das listas (`askData.ts` e o de cada língua), dos `treino*.json` e das `provas*.json`, e ensinar de novo |
+| função retirada | tirar das listas (`askData.ts` e o de cada língua), dos `treino*.json` e das `provas*.json`, e ensinar de novo; ou, sem ensinar, a seção "Uma função retirada, sem ensinar de novo" |
 | o app passou a fazer algo que a busca diz que ele não faz (`x-...`) | tirar dali e tratar como função nova |
 | barra de cima, menus ou diálogos das telas pequenas | abrir a busca e apertar "Usar agora" e "Mostrar no menu" em 1600×1000, 820×1180, 390×844 e 844×390 |
 
@@ -80,6 +80,13 @@ node tools/leve/busca/mede.mjs [língua] erros modelo=saida.bin                 
   para `de` (12 épocas), onde a linha sozinha tomava frases das outras funções ("book a flight" virava o Desenhar).
 - Em `treino.json` entram também frases parecidas que são de outra função ("desenha a clave" é a clave) e de assunto de fora.
 - Para várias funções juntas, ou um assunto que o app não tinha, ensine de novo: as frases já estão nos arquivos.
+
+## Uma função retirada, sem ensinar de novo
+
+O modelo continua a responder com a função que saiu. Em `leve/src/ask/askMix.ts`, `GONE` diz quais duas funções entram no lugar
+dela (item L72: `a-guia`, o guia que saiu, vira Nova partitura ou o Manual online; vale a que o dicionário achou primeiro). O
+modelo não muda, e por isso nenhuma outra resposta muda. As frases dela passam, em `askData.ts`, no `askData` de cada língua e nos
+`treino*.json`, para a função que ajuda; nas `provas*.json`, as duas valem. Quando os modelos forem ensinados de novo, tire a linha.
 
 ## Em espanhol, francês, alemão, japonês e chinês
 

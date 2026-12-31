@@ -14307,6 +14307,12 @@ test.describe('light version', () => {
       const staff = mscx.slice(mscx.lastIndexOf('<Staff id="1">'));
       return (staff.slice(0, staff.indexOf('</Staff>')).match(/<Measure[ >]/g) ?? []).length;
     };
+    const first = await measuresOf();
+    // (a key that only the menus have: Add > Measures > Insert one measure at end, and its undo)
+    await page.keyboard.press('Control+b');
+    await expect.poll(measuresOf).toBe(first + 1);
+    await page.keyboard.press('Control+z');
+    await expect.poll(measuresOf).toBe(first);
     const before = await measuresOf();
     // With nothing selected, the engine says why (MsError::NO_MEASURE_SELECTED)
     await addMenu(/^Compassos/, /^Inserir antes da seleção/);

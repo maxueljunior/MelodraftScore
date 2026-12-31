@@ -130,6 +130,17 @@ test.describe('light version, what is new in each version', () => {
     }
   });
 
+  test('on the narrowest phone the two buttons of Home hold their words, in the seven languages', async () => {
+    for (const lang of Object.keys(CODES) as Lang[]) {
+      const { context, page } = await open({ ...BEEN, news: MELODRAFT_VERSION }, { lang, viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+      const [first, second] = await page.locator('#new-score, #open').evaluateAll((all) => all.map((el) => ({ y: el.getBoundingClientRect().y, width: el.getBoundingClientRect().width, right: el.getBoundingClientRect().right, fits: el.scrollWidth <= el.clientWidth })));
+      // (side by side, or, with longer words, as French's, one over the other with the same width)
+      const tidy = second.y === first.y || Math.abs(second.width - first.width) < 1;
+      expect([first.fits, second.fits, tidy, second.right <= 360], lang).toEqual([true, true, true, true]);
+      await context.close();
+    }
+  });
+
   test('what was put away on Home before the guide went stays away, and the news comes once', async () => {
     // Who closed the guide's strip and the band of Convert file; who left the guide in the middle (it kept only `seen`)
     for (const before of [{ seen: 1, stripHidden: 1, convertHidden: 1, askHint: 2, news: '4.9.0' }, { seen: 1 }]) {
