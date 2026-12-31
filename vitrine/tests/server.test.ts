@@ -5,7 +5,7 @@ import { createHmac, createSign, generateKeyPairSync, createHash, type KeyObject
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error a plain script
 import { start } from '../tools/local.mjs';
-import { byId, report, sweep } from '../src/profiles';
+import { byId, report, star, sweep } from '../src/profiles';
 
 const SECRET = 'a secret of the tests';
 let mf: any;
@@ -487,7 +487,7 @@ describe('stars', () => {
     expect(await (await other.ask('/')).text()).toContain('aria-pressed="true"');
   });
   const give = async (who: Browser, id: string, on = 1) => {
-    const { status, body } = await who.post('star', { id, on });
+    const { status, body } = await who.post('star', { id, on, turnstile: 'x' });
     return status === 200 ? body.stars : body.error;
   };
   it('are not given again by whoever signs out, nor to oneself', async () => {
@@ -555,8 +555,8 @@ describe('stars', () => {
     const results = [];
     for (let i = 0; i < 6; i++) results.push((await new Browser('10.9.9.9').post('star', { id, on: 1 })).status);
     turnstile = true;
-    expect(results).toEqual([200, 200, 200, 200, 403, 403]);
-    expect((await row(id)).stars).toBe(4);
+    expect(results).toEqual([200, 403, 403, 403, 403, 403]);
+    expect((await row(id)).stars).toBe(1);
   });
   it('work without the script, and go back only to a page of ours', async () => {
     const { id } = await published();
@@ -713,5 +713,65 @@ describe('reports', () => {
     expect((await new Browser().post('passkey-start', { create: true })).body.error).toBe('closed');
     await decide(at, 'open');
     expect((await new Browser().post('passkey-start', { create: true })).status).toBe(200);
+  });
+});
+
+describe('somebody who means harm', () => {
+  it('gets one star from many requests at the same instant', async () => {
+    const { id } = await published();
+    // A slow look at the database, so that every request asks before any has written.
+    const slow = (at: any): any => ({ bind: (...x: unknown[]) => slow(at.bind(...x)), first: () => at.first(), run: () => at.run(), all: async () => at.all().then((x: any) => new Promise((k) => setTimeout(() => k(x), 150))) });
+    const env = { DB: { prepare: (sql: string) => slow(db.prepare(sql)), batch: (x: any) => db.batch(x) }, SECRET, ORIGIN: origin } as any;
+    const ask = () => star(env, new Request(origin, { headers: { 'CF-Connecting-IP': '10.9.9.7', 'User-Agent': 'One and the same' } }), null, id, true, 'x');
+    await Promise.all(Array.from({ length: 5 }, ask));
+    expect((await row(id)).stars).toBe(1);
+  });
+  it('cannot send more than fits, even without saying how much it is, nor something that is not a form', async () => {
+    const { who } = await member();
+    const send = (path: string, type: string, chunks: number) => {
+      let left = chunks;
+      const body = new ReadableStream({ pull: (c) => (left-- > 0 ? c.enqueue(new Uint8Array(100_000).fill(97)) : c.close()) });
+      return who.ask(path, { method: 'POST', duplex: 'half', body, headers: { Origin: origin, Accept: 'application/json', 'Content-Type': type } }).then((x) => x.status, () => 'closed');
+    };
+    const [form, text] = ['multipart/form-data; boundary=x', 'application/x-www-form-urlencoded'];
+    // (closed: the answer came while there was still more to send)
+    for (const [path, type] of [['/api/profile', form], ['/api/star', 'application/json'], ['/decidir', text]]) expect([413, 'closed']).toContain(await send(path!, type!, 40));
+    expect(await send('/api/profile', form, 1)).toBe(400);
+  });
+  it('cannot put up a picture that is small in one part and huge in another', async () => {
+    const chunk = (kind: string, data: Buffer) => Buffer.concat([Buffer.from(kind), Buffer.from(new Uint32Array([data.length]).buffer), data]);
+    const vp8 = (side: number) => {
+      const data = Buffer.alloc(200);
+      data.set([0, 0, 0, 0x9d, 1, 0x2a]);
+      data.writeUInt16LE(side, 6);
+      data.writeUInt16LE(side, 8);
+      return chunk('VP8 ', data);
+    };
+    const canvas = Buffer.from([0, 0, 0, 0, 0xff, 0x3f, 0, 0xff, 0x3f, 0]);
+    const { who } = await member();
+    for (const parts of [[vp8(16000), vp8(640)], [chunk('VP8X', canvas), vp8(640)]]) {
+      const form = filled();
+      form.set('photo', new Blob([new Uint8Array(Buffer.concat([Buffer.from('RIFF\0\0\0\0WEBP'), ...parts]))]), 'photo');
+      expect((await who.post('profile', form)).body.fields).toEqual({ photo: 'photo' });
+    }
+  });
+  it('cannot fill the mailbox with urgent reports, nor read or change what is not theirs', async () => {
+    const { who, id, slug } = await published({ name: 'Perfil Escondido', phrase: 'Zabumba secreta.' });
+    const mail: string[] = [];
+    const env = { DB: db, SECRET, ORIGIN: origin, MAIL_TO: 'x', MAIL_FROM: 'y', EMAIL: { send: async (m: any) => mail.push(m.subject) } } as any;
+    for (let i = 0; i < 34; i++) {
+      const later: Promise<unknown>[] = [];
+      await report(env, new Request(origin, { headers: { 'CF-Connecting-IP': `10.8.8.${i}` } }), null, { id, reason: 'scam', detail: '' }, (work) => later.push(work));
+      await Promise.all(later);
+    }
+    expect(mail.length).toBe(30);
+    await who.post('show', { on: '0' });
+    const other = (await member()).who;
+    for (const path of [`/p/${slug}`, `/pt-br/p/${slug}`]) expect((await other.ask(path)).status).toBe(404);
+    for (const q of ['zabumba', "' OR 1=1 --", "%' OR state='hidden"]) expect(await (await other.ask(`/?q=${encodeURIComponent(q)}`)).text()).not.toContain('Perfil Escondido');
+    await other.post('show', { on: '1', id });
+    expect((await row(id)).state).toBe('hidden');
+    expect(await (await other.ask('/enter?problem=constructor')).status).not.toBe(500);
+    expect(await (await new Browser().ask('/enter?problem=constructor')).text()).not.toContain('native code');
   });
 });

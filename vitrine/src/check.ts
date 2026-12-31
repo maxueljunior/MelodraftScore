@@ -144,6 +144,7 @@ export function photo(bytes: Uint8Array, size: 'large' | 'small' = 'large'): 'im
   if (bytes.length > PHOTO_BYTES[size] || bytes.length < 64) throw bad();
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  // (each part that tells a size has to fit: a small one after a huge one would hide it)
   const fits = (w: number, h: number) => w >= 32 && h >= 32 && w <= PHOTO_SIDE[size] && h <= PHOTO_SIDE[size];
   if (tag(0) === 'RIFF' && tag(8) === 'WEBP') {
     let at = 12;
@@ -154,6 +155,11 @@ export function photo(bytes: Uint8Array, size: 'large' | 'small' = 'large'): 'im
       const body = at + 8;
       if (body + length > bytes.length) throw bad();
       if (!['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP'].includes(kind)) throw bad();
+      if (sides && kind.startsWith('VP8')) throw bad();
+      if (kind === 'VP8X') {
+        const side = (from: number) => 1 + (view.getUint16(from, true) | (bytes[from + 2]! << 16));
+        if (length !== 10 || !fits(side(body + 4), side(body + 7))) throw bad();
+      }
       if (kind === 'VP8 ' && length > 10) sides = [view.getUint16(body + 6, true) & 0x3fff, view.getUint16(body + 8, true) & 0x3fff];
       if (kind === 'VP8L' && length > 5) {
         const bits = view.getUint32(body + 1, true);

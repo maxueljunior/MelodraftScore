@@ -161,6 +161,14 @@ Pedido do usuário em 2026-12-31: a pessoa enquadra a imagem como quer, e a imag
 - **iPhone e Safari:** o navegador escreve notas no JPEG, e o servidor recusa notas (é onde vai o local). `bare()` as tira antes do envio.
 - **Espaço:** cada foto ocupa perto de 0,2 a 0,8 MB do D1, e o banco grátis tem 500 MB. Com mais de 500 fotos, olhar o tamanho e pensar no R2.
 
+## Segurança do servidor
+
+Revisão inteira em 2026-12-31, a pedido do usuário; os ataques ficam em `tests/server.test.ts`, "somebody who means harm". Fechado nela: vários pedidos de estrela no mesmo instante valiam uma cada um (agora a própria gravação confere o aparelho); sem conta, só da segunda estrela na mesma conexão em diante se confirma que é uma pessoa (era da quinta); o tamanho do que chega é medido, e não o que o pedido diz; uma foto WebP não pode ter uma parte pequena e outra gigante; denúncias urgentes em um perfil param de mandar e-mail em 30.
+
+O que fica: quem troca de internet e de navegador ainda dá outra estrela sem conta. E o plano grátis da Cloudflare tem um limite de pedidos por dia, que alguém com muita máquina pode gastar e tirar a Vitrine do ar até o dia virar, sem ler nem mudar nada.
+
+Regra na Cloudflare desde 2026-12-31, com o ok do usuário (zona `melodraft.com`, fase `http_ratelimit`): a mesma conexão com mais de 600 pedidos à Vitrine em 10 segundos espera 10 segundos. É a única regra desse tipo que o plano grátis dá, e vale só para `vitrine.melodraft.com`. Uma pessoa que abre o mural, rola, busca e entra em um perfil faz uns 60 pedidos: o número é alto para uma escola inteira caber em uma conexão. Segura uma enxurrada de um lugar só, e não um ataque paciente ou de muitos lugares.
+
 ## O texto do perfil
 
 "Sobre você" aceita 1.000 caracteres (`MAX.phrase` em `check.ts`; eram 280 até 2026-12-31) e guarda os parágrafos: no máximo uma linha vazia entre dois, e 31 linhas ao todo. O contador fica embaixo do campo. O que passa do limite não é cortado: a página avisa, e só não deixa salvar. No perfil, um texto com mais de 300 caracteres usa letra menor, e no computador a foto acompanha a leitura. O Google e os links compartilhados recebem só o começo, em uma linha.

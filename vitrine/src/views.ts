@@ -315,7 +315,7 @@ export function enterPage(view: View, problem: string): string {
   <div class="enter__picture"><img src="${artUrl('voices', 'cobalt')}" alt="" width="800" height="1000"></div>
   <div class="enter__ways" data-enter>
     <h1>${t.enter.title}</h1><p class="enter__lead">${t.enter.lead}</p>
-    <p class="problem" role="alert"${!problem && raw(' hidden')}>${problem && (t.errors[problem] ?? t.errors.general!)}</p>
+    <p class="problem" role="alert"${!problem && raw(' hidden')}>${problem && ((Object.hasOwn(t.errors, problem) && t.errors[problem]) || t.errors.general!)}</p>
     ${ways.map((name) => html`<a class="way" href="/auth/${name}?from=${locale}">${WAYS[name]}<span>${t.enter.with.replace('{name}', PROVIDER_NAMES[name])}</span></a>`)}
     ${
       byEmail(env) &&
