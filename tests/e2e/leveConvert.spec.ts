@@ -2126,6 +2126,35 @@ test.describe('light version, Convert file with the service', () => {
     });
   }
 
+  test('on a phone the invitation to the Vitrine, after an export, comes in the place of the notes to check, which come back after it (item L76)', async () => {
+    test.setTimeout(120_000);
+    serve();
+    const phone = await open(true);
+    const { page } = phone;
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.evaluate(() => Object.assign(window, { showSaveFilePicker: undefined, showDirectoryPicker: undefined }));
+    await choose(phone, pdf('music'));
+    await convert(phone);
+    const [slip, checks, offer] = ['#cv-rate', '#doubts', '#vitrine-offer'].map((id) => page.locator(id));
+    await expect(slip).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(600);
+    await slip.locator('.b.ic').tap();
+    await expect(checks).toBeVisible();
+    await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-export'));
+    await Promise.all([page.waitForEvent('download'), page.locator('dialog[open] .btn.primary').click()]);
+    await expect(offer).toBeVisible();
+    for (const [width, height] of [[750, 342], [390, 664]]) {
+      await page.setViewportSize({ width, height });
+      if (process.env.L76_SHOTS) await page.screenshot({ path: join(process.env.L76_SHOTS, `convite-${width}.png`) });
+      await expect.soft(checks, `${width}x${height}`).toBeHidden();
+      await expect.soft(offer, `${width}x${height}`).toBeVisible();
+    }
+    await offer.locator('.b').tap();
+    await expect(offer).toHaveCount(0);
+    await expect(checks).toBeVisible();
+    await phone.done();
+  });
+
   test('on a computer the beginning of the score is still in view when the original beside it is closed (item L76)', async () => {
     serve();
     const on = await open();
