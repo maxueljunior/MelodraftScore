@@ -1,0 +1,129 @@
+# A Vitrine do Melodraft: cada músico publica o próprio perfil
+
+Plano aprovado pelo usuário em 2026-12-31. O andamento está em "Onde estamos", no fim: **para continuar numa sessão nova, comece por lá.**
+
+## Por quê
+
+O usuário quer um lugar para as pessoas divulgarem a si mesmas ou a sua marca. A ideia é legítima, mas cobrar por ela ainda não se sustenta: primeiro a Vitrine traz público, o patrocínio vem depois. Os números de uso não ficam aqui, porque o repositório é público.
+
+**Decisões do usuário (2026-12-31)**
+- O Conversor nunca vai ser pago.
+- O editor continua 100% sem login. **Só entra na conta quem quer publicar na Vitrine.**
+- Sem aprovação prévia: o perfil vai ao ar na hora, e qualquer pessoa pode denunciar. A denúncia chega no e-mail dele.
+- Uma estrela por pessoa, com ou sem login, e os perfis em ordem por estrelas.
+- Entrar com Google, Microsoft e as outras opções gratuitas, do jeito mais rápido possível.
+- Sete idiomas.
+- Usar o conector (MCP) da Cloudflare para fazer tudo por lá, e a skill impeccable com o MCP do 21st.dev para a página ficar **incrível**.
+
+## Os dois conectores
+
+| | Como liga | O que faço com ele |
+|---|---|---|
+| **Cloudflare** | O usuário conecta em https://claude.ai/customize/connectors (é o oficial do diretório) e autoriza com permissão de escrita | Criar o banco D1, o Worker, o endereço `vitrine.melodraft.com`, o Turnstile e os segredos que não vêm de fora |
+| **21st.dev** | O usuário o adiciona na mesma página, em **+ > Add custom connector**, com o endereço que ele passou: `https://21st.dev/api/mcp`. Se não abrir um login, a chave de https://21st.dev/mcp vai em **Request headers**, com o nome `x-api-key` | Procurar componentes de referência para a página |
+
+- **Situação:** os dois já estão conectados na conta do usuário, mas as ferramentas deles ainda não carregaram nesta sessão. Procurar de novo logo após a aprovação. Se não vierem, só uma sessão nova as tem.
+- **Primeiro passo depois da aprovação:** gravar este plano em `docs/VITRINE.md` (sem os números do Analytics, porque o repositório é público) e enviar no branch, para uma sessão nova continuar daqui sem perder nada.
+- **Limite na Cloudflare:** só mexo no que for da Vitrine. Nunca nos projetos `notavia` (app) e `melodraft` (landing), no e-mail do domínio nem em registros de DNS que já existem. Antes de criar ou apagar algo na conta, digo o quê.
+- **Nenhum dos dois trava o começo:** o código e os testes rodam aqui com o banco local. Sem a Cloudflare, para na V5; sem o 21st.dev, só as telas esperam.
+- O comando `claude mcp add --scope user --transport http 21st https://21st.dev/api/mcp` não serve aqui: a rede desta sessão bloqueia `21st.dev` (conferido) e não há navegador para o login. No computador do usuário ele funciona, mas não passa para a nuvem.
+- Reserva, se o conector não funcionar: depois da aprovação, abro o formulário seguro para a chave (`request_credential`, endereço `21st.dev`, cabeçalho `x-api-key`), que também libera o site nesta rede. A chave nunca vai no chat nem no Git.
+
+## A página incrível
+
+1. **Impeccable primeiro**, com o mundo que já é do Melodraft (`DESIGN.md`: "A capa do disco", cobalto e tangerina). **A ideia de partida: a Vitrine é uma loja de discos.** Cada pessoa é um disco na prateleira, com a foto ou logo no rótulo; ao tocar, a capa abre e mostra quem é, como a capa dupla de `landing/src/components/Supporters.astro` já faz.
+2. **Três direções desenhadas** em 1440 e 390, com perfis de exemplo marcados como exemplo. **O usuário escolhe uma antes de eu construir.**
+3. **Os componentes vêm do 21st.dev** (pedido do usuário: "componentes incríveis"). Não construo a página sem ele: se as ferramentas não carregarem, os desenhos esperam uma sessão nova, e o resto (banco, login, denúncia) segue.
+   - Para cada peça, escolher entre pelo menos três de lá: a prateleira de discos, a capa que abre, a estrela, os filtros, a tela de entrar, a prévia do perfil enquanto se preenche e a janela de denúncia. Mostrar as escolhidas ao usuário, com o link, junto das três direções.
+   - São React com Tailwind, e nem todos dizem a licença. Como na rodada da landing, trago o visual e o movimento para o nosso código, sem React no navegador; código de lá só entra se a licença permitir.
+4. **A impeccable garante que nada quebre** (pedido do usuário). Uma etapa só fecha com tudo isto certo:
+   - **Tamanhos:** 1600, 1440, 1024, 820, 390 e 360 de largura, e o celular deitado (844×390). Nada cortado, sobreposto nem com rolagem para o lado.
+   - **Conteúdo difícil:** nome muito longo, sem foto, sem links, lista vazia, um perfil só e 500 perfis, nas sete línguas (alemão e japonês são os que mais quebram).
+   - **Uso:** dedo, mouse, teclado e leitor de tela; zoom de 200%; menos movimento; sem JavaScript, a lista ainda se lê.
+   - **Navegadores:** Chromium, Firefox e WebKit (o do iPhone).
+   - **Rapidez:** a página abre rápido num celular com rede lenta, e nada pula de lugar ao carregar.
+   - `impeccable detect` sem avisos verdadeiros, e tudo isso vira teste automático, para não quebrar depois.
+5. No fim, o `impeccable-finish-reviewer` revisa e corrijo o que ele achar.
+
+## Entrar na conta
+
+| Opção | Custo | Entra agora? |
+|---|---|---|
+| Google | grátis | sim |
+| Microsoft | grátis | sim |
+| Discord | grátis | sim |
+| Código de 6 números por e-mail, pelo Resend | grátis até 100 por dia | sim; é a "conta simples", sem senha |
+| Facebook | grátis, mas a Meta pode pedir verificação de empresa | depois, se ela liberar sem isso |
+| Apple | US$ 99 por ano | não |
+| Spotify | só 5 pessoas por aplicativo | não |
+
+O código pelo Resend dispensa os US$ 5 por mês da Cloudflare. Passou de 100 no dia, a tela sugere os outros botões.
+
+## Como funciona
+
+**Publicar:** entrar, preencher uma tela só (nome, o que faz, cidade ou "online", uma frase, foto, até 4 links), marcar que tem 18 anos ou mais e aceita as regras, e Publicar. Um perfil por conta. Editar, esconder e apagar a conta na mesma tela; apagar leva tudo na hora.
+
+**Estrela:** um toque dá, outro tira. Uma por conta, ou uma por navegador para quem não entrou. Ninguém dá estrela a si mesmo.
+- Voto sem login sempre pode ser burlado (janela anônima, outro aparelho). Reduzimos com limite por conexão e a verificação Turnstile quando houver exagero; não some de todo.
+- Ordem inicial "Em destaque": estrelas recentes, com lugares reservados para perfis novos, senão os primeiros ficam no alto para sempre. Também "Mais estrelas" e "Novos", com filtro por tipo, cidade e língua.
+
+**Denúncia:** botão em todo perfil, sem precisar de login: motivo e um texto opcional.
+- Cada uma manda um e-mail a `contato@melodraft.com` com o perfil, o motivo e um link para **Ocultar, Manter ou Banir**. O link abre uma página que pede confirmação, para um antivírus de e-mail não agir sozinho.
+- **3 denúncias de pessoas diferentes ocultam o perfil sozinhas** até o usuário decidir. Ele não fica de plantão, e um concorrente sozinho não derruba ninguém. Depois de "Manter", as mesmas pessoas não o ocultam de novo.
+- Conteúdo sexual, menor de idade e golpe chegam como URGENTE.
+- Cada perfil novo também manda um aviso curto. Não é aprovação: ele já está no ar.
+
+**Barreiras automáticas**, no lugar da aprovação: só links `https`, com `rel="ugc nofollow noopener"`; lista de palavras proibidas; limite de tentativas; a foto é refeita em tamanho pequeno no aparelho, sem o local do GPS, e o servidor recusa o que não for assim. Uma chave desliga novos cadastros na hora.
+
+## Construção
+
+**Um serviço novo, `vitrine/`, em `vitrine.melodraft.com`:** um Cloudflare Worker em TypeScript com o banco D1, na conta que já existe. Páginas prontas do servidor, para o Google achar. Fica separado do editor de propósito: o que um desconhecido publica nunca roda no endereço onde estão as partituras.
+
+- Fotos pequenas (até 100 KB) no próprio D1: sem outro serviço de arquivos.
+- Plano gratuito: 100.000 acessos por dia e 500 MB por banco. Confirmar na documentação os limites diários de leitura e escrita antes de começar.
+- **Login:** feito no servidor (OAuth com PKCE, `state` e `nonce`), sem script de terceiros. Cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax`; toda mudança confere a origem do pedido.
+- A conta é o par provedor + identificador dele. Nunca juntar contas só pelo e-mail: o e-mail que a Microsoft informa não é prova de dono.
+- Guardar o mínimo: identificador, e-mail (nunca mostrado) e o perfil. Endereço IP só como código com chave, apagado em 30 dias.
+- Segredos só na Cloudflare. O repositório é público.
+
+**Etapas, cada uma testada antes da próxima**
+0. **V0:** ligar os conectores e desenhar as três direções; o usuário escolhe.
+1. **V1:** o Worker, o banco, a lista, a página de cada perfil, os sete idiomas, os cabeçalhos de segurança.
+2. **V2:** as quatro entradas, a tela do perfil, a foto, apagar a conta.
+3. **V3:** estrelas, ordem, denúncia, e-mails e a página de decisão.
+4. **V4:** ligar ao resto:
+   - item "Vitrine" no Início do app (modelo: `leve/src/support.ts`), que abre em outra aba, e link em `landing/src/components/SiteFooter.astro`;
+   - evento anônimo `vitrine_open` em `leve/src/appEvents.ts`;
+   - **textos "sem cadastro":** continuam verdadeiros para o editor, mas "nem conta" e "não há formulário" em `landing/src/i18n/*.ts` e `PRODUCT.md` precisam dizer que a conta existe só para publicar na Vitrine;
+   - privacidade, cookies e uma página de regras, nas sete línguas;
+   - novidade em `leve/src/news/news.ts` e número em `landing/src/version.ts`;
+   - **busca "O que você quer fazer?"**: conferir tudo por `tools/leve/busca/LEIA.md`, "A cada mudança no app", em cada língua, e dizer o que mudou;
+   - publicação própria em `.github/workflows/publish.yml`; `docs/VITRINE.md` com como cuidar dela; as decisões em `docs/LEVE.md` e `docs/LANDING.md`.
+5. **V5:** publicar, com o usuário.
+
+"Quem usa e aprova" (`landing/src/supporters.ts`) continua à parte e nunca se vende; a Vitrine diz que aparecer nela não é recomendação do Melodraft.
+
+## O que só o usuário pode fazer (passo a passo na V5)
+
+- ~~Ligar os conectores da Cloudflare e do 21st.dev.~~ Feito em 2026-12-31.
+- Criar os aplicativos de login no Google, na Microsoft e no Discord, e a conta no Resend.
+- Dar ao token da Cloudflare que o GitHub usa para publicar acesso a Workers e D1.
+- Convidar os primeiros perfis, para a página não abrir vazia.
+- Mostrar as regras a um advogado: o STF ampliou em 2025 a responsabilidade de quem hospeda conteúdo de terceiros, e o ECA Digital vale desde março de 2026.
+
+## Depois: patrocínio (não construir agora)
+
+Rever após um mês inteiro no ar. De 1 a 3 lugares com a palavra "Patrocinado", aprovados à mão (em anúncio pago, a responsabilidade do site é presumida) e fora da ordem por estrelas: **estrela não se compra**. Antes do primeiro: licença do modelo de voz GAME, que é não comercial (`docs/CONVERSOR.md`, linha 41), ou volta ao Basic Pitch; textos "Hoje não há anúncio"; contador.
+
+## Verificação
+
+- **Testes do Worker** com banco local: cada entrada com um provedor de mentira; código errado, vencido e repetido; `state` trocado; perfil de outra conta; estrela repetida e em si mesmo; a 3ª denúncia oculta e a 3ª da mesma pessoa não; link de decisão vencido; HTML e `javascript:` nos textos e links; foto falsa, grande e com GPS; apagar a conta não deixa nada.
+- **Telas:** a lista inteira de "A impeccable garante que nada quebre", acima.
+- **Editor:** `npm test` e `npm run test:leve`; sem login, tudo como hoje, e nenhum pedido à Vitrine até a pessoa clicar.
+- **Landing:** `npm run build`, `check:seo`, `check:notices`, `check:consent`.
+- `security-review` do que foi feito e `npm run check:exposed` antes de cada push. Tudo no branch `claude/jolly-hypatia-uc2q66`. Ir ao `main` publica: só com o ok do usuário.
+
+## Onde estamos
+
+- **V0 (os desenhos):** espera as ferramentas do 21st.dev. Em 2026-12-31 os dois conectores estavam ligados na conta do usuário, mas não tinham carregado na sessão que fez o plano. Numa sessão nova: procurar as ferramentas do 21st e da Cloudflare, e começar pelas três direções.
+- **V1 a V3 (o servidor):** em andamento, em `vitrine/`.
