@@ -411,40 +411,58 @@ Pergunta: uma IA pequena, junto com o leitor de regras, diminui o que a pessoa t
 
 **A mão que se apoia (2026-12-30, L56).** A palma não tira mais o traço do dedo nem aperta os botões da barra enquanto se escreve. A barra pode ficar em cima. Com a pauta menor que 5 px entre linhas, a partitura se aproxima. "O que dá para desenhar" está em Mais opções. A lista inteira da auditoria: registro, L56.
 
-**O que ele não lê é perguntado (2026-12-30, L56b).** Um "p", uma clave ou uma letra viravam nota sem pergunta. Agora, depois de ler, `leve/src/ink/inkOthers.ts` olha de novo cada nota e cada pausa e diz quanto aquilo parece outra coisa. Se parece, a tinta fica e aparece a pergunta de sempre: "Foi isto que você desenhou? Claves, dinâmicas e textos ficam nas Paletas.", com o que foi lido como resposta, em um toque, e a lixeira. Quando são vários pedaços juntos (uma palavra), é uma pergunta só, sem resposta para escolher.
+**O que ele não lê é perguntado (2026-12-30, L56b).** Um "p", uma clave ou uma letra viravam nota sem pergunta. Agora, depois de ler, `leve/src/ink/inkOthers.ts` olha de novo cada nota e diz quanto aquilo parece outra coisa. Se parece, a tinta fica e aparece a pergunta de sempre: "Foi isto que você desenhou? Claves, dinâmicas e textos ficam nas Paletas.", com o que foi lido como resposta, em um toque, e a lixeira. Quando são vários pedaços juntos (uma palavra), é uma pergunta só, sem resposta para escolher. **As pausas não são olhadas de novo:** o que ele lê como pausa continua sendo escrito.
 
 Como decide: cem árvores pequenas (`inkOthersTrees.ts`, feitas por `tests/ink/othersFit.py`) sobre a forma dos traços e a semelhança com desenhos nossos. Os desenhos das coleções não vão para o app.
 
-Medido na prova, de pessoas que não entraram no ajuste, lida uma vez, antes e depois:
+O que virava nota ou pausa sem pergunta, na prova (pessoas que não entraram no ajuste). As duas colunas do meio são tentativas que não ficaram:
 
-| Desenho que não é nota nem pausa | Virava nota sem pergunta | Agora |
-|---|---|---|
-| Todos (4514) | 58,4% | 10,0% |
-| Clave de sol / de fá / de dó | 49,0 / 74,5 / 54,0% | 0,0 / 14,5 / 8,0% |
-| "p" / "f" / duas letras (mf, mp...) | 76,7 / 66,7 / 74,4% | 8,3 / 10,0 / 7,2% |
-| Acidente solto | 53,6% | 15,2% |
-| Número / letra / maiúscula / palavra | 55,3 / 75,2 / 65,2 / 72,7% | 12,7 / 14,5 / 12,4 / 7,7% |
-| Rabisco | 39,7% | 22,3% |
-| Em páginas reais: dinâmicas / palavras | 58,5 / 75,2% | 5,1 / 4,5% |
-| Em páginas reais: clave de sol / fá / dó | 37,1 / 91,3 / 62,2% | 6,3 / 23,9 / 10,2% |
+| Desenho que não é nota nem pausa | Antes | Notas e pausas, árvores juntas | Pausas com árvores próprias | **Só as notas (o que ficou)** |
+|---|---|---|---|---|
+| Todos (4514) | 58,4% | 10,0% | 11,3% | **21,9%** |
+| Clave de sol | 49,0% | 0,0% | 0,0% | **1,0%** |
+| Clave de fá | 74,5% | 14,5% | 12,0% | **63,5%** |
+| Clave de dó | 54,0% | 8,0% | 11,0% | **39,5%** |
+| "p" / "f" | 76,7 / 66,7% | 8,3 / 10,0% | 6,7 / 11,7% | **8,3 / 15,0%** |
+| Duas letras (mf, mp...) | 74,4% | 7,2% | 7,2% | **12,2%** |
+| Acidente solto | 53,6% | 15,2% | 18,0% | **33,4%** |
+| Número / letra | 55,3 / 75,2% | 12,7 / 14,5% | 15,3 / 13,9% | **18,0 / 20,6%** |
+| Maiúscula / palavra | 65,2 / 72,7% | 12,4 / 7,7% | 12,4 / 9,7% | **14,3 / 14,0%** |
+| Rabisco | 39,7% | 22,3% | 25,0% | **34,7%** |
+| Em páginas reais: dinâmicas / palavras | 58,5 / 75,2% | 5,1 / 4,5% | 5,4 / 5,0% | **11,9 / 6,4%** |
+| Em páginas reais: clave de sol / fá / dó | 37,1 / 91,3 / 62,2% | 6,3 / 23,9 / 10,2% | 6,8 / 36,2 / 14,3% | **20,0 / 85,5 / 32,7%** |
 
-| O que ele já lia | Certo | Perguntado | Errado |
+As pausas em páginas reais, certas e (perguntadas):
+
+| | Antes | Árvores juntas | Árvores próprias | **Só as notas** |
+|---|---|---|---|---|
+| Semínima, prova de antes (98) | 86,7% (6,1%) | 80,6% (15,3%) | 84,7% (9,2%) | **86,7% (6,1%)** |
+| Colcheia, prova de antes (174) | 85,1% (10,9%) | 82,8% (13,8%) | 83,9% (12,1%) | **85,1% (10,9%)** |
+| Semínima, compassos novos (210) | 82,4% (11,9%) | não medida | 81,0% (13,3%) | **82,4% (11,9%)** |
+| Colcheia, compassos novos (376) | 80,3% (12,5%) | não medida | 78,7% (15,2%) | **80,3% (13,3%)** |
+
+O resto do que ele já lia, com o que ficou:
+
+| | Certo | Perguntado | Errado |
 |---|---|---|---|
-| Símbolos soltos (4200) | 89,5 → 89,4% | 7,0 → 7,5% | 3,5 → 3,2% |
+| Símbolos soltos (4200) | 89,5 → 89,4% | 7,0 → 7,3% | 3,5 → 3,3% |
 | Compassos de mãos simuladas (2507) | 99,64%, igual (do que virou música) | 1,36%, igual | |
-| Pessoas que não ligam para as regras (2646) | 96,91 → 97,25% (do que virou música) | 4,57 → 5,00% | |
-| Páginas reais (3490) | 88,4 → 88,1% | 6,1 → 6,6% | 5,5 → 5,3% |
+| Pessoas que não ligam para as regras (2646) | 96,91 → 97,25% (do que virou música) | 4,57 → 4,96% | |
+| Páginas reais, prova de antes (3490) | 88,4%, igual | 6,1 → 6,2% | 5,5 → 5,4% |
+| Páginas reais, compassos novos (6950) | 85,4%, igual | 7,1 → 7,3% | 7,5 → 7,3% |
 
-**Onde piorou:** a pausa de semínima das páginas reais (98) foi de 86,7 para 80,6% certas e de 6,1 para 15,3% perguntadas; a de colcheia (174), de 85,1 para 82,8%. Nos símbolos soltos, a de semínima foi de 79,5 para 78,5%. O ajuste já mostrava a queda da pausa de semínima nas páginas (85,7 para 81,0%). A resposta certa costuma estar na pergunta. O leitor não foi mexido depois de ler a prova.
+A maior queda de um grupo é a semibreve nos compassos novos: 1 de 46 (91,3 para 89,1%). As outras são de até 0,5 ponto.
 
-**O que ainda passa:** um "p" cuja haste e cuja barriga têm a forma de uma mínima com a haste do lado errado, um "o" (é uma semibreve), a clave de fá e os rabiscos.
+**A prova foi lida três vezes.** A primeira mostrou a perda nas pausas. A segunda foi porque a regra das pausas mudou, ajustada só no conjunto de ajuste e fechada antes de ler. A terceira só mede o que ficou: tirar as pausas já estava combinado se a segunda não chegasse à meta (1 ponto de perda, 2 de perguntas), e nada foi ajustado depois. Para as pausas valem mais os **compassos novos**: os dois terços das páginas daquelas 25 pessoas que a primeira leitura não abriu. Não há pessoas novas: as 50 da coleção já estão no ajuste ou na prova.
+
+**O que ainda passa:** quase toda clave de fá (vira pausa de colcheia) e parte das de dó, dos acidentes soltos e dos rabiscos (viram pausas); um "p" com a forma de uma mínima de haste do lado errado; um "o" (é uma semibreve).
 
 As coleções, fora do Git: HOMUS (claves), UJI Pen Characters 2 (letras e números, CC BY 4.0), Quick, Draw! (rabiscos, CC BY 4.0) e MUSCIMA++ 2.0 (páginas, CC BY-NC-SA). Para medir: `node tests/ink/run.mjs strangers <pasta> [--apart]`.
 
 **Falta**
 
 - Na mão de verdade: os limites da palma com o dedo (64 px e 2,2 vezes, em `inkInput.ts`) e se a barra deveria vir em cima no tablet.
-- Na mão de verdade: o que ainda vira nota sem pergunta (L56b, acima), e se a pergunta a mais nas pausas de semínima incomoda.
+- O que é lido como pausa e não é, sobretudo a clave de fá (L56b, acima): sem tirar acerto das pausas de verdade.
 - Confirmar com o testador, no tablet dele, as correções do segundo vídeo e a tela preta (no vídeo de 12:21 ele amplia até 405% sem ela aparecer).
 - Testar com caneta em compassos de verdade, no iPad e no Android, e medir de novo com esses traços.
 
