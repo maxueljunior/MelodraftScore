@@ -60,6 +60,7 @@ const ptBr: Dict = {
     send: 'Receber um código',
     code: 'Os 6 números que enviamos',
     go: 'Entrar',
+    checking: 'Conferindo se você é uma pessoa…',
     old: 'Este navegador não consegue criar a conta assim. Atualize-o, ou abra esta página no celular.',
     mailSubject: 'Seu código da Vitrine',
     mailText: 'Seu código é {code}. Ele vale por 10 minutos. Se você não pediu, ignore esta mensagem.',

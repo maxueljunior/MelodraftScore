@@ -82,7 +82,7 @@ ${head.image && html`<meta property="og:image" content="${env.ORIGIN}${head.imag
   <p class="foot__links"><a href="${path(locale, 'rules')}">${t.footer.rules}</a> <a href="${path(locale, 'privacy')}">${t.footer.privacy}</a> <a href="mailto:contato@melodraft.com">contato@melodraft.com</a></p>
   <p class="foot__legal">${t.footer.legal}</p>
 </footer>
-<script type="application/json" id="words">${data({ errors, copied: t.profile.copied, star: t.profile.star, starred: t.profile.starred, thanks: t.report.thanks, live: t.form.live, saved: t.form.saved, passkeyAdded: t.form.passkeyAdded, turnstile: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE ?? '') : '', base: path(locale) })}</script>
+<script type="application/json" id="words">${data({ errors, copied: t.profile.copied, star: t.profile.star, starred: t.profile.starred, thanks: t.report.thanks, checking: t.enter.checking, live: t.form.live, saved: t.form.saved, passkeyAdded: t.form.passkeyAdded, turnstile: env.TURNSTILE_SECRET ? (env.TURNSTILE_SITE ?? '') : '', base: path(locale) })}</script>
 </body>
 </html>`.text;
 }

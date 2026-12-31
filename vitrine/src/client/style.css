@@ -882,7 +882,9 @@ textarea {
 
 .button[disabled],
 [aria-busy='true'] .button {
-  opacity: 0.55;
+  /* Waiting looks the same with the pointer over it. */
+  background: var(--paper);
+  color: var(--ink);
   cursor: progress;
 }
 
@@ -1392,6 +1394,11 @@ input[type='checkbox'] {
   content: '';
   flex: 1;
   border-top: 1px solid rgb(13 17 32 / 0.3);
+}
+
+.person {
+  display: grid;
+  gap: 8px;
 }
 
 .hint {

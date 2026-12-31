@@ -60,6 +60,7 @@ const es: Dict = {
     send: 'Recibir un código',
     code: 'Los 6 números que enviamos',
     go: 'Entrar',
+    checking: 'Comprobando que eres una persona…',
     old: 'Este navegador no puede crear la cuenta así. Actualízalo o abre esta página en el celular.',
     mailSubject: 'Tu código de la Vitrine',
     mailText: 'Tu código es {code}. Vale por 10 minutos. Si no lo pediste, ignora este mensaje.',

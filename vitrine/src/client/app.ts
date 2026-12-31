@@ -12,6 +12,7 @@ interface Words {
   saved: string;
   passkeyAdded: string;
   turnstile: string;
+  checking: string;
   base: string;
 }
 const words = JSON.parse(document.getElementById('words')!.textContent!) as Words;
@@ -73,26 +74,53 @@ function turnstile(): Promise<Turnstile> {
   });
   return loading;
 }
+let leave = (): void => {};
+/** Usually it answers by itself, unseen: the line says what is happening meanwhile. */
 async function person(place: HTMLElement): Promise<string> {
   if (!words.turnstile) return '';
-  const check = await turnstile();
-  return new Promise((resolve, reject) => {
-    const box = document.createElement('div');
-    place.append(box);
-    const id = check.render(box, {
-      sitekey: words.turnstile,
-      language: document.documentElement.lang,
-      appearance: 'interaction-only',
-      callback: (token: string) => {
-        resolve(token);
-        setTimeout(() => {
-          check.remove(id);
-          box.remove();
-        });
-      },
-      'error-callback': () => reject(new Problem('human')),
+  leave();
+  const box = Object.assign(document.createElement('div'), { className: 'person' });
+  const note = Object.assign(document.createElement('p'), { className: 'hint', textContent: words.checking });
+  note.setAttribute('role', 'status');
+  const frame = document.createElement('div');
+  box.append(note, frame);
+  place.append(box);
+  let id = '';
+  let check: Turnstile | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  leave = () => {
+    clearTimeout(timer);
+    if (id) check?.remove(id);
+    id = '';
+    box.remove();
+  };
+  const close = leave;
+  try {
+    check = await turnstile();
+    return await new Promise<string>((resolve, reject) => {
+      const fail = () => reject(new Problem('human'));
+      timer = setTimeout(fail, 45_000);
+      id = check!.render(frame, {
+        sitekey: words.turnstile,
+        language: document.documentElement.lang.toLowerCase(),
+        theme: 'light',
+        // (the wide one needs 300 pixels)
+        size: box.clientWidth < 300 ? 'compact' : 'flexible',
+        appearance: 'interaction-only',
+        // It asks for a tap: from here on the person sets the pace.
+        'before-interactive-callback': () => clearTimeout(timer),
+        'unsupported-callback': fail,
+        'error-callback': () => {
+          fail();
+          return true;
+        },
+        callback: resolve,
+      });
     });
-  });
+  } finally {
+    // (after the widget's own turn, which is still speaking to us)
+    setTimeout(close);
+  }
 }
 
 // The language menu closes as a menu does.
@@ -343,6 +371,9 @@ interface Options extends Omit<PublicKeyCredentialCreationOptions, 'challenge' |
 }
 
 async function createPasskey(place: HTMLElement | null): Promise<void> {
+  // Both at once: the device asks for the finger while the check runs.
+  const checked = place ? person(place) : Promise.resolve('');
+  checked.catch(() => {});
   const options = await send<Options>('passkey-start', { create: true });
   const made = (await navigator.credentials.create({
     publicKey: {
@@ -361,7 +392,7 @@ async function createPasskey(place: HTMLElement | null): Promise<void> {
     authenticatorData: encode(answer.getAuthenticatorData()),
     publicKey: encode(key),
     alg: answer.getPublicKeyAlgorithm(),
-    turnstile: place ? await person(place) : '',
+    turnstile: await checked,
   });
 }
 
@@ -400,6 +431,7 @@ every<HTMLButtonElement>('[data-passkey]').forEach((button) => {
     } catch (error) {
       // The window of the device closed by the person is not a fault: only say that it was not confirmed.
       tell(place, error instanceof Problem ? say(error) : words.errors.passkey!);
+      leave();
     } finally {
       button.disabled = false;
     }

@@ -60,6 +60,7 @@ const zhCn: Dict = {
     send: '发送验证码',
     code: '我们发送的 6 位数字',
     go: '登录',
+    checking: '正在确认你是真人…',
     old: '这个浏览器无法这样创建账号。请更新浏览器，或在手机上打开本页。',
     mailSubject: '你的 Vitrine 验证码',
     mailText: '你的验证码是 {code}，10 分钟内有效。如果不是你本人操作，请忽略这封邮件。',

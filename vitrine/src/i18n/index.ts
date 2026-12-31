@@ -62,6 +62,7 @@ export interface Dict {
     send: string;
     code: string;
     go: string;
+    checking: string;
     old: string;
     mailSubject: string;
     mailText: string;

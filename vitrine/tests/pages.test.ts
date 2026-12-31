@@ -218,3 +218,56 @@ describe('from nobody to a profile that is up', () => {
     await close();
   }, 60_000);
 });
+
+describe("the check that there is a person (Cloudflare's, played by a stand-in here)", () => {
+  // It leaves the token in the page's hands only after a tap, or fails at once.
+  const stand = (good: boolean) => `window.turnstile = {
+    render(place, options) {
+      if (${!good}) return setTimeout(() => options['error-callback']('600010')), 'w';
+      options['before-interactive-callback']();
+      const tap = Object.assign(document.createElement('button'), { type: 'button', id: 'tap', textContent: 'ok', onclick: () => options.callback('a token') });
+      place.append(tap);
+      return 'w';
+    },
+    remove() { window.removed = (window.removed ?? 0) + 1; },
+  };`;
+  it('says what it is doing, waits for the person, and leaves nothing behind; when it fails, says so and lets try again', async () => {
+    const asked: string[] = [];
+    const own = await start({
+      bindings: { TURNSTILE_SITE: 'site', TURNSTILE_SECRET: 'secret' },
+      outbound: async (request: any) => {
+        asked.push(((await request.json()) as { response: string }).response);
+        return new (await import('miniflare')).Response(JSON.stringify({ success: true, hostname: 'localhost' }));
+      },
+    });
+    try {
+      for (const good of [false, true]) {
+        const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        const page = await context.newPage();
+        await context.route('https://challenges.cloudflare.com/**', (route) => route.fulfill({ contentType: 'text/javascript', body: stand(good) }));
+        const device = await context.newCDPSession(page);
+        await device.send('WebAuthn.enable');
+        await device.send('WebAuthn.addVirtualAuthenticator', {
+          options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+        });
+        await page.goto(`${own.origin}/pt-br/enter`);
+        const make = page.getByRole('button', { name: 'Criar minha conta' });
+        await make.click();
+        if (good) {
+          await page.getByText('Conferindo se você é uma pessoa').waitFor();
+          expect(await broken(page)).toEqual([]);
+          await page.locator('#tap').click();
+          await page.waitForURL(/\/pt-br\/me$/);
+          expect(asked).toEqual(['a token']);
+        } else {
+          await page.getByText('Não conseguimos confirmar que você é uma pessoa').waitFor();
+          expect(await make.isEnabled()).toBe(true);
+          await page.waitForFunction(() => (window as unknown as { removed?: number }).removed === 1 && !document.querySelector('.person'));
+        }
+        await context.close();
+      }
+    } finally {
+      await own.mf.dispose();
+    }
+  }, 60_000);
+});
