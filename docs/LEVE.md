@@ -76,7 +76,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
-- [ ] **L23n2. A marca do compasso no original [Opus]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, high]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).

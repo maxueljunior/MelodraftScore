@@ -101,6 +101,52 @@ describe('the places of the measures', () => {
     expect(places.pages.get(1)?.turn).toBeUndefined();
   });
 
+  describe('where the converter saw the barlines (item L23n2)', () => {
+    const bar = (x: number, y = 100) => `<!-- imgbar: ${x}, ${y} -->`;
+    const four = (bars: (number | null)[]) => bars.map((x, m) => measure([0, 50, 100].map((at) => note([100 + m * 200 + at, 100])).join('') + (x === null ? '' : bar(x))));
+    const rights = (...parts: string[]) => readPlaces(score(...parts), true)!.systems[0].columns.map((c) => Math.round(c.right));
+    const plain = rights(part('P1', ...four([null, null, null, null])));
+
+    it('are between them', () => {
+      expect(rights(part('P1', ...four([270, 470, 670, 870])))).toEqual([270, 470, 670, 870]);
+    });
+    it('keep their places when one of the barlines was not seen', () => {
+      expect(rights(part('P1', ...four([270, null, 670, 870])))).toEqual([270, plain[1], 670, 870]);
+      // (and never cross the next one: an edge that would is half way)
+      expect(rights(part('P1', ...four([450, null, 480, 870])))).toEqual([450, 465, 480, 870]);
+    });
+    it('end a rest just before the notes after it, when its barline was not seen', () => {
+      const [, right] = rights(part('P1', measure(note([100, 100]) + note([180, 100]) + bar(200)), measure(note()), measure(note([500, 100]) + note([580, 100]) + bar(600))));
+      expect(right).toBeGreaterThan(480);
+      expect(right).toBeLessThan(500);
+    });
+    it('leave out one that is out of its order', () => {
+      expect(rights(part('P1', ...four([270, 890, 670, 870])))).toEqual([270, plain[1], 670, 870]);
+    });
+    it('follow the staffs that agree', () => {
+      expect(rights(part('P1', ...four([270, 470, 670, 870])), part('P2', ...four([272, 470, 670, 870])), part('P3', ...four([272, 620, 670, 870])))).toEqual([272, 470, 670, 870]);
+    });
+    it('take one of the staffs’ places, never one between two barlines, when half of them missed one', () => {
+      expect(rights(part('P1', ...four([270, 470, 670, 870])), part('P2', ...four([470, 470, 670, 870])))[0]).toBe(270);
+    });
+    it('lean as the page does', () => {
+      // (two staffs 400 apart on a page turned: 0.2 down for each to the right, and the barlines as much to the left)
+      const row = (y: number) => [0, 1, 2].map((m) => measure([0, 50, 100].map((at) => note([100 + m * 200 + at, y + 0.2 * (100 + m * 200 + at)])).join('') + bar(270 + m * 200 - 0.2 * (y - 100), y)));
+      const places = readPlaces(score(part('P1', ...row(100)), part('P2', ...row(500))), true)!;
+      expect(places.systems[0].slope).toBeCloseTo(0.2, 2);
+      const upper = shapesOf(places, 1, new Set([0]))!.quads[0];
+      const lower = shapesOf(places, 1, new Set([1]))!.quads[0];
+      expect(upper[0][0] - lower[3][0]).toBeGreaterThan(75);
+      expect(placeAt(places, 0, 255, 153)?.measure).toBe(0);
+      expect(placeAt(places, 0, 215, 543)).toEqual({ measure: 1, staff: 1 });
+    });
+    it('count from the corner of the page’s crop, and end a rest of many measures at its barline', () => {
+      const rest = [measure(`<attributes><measure-style><multiple-rest>3</multiple-rest></measure-style></attributes>${note()}`), measure(note()), measure(note() + bar(380))];
+      const places = readPlaces(score(part('P1', measure(note([100, 100]) + bar(190), '<!-- imgpage: 0 10 20 2480 3509 -->'), ...rest, measure(note([500, 100]) + bar(600)))), false)!;
+      expect(places.systems[0].columns.map((c) => c.right)).toEqual([200, 390, 390, 390, 610]);
+    });
+  });
+
   it('are none when the converter wrote no position, or several pages without saying where they begin', () => {
     expect(readPlaces(score(part('P1', measure(note()))), true)).toBeNull();
     expect(readPlaces(xml, false)).toBeNull();

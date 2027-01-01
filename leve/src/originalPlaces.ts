@@ -2,7 +2,8 @@
 // was converted from. The converter writes the position of each note in the image, <!-- imgpos: x y -->, and where each
 // page begins, <!-- imgpage: page x y width height --> (tools/leve/conversao/servico/homr_patch.py, L23n): the page's
 // number from 0, the corner of the crop its positions count from, and the size of the whole page as it was drawn (zeros
-// for an image). From them: the systems, the measures' columns in each, and the staves' bands, which follow the tilt of
+// for an image). Since item L23n2, also where the barline that ends each measure is, <!-- imgbar: x y -->, when homr saw it
+// in the image. From them: the systems, the measures' columns in each, and the staves' bands, which follow the tilt of
 // the photo. Nothing here touches the page: tests/unit/leveOriginal.test.ts.
 
 export interface PlacePage {
@@ -25,6 +26,9 @@ interface Band {
 export interface System {
   page: number;
   slope: number;
+  /** How the barlines lean: an edge at x is `lean * (y - level)` to the right of it at y (0 when none was seen). */
+  lean: number;
+  level: number;
   columns: Column[];
   /** By staff, from the top; null for a staff without notes in the system. */
   bands: (Band | null)[];
@@ -42,12 +46,14 @@ interface Read {
   first: boolean;
   /** By staff: the notes' positions. */
   notes: Map<number, [number, number][]>;
+  /** The barline that ends it, in each staff or brace where it was seen (item L23n2). */
+  bars: [number, number][];
   /** Of a rest of many measures, after its first: the same place in the original (item L44b). */
   joined?: boolean;
 }
 
 const TOKEN =
-  /<part\s|<measure[\s>]|<print\b[^>]*\bnew-(?:system|page)="yes"|<staves>\s*(\d+)|<note\b|<staff>\s*(\d+)|<!--\s*imgpos:\s*(-?\d+),?\s*(-?\d+)\s*-->|<!--\s*imgpage:\s*(\d+) (-?\d+) (-?\d+) (\d+) (\d+)\s*-->|<!--\s*imgturn:\s*([1-3])\s*-->|<multiple-rest>\s*(\d+)/g;
+  /<part\s|<measure[\s>]|<print\b[^>]*\bnew-(?:system|page)="yes"|<staves>\s*(\d+)|<note\b|<staff>\s*(\d+)|<!--\s*imgpos:\s*(-?\d+),?\s*(-?\d+)\s*-->|<!--\s*imgpage:\s*(\d+) (-?\d+) (-?\d+) (\d+) (\d+)\s*-->|<!--\s*imgturn:\s*([1-3])\s*-->|<multiple-rest>\s*(\d+)|<!--\s*imgbar:\s*(-?\d+),?\s*(-?\d+)\s*-->/g;
 
 /** The places in a converted score, or null when it says none that can be trusted: a score of several images or of a
  *  PDF whose converter did not say where the pages begin (`single` is false then). */
@@ -73,7 +79,7 @@ export function readPlaces(xml: string, single: boolean): Places | null {
       origin = { page: 0, x: 0, y: 0 };
     } else if (token.startsWith('<measure')) {
       at += 1;
-      measures[at] ??= { page: origin.page, first: at === 0, notes: new Map() };
+      measures[at] ??= { page: origin.page, first: at === 0, notes: new Map(), bars: [] };
     } else if (at < 0) continue;
     else if (token.startsWith('<print')) measures[at].first = true;
     else if (m[1]) staves = Math.max(staves, Number(m[1]));
@@ -93,11 +99,17 @@ export function readPlaces(xml: string, single: boolean): Places | null {
       measures[at].first = true;
     } else if (m[10]) pages.get(origin.page)!.turn = Number(m[10]);
     else if (m[11]) long.push([at, Number(m[11])]);
+    else if (m[12]) measures[at].bars.push([Number(m[12]) + origin.x, Number(m[13]) + origin.y]);
   }
   for (const [first, count] of long) {
     // (another part may play there)
     const rest = measures.slice(first, first + count);
-    if (rest.every(({ notes }, i) => !notes.size && (!i || !rest[i].first))) for (const measure of rest.slice(1)) measure.joined = true;
+    if (rest.every(({ notes }, i) => !notes.size && (!i || !rest[i].first))) {
+      for (const measure of rest.slice(1)) {
+        measure.joined = true;
+        rest[0].bars.push(...measure.bars);
+      }
+    }
   }
   if (!any || (!marked && !single)) return null;
   if (!marked) pages.set(0, { width: 0, height: 0 });
@@ -116,7 +128,7 @@ export function readPlaces(xml: string, single: boolean): Places | null {
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1] ?? 0;
 
 /** The tilt of a system: one line for every staff, each about its own middle. */
-function tilt(staves: [number, number][][]): number {
+function tilt(staves: [number, number][][], most: number): number {
   let xy = 0;
   let xx = 0;
   for (const points of staves) {
@@ -127,8 +139,7 @@ function tilt(staves: [number, number][][]): number {
       xx += (x - mx) ** 2;
     }
   }
-  // (no photo that is read leans more than this)
-  return xx > 0 ? Math.max(-0.12, Math.min(0.12, xy / xx)) : 0;
+  return xx > 0 ? Math.max(-most, Math.min(most, xy / xx)) : 0;
 }
 
 /** Where the notes up to a measure end and the next ones begin: the gap between two notes with the fewest on the wrong
@@ -145,6 +156,57 @@ function between(before: number[], after: number[]): [number, number] {
   return [best.low, best.high];
 }
 
+/** Where most staves begin a measure that has notes. */
+function begin({ notes }: Read): number {
+  const firsts = [...notes.values()].map(([[x]]) => x).sort((p, q) => p - q);
+  return firsts[(firsts.length - 1) >> 1];
+}
+
+/** How the barlines of a system lean, from the same one in several staves (square to the staves when none was), and the
+ *  height where their places are told. */
+function leaning(read: Read[], slope: number): { lean: number; level: number } {
+  const ys = read.flatMap(({ bars }) => bars.map(([, y]) => y));
+  const leans = read.flatMap(({ bars }) =>
+    bars.flatMap(([x, y], i) => bars.slice(i + 1).filter((other) => Math.abs(other[1] - y) > 20).map((other) => (other[0] - x) / (other[1] - y))),
+  );
+  // (a staff that missed a barline tells of another one)
+  const near = leans.filter((one) => Math.abs(one + slope) < 0.1);
+  return { lean: near.length ? median(near) : -slope, level: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+
+/** Of the places the staves give a barline, the one that most of them do; of several, the nearest to where the notes say. */
+function agreed(xs: number[], expected: number, close: number): number {
+  const near = (x: number) => xs.filter((other) => Math.abs(other - x) <= close);
+  const best = [...xs].sort((a, b) => near(b).length - near(a).length || Math.abs(a - expected) - Math.abs(b - expected))[0];
+  return median(near(best));
+}
+
+/** Puts the edges on the barlines seen in the image (item L23n2), where most staves saw each. One out of its order is left
+ *  out, and the edges without one stay between their neighbours, so that none moves the measures after it. */
+function onBarlines(edges: number[], read: Read[], lean: number, level: number, close: number): void {
+  let seen = read.flatMap(({ bars }, i) => (bars.length ? [{ edge: i + 1, x: agreed(bars.map(([x, y]) => x - lean * (y - level)), edges[i + 1], close) }] : []));
+  for (;;) {
+    const wrong = seen.map((one) => seen.filter((other) => (other.edge - one.edge) * (other.x - one.x) < 0 || (other !== one && other.x === one.x)).length);
+    const most = Math.max(0, ...wrong);
+    if (!most) break;
+    seen = seen.filter((_, k) => wrong[k] < most);
+  }
+  // After a rest, the notes before are far from the barline: a little before the next ones
+  for (let i = 1; i < read.length; i += 1) if (!read[i - 1].notes.size && read[i].notes.size) edges[i] = begin(read[i]) - close;
+  for (const { edge, x } of seen) edges[edge] = x;
+  for (let k = 0; k < seen.length; k += 1) {
+    const from = seen[k - 1];
+    const to = seen[k];
+    const first = from ? from.edge + 1 : 0;
+    const between = edges.slice(first, to.edge);
+    if (from && between.some((x) => x <= from.x || x >= to.x)) {
+      between.forEach((_, i) => (edges[first + i] = from.x + ((to.x - from.x) * (i + 1)) / (between.length + 1)));
+    } else if (!from) for (let i = to.edge - 1; i >= 0; i -= 1) edges[i] = Math.min(edges[i], edges[i + 1]);
+  }
+  const end = seen.at(-1)?.edge ?? edges.length;
+  for (let i = end + 1; i < edges.length; i += 1) edges[i] = Math.max(edges[i], edges[i - 1]);
+}
+
 /** A system: its measures from `from`, their columns between the notes, and the staves' bands. */
 function place(all: Read[], from: number, staves: number): System | null {
   const read = all.filter(({ joined }) => !joined);
@@ -155,13 +217,16 @@ function place(all: Read[], from: number, staves: number): System | null {
   // The staves' bands, from their notes; the positions far from their staff are left out
   let byStaff = Array.from({ length: staves }, (_, s) => read.flatMap(({ notes }) => notes.get(s) ?? []));
   // (one measure's notes say the melody's direction, not the tilt)
-  let slope = known.length > 1 ? tilt(byStaff) : 0;
+  const barred = read.some(({ bars }) => bars.length);
+  // (no photo that is read leans more than this; the barlines say so surely, item L23n2)
+  const most = barred ? 0.27 : 0.12;
+  let slope = known.length > 1 ? tilt(byStaff, most) : 0;
   const levels = byStaff.map((points) => median(points.map(([x, y]) => y - slope * x)));
   const used = levels.filter((_, s) => byStaff[s].length);
   const apart = median(used.slice(1).map((y, i) => Math.abs(y - used[i])));
   if (apart) {
     byStaff = byStaff.map((points, s) => points.filter(([x, y]) => Math.abs(y - slope * x - levels[s]) < apart * 0.8));
-    if (known.length > 1) slope = tilt(byStaff);
+    if (known.length > 1) slope = tilt(byStaff, most);
   }
   const xs = across.flat();
   const width = Math.max(1, Math.max(...xs) - Math.min(...xs));
@@ -188,8 +253,7 @@ function place(all: Read[], from: number, staves: number): System | null {
     // (a barline is close to the note after it, and far from a long one before it: a little before where most staves
     // begin the measure, since one position in a few is off; measured in L23o)
     if (b === a + 1) {
-      const firsts = [...read[b].notes.values()].map(([[x]]) => x).sort((p, q) => p - q);
-      edges[b] = Math.max((low + high) / 2, firsts[(firsts.length - 1) >> 1] - pad / 2);
+      edges[b] = Math.max((low + high) / 2, begin(read[b]) - pad / 2);
     }
     else for (let i = a; i < b; i += 1) edges[i + 1] = low + ((high - low) * (i - a + 0.5)) / (b - a);
     if (b === a + 1) gaps.push((high - low) / 2);
@@ -201,13 +265,15 @@ function place(all: Read[], from: number, staves: number): System | null {
   for (let i = known[0] - 1; i >= 0; i -= 1) edges[i] = edges[i + 1] - mean;
   edges[last + 1] = Math.max(...xs) + margin;
   for (let i = last + 2; i <= read.length; i += 1) edges[i] = edges[i - 1] + mean;
+  const { lean, level } = barred ? leaning(read, slope) : { lean: 0, level: 0 };
+  if (barred) onBarlines(edges, read, lean, level, pad / 2);
   for (let i = 1; i <= read.length; i += 1) edges[i] = Math.max(edges[i], edges[i - 1]);
   let at = -1;
   const columns = all.map(({ joined }, i) => {
     if (!joined) at += 1;
     return { measure: from + i, left: edges[at], right: edges[at + 1] };
   });
-  return { page: read[0].page, slope, columns, bands };
+  return { page: read[0].page, slope, lean, level, columns, bands };
 }
 
 /** The shapes that mark a measure: one for the staves asked that follow each other (all of them without `staves`). */
@@ -226,14 +292,13 @@ export function shapesOf(places: Places, measure: number, staves?: ReadonlySet<n
       if (open) open.bottom = band.bottom;
       else runs.push((open = { ...band }));
     });
-    const { slope } = system;
-    const { left, right } = column;
-    const quads = runs.map(({ top, bottom }): Quad => [
-      [left, top + slope * left],
-      [right, top + slope * right],
-      [right, bottom + slope * right],
-      [left, bottom + slope * left],
-    ]);
+    const { slope, lean, level } = system;
+    // Where an edge (x at the level) meets a line of the staves (y at x = 0)
+    const meet = (x: number, y: number): [number, number] => {
+      const across = (x + lean * (y - level)) / (1 - lean * slope);
+      return [across, y + slope * across];
+    };
+    const quads = runs.map(({ top, bottom }): Quad => [meet(column.left, top), meet(column.right, top), meet(column.right, bottom), meet(column.left, bottom)]);
     return { page: system.page, quads };
   }
   return null;
@@ -245,7 +310,8 @@ export function placeAt(places: Places, page: number, x: number, y: number): { m
   let bestAway = Infinity;
   for (const system of places.systems) {
     if (system.page !== page) continue;
-    const column = system.columns.find((c) => x >= c.left && x < c.right);
+    const upright = x - system.lean * (y - system.level);
+    const column = system.columns.find((c) => upright >= c.left && upright < c.right);
     if (!column) continue;
     const level = y - system.slope * x;
     system.bands.forEach((band, staff) => {
