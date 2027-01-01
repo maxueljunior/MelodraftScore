@@ -24,6 +24,10 @@ export interface MenuItem {
   badge?: string;
   /** Item L78: what is only known once the engine answers (whether it is on, or can run at all), put in the open menu then */
   later?: () => Promise<Pick<MenuItem, 'checked' | 'disabled' | 'hint'> | null>;
+  /** Item L84c: an icon (its symbol in the page, without "i-") in the check's place */
+  icon?: string;
+  /** Item L84c: words over this item, which are not one (where the score is; the name of a group) */
+  before?: HTMLElement;
 }
 export type MenuNode = MenuItem | 'sep';
 
@@ -139,6 +143,10 @@ class Popup {
         this.el.append(hr);
         continue;
       }
+      if (node.before) {
+        node.before.setAttribute('role', 'presentation');
+        this.el.append(node.before);
+      }
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'mi';
@@ -148,6 +156,7 @@ class Popup {
       if (node.checked !== undefined && !node.sub) button.setAttribute('aria-checked', String(node.checked));
       const check = document.createElement('span');
       if (node.checked) check.append(icon('check'));
+      else if (node.icon) check.append(icon(node.icon));
       const text = document.createElement('span');
       writeLabel(text, node.label);
       const key = document.createElement('span');

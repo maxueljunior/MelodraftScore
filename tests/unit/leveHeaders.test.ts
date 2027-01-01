@@ -42,20 +42,37 @@ describe("the app's security headers", () => {
       expect(headersFor(rules, '/')['permissions-policy']).not.toContain(used);
     }
   });
-  it('let nothing inline run, and only Analytics and the conversion service come from another address', () => {
+  it('let nothing inline run, and only Analytics, the conversion service and the two clouds come from another address', () => {
     for (const path of paths) for (const sources of Object.values(policy(path))) expect(sources).not.toContain("'unsafe-inline'");
     // (item L29: but the page's own first script, whose hash the build puts there)
-    expect(policy('/')['script-src']).toEqual(["'self'", "'sha256-guard'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js']);
+    expect(policy('/')['script-src']).toEqual(["'self'", "'sha256-guard'", 'blob:', "'unsafe-eval'", 'https://www.googletagmanager.com/gtag/js', 'https://accounts.google.com/gsi/client', 'https://apis.google.com']);
     // (item L23c: File > Convert file… talks to the service of item L23b, and to nothing else)
     expect(policy('/')['connect-src'].filter((source) => source !== "'self'")).toEqual([
       'https://*.google-analytics.com',
       'https://www.google.com/g/collect',
       'https://convert.melodraft.com',
       'https://converter.melodraft.com',
+      // (item L84c: Google Drive and OneDrive, after the person chooses one of them)
+      'https://accounts.google.com/gsi/',
+      'https://www.googleapis.com',
+      'https://login.microsoftonline.com',
+      'https://graph.microsoft.com',
+      'https://*.1drv.com',
+      'https://api.onedrive.com',
+      'https://my.microsoftpersonalcontent.com',
+      'https://*.sharepoint.com',
     ]);
     expect(policy('/assets/engineStart.worker-x.js')['script-src']).toEqual(["'self'", "'unsafe-eval'"]);
-    // (item L23a4: the app frames only its own page, the converter's)
-    expect(policy('/')['frame-src']).toEqual(["'self'"]);
+    // (item L23a4: the app frames only its own page, the converter's; and item L84c: Google's, for its leave and its Picker)
+    expect(policy('/')['frame-src']).toEqual(["'self'", 'https://accounts.google.com/gsi/', 'https://docs.google.com']);
+  });
+  it('leave the page Microsoft comes back to with nothing but its script, and tied to no other window (item L84c)', () => {
+    for (const path of ['/cloud/', '/cloud/index.html']) {
+      expect(policy(path)).toEqual({ 'default-src': ["'none'"], 'script-src': ["'self'"], 'base-uri': ["'none'"], 'form-action': ["'none'"], 'frame-ancestors': ["'none'"] });
+      expect(headersFor(rules, path)['cross-origin-opener-policy']).toBeUndefined();
+      expect(headersFor(rules, path)['referrer-policy']).toBe('no-referrer');
+    }
+    expect(headersFor(rules, '/')['cross-origin-opener-policy']).toBeUndefined();
   });
   it('make the converter\'s page cross-origin isolated on its own, framed only by the app (item L23a4)', () => {
     const page = headersFor(rules, '/homr.html');
@@ -81,7 +98,7 @@ describe("the app's security headers", () => {
     }
   });
   it('fit the pages, which have no inline script, style or event of their own', () => {
-    for (const file of ['leve/index.html', 'leve/homr.html', 'leve/public/404.html']) {
+    for (const file of ['leve/index.html', 'leve/homr.html', 'leve/cloud/index.html', 'leve/public/404.html']) {
       const html = read(file).replace(/<!--[\s\S]*?-->/g, '');
       expect(html, file).not.toMatch(/<style|\sstyle=|\son[a-z]+=|javascript:/i);
       expect([...html.matchAll(/<script\b([^>]*)>/g)].every((tag) => /\ssrc=/.test(tag[1])), file).toBe(true);

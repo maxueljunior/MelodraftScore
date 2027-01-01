@@ -1,6 +1,7 @@
 // The recent scores, kept in this browser (IndexedDB) with the file itself, so a click opens one again without
 // asking for it. Nothing leaves the device. If the browser refuses storage (a private window, for example),
 // the list is just empty.
+import type { CloudPlace } from './cloudShared';
 import { addMissing } from './idbAdd';
 
 export interface Recent {
@@ -21,6 +22,9 @@ export interface Recent {
   handle?: FileSystemFileHandle;
   /** A small picture of the first page. */
   thumb?: Blob;
+  /** Item L84c: the score lives in Google Drive or OneDrive: the service's id of its file, its name and its version there.
+   *  `file` is that version, as this page saved or opened it. */
+  cloud?: CloudPlace;
 }
 
 /** MuseScore's list has no limit, but it keeps only paths; here each entry keeps the whole file, so the list

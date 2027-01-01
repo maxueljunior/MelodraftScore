@@ -279,6 +279,8 @@ export default defineConfig({
     // (a piece is told the file of its own script too, also when it needs no other: src/pieces.ts)
     modulePreload: { resolveDependencies: (file, files, { hostType }) => (hostType === 'js' && !files.includes(file) ? [file, ...files] : files) },
     // homr.html: the page of File > Convert file… that converts on this computer, in a hidden frame (item L23a4)
-    rollupOptions: { input: { index: resolve(here, 'index.html'), homr: resolve(here, 'homr.html') } },
+    // cloud/index.html: where the window of Microsoft's comes back to (item L84c), at /cloud/, which Cloudflare Pages serves
+    // as it is: from cloud.html it would send the browser on to another address
+    rollupOptions: { input: { index: resolve(here, 'index.html'), homr: resolve(here, 'homr.html'), cloud: resolve(here, 'cloud/index.html') } },
   },
 });
