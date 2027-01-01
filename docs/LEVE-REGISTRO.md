@@ -11700,3 +11700,10 @@ Capturas em `.cache/l78/antes/` e `.cache/l78/depois/` (as de antes, do app do L
 - **Conferido** com o homr inteiro em duas páginas desenhadas (o `work-title` chega ao MusicXML) e o desenho do motor (`render.mjs`) com os títulos acima. Não conferido: o app no navegador nem o contêiner do serviço.
 - **Para a publicação (L40h).** Precisa do `deploy.mjs` do serviço, além do app. Na novidade: "Converter arquivo: um título impresso em duas linhas sai inteiro."
 - **Testes.** `tests/unit/homrTitle.test.ts` (um novo; a prova agora aplica também o L50 e o L23m4), os `homr*` e `conversaoServico`: 235 passam. **Como refazer:** `.cache/conversao/l23m4/` (fora do Git): `base/` e `new/` (o homr com o patch), `mk.sh`, `run.py`, `diff.py`.
+
+## A publicação da 4.12.0 (2026-12-31)
+
+No ar às 21h17 (app) e 21h19 (site), commit `aa10cb45`: L78, L23m4 e L14b. O serviço foi antes, às 20h36 (`2026-12-31-61e34aec`). Antes dela, às 20h00, saíram os textos de cookies da Vitrine e a novidade repetida da 4.11.0 (`2cae1545`).
+
+- **Conferido no ar**, em computador, celular (Chromium) e iPhone (WebKit): as novidades; a conta por movimento pelo menu, numa partitura de três movimentos; o painel Braille com o motor novo; uma página desenhada com o título em duas linhas, com acentos, que saiu inteiro.
+- **A troca do serviço no meio de uma conversão:** o app percebeu, mandou o arquivo de novo e terminou (77 s).
