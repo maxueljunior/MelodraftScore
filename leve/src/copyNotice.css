@@ -1,0 +1,102 @@
+/* The copy of auto save that was not written (copyNotice.ts, item L79): a band under the score, in the place and the height
+   of "Number every measure" (numberBar.css), which waits for it. The tokens are style.css's. */
+.copy-failed {
+  grid-area: numb;
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  min-height: calc(var(--hit) + 9px);
+  padding: 4px 4px 4px 14px;
+  background: var(--card);
+  border-top: 1px solid var(--ink);
+}
+.copy-failed[hidden],
+.app:has(.copy-failed:not([hidden], [data-waits])) > .number-all {
+  display: none;
+}
+.copy-failed-text {
+  display: flex;
+  flex: 1 1 0;
+  gap: 0 12px;
+  min-width: 0;
+}
+.copy-failed-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.copy-failed-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.copy-failed :is(.btn, .b) {
+  flex: none;
+}
+/* (no width for both: one under the other, in the same height) */
+@media (max-width: 1100px) {
+  .copy-failed-text {
+    display: block;
+    line-height: 1.3;
+  }
+}
+/* (a phone: what happened, in two lines at most, and Save, which says what to do) */
+@media (max-width: 600px), (max-height: 500px) {
+  .copy-failed {
+    gap: 4px 8px;
+    min-height: 0;
+    padding: 0 4px 0 10px;
+  }
+  .copy-failed-hint {
+    display: none;
+  }
+  .copy-failed-title {
+    display: -webkit-box;
+    overflow: hidden;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .copy-failed .btn {
+    height: 36px;
+    /* (a finger still has 44 px) */
+    position: relative;
+  }
+  .copy-failed .btn::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
+  /* (the search has the place while it is open) */
+  .app:has(.find:not([hidden])) > .copy-failed {
+    display: none;
+  }
+}
+/* (on its side there is no height for it while the keys to write are there, nor to draw: it comes after) */
+@media (max-height: 500px) {
+  .app:is([data-writing], [data-draw]) > .copy-failed {
+    display: none;
+  }
+}
+/* (a finger leaves no hover behind: bandTurns.css) */
+@media (hover: none) {
+  .copy-failed .btn:hover {
+    background: transparent;
+    color: var(--ink);
+  }
+  .dark .copy-failed .btn:hover {
+    color: inherit;
+  }
+  .copy-failed :is(.b, .btn):active {
+    background: var(--rule);
+  }
+}

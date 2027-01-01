@@ -23,6 +23,65 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.14.0',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Duas abas abertas, nada se perde',
+          en: 'Two tabs open, nothing lost',
+          es: 'Dos pestañas abiertas, nada se pierde',
+          fr: 'Deux onglets ouverts, rien ne se perd',
+          de: 'Zwei Tabs offen, nichts geht verloren',
+          ja: '2つのタブでも失われません',
+          zh: '打开两个标签页也不会丢失',
+        },
+        text: {
+          pt: 'Com o Melodraft em mais de uma aba, cada aba cuida da própria cópia automática. Responder “Não” ao restaurar não apaga mais a de uma partitura aberta em outra.',
+          en: 'With Melodraft in more than one tab, each tab looks after its own automatic copy. Answering “No” to restoring no longer deletes the one of a score open in another.',
+          es: 'Con Melodraft en más de una pestaña, cada una cuida de su propia copia automática. Responder “No” al restaurar ya no borra la de una partitura abierta en otra.',
+          fr: 'Avec Melodraft dans plusieurs onglets, chacun garde sa propre copie automatique. Répondre « Non » à la restauration n’efface plus celle d’une partition ouverte dans un autre.',
+          de: 'Ist Melodraft in mehreren Tabs offen, behält jeder seine eigene automatische Kopie. „Nein“ beim Wiederherstellen löscht nicht mehr die einer Partitur, die in einem anderen offen ist.',
+          ja: 'Melodraftを複数のタブで開いても、自動コピーはタブごとに守られます。復元で「いいえ」を選んでも、別のタブで開いている楽譜のコピーは消えません。',
+          zh: '在多个标签页中打开 Melodraft 时，每个标签页保管自己的自动副本。恢复时选择“否”，不会再删除另一个标签页中乐谱的副本。',
+        },
+      },
+      {
+        icon: 'i-disc',
+        title: {
+          pt: 'Aviso se a cópia falhar',
+          en: 'A notice if the copy fails',
+          es: 'Aviso si la copia falla',
+          fr: 'Un avis si la copie échoue',
+          de: 'Hinweis, wenn die Kopie fehlschlägt',
+          ja: 'コピーの失敗をお知らせ',
+          zh: '副本失败时会提示',
+        },
+        text: {
+          pt: 'Se falta espaço e a cópia automática não é gravada, um aviso embaixo da partitura diz isso e traz o botão Salvar.',
+          en: 'If there is no room and the automatic copy is not kept, a notice under the score says so, with a Save button.',
+          es: 'Si falta espacio y la copia automática no se guarda, un aviso bajo la partitura lo dice, con el botón Guardar.',
+          fr: 'Si la place manque et que la copie automatique n’est pas enregistrée, un avis sous la partition le dit, avec le bouton Enregistrer.',
+          de: 'Fehlt Platz und die automatische Kopie wird nicht gespeichert, sagt das ein Hinweis unter der Partitur, mit der Schaltfläche Speichern.',
+          ja: '空き容量が足りず自動コピーを保存できないときは、楽譜の下のお知らせと保存ボタンが表示されます。',
+          zh: '空间不足、自动副本未能保存时，乐谱下方会出现提示，并带有保存按钮。',
+        },
+      },
+    ],
+    more: [
+      {
+        pt: 'Ao salvar uma partitura em pasta (.mscx), a versão anterior só sai depois de a nova estar gravada. Se faltar espaço no meio, a pasta fica como estava.',
+        en: 'When a score is saved in a folder (.mscx), the version before only goes once the new one is written. If room runs out halfway, the folder stays as it was.',
+        es: 'Al guardar una partitura en una carpeta (.mscx), la versión anterior solo se quita cuando la nueva ya está escrita. Si falta espacio a la mitad, la carpeta queda como estaba.',
+        fr: 'Quand une partition est enregistrée dans un dossier (.mscx), la version précédente ne part qu’une fois la nouvelle écrite. Si la place manque en route, le dossier reste comme il était.',
+        de: 'Wird eine Partitur in einem Ordner (.mscx) gespeichert, geht die vorige Fassung erst, wenn die neue geschrieben ist. Fehlt mittendrin Platz, bleibt der Ordner, wie er war.',
+        ja: '楽譜をフォルダー（.mscx）に保存するとき、前の版は新しい版を書き終えてから置き換わります。途中で容量が足りなくなっても、フォルダーは元のままです。',
+        zh: '将乐谱保存到文件夹（.mscx）时，新版本写完后才会替换旧版本。如果中途空间不足，文件夹保持原样。',
+      },
+    ],
+  },
+  {
     version: '4.13.0',
     month: '2027-01',
     main: [
