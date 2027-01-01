@@ -1,0 +1,5 @@
+# Item L41: what YourMT3+ needs in versions of its own, in a folder of its own (/opt/ymt3/lib, Dockerfile), without their
+# dependencies, which MT3's environment has. torchaudio is PyTorch's own build for the processor.
+transformers==4.45.1
+tokenizers==0.20.3
+safetensors==0.4.5
