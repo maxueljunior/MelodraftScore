@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.12.2',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Tablatura sem pautas inventadas',
+          en: 'Tablature without made-up staves',
+          es: 'Tablatura sin pentagramas inventados',
+          fr: 'Tablature sans portées inventées',
+          de: 'Tabulatur ohne erfundene Notenzeilen',
+          ja: 'タブ譜が余分な五線になりません',
+          zh: '六线谱不再变成多余的谱表',
+        },
+        text: {
+          pt: 'Ao converter uma partitura de violão, guitarra ou baixo, a tablatura embaixo da pauta não vira mais uma parte que não existe. As notas da pauta saem como estão impressas.',
+          en: 'When you convert guitar or bass music, the tablature under the staff no longer turns into a part that isn’t there. The notes of the staff come out as printed.',
+          es: 'Al convertir una partitura de guitarra o bajo, la tablatura debajo del pentagrama ya no se convierte en una parte que no existe. Las notas salen como están impresas.',
+          fr: 'Quand vous convertissez une partition de guitare ou de basse, la tablature sous la portée ne devient plus une partie qui n’existe pas. Les notes de la portée restent.',
+          de: 'Beim Konvertieren von Gitarren- oder Bassnoten wird die Tabulatur unter der Notenzeile nicht mehr zu einer Stimme, die es nicht gibt. Die Noten bleiben wie gedruckt.',
+          ja: 'ギターやベースの楽譜を変換するとき、五線の下のタブ譜が、存在しないパートとして読み取られなくなりました。五線の音符は印刷どおりに出ます。',
+          zh: '转换吉他或贝斯乐谱时，五线谱下方的六线谱不再变成不存在的声部。五线谱上的音符仍按印刷的样子保留。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.12.1',
     month: '2027-01',
     main: [
