@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.12.1',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-instr',
+        title: {
+          pt: 'Mais instrumentos com o nome certo',
+          en: 'More instruments with their name',
+          es: 'Más instrumentos con su nombre',
+          fr: 'Plus d’instruments avec leur nom',
+          de: 'Mehr Instrumente mit ihrem Namen',
+          ja: '楽器名が付くパートが増えました',
+          zh: '更多声部带上乐器名称',
+        },
+        text: {
+          pt: 'Ao converter uma foto ou um PDF, mais partes saem com o nome do instrumento, como o trompete em si♭ e as trompas da orquestra.',
+          en: 'When you convert a photo or PDF, more parts come out with the name of their instrument, such as the B♭ trumpet and the horns of an orchestra.',
+          es: 'Al convertir una foto o un PDF, más partes salen con el nombre de su instrumento, como la trompeta en si♭ y las trompas de la orquesta.',
+          fr: 'Quand vous convertissez une photo ou un PDF, plus de parties portent le nom de leur instrument, comme la trompette en si♭ et les cors de l’orchestre.',
+          de: 'Beim Konvertieren eines Fotos oder PDFs erhalten mehr Stimmen den Namen ihres Instruments, etwa die B-Trompete und die Hörner im Orchester.',
+          ja: '写真やPDFを変換すると、B♭トランペットやオーケストラのホルンなど、楽器名が付くパートが増えました。',
+          zh: '转换照片或 PDF 时，更多声部会带上乐器名称，例如降 B 调小号和管弦乐队的圆号。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.12.0',
     month: '2026-12',
     main: [
