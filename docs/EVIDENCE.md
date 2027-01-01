@@ -8055,6 +8055,50 @@ fall somewhere, by 0.6 at most.
 - Time, 10 minutes of piano (ten recordings of asap_4 in a row, 4,208 notes), a container of this computer with 4 processors, twice each: the
   rhythm 3.6, 3.6 s > 3.7, 3.8 s; 53 > 52 MB. Beat This! and Transkun do not change; the server was not measured.
 
+### L23k7b: the beat of a piano played by a person; nothing won (2027-01-01)
+
+The service did not change. What was known: 329 recordings, 157 played by people (`asap_4`, `asap_5`, `asap_6`, `novo_asap`, `p6_mn_piano`) and 172
+others, synthesized but for `rubato_piano`'s 6. "Level": a written quarter is a quarter of the page, within 10%.
+
+- Today: level right in 76 of 157 and 151 of 172. By set: asap_4 7/16, asap_5 6/13, asap_6 7/14, novo_asap 37/67, p6_mn_piano 19/47; rubato 6/6,
+  novo_piano 40/54, p6_piano 44/48, piano_a 15, a_ruim 16, b 14, b_ruim 16 of 16. Written against the page, in the 81 wrong: x2 38, x0.5 16,
+  x0.33 5, x0.67 5, x4 4, x0.75 3, x1.33 3, x1.5 2, x0.25 2, x3 1, x1 but more than 10% off 2. The right level is among `readings` in 138.
+- `meter.py`'s own certainty, people: right in 48, 46, 50, 29% at 0-.5, .5-.7, .7-.85, .85-.95; 7 of 7 above.
+- Bar lines with the level right (76): exact 27, half 12, double 12, out 25; with it wrong (81): 5, 5, 16, 55.
+- Cross-validated by work, a logit over `meter.py`: speed, density, commonest figure, looseness 73-77 and 146-155; a bigram of beat patterns
+  (1,310 songs and 182 quartets of OpenScore, 26,999 piano scores of PDMX) 75-78 and 153-155, alone 31-32; Beat This!'s own step 75 alone, with a
+  selector 78-83 and 147-150; five speeds voting, at most +2.6 and +1.4, two lost; L23k7's networks choosing anew, 53-58 of 110 (today 57).
+- Beat This! at 0.67, 0.8, 1, 1.25, 1.5 of the speed: level right 50, 63, 75, 59, 44 of 157. All agree in 37: 16 right (ours 21).
+- The mean of its scores at the five speeds, always: 63 better, 35 worse, 7 recordings all right lost. Only where its reading is likelier than
+  today's by 1 nat, today's being among its own: 43 change; level 76 > 76, 151 > 153. This was frozen (`rhythm.py` `f45cdbe5...`, `beats.py`
+  `f75d1bd8...`) and proved, once, on 68 works of ASAP no item had used: `novo_asap2`, 37 with MAESTRO's audio; `novo_midi`, 31 synthesized from the
+  MIDI of a performance (MS Basic). Beat This!: for the 37, the fold which had not seen the work; for the 31, `final0`.
+
+Today > the mean of five speeds, by the app's importer; the columns as in L23k7. **Bold**: a fall of more than 0.05. The last two are the proof.
+
+| set | n | steps | unit | figure | place | both | sound | sound+len | bar | bar+len | lined | metered | precision | recall | same size | right | exact | out | better, worse |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| piano_a | 16 | 93.0 > 99.2 | 98.9 > 99.2 | 83.9 > 89.9 | 71.5 > 77.4 | 62.9 > 69.1 | 78.9 > 83.2 | 67.2 > 73.1 | 78.6 > 82.9 | 66.5 > 72.5 | 70.9 > 76.8 | 75.6 > 81.5 | 77.2 > 82.4 | 75.8 > 81.5 | 87.5 > 87.5 | 56.2 > 62.5 | 9 > 10 | 4 > 3 | 1, 0 |
+| piano_a_ruim | 16 | 99.2 > 99.3 | 99.2 > 99.3 | 88.6 > 89.0 | 83.5 > 84.6 | 75.1 > 76.2 | 84.9 > 84.9 | 74.9 > 75.2 | 84.8 > **84.6** | 74.5 > 74.7 | 78.6 > **78.5** | 80.7 > 83.1 | 89.0 > 90.1 | 87.1 > 89.2 | 87.5 > 87.5 | 75.0 > 75.0 | 12 > 12 | 2 > 1 | 1, 0 |
+| piano_b | 16 | 85.6 > 86.1 | 97.9 > 98.5 | 81.0 > 81.7 | 71.1 > 76.7 | 64.2 > 68.9 | 75.8 > 83.0 | 66.4 > 73.3 | 75.3 > 82.6 | 66.0 > 72.8 | 72.2 > 76.6 | 79.5 > 81.0 | 76.0 > 81.6 | 75.2 > 78.6 | 81.2 > 87.5 | 62.5 > 75.0 | 10 > 12 | 6 > 4 | 2, 0 |
+| piano_b_ruim | 16 | 98.3 > 98.3 | 98.3 > 98.3 | 89.3 > 89.3 | 85.3 > 85.3 | 78.0 > 78.0 | 87.2 > 87.2 | 77.9 > 77.9 | 86.9 > 86.9 | 77.3 > 77.3 | 80.1 > 80.1 | 89.0 > 89.0 | 89.2 > 89.2 | 87.1 > 87.1 | 87.5 > 87.5 | 81.2 > 81.2 | 13 > 13 | 2 > 2 | 0, 0 |
+| asap_4 | 16 | 32.5 > 32.5 | 78.7 > 79.0 | 29.5 > 29.5 | 36.8 > 37.0 | 24.6 > **24.4** | 48.5 > **48.1** | 25.1 > **25.0** | 48.0 > **47.5** | 25.4 > **25.2** | 25.3 > 25.3 | 29.1 > 29.1 | 68.7 > **65.3** | 74.6 > **68.2** | 62.5 > 62.5 | 25.0 > 25.0 | 6 > 6 | 4 > 5 | 0, 0 |
+| asap_6 | 14 | 32.5 > 35.4 | 60.1 > 64.8 | 27.7 > 29.4 | 37.2 > 43.1 | 19.6 > 22.4 | 34.1 > 37.0 | 15.3 > 16.4 | 33.6 > 36.6 | 15.9 > 17.0 | 17.9 > 19.0 | 20.0 > 22.0 | 70.2 > 74.3 | 80.3 > 83.9 | 57.1 > 71.4 | 35.7 > 42.9 | 5 > 6 | 3 > 2 | 3, 0 |
+| asap_5 | 13 | 41.6 > **39.9** | 66.4 > 66.8 | 35.8 > **33.9** | 34.4 > 36.7 | 21.4 > 22.9 | 46.1 > 53.8 | 13.8 > 15.5 | 45.0 > 52.5 | 14.5 > 15.9 | 16.1 > 17.7 | 26.6 > **26.3** | 61.5 > 68.1 | 76.5 > 79.9 | 38.5 > 46.2 | 15.4 > 23.1 | 4 > 5 | 7 > 6 | 1, 1 |
+| rubato_piano | 6 | 87.6 > 87.6 | 87.6 > 87.6 | 62.3 > 62.3 | 86.7 > 86.7 | 60.7 > 60.7 | 69.2 > 69.2 | 48.8 > 48.8 | 68.4 > 68.4 | 47.8 > 47.8 | 50.5 > 50.5 | 50.5 > 50.5 | 95.3 > 95.3 | 98.3 > 98.3 | 100.0 > 100.0 | 83.3 > 83.3 | 5 > 5 | 0 > 0 | 0, 0 |
+| novo_piano | 54 | 72.6 > 76.4 | 89.4 > 90.3 | 53.9 > 57.9 | 44.6 > 48.3 | 32.0 > 35.7 | 63.4 > 66.1 | 41.6 > 44.6 | 62.7 > 65.4 | 43.2 > 45.9 | 44.7 > 47.4 | 50.6 > 53.8 | 60.9 > 65.0 | 60.7 > 63.4 | 68.5 > 68.5 | 35.2 > 40.7 | 22 > 25 | 26 > 24 | 5, 1 |
+| novo_asap | 67 | 48.4 > **47.8** | 72.5 > 72.8 | 41.8 > **41.7** | 31.2 > 32.4 | 21.3 > 22.1 | 42.4 > 43.6 | 21.1 > 21.9 | 41.9 > 42.8 | 21.4 > 22.2 | 21.8 > 23.0 | 33.7 > **33.1** | 54.1 > 56.0 | 61.5 > 64.9 | 49.3 > 52.2 | 17.9 > 19.4 | 13 > 14 | 37 > 36 | 6, 3 |
+| p6_piano | 48 | 86.6 > 86.6 | 94.1 > 94.1 | 65.5 > 65.5 | 54.1 > 54.1 | 45.1 > 45.1 | 69.1 > 69.1 | 52.8 > 52.8 | 69.0 > 69.0 | 52.6 > 52.6 | 56.5 > 56.5 | 62.9 > 62.9 | 69.4 > 69.4 | 67.8 > 67.8 | 72.9 > 72.9 | 47.9 > 47.9 | 25 > 25 | 17 > 17 | 0, 0 |
+| p6_mn_piano | 47 | 35.4 > 37.6 | 64.5 > 64.6 | 30.7 > 32.0 | 25.8 > 27.9 | 14.1 > 15.4 | 33.5 > 36.6 | 2.2 > **2.1** | 32.5 > 35.6 | 2.3 > **2.1** | 2.6 > 2.6 | 4.4 > 4.5 | 58.5 > 59.9 | 51.0 > 52.7 | 46.8 > **44.7** | 8.5 > 10.6 | 4 > 5 | 29 > 29 | 4, 1 |
+| novo_asap2 | 37 | 47.6 > **43.0** | 66.2 > **62.1** | 41.1 > **37.9** | 36.0 > **32.6** | 24.9 > **21.5** | 49.8 > **46.4** | 24.9 > **21.8** | 49.3 > **45.9** | 25.3 > **22.2** | 25.5 > **22.4** | 28.6 > **26.0** | 62.9 > **62.2** | 65.0 > **64.9** | 59.5 > **51.4** | 21.6 > **16.2** | 11 > 9 | 20 > 22 | 0, 3 |
+| novo_midi | 31 | 30.7 > 31.8 | 59.1 > 61.3 | 25.0 > 25.5 | 20.8 > 21.5 | 12.4 > 12.5 | 35.5 > 38.6 | 14.4 > 15.4 | 35.0 > 38.1 | 14.5 > 15.6 | 15.1 > 16.2 | 18.7 > 20.0 | 44.9 > 46.4 | 46.6 > 48.4 | 58.1 > 61.3 | 12.9 > 12.9 | 4 > 4 | 25 > 25 | 3, 2 |
+
+- The proof, 68: 11 change, 3 better, 5 worse; `right` 12 > 10: Chopin, Sonata 3, finale, -55.3 and Schubert D. 664, finale, -67.0 (unit 83 > 30,
+  94 > 25) are lost, none won. The best: Chopin op. 25 no. 2 +27.8, Ravel, Alborada +18.5. The known, 329: 43 change, 23 better, 6 worse, 10 won,
+  none lost: the margin, the speeds and the rule were chosen there among some fifty combinations.
+- An excerpt under 30 s is not heard quite as in the service: `l23k5_treino.Listener` fills its piece with silence up to 1,500 frames, `beats.py` does
+  not (one of 21 s: correlation of the beat's scores 0.86, and 1.00 when played slower, in 31 s). So since L23k5; the proof has 60 s of each work.
+
 ### L48: the search "What do you want to do?" (2026-12-26)
 
 `node tools/leve/busca/mede.mjs`, the app's own dictionary, model and mix, on phrases that were in no training set. "On screen" is the right
