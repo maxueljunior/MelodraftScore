@@ -74,7 +74,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
-- [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: as 20 do IMSLP já estão baixadas, com o gabarito e o programa que conta os erros. Falta ler e medir, com 4,5 GB de memória livres (registro, L52; `.cache/conversao/l52/plano.md`).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46). Conferir também a dinâmica do PDF lido no navegador, sem o serviço.
 - [ ] **L84. Google Drive e OneDrive: o desenho [Opus]**: as telas de abrir, salvar e explicar, com a impeccable e o 21st.dev, mostradas ao usuário antes de construir (registro, "Google Drive e OneDrive").
 - [ ] **L84b. Google Drive e OneDrive: os cadastros (com o usuário)**: a permissão dos arquivos no Google e na Microsoft, nas contas dele; termos e consentimentos só com o ok dele (mesma seção).
