@@ -8857,3 +8857,51 @@ at the most with the computer busy; a page takes 18 to 76 s in the container wit
 
 **In the app's engine** [run]: `Dynamic_Strings` converted and opened by the MusicXML importer and written again: 39 dynamics, 26 hairpins and 6
 articulations, the same; `leve_play_dump` has the loudness go 3750 > 5250 in steps along the first crescendo. The picture was looked at.
+
+### L52: real scans from IMSLP, against OpenScore (2027-01-01)
+
+Twenty works chosen before anything was read, 12 to tune the count and 8 held out and read once, plus one apart (its transcription has a staff that
+the print lacks). Reader: the package of 4.13.0, unchanged. Counted by `tools/leve/conversao/scan_errors.py`, its rules closed before the held-out
+reading. [run] for every number here.
+
+A note is right with its pitch, its length and its measure. Errors are in notes: length, accidental, step (one or two places away), octave, far
+(a clef or another voice), missing, lost (with a whole measure or staff), false, extra (in a measure which the print does not have).
+"Perfect" is the share of measures without any error; F1 joins the right ones, the printed and the read. Marks are right/printed/read.
+
+| set | work | parts read/printed | measures read/printed | perfect % | F1 | notes | read | right % | length | accidental | step | octave | far | missing | lost | false | extra | dynamics | articulations | slurs | hairpins | fermatas |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| tuning | mozart_k156 | 4/4 | 279/279 | 95.3 | 99.0 | 3160 | 3158 | 99.0 | 15 | 4 | 7 | 0 | 2 | 4 | 0 | 2 | 0 | 174/183/181 | 364/368/373 | 472/474/474 | 0/0/0 | 4/4/5 |
+| tuning | haydn_hob1 | 4/4 | 286/282 | 67.4 | 95.5 | 3822 | 3974 | 97.4 | 38 | 30 | 15 | 3 | 3 | 12 | 0 | 151 | 13 | 159/215/183 | 667/696/684 | 568/591/585 | 0/32/0 | 4/4/9 |
+| tuning | schubert_d18 | 4/4 | 536/534 | 81.3 | 95.5 | 5046 | 5162 | 96.6 | 39 | 28 | 40 | 4 | 11 | 48 | 0 | 158 | 6 | 277/317/296 | 101/104/102 | 412/422/414 | 0/2/0 | 33/36/33 |
+| tuning | beethoven_op48 | 3/3 | 301/301 | 95.7 | 99.6 | 4149 | 4153 | 99.6 | 7 | 7 | 1 | 0 | 0 | 1 | 0 | 5 | 0 | 120/120/120 | 57/58/57 | 207/222/210 | 0/5/0 | 30/33/30 |
+| tuning | lang_op8 | 3/3 | 255/254 | 82.7 | 96.2 | 3734 | 3724 | 96.1 | 28 | 19 | 10 | 57 | 6 | 26 | 0 | 16 | 0 | 58/66/62 | 45/55/52 | 120/144/139 | 0/87/0 | 7/9/10 |
+| tuning | abrams_crazyjane | 6/3 | 65/69 | 31.9 | 80.3 | 1108 | 1114 | 80.5 | 134 | 7 | 1 | 0 | 2 | 10 | 62 | 78 | 0 | 0/0/0 | 0/0/0 | 10/10/14 | 0/0/0 | 13/13/14 |
+| tuning | duchambge_guitare | 3/3 | 82/82 | 76.8 | 96.9 | 925 | 926 | 97.0 | 20 | 2 | 4 | 0 | 0 | 2 | 0 | 3 | 0 | 4/4/4 | 24/24/24 | 20/23/22 | 0/2/0 | 19/19/19 |
+| tuning | viardot_fontaine | 3/3 | 79/69 | 94.2 | 97.6 | 810 | 836 | 99.1 | 0 | 0 | 3 | 4 | 0 | 0 | 0 | 0 | 26 | 15/15/15 | 25/25/29 | 89/89/90 | 0/18/0 | 0/0/0 |
+| tuning | puget_dot | 6/3 | 55/96 | 29.2 | 71.2 | 719 | 724 | 71.5 | 17 | 1 | 15 | 1 | 3 | 16 | 152 | 173 | 0 | 21/27/26 | 129/143/147 | 27/47/46 | 0/0/0 | 0/0/0 |
+| tuning | zumsteeg_op4 | 12/3 | 115/128 | 35.9 | 81.2 | 2477 | 2491 | 81.4 | 33 | 74 | 39 | 1 | 12 | 50 | 251 | 301 | 14 | 16/28/28 | 46/73/56 | 105/117/120 | 0/16/0 | 5/17/16 |
+| tuning | mendelssohn_op63_1 | 4/4 | 57/57 | 96.5 | 99.9 | 1629 | 1631 | 100.0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 34/38/35 | 2/2/2 | 89/108/89 | 0/25/0 | 2/4/2 |
+| tuning | sullivan_lostchord | 3/3 | 86/85 | 89.4 | 99.5 | 1456 | 1458 | 99.5 | 2 | 1 | 4 | 0 | 0 | 0 | 0 | 2 | 0 | 25/30/26 | 3/3/3 | 7/8/9 | 0/1/0 | 4/6/4 |
+| held out | mozart_k170 | 4/4 | 333/333 | 99.1 | 99.9 | 4426 | 4425 | 99.9 | 1 | 0 | 1 | 0 | 0 | 1 | 0 | 0 | 0 | 119/177/172 | 221/221/225 | 559/566/560 | 0/2/0 | 4/4/4 |
+| held out | schubert_d703 | 4/4 | 315/314 | 96.8 | 99.5 | 4336 | 4352 | 99.7 | 5 | 5 | 3 | 0 | 0 | 0 | 0 | 0 | 16 | 226/235/235 | 423/424/424 | 313/320/766 | 0/144/0 | 0/0/0 |
+| held out | cschumann_op13 | 3/3 | 241/240 | 75.0 | 94.3 | 6577 | 6572 | 94.2 | 341 | 21 | 6 | 0 | 0 | 12 | 0 | 7 | 0 | 40/40/40 | 14/14/14 | 97/110/118 | 0/91/0 | 14/17/14 |
+| held out | arne_celia | 4/3 | 37/37 | 16.2 | 79.2 | 336 | 333 | 78.9 | 57 | 1 | 3 | 1 | 1 | 6 | 2 | 5 | 0 | 0/3/0 | 0/0/0 | 12/15/12 | 0/0/0 | 0/0/0 |
+| held out | gail_langueurs | 4/4 | 36/36 | 77.8 | 98.4 | 860 | 860 | 98.4 | 0 | 13 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 1/1/1 | 0/0/0 | 105/106/105 | 0/0/0 | 4/4/4 |
+| held out | grandval_villanelle | 4/4 | 150/150 | 86.0 | 98.5 | 1906 | 1910 | 98.6 | 11 | 10 | 4 | 0 | 1 | 1 | 0 | 5 | 0 | 45/50/52 | 56/57/56 | 270/287/280 | 0/138/0 | 6/9/6 |
+| held out | cornelius_op1 | 3/3 | 110/110 | 91.8 | 99.4 | 1782 | 1778 | 99.3 | 0 | 7 | 1 | 0 | 0 | 4 | 0 | 0 | 0 | 27/30/27 | 87/97/88 | 162/195/169 | 0/59/0 | 5/5/5 |
+| held out | guest_bonnie | 7/4 | 71/72 | 54.2 | 92.9 | 2223 | 2227 | 93.0 | 39 | 11 | 3 | 11 | 1 | 25 | 65 | 75 | 19 | 43/57/44 | 383/417/411 | 149/156/157 | 0/0/0 | 32/37/37 |
+| apart | gonzaga_sereia | 2/2 | 36/34 | 0.0 | 67.6 | 436 | 410 | 65.6 | 45 | 32 | 17 | 1 | 1 | 54 | 0 | 24 | 4 | 11/15/12 | 2/3/3 | 63/85/72 | 0/7/0 | 4/5/5 |
+
+All 20: 51,481 notes, 96.0% right, F1 95.7; the mean of the works, 93.7. Tuning 95.2% (F1 94.7), held out 97.0% (F1 97.0).
+
+**The cause of each wrong note** (tuning + held out; `peso.py`, outside Git, written after the held-out reading and with no effect on the count):
+systems or staves put together wrong 1090 + 133; a tuplet read as plain or the other way 79 + 357; other lengths 201 + 95; accidental or key
+158 + 68; other false notes 180 + 27; tremolo strokes read as notes 205 + 0; not read 137 + 49; one or two places away 124 + 20; octave 69 + 13;
+a measure too many in the middle 20 + 35; cover, incipit or advertisement 39 + 0; far 34 + 3; a measure lost 2 + 2. In all 2338 + 802.
+The first takes every error of four pages (zumsteeg p3, puget p3, abrams p3, guest p8), and the tremolo every false note of a measure and staff
+which has one, so both are upper estimates.
+
+**What is weak.** homr's training program takes the whole of OpenScore's songs and quartets, drawn by computer; whether our weights came from it is not
+known. The pictures are new to it and the music may not be, so the numbers are optimistic if anything. mozart_k156 leaves out 24 measures read
+from an appendix which the transcription does not have. The slurs of schubert_d703 stop after measure 60 in the transcription and go on
+in the print (one page looked at), so its 446 more are not errors.
