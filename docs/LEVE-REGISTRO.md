@@ -11842,3 +11842,12 @@ No ar às 2h35 (app) e 2h37 (site), commit `8a3aaed7`: o L23x2. O serviço foi a
 - **A busca:** nada a mudar; a função, o nome e o lugar são os mesmos.
 - **Para a publicação (L40h).** Precisa do `deploy.mjs` do serviço, além do app. Só vale para conversões novas.
 - **Testes.** `tests/unit/homrBarPlaces.test.ts` (novo), `leveOriginal.test.ts` e o do original em `leve.spec.ts`; os `homr*` e `conversaoServico` passam. **Como refazer:** `.cache/conversao/l23n2/` (fora do Git): `mkpkg.sh`, `run.sh`, `m.sh`, `same.py`, `quads.mts`.
+
+## A publicação da 4.12.2 (2027-01-01)
+
+No ar às 5h03 (app) e 5h04 (site), commit `4e45a185`: o L61. O serviço foi antes, às 4h38 (`2027-01-01-581b79ed`).
+
+- **Antes de publicar,** o L23x2 e o L61 lidos juntos em seis páginas (três tablaturas, trompas, metais e madeiras): iguais, nota por nota e nome por nome, às de cada agente.
+- **Conferido no ar**, no app: as novidades em computador, celular (Chromium) e iPhone (WebKit); dois baixos com tablatura em PDF (duas partes) e uma foto de violão (uma parte), sem pauta inventada.
+- **Sobra, sem item na fila:** o nome do instrumento impresso entre a pauta e a tablatura ("Guitar", "Electric Bass") não é lido, e a parte sai como "Voice".
+- **No GitHub,** a instalação dos navegadores passou do tempo numa das seis partes dos testes; só ela foi repetida, e passou.
