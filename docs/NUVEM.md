@@ -6,6 +6,8 @@ O que criar nos dois serviços e onde cada valor entra. O código é o do L84c: 
 
 **Como ligar para testar:** ponha `?cloud` no fim do endereço: `http://localhost:4174/?cloud` ou, depois de publicado, `https://app.melodraft.com/?cloud`. Sem isso, o app é igual ao de antes, e uma partitura salva na nuvem durante o teste aparece em Recentes como uma deste aparelho. **Como abrir para todos (L84d):** `OPEN = true` em `leve/src/cloudConfig.ts`.
 
+A chave do Picker é pública e está liberada na varredura de dados expostos (`tools/exposed/allow.json`), só ela e só nesses lugares: se for trocada, troque lá a impressão do valor.
+
 **Nenhum segredo entra no app.** O Google cria um "client secret" junto com o cliente: não copie, não é usado. Na Microsoft, não crie nenhum. Se um caminho pedir segredo, está errado.
 
 ## 1. Onde cada valor entra
