@@ -90,18 +90,26 @@ export async function pickFile(suggestedName: string, kinds: FileKind[], id: str
   }
 }
 
-export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
-  let writable: FileSystemWritableFileStream;
+/** Begins to write a file: the browser writes beside it, and it is the old one until the stream is closed. */
+async function writableOf(handle: FileSystemFileHandle): Promise<FileSystemWritableFileStream> {
   try {
     // (a browser with the save dialog but without writing gives a file that cannot be written at all)
     if (typeof handle.createWritable !== 'function') throw new DOMException('This browser cannot write files', 'NotAllowedError');
-    writable = await handle.createWritable();
+    return await handle.createWritable();
   } catch (error) {
     if (isRefusal(error)) rememberRefusal();
     throw error;
   }
+}
+
+export async function writeFile(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
+  const writable = await writableOf(handle);
   await writable.write(bytes as Uint8Array<ArrayBuffer>);
   await writable.close();
+  await checkWritten(handle, bytes);
+}
+
+async function checkWritten(handle: FileSystemFileHandle, bytes: Uint8Array): Promise<void> {
   // The same user's phone wrote without any error, and the file stayed empty: the file is read back, and one that did
   // not take the bytes is a refusal too. (A browser that does not let the page read it back is trusted.)
   const written = await (async () => handle.getFile())().catch(() => null);
@@ -179,22 +187,152 @@ export async function pickFolder(question: string, startIn?: FileSystemHandle): 
 /** Writes a folder the engine made ("Song/Song.mscx", "Song/score_style.mss", ...) into `parent`, and gives the
  *  score's folder. */
 export async function writeFolder(parent: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<FileSystemDirectoryHandle> {
-  const dir = await parent.getDirectoryHandle(files[0].path.split('/')[0], { create: true });
-  await writeIntoFolder(dir, files);
+  const name = files[0].path.split('/')[0];
+  const there = await parent.getDirectoryHandle(name).then(() => true, () => false);
+  const dir = await parent.getDirectoryHandle(name, { create: true });
+  try {
+    await writeIntoFolder(dir, files);
+  } catch (error) {
+    // (made here, and empty again)
+    if (!there) await parent.removeEntry(name).catch(() => {});
+    throw error;
+  }
   return dir;
+}
+
+/** The score's folder was not written (item L79). `kept`: it has its version from before, whole. */
+export class FolderNotWritten extends Error {
+  readonly kept: boolean;
+  constructor(folder: string, kept: boolean, cause: unknown) {
+    super(t(kept ? 'folderKept' : 'folderMixed', folder, cause instanceof Error ? cause.message : String(cause)), { cause });
+    this.kept = kept;
+  }
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, i) => byte === b[i]);
+/** A path and the folders it is in: "a/b/c" gives "a", "a/b" and "a/b/c". */
+const waysTo = (path: string): string[] => path.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'));
+/** The same name for a disk that does not tell capitals apart (Windows, macOS). */
+const folded = (path: string): string => path.normalize('NFC').toLowerCase();
+
+/** What is at the top of a folder under these names, whole: the files with their bytes, and the folders. */
+async function readUnder(folder: FileSystemDirectoryHandle, tops: Set<string>): Promise<{ files: Map<string, Uint8Array>; dirs: Set<string> }> {
+  const files = new Map<string, Uint8Array>();
+  const dirs = new Set<string>();
+  const read = async (dir: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
+    for await (const [name, entry] of (dir as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }).entries()) {
+      if (!prefix && !tops.has(folded(name))) continue;
+      if (entry.kind === 'directory') {
+        dirs.add(prefix + name);
+        await read(entry as FileSystemDirectoryHandle, `${prefix}${name}/`);
+      } else files.set(prefix + name, new Uint8Array(await (await (entry as FileSystemFileHandle).getFile()).arrayBuffer()));
+    }
+  };
+  await read(folder, '');
+  return { files, dirs };
 }
 
 /** Writes a folder the engine made into the score's folder, as the desktop app saves one (NotationProject::doSave,
  *  for Save and Save as): each entry at the top that the engine wrote (a file, or a folder such as Excerpts) takes
- *  the place of the one there, and what it did not write stays. */
+ *  the place of the one there, and what it did not write stays.
+ *
+ *  Item L79: what was there goes only once the new is written. The browser writes each file beside the old one until its
+ *  stream is closed, so first all of them are written (no room, or no leave, shows here, with the folder untouched); then
+ *  they are closed, the score itself last; then what the score no longer has goes. A failure at any point puts back what
+ *  had changed, from memory. It fails with FolderNotWritten. The one thing it cannot undo: the page closed, or the computer
+ *  off, while the files are being closed, which leaves each file whole, but some new and some old. */
 export async function writeIntoFolder(folder: FileSystemDirectoryHandle, files: WrittenFile[]): Promise<void> {
-  const inside = files.map((file) => ({ parts: file.path.split('/').slice(1), bytes: file.bytes }));
-  for (const top of new Set(inside.map((file) => file.parts[0]))) await folder.removeEntry(top, { recursive: true }).catch(() => {});
-  for (const file of inside) {
+  const next = new Map(files.map((file) => [file.path.split('/').slice(1).join('/'), file.bytes]));
+  const nextDirs = new Set([...next.keys()].flatMap((path) => waysTo(path).slice(0, -1)));
+  const tops = new Set([...next.keys()].map((path) => path.split('/')[0]));
+  const old = await readUnder(folder, new Set([...tops].map(folded))).catch((error: unknown) => {
+    throw new FolderNotWritten(folder.name, true, error);
+  });
+
+  const dirOf = async (path: string, create = false): Promise<FileSystemDirectoryHandle> => {
     let dir = folder;
-    for (const part of file.parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
-    await writeFile(await dir.getFileHandle(file.parts[file.parts.length - 1], { create: true }), file.bytes);
+    for (const part of path.split('/').slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create });
+    return dir;
+  };
+  const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+  const fileAt = async (path: string) => (await dirOf(path, true)).getFileHandle(nameOf(path), { create: true });
+  const remove = async (path: string, recursive = false): Promise<void> => {
+    try {
+      await (await dirOf(path)).removeEntry(nameOf(path), { recursive });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error;
+    }
+  };
+
+  /** Whether the disk has something at a name that the folder did not list: then it has it with other capitals. */
+  const isThere = (path: string) =>
+    dirOf(path).then((dir) => dir.getFileHandle(nameOf(path))).then(
+      () => true,
+      (error: unknown) => error instanceof DOMException && error.name === 'TypeMismatchError',
+    );
+  /** What the score may have had, and not another file of the person's whose name only has other capitals */
+  const ours = (path: string) => tops.has(path.split('/')[0]);
+
+  /** The files that may not be the old ones any more, and the old entries taken out */
+  const touched = new Set<string>();
+  const out = new Set<string>();
+  const wasOut = (path: string) => waysTo(path).some((above) => out.has(above));
+  const takeOut = async (path: string): Promise<void> => {
+    out.add(path);
+    for (const file of old.files.keys()) if (file === path || file.startsWith(`${path}/`)) touched.add(file);
+    await remove(path, true);
+  };
+  const writing: { path: string; bytes: Uint8Array; handle: FileSystemFileHandle; stream: FileSystemWritableFileStream }[] = [];
+
+  const putBack = async (): Promise<boolean> => {
+    let whole = true;
+    const attempt = (work: Promise<unknown>) => work.catch(() => (whole = false));
+    // (one that closed has nothing left to abort, and says so)
+    for (const { stream } of writing) await stream.abort().catch(() => {});
+    for (const path of touched) if (!old.files.has(path)) await attempt(remove(path));
+    // (the new folders, the inner ones first: only the ones left empty)
+    for (const path of [...nextDirs].sort().reverse()) if (!old.dirs.has(path)) await remove(path).catch(() => {});
+    for (const path of old.dirs) if (wasOut(path)) await attempt(dirOf(`${path}/`, true));
+    for (const path of touched) {
+      const bytes = old.files.get(path);
+      if (!bytes) continue;
+      // (one that did not change after all needs no room to be written again)
+      const now = await dirOf(path).then((dir) => dir.getFileHandle(nameOf(path))).then((handle) => handle.getFile()).then((file) => file.arrayBuffer()).catch(() => null);
+      if (!now || !sameBytes(new Uint8Array(now), bytes)) await attempt(fileAt(path).then((handle) => writeFile(handle, bytes)));
+    }
+    return whole;
+  };
+
+  try {
+    // (an entry of another kind, or with other capitals, at a name that is needed)
+    const ways = new Map([...nextDirs, ...next.keys()].map((path) => [folded(path), path]));
+    for (const path of [...old.dirs, ...old.files.keys()]) {
+      const way = ways.get(folded(path));
+      if (way === undefined || wasOut(path)) continue;
+      if (way === path ? nextDirs.has(way) !== old.dirs.has(path) : !old.files.has(way) && !old.dirs.has(way) && (await isThere(way))) await takeOut(path);
+    }
+    const last = (path: string) => Number(!path.includes('/') && /\.mscx$/i.test(path));
+    for (const [path, bytes] of [...next].sort(([a], [b]) => last(a) - last(b))) {
+      const before = old.files.get(path);
+      if (before && !touched.has(path) && sameBytes(before, bytes)) continue;
+      // (a new one is there, empty, from here on)
+      if (!before) touched.add(path);
+      const handle = await fileAt(path);
+      const stream = await writableOf(handle);
+      writing.push({ path, bytes, handle, stream });
+      await stream.write(bytes as Uint8Array<ArrayBuffer>);
+    }
+    for (const file of writing) {
+      touched.add(file.path);
+      await file.stream.close();
+      await checkWritten(file.handle, file.bytes);
+    }
+    for (const path of old.files.keys()) if (ours(path) && !next.has(path) && !touched.has(path)) await takeOut(path);
+  } catch (error) {
+    throw new FolderNotWritten(folder.name, await putBack(), error);
   }
+  // (the folders of the parts that are gone, empty by now)
+  for (const path of [...old.dirs].sort().reverse()) if (ours(path) && !nextDirs.has(path) && !wasOut(path)) await remove(path).catch(() => {});
 }
 
 /** Asks the browser to let the page write in a folder or a file it was given to read (the folder of a score opened

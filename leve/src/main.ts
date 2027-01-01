@@ -356,6 +356,8 @@ interface OpenScore {
    *  signature is not that one. */
   rev?: number;
   autoSig?: string;
+  /** Item L79: the last copy was not written, until one is; 'closed' once the person closed the notice (copyNotice.ts). */
+  copyFailed?: 'shown' | 'closed';
   /** File > Export's parts selected when it last closed (ExportInfo::notations, item L7b), by name ('' the score). */
   exportSelection?: string[];
   /** Where File > Export last wrote for this score: the file chosen, or the folder (ExportDialogModel::m_exportPath,
@@ -382,6 +384,8 @@ interface OpenScore {
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
+/** Item L79: the notice of a copy that auto save could not write (showCopyNotice). */
+let copyNotice: import('./copyNotice').CopyNotice | null = null;
 
 // --- Item L7e: the engine keeps the scores of the tabs open (each with its undo stack, parts, selections and mixer),
 // and the one shown is the one it has open: a tab that comes back is the same score, with nothing read nor done again.
@@ -2293,21 +2297,71 @@ async function autosaveScore(score: OpenScore): Promise<void> {
     return;
   }
   const sig = autoSigOf(score);
-  if (sig === score.autoSig) return;
-  try {
-    const [file] = (await engine.request('write', { format: 'mscz', name: score.title })).files;
-    // (saved or closed while it was written: the copy must not come back)
-    if (!file || !scores.includes(score) || !score.needSave) return;
-    const place = await placeOf(score);
-    const { putAutosave } = await loadAutosave();
-    if (await putAutosave({ id: score.id, name: `${score.title}.mscz`, saved: Date.now(), bytes: file.bytes.slice().buffer, place })) score.autoSig = sig;
-  } catch (error) {
-    console.warn('the copy was not kept', error);
+  const gone = () => !scores.includes(score) || !score.needSave;
+  let kept: 'kept' | 'failed' | 'refused' = 'failed';
+  // (edits undone back to the last copy: it is the right one)
+  if (sig === score.autoSig) kept = 'kept';
+  else {
+    try {
+      const [file] = (await engine.request('write', { format: 'mscz', name: score.title })).files;
+      // (saved or closed while it was written: the copy must not come back)
+      if (gone()) return;
+      const place = await placeOf(score);
+      const { putAutosave } = await loadAutosave();
+      if (file) kept = await putAutosave({ id: score.id, name: `${score.title}.mscz`, saved: Date.now(), bytes: file.bytes.slice().buffer, place });
+      if (kept === 'kept') score.autoSig = sig;
+    } catch (error) {
+      console.warn('the copy was not kept', error);
+    }
+    // (or while the browser kept it)
+    if (gone()) return forgetAutosave(score);
   }
+  // Item L79: a copy not written is said, once, until one is. Not where the browser gives this site no storage (a private
+  // window, or storage blocked by the person): it would come back at every visit, with nothing to be done about it.
+  if (kept === 'failed') score.copyFailed ??= 'shown';
+  else score.copyFailed = undefined;
+  showCopyNotice();
+}
+
+const loadCopyNotice = () =>
+  import('./copyNotice').then(({ CopyNotice }) => {
+    if (copyNotice) return;
+    copyNotice = new CopyNotice({
+      save: () => void saveUncopied(),
+      close: () => {
+        for (const score of scores) if (score.copyFailed) score.copyFailed = 'closed';
+        showCopyNotice();
+      },
+      leave: () => desk.focus({ preventScroll: true }),
+    });
+    app.append(copyNotice.el);
+    dockWatch.observe(copyNotice.el);
+  });
+/** The score whose changes have no copy, to be said: the one shown first. */
+function uncopied(): OpenScore | undefined {
+  const fails = (score: OpenScore | null | undefined) => appPrefs.autoSaveEnabled && !!score?.needSave && score.copyFailed === 'shown';
+  return fails(current) ? current! : scores.find(fails);
+}
+/** Shows the notice of copyNotice.ts, or takes it away, as the open scores are now. */
+function showCopyNotice(): void {
+  const score = uncopied();
+  if (copyNotice) {
+    const came = copyNotice.show(!score ? null : score === current ? '' : score.shown);
+    // (a phone on its side has no height for it while the keys to write are there: said in passing, and the band comes after)
+    if (came && app.dataset.area === 'score' && !copyNotice.el.offsetHeight) tell(t('copyFailed'));
+  }
+  else if (score) void loadCopyNotice().then(showCopyNotice, () => tell(t('copyFailed')));
+}
+async function saveUncopied(): Promise<void> {
+  const score = uncopied();
+  if (!score) return;
+  if (score !== current) await activate(score);
+  if (score === current) await save('save');
 }
 
 /** The score was saved or closed (or is back at its saved state): its copy is no use. */
 function forgetAutosave(score: OpenScore): void {
+  score.copyFailed = undefined;
   if (score.autoSig === undefined) return;
   score.autoSig = undefined;
   void loadAutosave().then(({ deleteAutosave }) => deleteAutosave(score.id));
@@ -2327,13 +2381,15 @@ let autosaveTimer = 0;
 function scheduleAutosave(): void {
   clearTimeout(autosaveTimer);
   autosaveTimer = 0;
+  showCopyNotice();
   if (!appPrefs.autoSaveEnabled) return;
   autosaveTimer = window.setTimeout(() => void autosaveTick().finally(scheduleAutosave), appPrefs.autoSaveInterval * 60_000);
 }
 
 /** At the start: the copies the last visit left (a score with changes that was not saved nor closed), offered back as the
  *  desktop offers the session of a run that quit unexpectedly. Yes opens each one, with its changes marked not saved
- *  (and not in the recent list: the copy is not the file); No removes them; Esc leaves them for the next visit. */
+ *  (and not in the recent list: the copy is not the file); No removes them; Esc leaves them for the next visit. Those of a
+ *  tab that is still open are not offered, nor removed (item L79, autosave.ts). */
 async function offerRestore(): Promise<void> {
   let kept = false;
   try {
@@ -2342,22 +2398,24 @@ async function offerRestore(): Promise<void> {
     // (no storage here: nothing was kept)
   }
   if (!kept) return;
-  const { readAutosaves, deleteAutosave } = await loadAutosave();
+  const { leftAutosaves, refuseAutosaves, scoreOf, takeAutosave } = await loadAutosave();
   // (copies the browser could not read this time stay for the next visit)
-  const copies = await readAutosaves().catch(() => null);
-  if (!copies) return;
-  if (!copies.length) return void deleteAutosave();
+  const copies = await leftAutosaves().catch(() => null);
+  if (!copies?.length) return;
   const { ask } = await import('./dialog');
   const names = copies.map((copy) => copy.name.replace(/\.mscz$/i, '')).join(', ');
   const answer = await ask(t('restoreTitle'), t('restoreText', names), [
     { label: t('no'), value: 'no' },
     { label: t('yes'), value: 'yes', primary: true },
   ]);
-  if (answer === 'no') return void deleteAutosave();
+  if (answer === 'no') return refuseAutosaves(copies);
   if (answer !== 'yes') return;
   for (const copy of copies) {
     const place = copy.place;
-    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, copy.id, place?.modified ?? copy.saved, undefined, place?.handle, true, place?.size);
+    // (two copies of one file, from two tabs: each one in its own tab here)
+    const id = scores.some((score) => score.id === scoreOf(copy)) ? copy.id : scoreOf(copy);
+    if (!(await takeAutosave(copy, id))) continue;
+    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, id, place?.modified ?? copy.saved, undefined, place?.handle, true, place?.size);
   }
 }
 
@@ -2434,6 +2492,12 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
     tell(t('saved', chosen));
     return true;
   } catch (error) {
+    // (item L79: a folder left with files of two versions is not for a message that goes by itself)
+    if (error instanceof Error && 'kept' in error && !error.kept) {
+      const { ask } = await import('./dialog');
+      await ask(t('scoreNotSaved'), error.message, [{ label: t('ok'), value: 'ok', primary: true }]);
+      return false;
+    }
     tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
     return false;
   } finally {
@@ -2842,6 +2906,7 @@ function renderTabs(): void {
     sel.toggleAttribute('data-has-scores', scores.length > 0);
   }
   setAreaButtons();
+  showCopyNotice();
 }
 
 for (const sel of $$('[data-title-sel]')) {
@@ -3562,7 +3627,7 @@ let piano: import('./pianoKeyboard').PianoKeyboard | null = null;
  *  (style.css's --dock). */
 const dockWatch = new ResizeObserver(() => {
   let height = 0;
-  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el, sameMarkBar?.el, numberBar?.el]) if (band && !band.hidden) height += band.offsetHeight;
+  for (const band of [drumset?.el, piano?.el, scoreTimeline?.el, doubtBar?.el, tempoBar?.el, measureBar?.el, sameMarkBar?.el, numberBar?.el, copyNotice?.el]) if (band && !band.hidden) height += band.offsetHeight;
   // (item L10n: and the Navigator's, when it is under the score)
   if (scoreNavigator?.under) height += scoreNavigator.el.offsetHeight;
   // (docs/CANETA.md: and the pen's bar, over the foot of the score)
@@ -8459,7 +8524,7 @@ if (location.origin === OLD_ADDRESS) {
 }
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key), and what keeps
 // a copy of the changes: in a page left open while a new version is published, both go on working (item L29).
-setTimeout(() => void ahead(() => Promise.all([loadSaving(), loadAutosave()])).catch(() => {}), 1500);
+setTimeout(() => void ahead(() => Promise.all([loadSaving(), loadAutosave(), loadCopyNotice()])).catch(() => {}), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
 // and the playback state.

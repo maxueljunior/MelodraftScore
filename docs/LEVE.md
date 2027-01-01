@@ -74,7 +74,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: as 20 do IMSLP já estão baixadas, com o gabarito e o programa que conta os erros. Falta ler e medir, com 4,5 GB de memória livres (registro, L52; `.cache/conversao/l52/plano.md`).
-- [ ] **L79. As cópias automáticas e a pasta `.mscx` não perdem trabalho [Opus]**: "Não" numa aba não apaga a cópia da outra; aviso quando a cópia automática falha; a pasta só perde o que tinha depois de o novo estar gravado (registro, "A auditoria de 2027-01-01").
 - [ ] **L80. O PDF convertido diz qual página ficou sem música [Opus]**: hoje só as fotos dizem; sem alarme falso em capa, folha em branco e página não escolhida (mesma seção).
 - [ ] **L81. A revisão de um convertido vai à nota e ao compasso certos [Opus]**: a dúvida na voz certa, e o Original depois de apagar, desfazer e apagar outro compasso (mesma seção).
 - [ ] **L82. As dinâmicas pequenas do PDF pioraram com o L35? [Opus]**: medir a 100%, 85%, 80% e 70%, antes e depois do L35; só corrigir se piorou (mesma seção).

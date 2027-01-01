@@ -5,9 +5,9 @@
 import './bandTurns.css';
 import { onPhone } from './phone';
 
-/** The line: the shortest first, which also leaves the most of the score in view to answer it; then what one touch puts
+/** The line: the copy of the changes that was not kept (copyNotice.ts, item L79), as work may be lost; the shortest, which also leaves the most of the score in view to answer it; then what one touch puts
  *  right; then what takes a while, which the bar at the bottom opens too; then the option. */
-const LINE = ['cv-rate', 'same-mark', 'tempo-ask', 'odd-measures', 'doubts', 'number-all'] as const;
+const LINE = ['copy-failed', 'cv-rate', 'same-mark', 'tempo-ask', 'odd-measures', 'doubts', 'number-all'] as const;
 type Band = (typeof LINE)[number];
 const CHECKS: readonly Band[] = ['odd-measures', 'doubts'];
 /** A score just opened: its bands come one by one, and the first of the line is not always the first there */
