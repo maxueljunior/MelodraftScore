@@ -11113,6 +11113,10 @@ Decisão do usuário: as sobras de itens já feitos saem da fila e só voltam se
 - [ ] **L23y3. O que a letra ainda erra [Opus]**: duas vogais na mesma nota sem a ligadura, o apóstrofo e o acento na foto; a linha da sílaba segurada (falta em 1 de cada 4); a página em que o homr perde as notas (registro, L23y).
 
 - [ ] **L41d. A orquestra sintetizada que perde os sopros (`Dawn`) [Opus, high]**: o YourMT3+ ouve as flautas e os metais dela como cordas, e saem 2 pautas em vez das 7 do MT3. A regra do L41c não a toca (registro, L41 e L41c).
+- [ ] **L62b. As quiálteras que ainda escapam [Opus]**: duas vozes na mesma pauta (19 de 209 compassos); com pausa ou semínima dentro e sem o número (14 de 96); septinas, não medidas; e a de seis notas, escrita como dois grupos de três (registro, L62 e a publicação da 4.12.3).
+- [ ] **L61b. A tablatura de cinco cordas [Opus]**: banjo e baixo de cinco ainda deixam uma pauta vazia embaixo; as notas da pauta de cima saem certas (registro, L61).
+- [ ] **L23x3. Os nomes que ainda escapam [Opus]**: numa página só com abreviaturas, duas trompas com o mesmo nome; trompas com chave de piano, que podem tocar com som de piano; "1 - 4" lido "1 · 4" (registro, L23x2).
+- [ ] **L23n3. A barra que não foi achada na imagem [Opus]**: quase sempre depois de uma pausa de muitos compassos; a marca fica no lugar calculado pelas notas, como antes (registro, L23n2).
 
 ## L51d. A partitura convertida que quebrava o motor ao abrir (2026-12-30)
 
