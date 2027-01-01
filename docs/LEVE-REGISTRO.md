@@ -10099,6 +10099,23 @@ O usuário sugeriu usar as partituras gratuitas do IMSLP. Quase todos os nossos 
 - **Direitos:** "domínio público" lá muda de país para país. O concerto grosso do L51, por exemplo, está como "Public Domain - Non-PD EU". Só entram obras de compositor morto há mais de 70 anos, em edição também antiga. Ficam em `.cache/`, fora do Git, e não são publicadas.
 - **Para quê:** medir, com um conjunto para ajustar e outro lido uma vez só. Escolher de tipos diferentes: quarteto, canção com piano, orquestra pequena, impressão velha e torta.
 
+**Onde parou (2027-01-01, 12h22): falta só ler.** Nenhuma obra passou ainda pelo Converter: a leitura pede 4,5 GB livres, e em 30 minutos de espera houve de 1,4 a 2,6 GB. Não há, portanto, nenhum número de acerto. Como retomar: `.cache/conversao/l52/plano.md`, no alto.
+
+- **Baixados:** as 20 obras e uma reserva (Cornelius, Op.1), uma a uma pelo Chrome, com o tamanho e as páginas da lista. Não apareceu conta, captcha nem cookies; só o aviso de isenção, aceito. As outras três reservas não foram precisas. Os PDFs ficam em `.cache/`. O Chrome abria a janela "Salvar como" a cada arquivo; o agente apertou Salvar por programa, só nas janelas com o número do IMSLP da vez.
+- **O conjunto:** ajuste, 12 obras; prova, 8. "A sereia" saiu da média: a transcrição dá à voz uma pauta que a revista não imprime. Entrou o Cornelius; ela será lida à parte, com o gabarito só do piano. A Villanelle vai sem as páginas 12 e 13, que são a parte da flauta. O Quarteto D.18 e a Celia têm no PDF uma área visível menor que a folha: conferir se o leitor viu a página certa.
+- **A rede já pode conhecer as músicas:** o programa de treino do homr (`training/omr_datasets/convert_lieder.py`, no GitHub dele) baixa as canções **e os quartetos** do OpenScore inteiros, sem separar nenhum, e os desenha por computador. Não sabemos se os pesos que usamos vieram exatamente dele. As digitalizações são novas para ela; a música pode não ser. Os números vão ser, se algo, otimistas.
+- **O programa que conta:** `tools/leve/conversao/scan_errors.py` põe cada compasso do gabarito ao lado do lido e separa as notas: certas, duração errada, acidente, um ou dois lugares ao lado, oitava, longe (clave ou outra pauta), faltando, perdidas com o compasso, falsas. À parte, por obra: páginas sem pauta lida, pautas perdidas ou a mais, compassos a menos ou a mais, compassos perfeitos.
+- **O avaliador percebe erro?** Sim. Cada gabarito contra ele mesmo dá 100% (24 de 24). Estragado de propósito (`--check`), em quatro obras:
+
+  | obra (notas) | um acidente | sem uma pauta: certas; faltando | sem 30 compassos: certas; perdidas |
+  |---|---|---|---|
+  | Mozart K.156 (3160) | 1 de acidente | 80,7%; 611 | 92,1%; 251 |
+  | Beethoven Op.48 (4149) | 1 de acidente | 85,3%; 609 | 92,3%; 321 |
+  | Schubert D.18 (5046) | 1 de acidente | 80,5%; 984 | 95,2%; 240 |
+  | Lang Op.8 (3734) | 1 de acidente | 87,1%; 481 | 91,2%; 327 |
+
+  O `leitores_eval.py` também baixa (K.156): 99,97, 82,2 e, sem 40 compassos, 94,9. Um acidente só não aparece no número arredondado dele, só na contagem.
+
 ## L50. O resto do concerto: andamentos, nomes, capa, ligaduras, pausas e o tamanho (2026-12-28)
 
 O concerto do usuário, convertido de novo pelo app, sai com os três andamentos, os nomes, a capa, os textos e as pausas do original, em 11 páginas (eram 28). As regras valem para qualquer partitura, no serviço e no navegador.
