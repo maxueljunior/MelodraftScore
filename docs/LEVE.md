@@ -80,7 +80,8 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L80. O PDF convertido diz qual página ficou sem música [Opus]**: hoje só as fotos dizem; sem alarme falso em capa, folha em branco e página não escolhida (mesma seção).
 - [ ] **L81. A revisão de um convertido vai à nota e ao compasso certos [Opus]**: a dúvida na voz certa, e o Original depois de apagar, desfazer e apagar outro compasso (mesma seção).
 - [ ] **L82. As dinâmicas pequenas do PDF pioraram com o L35? [Opus]**: medir a 100%, 85%, 80% e 70%, antes e depois do L35; só corrigir se piorou (mesma seção).
-- [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
+- [ ] **L83. A nota escolhida também é dita no celular [Opus]**: a barra de status some em tela pequena (`display: none`), e com ela a voz do leitor de tela; sem tirar espaço da partitura (mesma seção).
+- [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46). Conferir também a dinâmica do PDF lido no navegador, sem o serviço.
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: visto no site, no Chromium e no WebKit: o aviso (L39d) e a recuperação sozinha (L40c). Falta o iPhone.

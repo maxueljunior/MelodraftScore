@@ -11963,3 +11963,9 @@ O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pd
 - **Ficha 5** é o L52.
 - **Ficha 6, L82.** Numa página limpa, `drop_read` (`printed_marks.py`, em `homr_patch.py`) tira todas as dinâmicas do homr e põe as da rede nova, treinada com tamanhos de 0,8 a 1,2. A auditoria viu o mf sumir a 80% e as quatro a 70% (fonte Leipzig). Falta saber se antes do L35 elas saíam. Se não piorou, vai para "Os ignorados".
 - **Ficha 7, fora.** É função nova, não defeito: "metade ou dobro" acertaria a batida em até 54 das 81 gravações de gente que saem erradas (L23k7b), mas não as barras.
+- **O segundo documento, do Codex** (`Melodraft • Auditoria, Converter e plano de evolução.md`, também fora do Git). Repete as sete fichas; conferido o que traz de novo, no código e aqui:
+  - **Entra, L83.** No celular, `.stat` some com `display: none` (`style.css`), e o `#status`, que descreve a nota escolhida, sai da árvore do leitor de tela.
+  - **Entra no L40h:** conferir a 4.13.0 também pela leitura no navegador; pelo serviço já foi conferida no ar.
+  - **Já feito de propósito:** as dúvidas que somem numa página com muitas (a regra `CROWDED`, medida no L23o3); o aviso do Apple Lossless e o da banda com bateria; o GAME, com a licença não comercial já aceita pelo usuário para o uso grátis, a rever antes de anúncios ou de plano pago.
+  - **Já em "Os ignorados":** a sextina lida como duas tercinas (L62b) e a batida do piano (L23k7c).
+  - **Fora, por ser função nova ou caso raro:** guardar a conversão para retomar depois, ler de novo só um trecho, o aviso de banda por trecho, a parte inteira que some sem deixar sinal, e o fim do garfo (certo em 142 de 172).
