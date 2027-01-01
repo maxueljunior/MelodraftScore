@@ -9,6 +9,7 @@
 // background too; the browser lets go of it when the tab closes, breaks or is discarded. So a tab only writes and removes
 // its own copies, and is only offered those of tabs that are gone.
 
+import type { CloudPlace } from './cloudShared';
 import { addMissing } from './idbAdd';
 
 export interface Autosave {
@@ -24,6 +25,8 @@ export interface Autosave {
   /** The .mscz on the device the score was opened from or saved in (item L10r7), as it stood: the restored score saves
    *  there again. A handle is kept in IndexedDB as it is (structured clone); the browser asks again for leave to write. */
   place?: { handle: FileSystemFileHandle; size: number; modified: number };
+  /** Item L84c: or where it lives in Google Drive or OneDrive, with the version it was changed from */
+  cloud?: CloudPlace;
 }
 
 const DB = 'notavia-leve-autosave';

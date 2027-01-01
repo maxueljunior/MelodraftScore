@@ -12,6 +12,7 @@ import { tabRecording } from './tabRecording';
 import { addFont } from './fonts';
 import { ACTIONS, CELL_ACTIONS, UNDO_TITLES } from './actionData';
 import { KEPT_SUFFIX, OLD_ADDRESS } from './addresses';
+import { cloudNames, usedClouds } from './cloudConfig';
 import { appEvent, formatOf, pluginName } from './appEvents';
 import { startSupport, stripClosed, type SupportFrom } from './support';
 import { openVitrine, startVitrine } from './vitrine';
@@ -383,6 +384,8 @@ interface OpenScore {
   numbers?: import('./numberBar').NumberAsk;
   /** Item L42b: it came from a photo or a PDF, and its measures that don't add up are to be checked (measureBar.ts). */
   odd?: import('./measureBar').MeasureReview;
+  /** Item L84c: it lives in Google Drive or OneDrive: File > Save writes there (cloud.ts), and no longer on the device. */
+  cloud?: import('./cloudShared').CloudPlace;
 }
 const scores: OpenScore[] = [];
 let current: OpenScore | null = null;
@@ -604,6 +607,7 @@ async function openFile(
   odd?: import('./measureBar').MeasureReview,
   sameMark?: import('./sameMarkBar').SameMarkAsk,
   numbers?: import('./numberBar').NumberAsk,
+  cloud?: import('./cloudShared').CloudPlace,
 ): Promise<void> {
   let suffix = suffixOf(name);
   // Item L23c: a PDF, an image or an audio file is converted first (the desktop's ConvertFileToScoreScenario::
@@ -760,6 +764,7 @@ async function openFile(
       tempo,
       sameMark,
       numbers,
+      cloud,
     };
     // Opening changed the file's mixer (a Muse Sounds sound became MS Basic, item L5q): not saved, outside the undo
     // stack, as the desktop's ProjectAudioSettings marks it; the mixer goes with the tab like a changed one
@@ -1022,6 +1027,7 @@ async function putRecentFrom(score: OpenScore, file: Blob, modified: number): Pr
       handle: score.folderFiles ? undefined : (score.handle ?? score.opened?.handle),
       // (the picture may be ready before the entry is there)
       thumb: score.thumb ?? old?.thumb,
+      ...(score.cloud ? { cloud: score.cloud } : {}),
     };
   });
   await renderRecent();
@@ -2212,8 +2218,10 @@ const saveKinds = (canPickFolder: () => boolean): FileKind[] => [
  *  the score as it is (item L7e); one it let go still opens from the file first opened, with everything done since
  *  (`source`, `partOps` and the mixer): so Undo goes on past the save, as in the desktop, whose undo stack a save keeps
  *  (item L7c). */
-function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name, modified = Date.now()): void {
+function keep(score: OpenScore, name: string, bytes: Uint8Array, bytesName = name, modified = Date.now(), cloud?: import('./cloudShared').CloudPlace): void {
   score.name = name;
+  // (item L84c: the last place it was saved in is the one it lives in)
+  score.cloud = cloud;
   // Saved somewhere: Save writes there now (score.handle or score.folder), no longer into the file opened.
   score.opened = undefined;
   score.title = titleOf(name);
@@ -2296,6 +2304,16 @@ async function placeOf(score: OpenScore): Promise<{ handle: FileSystemFileHandle
   }
 }
 
+/** The copy of `score` to be kept, with the file it goes back to (a new, imported or folder's score has none). */
+const copyOf = (score: OpenScore, bytes: Uint8Array, place: import('./autosave').Autosave['place']): import('./autosave').Autosave => ({
+  id: score.id,
+  name: `${score.title}.mscz`,
+  saved: Date.now(),
+  bytes: bytes.slice().buffer,
+  place,
+  ...(score.cloud ? { cloud: score.cloud } : {}),
+});
+
 /** Writes the copy of `score`, which the engine has open, when it has changes that no copy has. */
 async function autosaveScore(score: OpenScore): Promise<void> {
   if (!appPrefs.autoSaveEnabled || !scores.includes(score)) return;
@@ -2316,7 +2334,7 @@ async function autosaveScore(score: OpenScore): Promise<void> {
       if (gone()) return;
       const place = await placeOf(score);
       const { putAutosave } = await loadAutosave();
-      if (file) kept = await putAutosave({ id: score.id, name: `${score.title}.mscz`, saved: Date.now(), bytes: file.bytes.slice().buffer, place });
+      if (file) kept = await putAutosave(copyOf(score, file.bytes, place));
       if (kept === 'kept') score.autoSig = sig;
     } catch (error) {
       console.warn('the copy was not kept', error);
@@ -2423,8 +2441,127 @@ async function offerRestore(): Promise<void> {
     // (two copies of one file, from two tabs: each one in its own tab here)
     const id = scores.some((score) => score.id === scoreOf(copy)) ? copy.id : scoreOf(copy);
     if (!(await takeAutosave(copy, id))) continue;
-    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, id, place?.modified ?? copy.saved, undefined, place?.handle, true, place?.size);
+    await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, id, place?.modified ?? copy.saved, undefined, place?.handle, true, place?.size, false, undefined, undefined, undefined, undefined, undefined, undefined, knownPlace(copy.cloud));
   }
+}
+
+// --- Item L84c: Google Drive and OneDrive (cloud.ts). Nothing of it is downloaded, and nothing of it is in the page, while no
+// service has its ids (cloudConfig.ts).
+
+const withCloud = cloudNames().length > 0;
+let cloud: import('./cloud').Cloud | null = null;
+/** A place kept in this browser, if its service is still of use here (not turned off). */
+const knownPlace = (place: import('./cloudShared').CloudPlace | undefined) => (place && usedClouds().includes(place.service) ? place : undefined);
+const loadCloud = (): Promise<import('./cloud').Cloud> =>
+  cloud
+    ? Promise.resolve(cloud)
+    : first('cloud', () => import('./cloud')).then(({ Cloud }) => {
+        cloud ??= new Cloud({
+          current: () => current,
+          scores: () => scores,
+          onDevice: (score) => {
+            const { handle, folder, opened } = score as OpenScore;
+            return !!(handle ?? folder ?? opened);
+          },
+          write: (score) => writeWhole(score as OpenScore),
+          backup: async (shown, bytes, sig) => {
+            const score = shown as OpenScore;
+            if (!appPrefs.autoSaveEnabled || !score.needSave || score.autoSig === sig) return;
+            const { putAutosave } = await loadAutosave();
+            const kept = await putAutosave(copyOf(score, bytes, undefined)).catch(() => 'failed' as const);
+            // (closed meanwhile, without saving: no copy comes back)
+            if (kept === 'kept') score.autoSig = sig;
+            if (!scores.includes(score)) forgetAutosave(score);
+          },
+          keep: (shown, place, bytes, sig) => {
+            const score = shown as OpenScore;
+            if (!scores.includes(score)) return;
+            const changed = autoSigOf(score) !== sig;
+            score.handle = undefined;
+            score.folder = undefined;
+            keep(score, /\.mscz$/i.test(place.name) ? place.name : `${place.name}.mscz`, bytes, undefined, place.modified, place);
+            // What was changed while it was on its way is not there yet
+            if (!changed) return;
+            score.needSave = true;
+            score.changedOutsideStack = true;
+            renderTabs();
+            if (score === current) showTitle(score);
+          },
+          save: () => void save('save'),
+          saveTo: (service) => void saveInCloud(service),
+          saveHere: (how) => void (how === 'save' && current?.cloud ? save('copy') : save(how)),
+          open: async (bytes, file, again) => {
+            const id = again ? (again as OpenScore).id : ((await listRecent()).find((r) => r.cloud?.service === file.service && r.cloud.id === file.id)?.id ?? `${file.service}\u0000${file.id}`);
+            if (again) dropScore(again as OpenScore);
+            await openFromCloud(bytes, file, id);
+          },
+          show: (score) => showNotation(score as OpenScore, (score as OpenScore).parts.view),
+          recents: listRecent,
+          forget: async (service) => {
+            for (const score of scores) if (score.cloud?.service === service) score.cloud = undefined;
+            for (const entry of await listRecent()) if (entry.cloud?.service === service) await updateRecent(entry.id, { cloud: undefined });
+            renderTabs();
+            await renderRecent();
+          },
+          home: () => {
+            setArea('home');
+            showHomePage('scores');
+          },
+          tell,
+          date: formatModified,
+          nameOf: recentNameOf,
+          language: document.documentElement.lang,
+          shortcut: shownShortcut(appShortcut('file-save', ACTIONS['file-save'].k)) ?? '',
+        });
+        void renderRecent();
+        return cloud;
+      });
+
+/** The score shown as a .mscz, and what its changes were as it was written. Never another one's: the person may go to another
+ *  tab while the service's window is open. */
+async function writeWhole(score: OpenScore): Promise<{ bytes: Uint8Array; sig: string }> {
+  for (;;) {
+    if (!scores.includes(score)) throw new Error(t('noScoreOpen'));
+    if (score !== current) await activate(score);
+    const sig = autoSigOf(score);
+    const shown = score.used;
+    const [file] = await writeScore('mscz', score.title);
+    if (score === current && score.used === shown && inEngineScore() === score) return { bytes: file.bytes, sig };
+  }
+}
+
+/** A file of a service, opened as any other. It lives there if Save may write over it: a .mscz of MuseScore 4, as on the
+ *  device; any other one (an import, an older score) asks where when it is saved. */
+async function openFromCloud(bytes: ArrayBuffer, file: import('./cloudShared').CloudFile, id: string): Promise<void> {
+  const { service, rev, modified, name } = file;
+  const { mscVersionOf } = await import('./scoreVersion');
+  const lives = suffixOf(name) === 'mscz' && (await mscVersionOf(new Uint8Array(bytes), name)) >= 400;
+  const place = lives ? { service, id: file.id, name, rev, modified } : undefined;
+  // (an .mscx there has no folder that the page could ask for)
+  const from: FromFolder | undefined = suffixOf(name) === 'mscx' ? { files: [] } : undefined;
+  await openFile(new File([bytes], name, { lastModified: modified }), name, id, modified, from, undefined, false, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, place);
+}
+
+/** Saves the score shown in Google Drive or OneDrive: where it lives there; or for the first time, and then it lives there; or
+ *  another copy, when it lives in the other one. */
+async function saveInCloud(service: import('./cloudConfig').CloudName): Promise<boolean> {
+  const score = current;
+  if (!score || saving) return false;
+  saving = true;
+  let end: import('./cloud').CloudEnd;
+  try {
+    if (ink) await settleInk();
+    end = await (await loadCloud()).save(score, service, !score.cloud || score.cloud.service === service);
+  } catch (error) {
+    tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
+    return false;
+  } finally {
+    saving = false;
+  }
+  if (typeof end === 'boolean') return end;
+  // Kept on this device instead
+  if (score !== current) await activate(score);
+  return save(end);
 }
 
 let saving = false;
@@ -2434,6 +2571,7 @@ let saving = false;
 async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean> {
   const score = current;
   if (!score || saving) return false;
+  if (mode === 'save' && score.cloud) return saveInCloud(score.cloud.service);
   saving = true;
   try {
     if (ink) await settleInk();
@@ -2915,6 +3053,7 @@ function renderTabs(): void {
   }
   setAreaButtons();
   showCopyNotice();
+  cloud?.update();
 }
 
 for (const sel of $$('[data-title-sel]')) {
@@ -2922,6 +3061,8 @@ for (const sel of $$('[data-title-sel]')) {
     sel,
     () => t('openScores'),
     (): MenuNode[] => [
+      // (item L84c: where the score shown is saved, over the open ones)
+      ...(cloud && app.dataset.area === 'score' ? [...cloud.places(), 'sep' as const] : []),
       ...scores.flatMap((score): MenuItem[] => [
         {
           label: score.shown.replace(/&/g, '&&'),
@@ -3051,7 +3192,7 @@ for (const button of $$<HTMLButtonElement>('[data-area-go]')) {
 $('#logo').addEventListener('click', () => setArea('home'));
 // Leaving the page with a score not saved: the browser asks (the desktop asks before quitting, score by score)
 addEventListener('beforeunload', (event) => {
-  if (scores.some((score) => score.needSave) || ink?.pending || inkKept.size) event.preventDefault();
+  if (scores.some((score) => score.needSave) || ink?.pending || inkKept.size || cloud?.busy) event.preventDefault();
 });
 
 // --- Home: the recent scores
@@ -3107,6 +3248,8 @@ async function renderRecent(): Promise<void> {
         void openRecent(entry.id);
       });
       nameCell.append(open);
+      const place = knownPlace(entry.cloud);
+      if (cloud && place) nameCell.append(cloud.whereOf(place));
       const modified = document.createElement('td');
       modified.className = 'rec-meta';
       modified.textContent = formatModified(entry.modified);
@@ -3133,6 +3276,14 @@ async function openRecent(id: string): Promise<void> {
     await renderRecent();
     return;
   }
+  // Item L84c: one that lives in Google Drive or OneDrive, as it is there now if the page can tell
+  const place = knownPlace(entry.cloud);
+  if (place) {
+    const it = await loadCloud().catch(() => null);
+    const newest = scores.some((score) => score.id === id) ? null : await it?.newest(place);
+    it?.warm(place.service);
+    if (newest) return openFromCloud(newest.bytes, newest.file, id);
+  }
   // An .mscx comes with the folder's files the list kept, and does not ask for its folder again.
   const from: FromFolder | undefined =
     suffixOf(entry.name) === 'mscx'
@@ -3141,7 +3292,7 @@ async function openRecent(id: string): Promise<void> {
           dir: entry.dir,
         }
       : undefined;
-  await openFile(entry.file, entry.name, entry.id, entry.modified, from, entry.handle);
+  await openFile(entry.file, entry.name, entry.id, entry.modified, from, entry.handle, false, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, place);
 }
 
 $('#search').addEventListener('input', () => void renderRecent());
@@ -7359,6 +7510,15 @@ const COMMANDS: Record<string, Command> = {
   'file-open': { run: () => void pickFile() },
   'file-close': { run: () => void closeScore(), enabled: () => !!current, why: () => t('noScoreOpen') },
   'file-save': { ...needsScore, run: () => void save('save') },
+  // Item L84c: only while a service has its ids; without them the File menu's entry stays as it was, not yet built
+  ...(withCloud
+    ? {
+        'file-save-to-cloud': {
+          ...needsScore,
+          run: () => void loadCloud().then((it) => it.choose()).then((service) => service && saveInCloud(service), () => {}),
+        },
+      }
+    : {}),
   'file-save-as': { ...needsScore, run: () => void save('as') },
   'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
   // Item L10o: Save selection, Project properties (the engine answers with its dialog) and Quit
@@ -7816,6 +7976,11 @@ function topItems(index: number): MenuNode[] {
   }
   const list = (menuData[index].sub as (MenuEntry | 0)[]) ?? [];
   const nodes = toNodes(list);
+  // Item L84c: and the other way, after Open
+  if (TOP[index] === 'menuFile' && cloud) {
+    const at = list.findIndex((entry) => entry !== 0 && entry.c === 'file-open');
+    nodes.splice(at + 1, 0, { label: cloud.openLabel(), run: () => cloud?.openFrom() });
+  }
   // Help's items of the Melodraft's own (MuseScore has none), after "Ask for help": item L46's news
   if (TOP[index] === 'menuHelp') {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'ask-help');
@@ -8661,6 +8826,9 @@ Object.assign(window, {
     }
   },
 });
+
+// Item L84c: a service has its ids: where to save and to open from
+if (withCloud) void ahead(loadCloud).catch(() => {});
 
 // Item L10r3: auto save runs from the start, and the copies the last visit left are offered once the engine is up
 scheduleAutosave();
