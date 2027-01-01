@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Google Drive e OneDrive: clicar no desenho</title>
+<style>
+body { margin: 0; padding: 12px 16px; background: #eeeae0; color: #0d1120; font: 15px/1.4 Archivo, 'Segoe UI', sans-serif; }
+form { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 12px; }
+select { min-height: 44px; padding: 0 8px; font: inherit; }
+iframe { display: block; border: 1px solid #0d1120; background: #fff; }
+</style></head><body>
+<form><label>Aparelho <select id="d"><option value="computador">Computador</option><option value="tablet">Tablet</option><option value="celular">Celular</option></select></label>
+<label>Tela <select id="s"></select></label><label>Serviço <select id="o"><option value="">Google Drive</option><option value="?od">OneDrive</option></select></label></form>
+<iframe id="f" title="O desenho"></iframe>
+<script>
+const SIZE = { computador: [1600, 1000], tablet: [820, 1180], celular: [390, 664] };
+const STATES = 'b-partitura b-lugar b-primeira b-janela b-salva b-mudou b-lugar-nuvem b-de-novo b-inicio b-abrir b-lista picker a-partitura a-menu a-escolher a-janela a-salva a-mudou a-de-novo a-inicio a-abrir p-espera p-bloqueada p-recusada p-internet p-cheio p-mudada p-apagada como como-mais'.split(' ');
+s.innerHTML = STATES.map((x) => `<option>${x}</option>`).join('');
+const show = () => { const [w, h] = SIZE[d.value]; f.width = w; f.height = h; f.src = 'about:blank'; setTimeout(() => (f.src = `${d.value}.html${o.value}#${s.value}`)); };
+for (const e of [d, s, o]) e.addEventListener('change', show);
+show();
+</script></body></html>

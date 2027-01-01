@@ -1,0 +1,117 @@
+/* L84: o desenho de Google Drive e OneDrive, por cima da tela de verdade do app. Cores, fontes e medidas: as de leve/src/style.css. */
+.cloud-note { margin: 0; color: var(--ink-soft); line-height: 1.45; }
+.cloud-link { display: inline-flex; align-items: center; min-height: var(--hit); padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cloud-link:focus-visible { outline: 3px solid var(--sticker); outline-offset: 2px; }
+
+/* O que a pessoa precisa saber antes da janela do Google ou da Microsoft */
+.cloud-facts { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.cloud-facts li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; line-height: 1.45; }
+.cloud-facts .i { width: 22px; height: 22px; color: var(--accent-ink); }
+.cloud-facts b { display: block; font-weight: 750; }
+.cloud-facts span span { color: var(--ink-soft); }
+.cloud-next { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); line-height: 1.45; }
+#cloud-dlg { width: min(480px, calc(100vw - 32px)); }
+
+/* Direção A: escolher o serviço na janela */
+.cloud-places { display: grid; border: 1px solid var(--ink); margin: 0 0 20px; }
+.cloud-places button { display: grid; grid-template-columns: 24px minmax(0, 1fr) 20px; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px 8px 14px; border: 0; background: var(--field); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cloud-places button + button { border-top: 1px solid var(--rule); }
+.cloud-places button:hover { background: var(--ink); color: var(--card); }
+.cloud-places button:focus-visible { outline: 3px solid var(--sticker); outline-offset: -3px; }
+.cloud-places b { display: block; font-weight: 800; font-size: 1.08em; }
+.cloud-places small { font-size: .93em; opacity: .8; }
+
+/* O lugar e o estado: no nome (tablet e celular), no botão Salvar (B) ou na barra de baixo (A) */
+.place-two { display: grid; min-width: 0; text-align: left; line-height: 1.1; }
+.place-two .title-name { display: block; white-space: nowrap; }
+.place-sub { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; font-variation-settings: 'wdth' 84; white-space: nowrap; }
+.place-sub .i { width: 15px; height: 15px; flex: none; }
+.save-split { display: inline-flex; flex: none; }
+.save-split .btn { white-space: nowrap; }
+.save-split .btn + .btn { padding: 0 6px; margin-left: -1px; min-width: 32px; }
+.tab .i.tab-cloud { width: 16px; height: 16px; margin-left: 10px; }
+.tab .i.tab-cloud + [role='tab'] { padding-left: 4px; }
+.stat .stat-place { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 12px 0 0; font-weight: 650; }
+.stat-place .i { width: 17px; height: 17px; }
+
+/* O quadro do lugar, no alto do menu */
+.place-head { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: center; margin: 0; padding: 8px 12px 10px 10px; border-bottom: 1px solid var(--rule); line-height: 1.35; }
+.place-head b { display: block; font-weight: 800; }
+.place-head .i { width: 20px; height: 20px; color: var(--accent-ink); }
+.place-head span span { color: var(--ink-soft); }
+.place-group { margin: 0; padding: 8px 12px 2px 38px; color: var(--ink-soft); font-weight: 650; }
+.pop.place-pop { width: min(310px, calc(100vw - 16px)); }
+
+/* Início, direção B: de onde abrir */
+.from { display: flex; gap: 0; margin: 0; border-bottom: 2px solid var(--ink); }
+.from button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 0; background: none; color: var(--ink-soft); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.from button .i { width: 18px; height: 18px; }
+.from button[aria-selected='true'] { background: var(--ink); color: var(--card); }
+.from button:focus-visible { outline: 3px solid var(--sticker); outline-offset: -3px; }
+.from-first { max-width: 560px; }
+.from-first h2 { margin: 4px 0 16px; font-size: 20px; font-weight: 800; }
+.from-first .btn { margin: 20px 12px 0 0; }
+.from-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin: 0 0 12px; }
+.from-bar p { max-width: 60ch; }
+.where { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.where .i { width: 14px; height: 14px; }
+.home .hd .btn.go + .btn { order: 0; }
+
+/* Direção A: abrir, numa janela */
+#open-dlg { width: min(720px, calc(100vw - 32px)); }
+#open-dlg .dlg-body { padding: 0; }
+.open-cols { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 300px; }
+.open-side { display: grid; align-content: start; border-right: 1px solid var(--rule); padding: 8px 0; }
+.open-side button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
+.open-side button[aria-selected='true'] { background: var(--ink); color: var(--card); }
+.open-side button:focus-visible, .open-list button:focus-visible { outline: 3px solid var(--sticker); outline-offset: -3px; }
+.open-list { margin: 0; padding: 0; list-style: none; }
+.open-list button { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 4px 20px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.open-list button:hover { background: var(--ink); color: var(--card); }
+.open-list b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.open-more { padding: 12px 20px 16px; }
+
+/* A janela do Google ou da Microsoft: não é nossa, só o lugar dela */
+#their-dlg { width: min(460px, calc(100vw - 32px)); background: #fff; border: 2px dashed var(--ink-soft); }
+#their-dlg .dlg-head { border-bottom: 1px solid #c8c8c8; }
+#their-dlg .their { display: grid; gap: 14px; justify-items: start; line-height: 1.5; }
+.their p { margin: 0; }
+.their-tag { padding: 3px 8px; background: #e8e8e8; color: #222; font-weight: 700; }
+
+/* Como funciona */
+#how-dlg { width: min(680px, calc(100vw - 32px)); }
+.how-see { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; margin: 0 0 20px; }
+.how-see h3, .how-more summary { font-size: 1.05em; font-weight: 800; }
+.how-see h3 { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.how-see ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; line-height: 1.45; }
+.how-see li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; }
+.how-see .i { width: 18px; height: 18px; margin-top: 1px; }
+.how-more { border-top: 1px solid var(--rule); }
+.how-more:last-of-type { border-bottom: 1px solid var(--rule); }
+.how-more summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 0; line-height: 1.3; cursor: pointer; list-style: none; }
+.how-more summary::-webkit-details-marker { display: none; }
+.how-more summary:focus-visible { outline: 3px solid var(--sticker); outline-offset: 2px; }
+.how-more[open] summary .i { transform: rotate(180deg); }
+.how-more p { max-width: 66ch; margin: 0 0 14px; line-height: 1.5; color: var(--ink-soft); }
+.how-more .btn { margin: 0 0 14px; }
+
+@media (max-width: 600px) {
+  .from { display: grid; grid-template-columns: auto 1fr 1fr; }
+  .from button { padding: 0 8px; justify-content: center; }
+  .from button .i { display: none; }
+  .how-see { grid-template-columns: 1fr; }
+  .open-cols { grid-template-columns: 1fr; min-height: 0; }
+  .open-side { grid-template-columns: 1fr 1fr; border-right: 0; border-bottom: 1px solid var(--rule); padding: 0; }
+  .open-side button { justify-content: center; }
+  .home .cloud-only-wide { display: none; }
+  #ask-dlg .ask-foot { flex-direction: column; align-items: stretch; }
+  #ask-dlg .ask-foot .btn { flex: none; width: 100%; justify-content: center; }
+  /* (como as outras janelas do app no celular) */
+  #cloud-dlg, #open-dlg, #how-dlg, #their-dlg { width: 100vw; margin: auto 0 0; max-height: 100dvh; border-width: 1px 0 0; }
+  #their-dlg { border: 2px dashed var(--ink-soft); }
+  #cloud-dlg .dlg-foot .btn { white-space: nowrap; }
+  .cloud-facts { gap: 10px; }
+  .cloud-next { margin-top: 12px; padding-top: 12px; }
+  .from-first h2 { margin: 0 0 12px; font-size: 1.0625rem; }
+  .from-first .btn { margin: 12px 12px 0 0; }
+}
