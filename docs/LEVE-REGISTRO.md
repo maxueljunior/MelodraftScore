@@ -11937,3 +11937,17 @@ No ar às 6h37 (app) e 6h39 (site): o L62 e o L23n2. O serviço foi antes, às 6
 - **Não conferido:** modelos de outros autores que passam a execução para partitura. Não procurei nem medi; se aprenderam com o ASAP, cuja licença é não comercial, não podem entrar no serviço. Nem o tempo e a memória no servidor de ouvir cinco vezes.
 - **Se alguém reclamar,** o que falta é um jeito novo de escolher a batida, treinado com muita música tocada por gente de licença livre, que hoje não temos, e música de prova que ninguém viu (do ASAP, quase nada sobrou).
 - **Testes:** `conversaoServico.test.ts` passa. **Como refazer:** `.cache/leve/l23k7b/` (fora do Git): `work/prove.py`, `known.py`, `table.py`; o código provado está em `code.patch`. As tabelas inteiras: `docs/EVIDENCE.md`, "L23k7b".
+
+## A publicação da 4.13.0 (2027-01-01): falta terminar
+
+O L35 (a dinâmica, os garfos e as articulações do PDF). O L23k7b vai junto só nos documentos.
+
+- **Feito.** Os testes do GitHub passaram inteiros (rodada 53141701924), e 303 do leitor aqui, nenhum pulado. Lidas com tudo junto: 16 páginas, com as notas iguais às do ar; em três do L35, as mesmas marcas que o agente achou. A conferência pegou dois tenutos inventados numa página sem marcas, e o agente consertou (`4d07c549`).
+- **O que parou.** A troca do Converter foi pedida às 10h20 e ficou adiada ("delayed"): às 10h18 o servidor tinha começado a cópia de segurança automática, que trava as mudanças. A estimativa dela é de 1h45. O Converter segue no ar com a imagem de antes (`2027-01-01-992fb3d4`). Para o app não anunciar o que o Converter ainda não faz, a rodada do `main` (53144284019, commit `a8bf0671`) foi cancelada antes de publicar.
+- **Falta, nesta ordem.**
+  1. Ver se a troca aconteceu: a imagem tem de ser `2027-01-01-20600e65`. Se a cópia acabou e a troca falhou ou sumiu, pedir de novo, com ninguém convertendo.
+  2. `gh run rerun 53144284019 --failed -R maxueljunior/MelodraftScore` e esperar `publish-app` e `publish-landing` (uns 20 minutos). Se o `main` tiver mudado, conferir antes o que entrou.
+  3. No ar: converter um PDF com garfos (`.cache/conversao/l35/os/li21.pdf`: 14 pontas de garfo, 11 dinâmicas e 9 articulações na primeira página lida) e a página sem marcas (`.cache/conversao/l23x2/drawn/brass/page-1.png`: nenhuma). As novidades em computador, celular e iPhone.
+  4. Completar esta seção, pôr a imagem nova em `docs/CONVERSOR.md` e tirar o recado do começo da fila de `docs/LEVE.md`.
+
+**Visto no celular, e ainda sem item:** depois de converter, com "Conferir" e "Original" abertos e uma nota escolhida, a 390 por 664, sobram uns 103 pontos de altura para a partitura (15%) e uns 52 para o original (8%). O L76 só mediu com o original fechado. Recomendado ao usuário; falta o ok dele para entrar na fila.
