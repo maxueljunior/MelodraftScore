@@ -5,18 +5,18 @@
 // left to check lives with the score's tab, in memory.
 import './doubtBar.css';
 import { dt } from './doubtTexts';
-import { inOrder, locate, present, readWritten, type Doubt, type ScoreNote } from './doubts';
-import { follow, type Followed } from './originalPlaces';
-import type { TimelineData } from './protocol';
+import { inOrder, locate, matchStaves, present, readWritten, type Doubt, type ScoreNote } from './doubts';
+import type { FollowedData } from './followed';
 import type { ScoreView } from './scoreView';
 
 /** What is left to check in a score, kept with its tab. */
-export interface Review extends Followed {
+export interface Review {
   written: NonNullable<ReturnType<typeof readWritten>>;
-  /** Found in the score the first time it is shown, with how many measures and staves it had. */
+  /** Found in the score the first time it is shown. */
   doubts?: Doubt[];
-  measures: number;
-  staves: number;
+  /** All its notes then, and by FollowedData's `arranged`, the staff each staff was. */
+  notes: ScoreNote[];
+  staves: Map<number, Map<number, number>>;
   /** The ones the person said are right. */
   right: Set<Doubt>;
   /** The one gone to last. */
@@ -26,13 +26,13 @@ export interface Review extends Followed {
 /** The review of a converted file, or null when it has nothing to check. */
 export function makeReview(file: ArrayBuffer): Review | null {
   const written = readWritten(file);
-  return written && { written, measures: 0, staves: 0, right: new Set(), at: null, open: true, known: new Map(), near: 0 };
+  return written && { written, notes: [], staves: new Map(), right: new Set(), at: null, open: true };
 }
 
 export interface DoubtHost {
   view: ScoreView;
   /** The score's measures (the Timeline's), or null when they can't be told now: a part shown, a text being edited. */
-  timeline(): Promise<TimelineData | null>;
+  timeline(): Promise<FollowedData | null>;
   /** The notes in these measures, or in all of them. */
   notes(measures: number[] | null): Promise<ScoreNote[] | null>;
   select(note: ScoreNote): Promise<void>;
@@ -126,21 +126,25 @@ export class DoubtBar {
       this.place();
       return;
     }
-    const total = data.measures.length;
+    const { links, arranged } = data;
     if (!review.doubts) {
       const notes = await this.host.notes(null);
       if (!notes) return;
-      review.doubts = locate(review.written, notes);
-      review.measures = total;
-      review.staves = data.staves.length;
+      // (changed before they were looked for: its measures as they were converted)
+      review.notes = notes.flatMap((note) => ((links[note.measure] ?? null) === null ? [] : [{ ...note, measure: links[note.measure]! }]));
+      review.doubts = locate(review.written, review.notes);
     }
-    const links = follow(review, data.cells, total, review.measures);
+    if (arranged && !review.staves.has(arranged)) {
+      const all = await this.host.notes(null);
+      if (!all || review !== this.review) return;
+      review.staves.set(arranged, matchStaves(review.notes, all, links));
+    }
     const left = review.doubts.filter((d) => !review.right.has(d));
     const wanted = new Set(left.map((d) => d.measure));
     const measures = links.flatMap((of, m) => (of !== null && wanted.has(of) ? [m] : []));
     const notes = measures.length ? await this.host.notes(measures) : [];
     if (!notes || review !== this.review) return;
-    const now = present(left, links, notes, data.staves.length !== review.staves);
+    const now = present(left, links, notes, arranged ? review.staves.get(arranged) : undefined);
     this.numbers = data.measures;
     this.found = left.flatMap((doubt, i) => (now[i] ? [{ doubt, note: now[i] }] : [])).sort((a, b) => inOrder(a.note, b.note));
     this.el.hidden = !review.doubts.length;

@@ -9,17 +9,15 @@
 import './measureBar.css';
 import { listed, mt } from './measureTexts';
 import { doubleArgs, measureTimes, oddMeasures, readTimes, restToCheck, stillOdd, timeText, type OddMeasure, type UnreadRest } from './oddMeasures';
-import { follow, type Followed } from './originalPlaces';
-import type { TimelineData } from './protocol';
+import type { FollowedData } from './followed';
 import type { ScoreView } from './scoreView';
 
 /** What is left to check in a score, kept with its tab. The measures are the score's as it was converted. */
-export interface MeasureReview extends Followed {
-  /** Found in the score the first time it is shown, with how many measures it had. */
+export interface MeasureReview {
+  /** Found in the score the first time it is shown. */
   odd?: number[];
   /** Among them, the rests of many measures whose number could not be read. */
   rests: UnreadRest[];
-  measures: number;
   /** How many the band has in its list, or had when it was closed. */
   left: number;
   /** The ones the person said are right. */
@@ -28,12 +26,12 @@ export interface MeasureReview extends Followed {
   at: number | null;
   open: boolean;
 }
-export const makeMeasureReview = (rests: UnreadRest[] = []): MeasureReview => ({ rests, measures: 0, left: 0, right: new Set(), at: null, open: true, known: new Map(), near: 0 });
+export const makeMeasureReview = (rests: UnreadRest[] = []): MeasureReview => ({ rests, left: 0, right: new Set(), at: null, open: true });
 
 export interface MeasureHost {
   view: ScoreView;
   /** The score's measures (the Timeline's), or null when they can't be told now: a part shown, a text being edited. */
-  timeline(): Promise<TimelineData | null>;
+  timeline(): Promise<FollowedData | null>;
   /** A script on the score shown; null when it can't be run now. */
   run(source: string): Promise<unknown>;
   select(measure: number, staff: number): Promise<unknown>;
@@ -142,15 +140,13 @@ export class MeasureBar {
       this.render();
       return;
     }
-    const total = data.measures.length;
+    const { links } = data;
     if (!review.odd) {
       const times = readTimes(await this.host.run(measureTimes()));
       if (!times) return;
-      const odd = [...oddMeasures(times), ...review.rests].map(({ measure }) => measure);
+      const odd = [...oddMeasures(times).flatMap(({ measure }) => links[measure] ?? []), ...review.rests.map(({ measure }) => measure)];
       review.odd = [...new Set(odd)].sort((a, b) => a - b);
-      review.measures = total;
     }
-    const links = follow(review, data.cells, total, review.measures);
     const wanted = new Set(review.odd.filter((m) => !review.right.has(m)));
     const there = links.flatMap((of, m) => (of !== null && wanted.has(of) ? [{ key: of, m }] : []));
     const times = there.length ? readTimes(await this.host.run(measureTimes(there.map(({ m }) => m)))) : [];

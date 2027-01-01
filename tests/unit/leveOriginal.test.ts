@@ -2,7 +2,8 @@
 // what the converter wrote in the MusicXML, and which measure is which after the score is edited. The pane itself is
 // tested in the browser (tests/e2e/leve.spec.ts).
 import { describe, expect, it } from 'vitest';
-import { placeAt, readPlaces, relink, shapesOf } from '../../leve/src/originalPlaces';
+import { relink } from '../../leve/src/followed';
+import { placeAt, readPlaces, shapesOf } from '../../leve/src/originalPlaces';
 import { ORIGINAL_TEXTS } from '../../leve/src/originalTexts';
 
 type At = [x: number, y: number];

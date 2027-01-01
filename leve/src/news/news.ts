@@ -100,6 +100,15 @@ export const NEWS: Release[] = [
         ja: '楽譜をフォルダー（.mscx）に保存するとき、前の版は新しい版を書き終えてから置き換わります。途中で容量が足りなくなっても、フォルダーは元のままです。',
         zh: '将乐谱保存到文件夹（.mscx）时，新版本写完后才会替换旧版本。如果中途空间不足，文件夹保持原样。',
       },
+      {
+        pt: 'Ao conferir uma partitura convertida, o app vai à nota da voz certa, e o original ao lado mostra o compasso certo mesmo depois de apagar compassos e desfazer.',
+        en: 'When you check a converted score, the app goes to the note in the right voice, and the original beside it shows the right measure even after deleting measures and undoing.',
+        es: 'Al revisar una partitura convertida, se va a la nota de la voz correcta, y el original de al lado muestra el compás correcto incluso después de borrar compases y deshacer.',
+        fr: 'Dans une partition convertie, la note à vérifier est celle de la bonne voix, et l’original à côté montre la bonne mesure même après des suppressions et des annulations.',
+        de: 'Beim Prüfen einer konvertierten Partitur wird die Note der richtigen Stimme gewählt, und das Original daneben zeigt auch nach Löschen und Rückgängig den richtigen Takt.',
+        ja: '変換した楽譜の確認で、正しい声部の音符が選ばれます。小節の削除や取り消しのあとも、横の元の楽譜は正しい小節を示します。',
+        zh: '检查转换得到的乐谱时，会选中正确声部的音符；删除小节并撤销后，旁边的原件仍显示正确的小节。',
+      },
     ],
   },
   {

@@ -7,13 +7,13 @@
 import './original.css';
 import { pagesText } from './convertRules';
 import { ot } from './originalTexts';
-import { follow, placeAt, readPlaces, shapesOf, type Followed, type Places, type Quad } from './originalPlaces';
+import type { FollowedData, Links } from './followed';
+import { placeAt, readPlaces, shapesOf, type Places, type Quad } from './originalPlaces';
 import type { PdfAnswer, PdfRequest } from './pdfPages.worker';
 import { pieceMissing } from './pieces';
-import type { TimelineData } from './protocol';
 
 /** The original of a score, kept with its tab. */
-export interface Original extends Followed {
+export interface Original {
   files: File[];
   kind: 'pdf' | 'image';
   /** The pages these are in the longer PDF they were chosen from, from 0 (item L43). */
@@ -39,13 +39,11 @@ export const makeOriginal = (files: File[], kind: 'pdf' | 'image', xml?: ArrayBu
   open: true,
   zoom: 1,
   scroll: [0, 0],
-  known: new Map(),
-  near: 0,
 });
 
 export interface OriginalHost {
   /** The score's measures and what is selected (the Timeline's), or null when it is not the one shown. */
-  load(): Promise<TimelineData | null>;
+  load(): Promise<FollowedData | null>;
   press(measure: number, staff: number): void;
   close(): void;
 }
@@ -85,6 +83,10 @@ export class OriginalPane {
   private readonly fit: HTMLButtonElement;
   private readonly more: HTMLButtonElement;
   private original: Original | null = null;
+  /** Which measure of the original each measure of the score is, when it was last marked. */
+  private links: Links | null = null;
+  /** The score had the staves of the image then, in their order. */
+  private same = false;
   private sheets: Sheet[] = [];
   private near: IntersectionObserver | null = null;
   private worker: Worker | null = null;
@@ -362,6 +364,7 @@ export class OriginalPane {
     this.pressed = false;
     this.wanted = null;
     this.original = null;
+    this.links = null;
   }
 
   /** A line in the pages' place, or the pages. */
@@ -373,16 +376,18 @@ export class OriginalPane {
 
   // --- The link with the score
 
-  private mark(data: TimelineData): void {
+  private mark(data: FollowedData): void {
     const original = this.original!;
     const places = original.places!;
     if (!this.sheets.length) return;
     const total = data.measures.length;
     const digit = (row: string, m: number) => Number(row[m] ?? 0);
-    const links = follow(original, data.cells, total, places.measures);
+    const { links } = data;
+    this.links = links;
 
-    // The staves are the image's own while the score has as many of them; otherwise the whole measure is marked
-    const same = data.staves.length === places.staves;
+    // The staves are the image's own while the score has them as they were; otherwise the whole measure is marked
+    const same = data.staves.length === places.staves && !data.arranged;
+    this.same = same;
     const shapes = new Map<number, Quad[]>();
     let first: { page: number; quad: Quad } | null = null;
     for (let m = 0; m < total; m += 1) {
@@ -428,7 +433,7 @@ export class OriginalPane {
   /** The measure of the score and the staff at a point of the window. */
   private at(x: number, y: number): { measure: number; staff: number; page: number; place: number } | null {
     const { original } = this;
-    if (!original?.places || !original.links) return null;
+    if (!original?.places || !this.links) return null;
     const page = this.sheets.findIndex(({ el }) => {
       const box = el.getBoundingClientRect();
       return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
@@ -438,7 +443,7 @@ export class OriginalPane {
     const box = el.getBoundingClientRect();
     const size = marks.viewBox.baseVal;
     const found = placeAt(original.places, page, ((x - box.left) / box.width) * size.width, ((y - box.top) / box.height) * size.height);
-    const measure = found ? original.links.indexOf(found.measure) : -1;
+    const measure = found ? this.links.indexOf(found.measure) : -1;
     return found && measure >= 0 ? { measure, staff: found.staff, page, place: found.measure } : null;
   }
 
@@ -557,8 +562,7 @@ export class OriginalPane {
       this.pressed = true;
       this.taught = true;
       this.hint.hidden = true;
-      const same = this.original!.signature?.[0]?.length === this.original!.places!.staves;
-      this.host.press(at.measure, same ? at.staff : 0);
+      this.host.press(at.measure, this.same ? at.staff : 0);
     });
   }
 

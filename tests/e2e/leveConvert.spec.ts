@@ -1601,6 +1601,108 @@ test.describe('light version, Convert file with the service', () => {
     await context.close();
   });
 
+  test('a note to check is the one of its voice and of its staff, and the original keeps its measures when one is deleted, put back, and another is deleted (item L81)', async () => {
+    serve();
+    const on = await open();
+    const { page } = on;
+    // Four measures alike, in two staves: in each, the same C5 in the two voices of the upper staff and in the lower one.
+    // To check: the second voice's in measure 1, and the lower staff's in measure 3
+    const line = (m: number, voice: number, staff: number, notes: [step: string, octave: number, quarters: number][], doubtful = false) =>
+      notes.map(([step, octave, quarters], k) => `<note><pitch><step>${step}</step><octave>${octave}</octave></pitch><duration>${quarters}</duration><voice>${voice}</voice><type>${{ 1: 'quarter', 2: 'half', 4: 'whole' }[quarters]}</type><staff>${staff}</staff><!-- imgpos: ${120 + m * 250 + (k * 180) / notes.length}, ${staff * 200} --><!-- sure: ${doubtful && !k ? 300 : 990} --></note>`).join('');
+    const again = '<backup><duration>4</duration></backup>';
+    const clef = (n: number) => `<clef number="${n}"><sign>G</sign><line>2</line></clef>`;
+    const measures = [0, 1, 2, 3].map((m) => `<measure number="${m + 1}">${m ? '' : `<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>${clef(1)}${clef(2)}</attributes><sound tempo="120"/>`}${line(m, 1, 1, [['C', 5, 1], ['E', 5, 1], ['G', 5, 1], ['E', 5, 1]])}${again}${line(m, 2, 1, [['C', 5, 2], ['A', 4, 2]], m === 0)}${again}${line(m, 3, 2, [['C', 5, 4]], m === 2)}</measure>`);
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list><part id="P1">${measures.join('')}</part></score-partwise>`;
+    await page.route(`https://${HOST}/jobs/*/result`, (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': new URL(url).origin }, body: xml }));
+    const photo = Buffer.from(await page.evaluate(async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1200, height: 600 });
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'));
+      return [...new Uint8Array(await blob.arrayBuffer())];
+    }));
+    await choose(on, { name: 'folha.png', mimeType: 'image/png', buffer: Buffer.concat([photo, Buffer.from(' music')]) });
+    await convert(on);
+    const original = page.locator('#original');
+    await expect(original).toHaveAttribute('data-state', 'ready', { timeout: 40_000 });
+    await page.locator('#cv-rate').getByRole('button', { name: T.close }).click();
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(2);
+
+    const told = page.locator('#status');
+    const next = page.locator('#doubts').getByRole('button', { name: 'Próxima nota para conferir' });
+    /** (the first sound takes the status line until it is ready: gone to again) */
+    const checks = async (...says: RegExp[]) => {
+      await expect(async () => {
+        await next.click();
+        for (const text of says) await expect(told).toHaveText(text, { timeout: 1500 });
+      }).toPass({ timeout: 40_000 });
+    };
+    await checks(/C5/, /Voz: 2/, /Compasso: 1;/, /Pauta 1/);
+    await checks(/C5/, /Voz: 1/, /Compasso: 3;/, /Pauta 2/);
+
+    const press = async (measure: number) => {
+      const box = (await original.locator('.or-page').boundingBox())!;
+      await page.mouse.click(box.x + (box.width * (measure * 250 - 20)) / 1200, box.y + box.height / 3);
+    };
+    /** The measure of the original pressed is that one of the score, and is the one marked */
+    const is = async (measure: number, now: number) => {
+      await expect(async () => {
+        // (one pressed again while it is selected is let go, as in the Timeline)
+        await page.locator('#score').focus();
+        await page.keyboard.press('Escape');
+        await expect(original.locator('.or-mark')).toHaveCount(0, { timeout: 1500 });
+        await press(measure);
+        await expect(original.locator('.or-mark')).toHaveCount(1, { timeout: 1500 });
+        await expect(told).toContainText(`Compasso inicial: ${now};`, { timeout: 1500 });
+      }).toPass({ timeout: 15_000 });
+      await expect.poll(() => original.locator('.or-mark').evaluateAll((all) => all.map((e) => {
+        const xs = e.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
+        return Math.round(((Math.min(...xs) + Math.max(...xs)) / 2 - 60) / 250 + 0.5);
+      }))).toEqual([measure]);
+    };
+    const key = async (keys: string, done: number) => {
+      await page.locator('#score').focus();
+      await page.keyboard.press(keys);
+      await expect.poll(() => page.evaluate(() => (window as unknown as { leveAsk(s: string): Promise<number> }).leveAsk('out.value = curScore.nmeasures;'))).toBe(done);
+    };
+    await is(3, 3);
+    await key('Control+Delete', 3);
+    await key('Control+z', 4);
+    await is(3, 3);
+    await is(1, 1);
+    await key('Control+Delete', 3);
+    await is(2, 1);
+    await is(3, 2);
+    await is(4, 3);
+    // (the first one to check went with its measure; the other is where it was, now measure 2)
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(1);
+    await checks(/C5/, /Compasso: 2;/, /Pauta 2/);
+    await key('Control+z', 4);
+    await is(1, 1);
+    await is(4, 4);
+    await expect(page.locator('.pages .doubt-ring')).toHaveCount(2);
+
+    // With the original closed, what is done to the score is still followed
+    await page.locator('#rail-original').click();
+    await expect(original).toBeHidden();
+    /** From its first note, to the end of it or of the next one: the last measure selected */
+    const whole = async (measure: number) => {
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+Shift+ArrowRight');
+      await expect(told).toContainText(`Compasso inicial: ${measure};`);
+      return Number((await told.textContent())!.match(/Compasso final: (\d+)/)![1]);
+    };
+    await checks(/Compasso: 3;/, /Pauta 2/);
+    await key('Control+Delete', 4 - ((await whole(3)) - 2));
+    await key('Control+z', 4);
+    await checks(/Voz: 2/, /Compasso: 1;/);
+    const last = await whole(1);
+    await key('Control+Delete', 4 - last);
+    await page.locator('#rail-original').click();
+    await expect(original).toHaveAttribute('data-state', 'ready');
+    await is(last + 1, 1);
+    await is(4, 4 - last);
+    await on.done();
+  });
+
   // Item L23z: the pages are centered by the stylesheet, so they move with no zoom when the view changes size
   test('a photo with no tempo asks for one: put over the first note, undone, closed; with one, or from audio, nothing is asked (item L33)', async () => {
     serve();

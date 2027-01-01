@@ -369,6 +369,8 @@ interface OpenScore {
    *  note input): the score the engine lets go comes back in it, as the one the engine keeps does (item L7f). Item L9c:
    *  or as the actions keep it (leve_action_state), without the panel. */
   noteInput?: string;
+  /** Item L81: it was converted, and has something of the original to follow: which measure each one was (followed.ts). */
+  followed?: import('./followed').Follower;
   /** Item L23n: the photos or the PDF it was converted from, for the pane next to the score (original.ts). */
   original?: import('./original').Original;
   /** Item L23o: the notes the converter was least sure of, to check (doubtBar.ts). */
@@ -751,6 +753,7 @@ async function openFile(
       zoomType: 0,
       scroll: [0, 0],
       thumbDone: false,
+      followed: original || review || odd ? new (await import('./followed')).Follower(opened.parts.index) : undefined,
       original,
       review,
       odd,
@@ -780,6 +783,7 @@ async function openFile(
     scores.push(score);
     toast.textContent = '';
     await activate(score);
+    void followScore(score);
     // The score takes the focus, so the arrows and Page Down scroll it.
     if (current === score) desk.focus({ preventScroll: true });
     if (alone) tell(t('withoutFolder', name));
@@ -1301,6 +1305,8 @@ function changeParts<R extends ShownNotation>(
     const result = await change();
     out = result;
     if (op) score.partOps.push(op);
+    score.followed?.step(op ?? null, result.parts.index);
+    void followScore(score);
     // A part renamed while shown keeps its zoom and scroll, kept by its name (also by an undo or a redo of the name)
     const renamed = op?.[0] === 'rename' || ((op?.[0] === 'undo' || op?.[0] === 'redo' || op?.[0] === 'undoTo') && result.parts.excerpts.length === score.parts.excerpts.length);
     if (renamed && result.parts.view === score.parts.view && before) before = partShown({ ...score, parts: result.parts });
@@ -1383,6 +1389,8 @@ async function layoutAction(op: PartOp): Promise<void> {
 function notationEdited(score: OpenScore, op: PartOp | null, result: ShownNotation): void {
   score.rev = (score.rev ?? 0) + 1;
   if (op) score.partOps.push(op);
+  score.followed?.step(op, result.parts.index);
+  void followScore(score);
   if (result.parts.index !== score.parts.index) score.needSave = !result.parts.clean || !!score.changedOutsideStack;
   if (!(samePages(score, result) || resizedPages(score, result)) || score !== current) {
     applyShown(score, result, partShown(score), score === current && app.dataset.area === 'score');
@@ -3734,6 +3742,20 @@ function setTimelineOpen(open: boolean): void {
 // Item L23n: the photo or the PDF a score was converted from, next to it (original.ts), downloaded when the first one
 // has been converted. It opens with the score; the rail's button closes it and opens it again.
 let originalPane: import('./original').OriginalPane | null = null;
+/** Item L81: a converted score's measures and selection (the Timeline's), and which measure of the original each one is. It
+ *  is asked after each change and each selection, also with nothing of it shown, so each state of the undo stack is known
+ *  as it was made, and where the change was. The engine answers in order, so an answer is of the last change told of. Null
+ *  when the engine has another score. */
+async function followScore(score: OpenScore): Promise<import('./followed').FollowedData | null> {
+  const { followed } = score;
+  if (!followed || inEngineScore() !== score) return null;
+  const whole = score.parts.view < 0;
+  const data = await engine.request('timeline', {}).catch((error: unknown) => {
+    if (!engineRestarted(error)) console.warn('measures followed:', error);
+    return null;
+  });
+  return data && (score.parts.view < 0) === whole ? followed.follow(data, whole) : null;
+}
 const originalButton = $<HTMLButtonElement>('#rail-original');
 async function loadOriginal(): Promise<typeof import('./original')> {
   const module = await import('./original');
@@ -3743,8 +3765,7 @@ async function loadOriginal(): Promise<typeof import('./original')> {
         const score = current;
         if (!score) return null;
         await currentInEngine();
-        if (score !== current || inEngineScore() !== score) return null;
-        return engine.request('timeline', {});
+        return score === current ? followScore(score) : null;
       },
       press: (measure, staff) => void selectRequest('selectAction', { code: `timeline 0 cell ${measure} ${staff}` }),
       close: () => {
@@ -4028,11 +4049,11 @@ desk.addEventListener('pointerdown', (event) => {
 });
 
 /** The measures of the score shown (the Timeline's), or null with one of its parts shown. */
-async function scoreMeasures(): Promise<import('./protocol').TimelineData | null> {
+async function scoreMeasures(): Promise<import('./followed').FollowedData | null> {
   const score = current;
   if (!score || score.parts.view >= 0) return null;
   await currentInEngine();
-  return score === current && inEngineScore() === score ? engine.request('timeline', {}) : null;
+  return score === current ? followScore(score) : null;
 }
 async function loadReview(file: File): Promise<import('./doubtBar').Review | undefined> {
   const bytes = await file.arrayBuffer();
@@ -5013,7 +5034,10 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
   // Item L10n2: the Timeline marks the selection's measures and values (TimelineView: selectionChanged)
   if (selection.changed) scoreTimeline?.refresh();
   // Item L23n: and the original its measure
-  if (selection.changed) originalPane?.refresh();
+  if (selection.changed) {
+    if (current) void followScore(current);
+    originalPane?.refresh();
+  }
   // Item L5j2: the selection said in the status bar, as the desktop's (NotationStatusBarModel's accessibilityInfo); the
   // line keeps what it said before until there is a selection to say
   if (selection.info !== selectionInfo) {

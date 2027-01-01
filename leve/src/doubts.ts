@@ -5,7 +5,7 @@
 // they are still there as the converter wrote them after the score is edited. Nothing here touches the page nor the
 // engine: tests/unit/leveDoubts.test.ts.
 import { badlyRead } from './badlyRead';
-import type { Links } from './originalPlaces';
+import type { Links } from './followed';
 
 /** Under it a note is marked, by converter: chosen on one set of files with their truth and confirmed on another
  *  (docs/LEVE-REGISTRO.md, L23o, has the numbers). A converter whose confidence does not tell its errors is not here. */
@@ -23,6 +23,9 @@ interface Written {
   /** From the start of the measure (of the file, in a MIDI), in quarters. */
   at: number;
   pitch: number;
+  /** As the file calls it; none in a MIDI. */
+  voice: string;
+  grace: boolean;
   doubtful: boolean;
 }
 /** A note of the score: its place in the music, then in the page (the units of the page's draw commands). */
@@ -33,6 +36,11 @@ export interface ScoreNote {
   at: number;
   time: number;
   pitch: number;
+  /** Its voice in the staff, from 0. */
+  voice: number;
+  grace: boolean;
+  /** Which one it is, from 0, of the notes with all of this the same: a chord may have two in unison. */
+  nth: number;
   page: number;
   x: number;
   y: number;
@@ -42,7 +50,10 @@ export interface ScoreNote {
   space: number;
 }
 /** A note to check: where it was in the score as converted. */
-export type Doubt = Pick<ScoreNote, 'measure' | 'staff' | 'at' | 'pitch'>;
+export type Doubt = Pick<ScoreNote, 'measure' | 'staff' | 'at' | 'pitch' | 'voice' | 'grace' | 'nth'> & {
+  /** Another note of its staff had its pitch at its time (item L81): then it is only the one of its own voice. */
+  unison: boolean;
+};
 
 const STEPS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const inside = (xml: string, name: string): string | undefined => xml.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`))?.[1];
@@ -86,7 +97,7 @@ function readXml(xml: string): Written[] {
       const step = inside(body, 'step');
       if (!step || /<tie\b[^>]*type="stop"/.test(body)) continue;
       const pitch = 12 * (Number(inside(body, 'octave')) + 1) + STEPS[step] + Math.round(Number(inside(body, 'alter') ?? 0));
-      const note = { measure, staff: base + Number(inside(body, 'staff') ?? 1) - 1, at: start, pitch, doubtful: false };
+      const note = { measure, staff: base + Number(inside(body, 'staff') ?? 1) - 1, at: start, pitch, voice: inside(body, 'voice') ?? '1', grace: /<grace\b/.test(body), doubtful: false };
       notes.push(note);
       if (sure !== undefined) of.notes.push([note, Number(sure)]);
     }
@@ -141,7 +152,7 @@ function readMidi(bytes: Uint8Array): Written[] {
       running = status;
       const type = status >> 4;
       if (type === 9 && bytes[i + 1] > 0) {
-        notes.push({ measure: -1, staff: -1, at: time / quarter, pitch: bytes[i], doubtful });
+        notes.push({ measure: -1, staff: -1, at: time / quarter, pitch: bytes[i], voice: '', grace: false, doubtful });
         doubtful = false;
       }
       i += type === 0xc || type === 0xd ? 1 : 2;
@@ -161,12 +172,19 @@ export function readWritten(file: ArrayBuffer): Written[] | null {
 /** The notes of the score, just opened, that are the doubtful ones written. */
 export function locate(written: Written[], score: ScoreNote[]): Doubt[] {
   const found = written[0]?.measure === -1 ? byOrder(written, score) : byPlace(written, score);
-  return found.map(({ measure, staff, at, pitch }) => ({ measure, staff, at, pitch })).sort(inOrder);
+  const together = new Map<string, number>();
+  const place = (n: ScoreNote) => `${n.measure} ${n.staff} ${Math.round(n.at * 480)} ${n.pitch}`;
+  for (const note of score) together.set(place(note), (together.get(place(note)) ?? 0) + 1);
+  return found
+    .map((n) => ({ measure: n.measure, staff: n.staff, at: n.at, pitch: n.pitch, voice: n.voice, grace: n.grace, nth: n.nth, unison: together.get(place(n))! > 1 }))
+    .sort(inOrder);
 }
-export const inOrder = (a: Doubt, b: Doubt): number => a.measure - b.measure || a.at - b.at || a.staff - b.staff || b.pitch - a.pitch;
+type Place = Pick<ScoreNote, 'measure' | 'staff' | 'at' | 'pitch'>;
+export const inOrder = (a: Place, b: Place): number => a.measure - b.measure || a.at - b.at || a.staff - b.staff || b.pitch - a.pitch;
 
 /** A MusicXML's: in their measure and staff, each the nearest of its pitch no other took (all are looked for, the sure
- *  ones too, so a doubtful one does not take the place of its neighbour). */
+ *  ones too, so a doubtful one does not take the place of its neighbour). Of two in unison, the one of its voice (item
+ *  L81): the import numbers the voices in its own way, told by the notes that are alone in their place. */
 function byPlace(written: Written[], score: ScoreNote[]): ScoreNote[] {
   const free = new Map<string, ScoreNote[]>();
   for (const note of score) {
@@ -174,6 +192,14 @@ function byPlace(written: Written[], score: ScoreNote[]): ScoreNote[] {
     if (!free.has(key)) free.set(key, []);
     free.get(key)!.push(note);
   }
+  const voices = voicesOf(written, free);
+  /** How much a note of the score looks like the one written, of several as near. */
+  const alike = (note: Written, n: ScoreNote): number => {
+    const own = voices.get(note.staff);
+    const known = own?.get(note.voice);
+    const voice = known === undefined ? (own && [...own.values()].includes(n.voice) ? 0 : 1) : known === n.voice ? 2 : 0;
+    return voice * 2 + (n.grace === note.grace ? 3 : 0);
+  };
   const found: ScoreNote[] = [];
   let left = written;
   // (in their own place first; then moved by the import, which fits a measure's notes in its time)
@@ -183,7 +209,8 @@ function byPlace(written: Written[], score: ScoreNote[]): ScoreNote[] {
       let best = -1;
       notes.forEach((n, i) => {
         if ((!anyStaff && n.staff !== note.staff) || Math.abs(n.at - note.at) > away) return;
-        if (best < 0 || Math.abs(n.at - note.at) < Math.abs(notes[best].at - note.at)) best = i;
+        const nearer = best < 0 ? 1 : Math.abs(notes[best].at - note.at) - Math.abs(n.at - note.at);
+        if (nearer > 0.01 || (nearer > -0.01 && alike(note, n) > alike(note, notes[best]))) best = i;
       });
       if (best < 0) return true;
       const [taken] = notes.splice(best, 1);
@@ -192,6 +219,26 @@ function byPlace(written: Written[], score: ScoreNote[]): ScoreNote[] {
     });
   }
   return found;
+}
+
+/** By staff, the voice of the score that each voice written became, as most of its notes that are alone in their place say. */
+function voicesOf(written: Written[], free: Map<string, ScoreNote[]>): Map<number, Map<string, number>> {
+  const here = new Map<string, number>();
+  const place = (n: Written) => `${n.measure} ${n.staff} ${Math.round(n.at * 480)} ${n.pitch}`;
+  for (const note of written) here.set(place(note), (here.get(place(note)) ?? 0) + 1);
+  const votes = new Map<number, Map<string, number[]>>();
+  for (const note of written) {
+    if (here.get(place(note))! > 1) continue;
+    const there = free.get(`${note.measure} ${note.pitch}`)?.filter((n) => n.staff === note.staff && Math.abs(n.at - note.at) <= 0.01) ?? [];
+    if (there.length !== 1) continue;
+    if (!votes.has(note.staff)) votes.set(note.staff, new Map());
+    const of = votes.get(note.staff)!;
+    if (!of.has(note.voice)) of.set(note.voice, []);
+    const count = of.get(note.voice)!;
+    count[there[0].voice] = (count[there[0].voice] ?? 0) + 1;
+  }
+  const most = (count: number[]) => count.reduce((best, n, voice) => (n > (count[best] ?? 0) ? voice : best), 0);
+  return new Map([...votes].map(([staff, of]) => [staff, new Map([...of].map(([voice, count]) => [voice, most(count)]))]));
 }
 
 /** A MIDI's: the import puts its notes in measures and may stretch its time (a recording played by hand), but keeps the
@@ -246,22 +293,56 @@ function pair(a: number[], b: number[]): [number, number][] {
   return pairs;
 }
 
+/** With instruments added, taken or moved: which staff of the score each staff as converted is, by the notes they share
+ *  (`before`, all there were; `now`, all there are; `links`, as in `present`). Of staves with the same notes, in order. */
+export function matchStaves(before: ScoreNote[], now: ScoreNote[], links: Links): Map<number, number> {
+  const key = (measure: number, n: ScoreNote) => `${measure} ${Math.round(n.at * 480)} ${n.pitch}`;
+  const then = new Map<string, number[]>();
+  for (const note of before) {
+    const at = key(note.measure, note);
+    if (!then.has(at)) then.set(at, []);
+    if (!then.get(at)!.includes(note.staff)) then.get(at)!.push(note.staff);
+  }
+  const shared = new Map<string, [was: number, is: number, notes: number]>();
+  for (const note of now) {
+    const measure = links[note.measure];
+    if (measure === null || measure === undefined) continue;
+    for (const was of then.get(key(measure, note)) ?? []) {
+      const pair = `${was} ${note.staff}`;
+      if (!shared.has(pair)) shared.set(pair, [was, note.staff, 0]);
+      shared.get(pair)![2] += 1;
+    }
+  }
+  const staves = new Map<number, number>();
+  const taken = new Set<number>();
+  for (const [was, is] of [...shared.values()].sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1])) {
+    if (staves.has(was) || taken.has(is)) continue;
+    staves.set(was, is);
+    taken.add(is);
+  }
+  return staves;
+}
+
 /** The note of the score each doubt is now, or null when it is no longer there as written (corrected, or its measure
- *  removed): `links` says which measure of the score as converted each one is; with other staves than then (`moved`),
- *  a note of the same pitch and time in any of them is it. */
-export function present(doubts: Doubt[], links: Links, notes: ScoreNote[], moved: boolean): (ScoreNote | null)[] {
+ *  removed): `links` says which measure of the score as converted each one is; `staves`, which staff each staff is now,
+ *  when they are not as they were (matchStaves). */
+export function present(doubts: Doubt[], links: Links, notes: ScoreNote[], staves?: Map<number, number>): (ScoreNote | null)[] {
   const by = new Map<string, ScoreNote[]>();
-  const key = (measure: number, at: number, pitch: number) => `${measure} ${Math.round(at * 480)} ${pitch}`;
+  const key = (measure: number, staff: number | undefined, at: number, pitch: number) => `${measure} ${staff} ${Math.round(at * 480)} ${pitch}`;
   for (const note of notes) {
     const measure = links[note.measure];
     if (measure === null || measure === undefined) continue;
-    const at = key(measure, note.at, note.pitch);
+    const at = key(measure, note.staff, note.at, note.pitch);
     by.set(at, [...(by.get(at) ?? []), note]);
   }
-  return doubts.map((d) => {
-    const all = by.get(key(d.measure, d.at, d.pitch));
-    const at = all?.findIndex((n) => moved || n.staff === d.staff) ?? -1;
+  const all = (d: Doubt) => by.get(key(d.measure, staves ? staves.get(d.staff) : d.staff, d.at, d.pitch)) ?? [];
+  const take = (d: Doubt, own: boolean) => {
+    const fit = all(d).filter((n) => !own || (n.voice === d.voice && n.grace === d.grace));
+    const note = fit.find((n) => n.nth === d.nth) ?? fit[0];
     // (two in unison are two notes)
-    return at < 0 ? null : all!.splice(at, 1)[0];
-  });
+    return note ? all(d).splice(all(d).indexOf(note), 1)[0] : null;
+  };
+  const found = doubts.map((d) => take(d, true));
+  // (one that was alone there may have gone to another voice)
+  return doubts.map((d, i) => found[i] ?? (d.unison ? null : take(d, false)));
 }

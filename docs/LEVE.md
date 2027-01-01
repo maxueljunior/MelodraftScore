@@ -74,7 +74,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: as 20 do IMSLP já estão baixadas, com o gabarito e o programa que conta os erros. Falta ler e medir, com 4,5 GB de memória livres (registro, L52; `.cache/conversao/l52/plano.md`).
-- [ ] **L81. A revisão de um convertido vai à nota e ao compasso certos [Opus]**: a dúvida na voz certa, e o Original depois de apagar, desfazer e apagar outro compasso (mesma seção).
 - [ ] **L82. As dinâmicas pequenas do PDF pioraram com o L35? [Opus]**: medir a 100%, 85%, 80% e 70%, antes e depois do L35; só corrigir se piorou (mesma seção).
 - [ ] **L83. A nota escolhida também é dita no celular [Opus]**: a barra de status some em tela pequena (`display: none`), e com ela a voz do leitor de tela; sem tirar espaço da partitura (mesma seção).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46). Conferir também a dinâmica do PDF lido no navegador, sem o serviço.
