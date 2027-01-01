@@ -10,6 +10,8 @@
 #   clef       at the same beat, farther away than that (a clef missed, a voice of another staff)
 #   missing    nothing read for it: in a measure which was read, or "lost", in a measure which has none beside it
 #   false      read and not printed: in a measure which has one beside it, or "extra", in a measure with none
+# "score": twice the right ones over the printed and the read together (F1). Then the marks in the measure beside (right/printed/read).
+# "read_until" in references.json: the measures read after that one aren't counted (an appendix which the transcription leaves out).
 # Grace notes don't count, a tied note counts as written. "staves": how many parts' staves were read/printed: when they differ the notes
 # are paired without the staff. The line under each piece: pages of the PDF with no staff read (covers and blanks too), staves (parts)
 # lost or left over, and the measures missing and left over, apart from the wrong notes. --check <reference.musicxml> [measures of a
@@ -25,6 +27,9 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from leitores_eval import marks  # noqa: E402
+
 XML = {}
 exec(open(os.path.join(HERE, 'evalxml.py'), encoding='utf8').read().split('ref, rn =')[0], XML)  # (load, hidden, STEP)
 LETTER = 'CDEFGAB'
@@ -109,8 +114,9 @@ def pair(ref, est, staves):
     return found, len(over)
 
 
-def piece(ref_path, est_path):
+def piece(ref_path, est_path, until=None):
     (ref, rows), (est, got) = read(ref_path), read(est_path)
+    est = est[:until]
     at, each = beside(ref, est), []
     false = 0
     for m, j in zip(ref, at):
@@ -123,9 +129,16 @@ def piece(ref_path, est_path):
     used = {j for j in at if j is not None}
     extra = sum(len(m) for j, m in enumerate(est) if j not in used)
     total = sum(each, collections.Counter())
+    place, printed, written = {j: i for i, j in enumerate(at) if j is not None}, marks(ref_path), marks(est_path, 0, until)
+    signs = {}
+    for kind, want in printed.items():
+        have = collections.Counter()
+        for (j, mark), n in written[kind].items():
+            have[place.get(j, -1), mark] += n
+        signs[kind] = [sum((want & have).values()), sum(want.values()), sum(have.values())]
     # a measure is perfect when all its notes are right and there is none more
     perfect = sum(j is not None and e['right'] == len(m) and not e['false'] for m, e, j in zip(ref, each, at))
-    return {'notes': sum(map(len, ref)), 'read': sum(map(len, est)), **{k: total[k] for k in KINDS}, 'false': false, 'extra': extra, 'measures': len(ref),
+    return {'marks': signs, 'notes': sum(map(len, ref)), 'read': sum(map(len, est)), **{k: total[k] for k in KINDS}, 'false': false, 'extra': extra, 'measures': len(ref),
             'measures read': len(est), 'without': at.count(None), 'over': len(est) - len(used), 'perfect': perfect, 'staves': f'{got}/{rows}',
             'staves lost': max(rows - got, 0), 'staves over': max(got - rows, 0),
             'each': [[len(m), e['right']] for m, e in zip(ref, each)]}
@@ -187,24 +200,25 @@ def main():
             del args[k:k + 2]
     base, refs = os.path.dirname(os.path.abspath(args[0])), json.load(open(args[0], encoding='utf8'))
     out = {}
-    print(f"{'piece':24s} staves measures perfect | notes read | " + ' '.join(f'{k:>10s}' for k in KINDS) + '      false      extra')
+    print(f"{'piece':24s} staves measures perfect score | notes read | " + ' '.join(f'{k:>10s}' for k in KINDS) + '      false      extra')
     for name, entry in refs.items():
         path = os.path.join(args[1], name, 'in0.musicxml')
         if opt.get('--only', '') not in name or not os.path.exists(path):
             continue
-        r = out[name] = piece(os.path.join(base, entry['ref']), path)
-        print(f"{name.split('/')[-1]:24s} {r['staves']:>6s} {r['measures read']:4d}/{r['measures']:<4d} {100 * r['perfect'] / r['measures']:5.1f}% | {r['notes']:5d} {r['read']:5d} | "
+        r = out[name] = piece(os.path.join(base, entry['ref']), path, entry.get('read_until'))
+        print(f"{name.split('/')[-1]:24s} {r['staves']:>6s} {r['measures read']:4d}/{r['measures']:<4d} {100 * r['perfect'] / r['measures']:5.1f}% {200 * r['right'] / (r['notes'] + r['read']):5.1f} | {r['notes']:5d} {r['read']:5d} | "
               + ' '.join(f"{r[k]:4d} {100 * r[k] / r['notes']:4.1f}%" for k in (*KINDS, 'false', 'extra')))
         done = os.path.join(args[1], name, 'done.json')
-        pages = [sum(len(system) for system in p) for p in json.load(open(done, encoding='utf8'))['rows']] if os.path.exists(done) else []
+        pages = [sum(2 if staff[4] else 1 for system in p for staff in system) for p in json.load(open(done, encoding='utf8'))['rows']] if os.path.exists(done) else []
         r['staves of each page'] = pages
         print(f"{'':24s} measures missing {r['without']}, left over {r['over']}; staves lost {r['staves lost']}, left over {r['staves over']}"
-              + (f"; pages read {len(pages)}, with no staff {pages.count(0)}, staves in each {pages}" if pages else ''))
+              + (f"; pages read {len(pages)}, with no staff {pages.count(0)}, staves in each {pages}" if pages else '')
+              + '; ' + ', '.join(f'{k} {a}/{b}/{c}' for k, (a, b, c) in r['marks'].items()))
     if out:
         t = collections.Counter()
         for r in out.values():
             t.update({k: v for k, v in r.items() if isinstance(v, int)})
-        print(f"{'all':24s}        {t['measures read']:4d}/{t['measures']:<4d} {100 * t['perfect'] / t['measures']:5.1f}% | {t['notes']:5d} {t['read']:5d} | "
+        print(f"{'all':24s}        {t['measures read']:4d}/{t['measures']:<4d} {100 * t['perfect'] / t['measures']:5.1f}% {200 * t['right'] / (t['notes'] + t['read']):5.1f} | {t['notes']:5d} {t['read']:5d} | "
               + ' '.join(f"{t[k]:4d} {100 * t[k] / t['notes']:4.1f}%" for k in (*KINDS, 'false', 'extra')))
     if '--pages' in opt:
         for name, entry in json.load(open(opt['--pages'], encoding='utf8')).items():
