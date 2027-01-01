@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 
 const SCRIPT = `
-import json, os, sys, types
+import json, os, re, sys, types
 import xml.etree.ElementTree as ET
 import numpy as np
 sys.path.insert(0, 'tools/leve/conversao/servico')
@@ -34,10 +34,11 @@ for name in ('homr', 'homr.transformer'): module(name)
 module('homr.model', MultiStaff=MultiStaff, Staff=object, BarLine=type('BarLine', (), {}))
 module('homr.simple_logging', eprint=lambda *words: None)
 module('homr.transformer.vocabulary', EncodedSymbol=EncodedSymbol, octaves_of_clef=lambda clef: 0)
-module('homr.title_detection', _PLAYERS=players, _part_name=lambda text, sure: text)
+module('homr.title_detection', _PLAYERS=players, _part_name=lambda text, sure: text, _KEYED={'horns', 'trompas', 'hn'}, _SHORT={},
+    _short_name=lambda *a: '', _name_words=lambda text: re.findall('[a-z]+|[0-9]+', text.lower()))
 hidden = module('homr.hidden_staffs', patched(homr_patch.HIDDEN_STAFFS, homr_patch.HIDDEN_STAFFS_L50, homr_patch.HIDDEN_STAFFS_L51))
 sys.modules['homr'].hidden_staffs = hidden
-divided = module('homr.divided', homr_patch.DIVIDED)
+divided = module('homr.divided', patched(homr_patch.DIVIDED, homr_patch.DIVIDED_L23X2))
 sys.modules['homr'].divided = divided
 
 # A system: its staffs by their clefs ('GF' is taken for a piano's two, 'C.' too, with one clef read), and the names beside it: (text, the staff it is at,
@@ -104,6 +105,24 @@ out['organ'] = alone((['G', 'FF'], [('Violin', 0), ('Organ', 1.5)]))
 out['two staffs of a piano'] = alone(('GFF', [('Violin', 0), ('Piano', 1.5)]))
 out['quartet'] = alone(('GGCF', FIVE[:4]), ('GCF', [('Vio. I', 0), ('Vla.', 1), ('Vlc.', 2)]))
 out['numbered'] = alone(('GGCF', [('I', 0), ('Violin', 0.5), ('II', 1), ('Viola', 2), ('Violoncello', 3)]))
+# Item L23x2: "Horns in F 1 - 4" between two staffs is one part of two, unless it may be of a third staff
+out['horns'] = alone(('CGGF', [('Viola', 0), ('Horns in F 1 - 4', 1.5), ('Bass', 3)]))
+out['horns, then no names'] = alone(('CGGF', [('Viola', 0), ('Horns in F 1 - 4', 1.5), ('Bass', 3)]), ('CGGF', []))
+out['horns, then short names'] = alone(('CGGGF', [('Viola', 0), ('Horns in F 1 - 4', 1.5), ('Trumpets', 3), ('Bass', 4)]), ('CGGF', [('Vla.', 0), ('F Hn.1 - 4', 1.5), ('Cb.', 3)]))
+out['horns, then glued'] = alone(('CGGGF', [('Viola', 0), ('Horns in F 1 - 4', 1.5), ('Trumpets', 3), ('Bass', 4)]), ('CGGF', [('Vla.', 0), ('FHn.1- 4', 1.5), ('Cb.', 3)]))
+out['horns, then fewer'] = alone(('CGGF', [('Viola', 0), ('Horns in F 1 - 4', 1.5), ('Bass', 3)]), ('CGF', []))
+out['horns of three'] = alone(('CGGGF', [('Viola', 0), ('Horns in F 1 - 4', 1.5), ('Bass', 4)]))
+out['numbered horns'] = alone(('CGGF', [('Viola', 0), ('1', 1), ('Horns in F', 1.5), ('2', 2), ('Bass', 3)]))
+# and a part without a name on the first page has the one of a later page
+given = []
+module('homr.music_xml_generator', name_parts=lambda listed, names: given.append([name for name, _ in names]))
+late = hidden.Cast()
+late.parts = [hidden.Part(False), hidden.Part(False), hidden.Part(False)]
+late.parts[0].names[(('viola', ''), False)] = ('Viola', 0.99)
+late.parts[1].names[(('horn', ''), False)] = ('Horn', 0.8)
+late.parts[2].names[(('bass', ''), False)] = ('Bass', 0.99)
+listed = ET.fromstring('<score-partwise><part-list>' + ''.join('<score-part><part-name>%s</part-name></score-part>' % name for name in ('Voice', 'Voice', 'Tuba')) + '</part-list></score-partwise>')
+out['late'] = divided.short_names(listed, late), given
 
 # The two made one part at the end
 def part(clef, *measures):
@@ -190,6 +209,21 @@ describe.skipIf(!python)('a part on two staffs (L51)', () => {
     expect(sizes).toEqual([6, 7]);
     expect(slots).toEqual([[0, 1, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6]]);
     expect(out['one clef read']).toEqual([[[0, 1, 2, 3]], [4]]);
+  });
+
+  it('is told by a name with its key too, and only when no other staff may have it (L23x2)', () => {
+    expect(out.horns).toEqual([[[0, 1, 2, 3]], [4], true]);
+    expect(out['horns, then no names'][0]).toEqual([[0, 1, 2, 3], [0, 1, 2, 3]]);
+    // (the trumpets rest in the second system: the second staff of the horns is not theirs)
+    expect(out['horns, then short names'][0]).toEqual([[0, 1, 2, 3, 4], [0, 1, 2, 4]]);
+    expect(out['horns, then glued'][0]).toEqual([[0, 1, 2, 3, 4], [0, 1, 2, 4]]);
+    expect(out['horns, then fewer'][2]).toBe(false);
+    expect(out['horns of three'][2]).toBe(false);
+    expect(out['numbered horns'][2]).toBe(false);
+  });
+
+  it('gives a part without a name the one that a later page prints, when it was read well (L23x2)', () => {
+    expect(out.late).toEqual([true, [['Viola', '', '']]]);
   });
 
   it('takes a name read wrong for the part that is there', () => {
