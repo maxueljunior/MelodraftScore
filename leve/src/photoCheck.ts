@@ -39,7 +39,7 @@ export function grayFromRgba(width: number, height: number, rgba: Uint8ClampedAr
 
 /** The ink: darker than the mean around it (a box of 15 pixels) by 20 or more, so that shadows and uneven light
  *  are not ink. */
-function inkOf(img: Gray): Uint8Array {
+export function inkOf(img: Gray): Uint8Array {
   const { width: w, height: h, data } = img;
   const sum = new Float64Array((w + 1) * (h + 1));
   for (let y = 0; y < h; y++) {

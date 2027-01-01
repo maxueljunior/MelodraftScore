@@ -3,18 +3,20 @@
 // converter does (unit/conversaoFake.mjs) is written in each page, so it is also in a PDF made of some of them.
 import { inflateSync } from 'node:zlib';
 
-/** `does`: what each page does, or the one of each by its number (item L43c: a piece of the PDF that fails).
+/** `does`: what each page does (item L80: "staved" has staves whatever its number, "blank" has nothing drawn), or the one of each by its number (item L43c: a piece of the PDF that fails).
  *  @param {number} count @param {string | ((page: number) => string)} [does] @returns {Buffer} */
 export function manyPages(count, does = 'music') {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids = [];
   for (let page = 1; page <= count; page += 1) {
     const [width, height] = page % 7 === 3 ? [842, 595] : page % 7 === 6 ? [842, 1191] : [595, 842];
-    const words = page % 7 === 2;
+    const doing = typeof does === 'string' ? does : does(page);
+    const blank = doing.includes('blank');
+    const words = page % 7 === 2 && !doing.includes('staved');
     const staves = Array.from({ length: words ? 0 : Math.floor((height - 260) / 110) }, (_, s) =>
       Array.from({ length: 5 }, (__, line) => `50 ${height - 240 - s * 110 - line * 8} m ${width - 50} ${height - 240 - s * 110 - line * 8} l S`).join('\n'));
     const text = words ? Array.from({ length: 20 }, (_, i) => `BT /F1 14 Tf 60 ${height - 260 - i * 24} Td (Only words on this page, and no music at all.) Tj ET`) : [];
-    const content = `BT /F1 150 Tf ${width / 2 - 45 * String(page).length} ${height - 170} Td (${page}) Tj ET\n${[...staves, ...text].join('\n')}\n/${typeof does === 'string' ? does : does(page)}_number=${page} BMC EMC`;
+    const content = blank ? `/${doing}_number=${page} BMC EMC` : `BT /F1 150 Tf ${width / 2 - 45 * String(page).length} ${height - 170} Td (${page}) Tj ET\n${[...staves, ...text].join('\n')}\n/${doing}_number=${page} BMC EMC`;
     objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] ${page % 7 === 5 ? '/Rotate 90 ' : ''}/Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length} 0 R >>`);
     kids.push(`${objects.length} 0 R`);

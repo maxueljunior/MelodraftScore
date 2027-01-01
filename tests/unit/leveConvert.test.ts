@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LIMITS, HERE_TIMES, SERVICE_TIMES, baseName, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, instrumentsOf, refusedOf, unsupported, hereSeconds, firstPages, limitsFrom, pagesText, pdfPagesGuess, readPages, progressOf, serviceSeconds, shareOf, staffOf, stepsOf, tellsProgress, todayFrom,
-  whereToConvert, type Going, type WhereFacts, isHeic, pagesLeftOut, pagesMisread, partsAfter, photoName } from '../../leve/src/convertRules';
+  whereToConvert, type Going, type WhereFacts, isHeic, pagesEmpty, pagesLeftOut, pagesMisread, partsAfter, photoName } from '../../leve/src/convertRules';
 import { readFileSync } from 'node:fs';
 import { INSTRUMENTS } from '../../tools/leve/conversao/servico/instruments.mjs';
 import { CONVERT_TEXTS, INSTRUMENT_NAMES } from '../../leve/src/convertTexts';
@@ -252,6 +252,18 @@ describe('photos of pages (item L23r)', () => {
     expect(pagesLeftOut(xml, 4)).toEqual([1, 3]);
     expect(pagesLeftOut(xml.slice(0, 30), 1)).toEqual([]);
     expect(pagesLeftOut('<score-partwise/>', 3)).toEqual([]);
+  });
+  it('tell the pages of a PDF with nothing in the score, and not the parts left out on purpose (item L80)', () => {
+    const xml = (more: string, ...pages: number[]) => `<score-partwise>${more}<part id="P1">${pages.map((p) => `<measure><!-- imgpage: ${p} 0 0 9 9 --></measure>`).join('')}</part></score-partwise>`;
+    expect(pagesEmpty(xml('', 0, 2), 3)).toEqual([1]);
+    expect(pagesEmpty(xml('', 0, 1, 2), 3)).toEqual([]);
+    // (the two pages of an open book are one sheet, with its number twice: item L60)
+    expect(pagesEmpty(xml('', 0, 0, 2, 2), 3)).toEqual([1]);
+    expect(pagesEmpty(xml('<!-- parts: 3 4 -->', 0, 2), 5)).toEqual([1]);
+    expect(pagesEmpty('<score-partwise><!-- parts: 1 2 --><part-list/></score-partwise>', 3)).toEqual([0]);
+    // No music at all; and a converter that does not say which page is which: no number is made up
+    expect(pagesEmpty(null, 3)).toEqual([0, 1, 2]);
+    expect(pagesEmpty('<score-partwise><part id="P1"><measure/></part></score-partwise>', 3)).toEqual([]);
   });
   it('tell the parts of the instruments the converter left out after their score (item L59)', () => {
     expect(partsAfter('<score-partwise><!-- parts: 8 9 10 --><!-- score: 44:20:44 --><part-list/><part id="P1"></part></score-partwise>')).toEqual({ pages: [8, 9, 10], score: '44:20:44', music: true });

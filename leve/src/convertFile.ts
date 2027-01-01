@@ -27,13 +27,14 @@ import { deviceOfDay } from './deviceId';
 import { setAccept } from './fileAccept';
 import { appEvent, refusalReason, type ConvertFailure, type ConvertPlace } from './appEvents';
 import {
-  ALL_SUFFIXES, HERE_SUFFIXES, VIDEO_SUFFIXES, MOST_VIDEO, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, isTakenHere, isVideo, refusedOf, unsupported, limitsFrom, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
+  ALL_SUFFIXES, HERE_SUFFIXES, VIDEO_SUFFIXES, MOST_VIDEO, DEFAULT_BYTES_PER_SECOND, DEFAULT_LIMITS, HERE_TIMES, SUFFIXES, baseName, cameBroken, categoryOf, checkFiles, countsRefusals, feedbackFilesOf, goesOnFrom, instrumentsOf, isHeic, isTakenHere, isVideo, refusedOf, unsupported, limitsFrom, pagesEmpty, pagesLeftOut, pagesMisread, pagesText, partsAfter, pdfPagesGuess, photoName, progressOf, shareOf, staffOf, stepsOf, tellsProgress, todayFrom, whereToConvert,
   type Category, type Going, type Job, type Limits, type Refusal, type Refused, type StepKey,
 } from './convertRules';
 import { FULL, KEPT_MS, againIn, noAnswer, unknownThere } from './convertAgain';
 import { tooFull } from './convertCrowded';
 import { instrumentsPicker, type Instrument } from './convertInstruments';
 import { joinPieces, timesAfter, type Piece } from './convertJoin';
+import { stavesOn } from './convertLook';
 import { pagesPicker, takePages, type PagesPicker } from './convertPages';
 import { NotHanded, readToSend, stillThere } from './convertRead';
 import { withSlursPaired } from './convertSlurs';
@@ -57,8 +58,11 @@ import { Progress, type Told } from '../../tools/leve/conversao/servico/progress
 export interface ConvertHost {
   /** Opens the converted file in a new tab, next to what it came from when that has pages (item L23n); true when the tab
    *  is there. `pages`: which pages of a longer PDF those are, from 0 (item L43). `numbered`: whether all its measures are
-   *  to be numbered, asked once it is open (item L49). */
-  open(file: File, from: { files: File[]; kind: 'pdf' | 'image'; pages?: number[] } | undefined, numbered: () => boolean): Promise<boolean>;
+   *  to be numbered, asked once it is open (item L49). `empty`: the pages, by their place in the file, that gave it no
+   *  music, said over them there (item L80). */
+  open(file: File, from: { files: File[]; kind: 'pdf' | 'image'; pages?: number[]; empty?: number[] } | undefined, numbered: () => boolean): Promise<boolean>;
+  /** Goes to a page of the original beside the score open, by its place in the file (item L80). */
+  seePage(at: number): void;
   /** A short message in the app's toast. */
   tell(text: string): void;
   /** The keyboard goes back to the score. */
@@ -91,7 +95,7 @@ interface Long {
   at: number;
   /** the meter each part was in at the end of the last piece with music */
   times?: string;
-  /** the pages, by their place in the PDF, read badly, and the ones of pieces with no music */
+  /** the pages, by their place in the PDF, read badly, and the ones with no music in the score (item L80) */
   bad: number[];
   empty: number[];
   /** Item L59: the pages of the parts of the instruments, left out, and what the converter goes on from to know them: '' when
@@ -2239,10 +2243,14 @@ async function give(c: Conversion, file: File): Promise<void> {
 
 /** Opens the score in a new tab, closes the dialog, and asks how it looks. */
 async function openResult(c: Conversion): Promise<void> {
+  // (Open pressed twice)
+  if (c.opening) return;
   const file = c.result!;
   c.opening = true;
   showProgress();
-  const opened = await host.open(file, c.category === 'audio' || !c.files.length ? undefined : { files: c.files, kind: c.category, pages: pagesOf(c)?.length === c.from?.total ? undefined : pagesOf(c) }, () => !!c.numbered).catch(() => false);
+  // (before the score is there: a question that came seconds after it would find the person at work)
+  const empty = c.category === 'pdf' ? await emptyPages(c, file) : [];
+  const opened = await host.open(file, c.category === 'audio' || !c.files.length ? undefined : { files: c.files, kind: c.category, pages: pagesOf(c)?.length === c.from?.total ? undefined : pagesOf(c), empty: empty.map((e) => e.at) }, () => !!c.numbered).catch(() => false);
   c.opening = false;
   // (not opened, and the service no longer has it: kept, to try again; item L23u)
   if (!opened && conversion === c) {
@@ -2264,9 +2272,11 @@ async function openResult(c: Conversion): Promise<void> {
       if (!(await tellChoice(c)) && c.source === 'other' && tooFull(await file.arrayBuffer())) await ask(ct('misreadT'), ct('tooFull'), [{ label: ct('ok'), value: 'ok', primary: true }]);
       return;
     }
+    const see = await tellEmpty(c, empty);
     const xml = await file.text();
     if (c.category === 'image' && c.files.length > 1 && (await tellLeftOut(c, xml))) return;
     await tellMisread(c, xml);
+    if (see !== null) host.seePage(see);
   }
 }
 
@@ -2338,8 +2348,8 @@ async function pieceDone(c: Conversion, xml: string | null): Promise<void> {
     long.parts.push(...parts.pages.map((i) => pages[i]));
     long.score = parts.score ?? '';
   }
-  if (xml === null) long.empty.push(...pages);
-  else if (parts!.music) {
+  long.empty.push(...pagesEmpty(xml, pages.length).map((i) => pages[i]));
+  if (xml !== null && parts!.music) {
     long.bad.push(...pagesMisread(xml).map((i) => pages[i]));
     long.times = timesAfter(xml, c.toldTimes ? c.times : undefined);
   }
@@ -2424,7 +2434,7 @@ function goOn({ name, numbered, together, from, long }: LongLeft): void {
 
 /** What the score of a long PDF does not have, said over it; true when the person goes on with the conversion. */
 async function tellLong(long: Long, from: FromPages): Promise<boolean> {
-  const { cut, empty } = long;
+  const { cut } = long;
   if (cut !== undefined && rest?.left) {
     const { left } = rest;
     const text = sentences(ct('longCut', pagesText(from.pages.slice(0, long.at)), pagesText(from.pages.slice(long.at))), ...(cut ? [cut.text] : []), ct('longGoOn'));
@@ -2437,7 +2447,6 @@ async function tellLong(long: Long, from: FromPages): Promise<boolean> {
       return true;
     }
   }
-  if (empty.length) await ask(ct('leftOutT'), ct('longEmpty', pagesText(empty)), okButton());
   return false;
 }
 
@@ -2454,6 +2463,34 @@ async function tellParts(c: Conversion, pages: number[]): Promise<boolean> {
   page = 'chosen';
   retry();
   return true;
+}
+
+/** Item L80: a page of the PDF that gave the score no music: its place in the file beside the score, its number in the PDF,
+ *  and whether it has staves (undefined when it could not be looked at). */
+interface EmptyPage {
+  at: number;
+  page: number;
+  staves?: boolean;
+}
+async function emptyPages(c: Conversion, file: File): Promise<EmptyPage[]> {
+  // (only what homr gives says which page each measure is of)
+  const marked = c.long ? c.long.empty : /\.musicxml$/i.test(file.name) ? pagesEmpty(await file.text(), c.pages ?? c.job?.pages ?? 0).map((i) => c.from?.pages[i] ?? i) : [];
+  if (!marked.length) return [];
+  const staves = await stavesOn(c.from?.whole ?? c.files[0], marked);
+  return marked.map((page) => ({ at: c.from ? c.from.pages.indexOf(page) : page, page, staves: staves.get(page) }));
+}
+/** Says which pages have music that is not in the score; softly when they could not be looked at, and nothing of a cover, a
+ *  page of words or a blank one. Gives the page to go to in the original, when the person wants to see it. */
+async function tellEmpty(c: Conversion, empty: EmptyPage[]): Promise<number | null> {
+  const said = empty.filter(({ staves }) => staves !== false);
+  if (!said.length) return null;
+  const sure = said.every(({ staves }) => staves);
+  const pages = pagesText(said.map(({ page }) => page));
+  const answer = await ask(cn(sure ? 'pdfOutT' : 'pdfOutMaybeT', said.length), cn(sure ? 'pdfOut' : 'pdfOutMaybe', said.length, pages), [
+    { label: ct('ok'), value: 'ok', primary: !c.files.length },
+    ...(c.files.length ? [{ label: ct('seePage', said[0].page + 1), value: 'see', primary: true }] : []),
+  ]);
+  return answer === 'see' ? said[0].at : null;
 }
 
 /** Item L23r: a photo where the converter found no staff is not in the score, and it says nothing: the app does, with

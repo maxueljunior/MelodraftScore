@@ -18,6 +18,8 @@ export interface Original extends Followed {
   kind: 'pdf' | 'image';
   /** The pages these are in the longer PDF they were chosen from, from 0 (item L43). */
   pages?: number[];
+  /** The pages, by their place in the file, that gave the score no music (item L80). */
+  empty?: number[];
   open: boolean;
   zoom: number;
   scroll: [left: number, top: number];
@@ -28,10 +30,11 @@ const placesOf = (xml: ArrayBuffer, kind: 'pdf' | 'image', count: number): Place
   readPlaces(new TextDecoder().decode(xml), kind === 'image' && count === 1);
 /** `xml`: the score as the converter wrote it, before fitSystems.ts changed its line breaks, which say where the systems
  *  of the original begin. */
-export const makeOriginal = (files: File[], kind: 'pdf' | 'image', xml?: ArrayBuffer, pages?: number[]): Original => ({
+export const makeOriginal = (files: File[], kind: 'pdf' | 'image', xml?: ArrayBuffer, pages?: number[], empty?: number[]): Original => ({
   files,
   kind,
   pages,
+  empty,
   places: xml && placesOf(xml, kind, files.length),
   open: true,
   zoom: 1,
@@ -96,6 +99,8 @@ export class OriginalPane {
   private pressed = false;
   private marked = '';
   private taught = false;
+  /** The page to go to once they are there (item L80). */
+  private wanted: number | null = null;
   private readonly host: OriginalHost;
 
   constructor(host: OriginalHost) {
@@ -262,10 +267,30 @@ export class OriginalPane {
       el.append(marks);
       return { el, marks, shown: false, drawn: 0, turn, shape: wide / high };
     });
-    this.view.replaceChildren(...this.sheets.map((s) => s.el));
+    this.view.replaceChildren(
+      ...this.sheets.flatMap(({ el }, i) => {
+        if (!original.empty?.includes(i)) return [el];
+        const said = document.createElement('p');
+        said.className = 'or-empty';
+        said.textContent = ot('empty', (original.pages?.[i] ?? i) + 1);
+        return [said, el];
+      }),
+    );
     for (const sheet of this.sheets) this.near.observe(sheet.el);
     this.view.scrollTo(...original.scroll);
+    if (this.wanted !== null) this.goTo(this.wanted);
     this.refresh();
+  }
+
+  /** Item L80: goes to a page, with the keyboard, now or as soon as the pages are there. */
+  goTo(page: number): void {
+    const el = this.sheets[page]?.el;
+    this.wanted = el ? null : page;
+    if (!el) return;
+    const said = el.previousElementSibling;
+    const top = said instanceof HTMLElement && said.classList.contains('or-empty') ? said : el;
+    this.view.scrollTo({ left: 0, top: top.offsetTop - 8, behavior: 'instant' });
+    this.view.focus({ preventScroll: true });
   }
 
   private fill(sheet: Sheet): void {
@@ -335,6 +360,7 @@ export class OriginalPane {
     this.view.replaceChildren();
     this.marked = '';
     this.pressed = false;
+    this.wanted = null;
     this.original = null;
   }
 

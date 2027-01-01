@@ -3316,7 +3316,7 @@ const convertHost: import('./convertFile').ConvertHost = {
     const id = `convert\u0000${file.name}\u0000${Date.now()}`;
     // Item L23n: what it was converted from, next to it (without it when the pane does not come)
     // (item L23x: its places from the file as it came, whose breaks are the original's systems; openFile may take them out)
-    const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer(), from.pages), () => undefined));
+    const original = from && (await loadOriginal().then(async ({ makeOriginal }) => makeOriginal(from.files, from.kind, await file.arrayBuffer(), from.pages, from.empty), () => undefined));
     // Item L23o: and the notes the converter was least sure of, to check
     const review = await loadReview(file).catch(() => undefined);
     // Item L33: and its tempo, when the converter found none (what it heard has one of its own)
@@ -3330,6 +3330,10 @@ const convertHost: import('./convertFile').ConvertHost = {
     await openFile(file, file.name, id, Date.now(), undefined, undefined, false, undefined, true, original, review, tempo, odd, sameMark, numbers);
     if (numbered() && numbers && current?.numbers === numbers) await numberBar?.set(true);
     return scores.some((s) => s.id === id);
+  },
+  seePage: (at) => {
+    setOriginalOpen(true);
+    originalPane?.goTo(at);
   },
   tell,
   leave: () => desk.focus({ preventScroll: true }),

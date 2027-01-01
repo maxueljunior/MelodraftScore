@@ -111,8 +111,19 @@
   background: #fff;
   box-shadow: 0 1px 3px rgb(13 17 32 / 26%);
 }
-.or-page + .or-page {
+.or-page + .or-page,
+.or-page + .or-empty {
   margin-top: 12px;
+}
+/* (item L80: over a page that gave the score no music; it stays in view with the page enlarged) */
+.or-empty {
+  position: sticky;
+  left: 0;
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 .or-page > * {
   position: absolute;
