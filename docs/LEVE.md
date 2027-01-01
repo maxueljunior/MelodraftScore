@@ -60,8 +60,6 @@ PROBLEMA: <só se BLOQUEADO ou PRECISA_DO_USUARIO: o que travou, as opções e a
 
 ## Fila
 
-**PARA RETOMAR (2027-01-01, 10h50): terminar de publicar a 4.13.0 (L35) antes de qualquer item.** Ela está testada e no `main` (`a8bf0671`), mas **não está no ar**: o app está na 4.12.3. O servidor começou sozinho uma cópia de segurança às 10h18, e a troca do Converter ficou na fila dele; a rodada do app foi cancelada por isso. Passos, na ordem: (1) conferir se o Converter já está com a imagem `2027-01-01-20600e65` (a cópia deve acabar perto das 12h; não mandar a troca de novo enquanto ela estiver na fila); (2) `gh run rerun 53144284019 --failed`, que testa e publica; (3) conferir no ar; (4) registro e `docs/CONVERSOR.md`; (5) apagar este recado. O detalhe: registro, "A publicação da 4.13.0". Nenhum agente ficou trabalhando.
-
 Item grande demais: o agente faz a primeira parte e divide o resto em itens novos logo abaixo.
 
 **Feitos:** em `docs/LEVE-REGISTRO.md`.
