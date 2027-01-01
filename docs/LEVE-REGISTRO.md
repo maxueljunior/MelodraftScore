@@ -11851,3 +11851,11 @@ No ar às 5h03 (app) e 5h04 (site), commit `4e45a185`: o L61. O serviço foi ant
 - **Conferido no ar**, no app: as novidades em computador, celular (Chromium) e iPhone (WebKit); dois baixos com tablatura em PDF (duas partes) e uma foto de violão (uma parte), sem pauta inventada.
 - **Sobra, sem item na fila:** o nome do instrumento impresso entre a pauta e a tablatura ("Guitar", "Electric Bass") não é lido, e a parte sai como "Voice".
 - **No GitHub,** a instalação dos navegadores passou do tempo numa das seis partes dos testes; só ela foi repetida, e passou.
+
+## A publicação da 4.12.3 (2027-01-01)
+
+No ar às 6h37 (app) e 6h39 (site): o L62 e o L23n2. O serviço foi antes, às 6h13 (`2027-01-01-992fb3d4`).
+
+- **Antes de publicar,** os quatro itens (L23x2, L61, L62 e L23n2) lidos juntos em onze páginas: as mesmas notas de cada agente; 285 dos 298 compassos trazem a barra. 266 testes do leitor, nenhum pulado (com o Python que tem o OpenCV na frente do PATH).
+- **Conferido no ar**, no app: as novidades em computador, celular (Chromium) e iPhone (WebKit); uma página com o número só nas primeiras quiálteras; e, numa de piano, a marca do compasso tocado no original.
+- **Sobra, sem item na fila:** a quiáltera de seis notas sai escrita como dois grupos de três. A duração e o som são os mesmos.
