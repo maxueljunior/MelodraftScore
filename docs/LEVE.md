@@ -76,6 +76,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: as 20 do IMSLP já estão baixadas, com o gabarito e o programa que conta os erros. Falta ler e medir, com 4,5 GB de memória livres (registro, L52; `.cache/conversao/l52/plano.md`).
 - [ ] **L82. As dinâmicas pequenas do PDF pioraram com o L35? [Opus]**: medir a 100%, 85%, 80% e 70%, antes e depois do L35; só corrigir se piorou (mesma seção).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46). Conferir também a dinâmica do PDF lido no navegador, sem o serviço.
+- [ ] **L84. Google Drive e OneDrive: o desenho [Opus]**: as telas de abrir, salvar e explicar, com a impeccable e o 21st.dev, mostradas ao usuário antes de construir (registro, "Google Drive e OneDrive").
+- [ ] **L84b. Google Drive e OneDrive: os cadastros (com o usuário)**: a permissão dos arquivos no Google e na Microsoft, nas contas dele; termos e consentimentos só com o ok dele (mesma seção).
+- [ ] **L84c. Google Drive e OneDrive: abrir e salvar [Opus]**: os dois juntos, a pessoa escolhe; Salvar grava de novo no mesmo arquivo; sem conta no Melodraft (mesma seção).
+- [ ] **L84d. Google Drive e OneDrive: as explicações e a publicação [Opus]**: privacidade, como funciona, ajuda, site e busca nas sete línguas; os dois vão ao ar juntos (mesma seção).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
 - [ ] **L29b. A troca de versão no iPhone (com o usuário) [Sonnet]**: visto no site, no Chromium e no WebKit: o aviso (L39d) e a recuperação sozinha (L40c). Falta o iPhone.
@@ -100,6 +104,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-30 (usuário): a sobra rara de um item já feito não volta à fila: vai para "Os ignorados" do registro, inteira, e espera ele ou um relato pedir. Vale sobre as regras 8 e 10. O que perde música sem avisar, ou que a pessoa sente no uso comum, continua virando item.
 - 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo; desde 2026-12-30, no máximo dois agentes juntos, para o limite da conta durar. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
 - 2027-01-01 (usuário): da auditoria que ele trouxe, entram o L79 a L82, antes do L40h; a batida do piano escolhida pela pessoa fica fora. Nas escolhas assim, vale a recomendação do orquestrador.
+- 2027-01-01 (usuário): Google Drive e OneDrive entram na fila (L84 a L84d), depois da 4.14.0: os dois de uma vez, sem conta no Melodraft, muito fáceis e bem explicados. T1 e T2 ficam em espera até ele pedir.
 - 2026-12-29 (usuário): antes de publicar, os testes rodam no GitHub; o `test:linux` é reserva (regra 7).
 
 ## Onde estamos

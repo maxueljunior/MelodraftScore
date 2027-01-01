@@ -12066,3 +12066,28 @@ O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pd
 **Não provado:** o VoiceOver e o TalkBack de verdade. Os testes veem o que o navegador entrega a eles, não a fala. O protótipo não foi rodado.
 
 **Busca (regra 11).** Conferido: nada na busca fala do leitor de tela, e "Barra de ferramentas" (a que cita a barra de status) continua certo. Nada mudou; `leveAsk` e `leveAskPlaces` passam.
+
+## Google Drive e OneDrive: o que foi pedido (L84 a L84d, 2027-01-01)
+
+**O pedido do usuário.** Abrir e salvar partituras no Google Drive e no OneDrive. Os dois saem juntos, e a pessoa escolhe qual quer. Tudo bem explicado a quem usa (a privacidade, como funciona), com a skill impeccable e componentes do 21st.dev como inspiração, para a experiência ser a melhor possível. **O primordial, nas palavras dele: tudo precisa ser fácil para o usuário.**
+
+**O combinado com ele, na conversa:**
+1. **Sem conta no Melodraft.** A pessoa entra na conta dela na janela do próprio Google ou da Microsoft e autoriza. Não guardamos cadastro, senha nem partitura: o arquivo vai do navegador direto para a conta dela. O login comum com a Vitrine fica para quando houver partilha por link; as contas com partituras no servidor (2026-11-20, L10p) também ficam para depois.
+2. **Salvar de novo grava no mesmo arquivo**, sem criar cópia. "Salvar como" cria outro, lá ou no aparelho.
+3. **Só quando a pessoa clica em Salvar.** Entre um clique e outro, quem protege é a cópia automática do aparelho (L79). Não é sincronização, e o texto tem de dizer isso.
+4. **Autorização vencida:** renova no próprio clique em Salvar.
+5. **Mudou lá desde que foi aberto** (outro aparelho): perguntar antes de gravar, substituir ou salvar uma cópia.
+6. **Sem internet ou recusado:** dizer que não foi salvo lá; o trabalho continua no aparelho.
+7. **Continua opcional.** Quem não quer não vê nada a mais no caminho, e "grátis, sem cadastro" continua verdade.
+
+**O que se sabe (2027-01-01, da documentação, nada testado):**
+- Google: a permissão `drive.file` é classificada como não sensível e só alcança os arquivos que o app criou ou que a pessoa escolheu no seletor do Google (Picker). Só no navegador não há renovação sozinha: a autorização dura cerca de 1 hora e se renova com um clique.
+- Microsoft: `Files.ReadWrite.AppFolder` só vale para contas pessoais. Conta de escola ou trabalho pede outra permissão, e pode depender do administrador: conferir, e dizer na tela se ficar de fora. Num app só de navegador, a renovação dura 24 horas.
+- O app não manda `Cross-Origin-Opener-Policy` (`leve/public/_headers`), então a janela de autorizar pode responder. A `Content-Security-Policy` é fechada: os endereços do Google e da Microsoft entram um a um, só os necessários.
+- A Vitrine já tem cadastros de login nos dois (`GOOGLE_ID`, `MICROSOFT_ID` em `vitrine/src/env.ts`), que só dizem quem é a pessoa. Ver no L84b se servem ou se o app pede os seus.
+
+**Pronto quando:**
+- **L84:** os desenhos de abrir, salvar, primeira vez, janela bloqueada, sem internet, arquivo mudado e a explicação da privacidade, no computador, tablet e celular, nas cores e fontes do app (do 21st.dev, a estrutura e o comportamento, não o estilo), com poucas palavras e poucos cliques. A altura da partitura no celular não muda. O usuário escolhe antes do L84c.
+- **L84b:** os dois cadastros feitos com ele, com a menor permissão que serve.
+- **L84c:** os sete pontos acima com testes (os dois serviços de mentira) e uma ida e volta de verdade em cada um, com conta de teste ou com o usuário; nenhuma chave nem nome de arquivo em registro, endereço ou Analytics; nada dos dois serviços é baixado antes de a pessoa escolher um.
+- **L84d:** o que vemos, o que não vemos, onde fica o arquivo, como desligar a permissão e o que não é (sincronização), em linguagem simples; políticas de privacidade e de cookies, site, guias, novidades, e a busca "O que você quer fazer?" (regra 11).
