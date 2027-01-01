@@ -42,7 +42,7 @@ WORDS = cv2.imdecode(np.frombuffer(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAWw
 PLACE = {'p': (4, 40), 'mf': (92, 48), 'f': (176, 36), 'ff': (266, 48)}
 UNIT, LEFT, GAP, STEP = 14, 80, 230, 110
 STEPS = {name: i for i, name in enumerate('CDEFGAB')}
-def page(staffs, photo=False, scan=False, missed=None):
+def page(staffs, photo=False, scan=False, missed=None, size=1.0):
     """A staff over the other, each its notes: a pitch and what is over or under it, and, between two of them, the hairpins"""
     wide = LEFT + STEP * 6 + 120
     image, rows = np.full((GAP * (len(staffs) + 1), wide + 60), 255, np.uint8), []
@@ -58,7 +58,8 @@ def page(staffs, photo=False, scan=False, missed=None):
             for one in printed:
                 if one in PLACE:
                     a, w = PLACE[one]
-                    image[top + 92 : top + 92 + 56, x - w // 2 : x - w // 2 + w] = np.minimum(image[top + 92 : top + 92 + 56, x - w // 2 : x - w // 2 + w], WORDS[:, a : a + w])
+                    word = cv2.warpAffine(WORDS[:, a : a + w], np.float32([[size, 0, (1 - size) * w / 2], [0, size, (1 - size) * 28]]), (w, 56), flags=cv2.INTER_AREA, borderValue=255)
+                    image[top + 92 : top + 92 + 56, x - w // 2 : x - w // 2 + w] = np.minimum(image[top + 92 : top + 92 + 56, x - w // 2 : x - w // 2 + w], word)
                 elif one.startswith('read'): read = one[5:]
                 elif one == 'dot': cv2.circle(image, (x, y + 14), 3, 0, -1, cv2.LINE_AA)
                 elif one == 'dash': cv2.line(image, (x - 10, y + 24), (x + 10, y + 24), 0, 3)
@@ -88,7 +89,8 @@ def page(staffs, photo=False, scan=False, missed=None):
 first = [('C5', 'p'), ('G4',), ('B4',), ('E5', 'mf'), ('C5',), ('G4', 'ff')], [(1, 3, True), (4, 5, False)]
 second = [('C5', 'dot'), ('G4', 'dash'), ('G4', 'accent'), ('E5', 'dotted'), ('C5',), ('G4', 'f')], []
 wrong = [('C5', 'p', 'read dynamic_ff'), ('G4',), ('B4',), ('E5',), ('C5', 'read dynamic_mf'), ('G4',)], []
-print(json.dumps({'clean': page([first, second]), 'photo': page([first, second], photo=True), 'read': page([wrong]), 'read in a photo': page([wrong], photo=True), 'read in a scan': page([wrong], scan=True),
+small = [('C5', 'p', 'read dynamic_p'), ('G4', 'ff', 'read dynamic_p'), ('B4',), ('E5', 'mf', 'read dynamic_mf'), ('C5', 'f'), ('G4', 'ff', 'read dynamic_ff')], []
+print(json.dumps({'small': {size: page([small], size=size) for size in (0.85, 0.8, 0.7)}, 'clean': page([first, second]), 'photo': page([first, second], photo=True), 'read': page([wrong]), 'read in a photo': page([wrong], photo=True), 'read in a scan': page([wrong], scan=True),
     'nothing': page([([(p,) for p in ('C5', 'G4', 'B4', 'E5', 'C5', 'G4')], [])]),
     'missed': page([([(p,) for p in ('C5', 'G4', 'B4', 'E5', 'C5', 'G4')], [])], missed=1), 'missed, and a dash': page([([('C5',), ('G4',), ('G4', 'dash')], [])], missed=1)}))
 `;
@@ -110,7 +112,7 @@ interface Page {
 }
 
 describe.skipIf(!python)('the dynamics, hairpins and articulations of a clean page (L35)', () => {
-  const got: Record<string, Page> = python ? JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', SCRIPT], { encoding: 'utf8' })) : {};
+  const got: Record<string, Page> & { small: Record<string, Page> } = python ? JSON.parse(execFileSync(python, ['-X', 'utf8', '-c', SCRIPT], { encoding: 'utf8' })) : {};
   const plain = (rows: Row[]): [number, string][][] => rows.map((row) => row.map(([note, what]) => [note, what]));
 
   it('finds how loud, each at its note and under its staff', () => {
@@ -130,6 +132,13 @@ describe.skipIf(!python)('the dynamics, hairpins and articulations of a clean pa
   it('what is in the picture takes the place of what homr read', () => {
     expect(plain(got.read.loud)).toEqual([[[0, 'p']]]);
     expect(got.read.read).toEqual([[]]);
+  });
+
+  it('finds the small ones too, where homr read one (L82)', () => {
+    const all = [[0, 'p'], [1, 'ff'], [3, 'mf'], [4, 'f'], [5, 'ff']];
+    for (const size of ['0.85', '0.8']) expect(plain(got.small[size].loud), size).toEqual([all]);
+    // (at 0.7 the network does not know them alone: homr read nothing at the "f", and "p" at the first "ff")
+    expect(plain(got.small['0.7'].loud)).toEqual([all.filter(([note]) => note !== 4)]);
   });
 
   it('leaves a photo and a scan in black and white as homr read them, and finds nothing where there is nothing', () => {

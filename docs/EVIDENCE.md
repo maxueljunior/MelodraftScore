@@ -8857,3 +8857,24 @@ at the most with the computer busy; a page takes 18 to 76 s in the container wit
 
 **In the app's engine** [run]: `Dynamic_Strings` converted and opened by the MusicXML importer and written again: 39 dynamics, 26 hairpins and 6
 articulations, the same; `leve_play_dump` has the loudness go 3750 > 5250 in steps along the first crescendo. The picture was looked at.
+
+### L82: the small dynamics of a clean PDF (2027-01-01)
+
+L35 drops every dynamic homr read on a clean page and puts the ones its network finds, which was taught words from 0.8 to 1.2 of the usual
+size. Counted by `marcas_eval.py` (right / false), before L35, with it, and now, all [run].
+
+| drawn pages, 144 dynamics a row | before L35 | L35 | now |
+|---|---|---|---|
+| full size | 127 / 16 | 122 / 22 | 127 / 17 |
+| `dynamicsSize` 0.85, 0.80, 0.70 | 144 / 0, 144 / 0, 143 / 0 | 134 / 8, 118 / 4, 16 / 0 | 144 / 0, 144 / 0, 143 / 0 |
+| the flute's staff at 0.85, 0.80, 0.70 (half of the marks) | 143 / 1, 144 / 0, 142 / 2 | 132 / 6, 119 / 4, 77 / 0 | 143 / 1, 144 / 0, 142 / 0 |
+| the staff space at 0.85, 0.80, 0.70 | 143 / 1, 143 / 1, 143 / 1 | 139 / 5, 144 / 0, 144 / 0 | 144 / 0, 144 / 0, 144 / 0 |
+
+| OpenScore pages, `dynamicsSize` | printed | before L35 | L35 | now |
+|---|---|---|---|---|
+| 8 scores to find the rule, 0.80 / 0.70 | 154 / 189 | 139 / 10, 171 / 14 | 131 / 7, 30 / 1 | 146 / 8, 180 / 5 |
+| **12 held out, read once**, 0.80 / 0.70 | 208 / 170 | 153 / 6, 145 / 13 | 149 / 5, 16 / 0 | **181 / 6, 148 / 3** |
+
+At the usual size (replayed from homr's kept readings): L31's 20 pages 116 / 13 before and now, L35's 23 pages for the rules 376 / 8 to 377 / 8, its 22
+held out 239 / 7 to 240 / 7; hairpins, articulations and fermatas the same. 54 scans, photographs and screens: the same files. `same.py`: nothing but the marks differs in
+183 scores. Left aside: to follow homr on the staff wherever it read the mark at another one (369 / 15 on the 23 pages).

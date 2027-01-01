@@ -110,6 +110,15 @@ export const NEWS: Release[] = [
         zh: '检查转换得到的乐谱时，会选中正确声部的音符；删除小节并撤销后，旁边的原件仍显示正确的小节。',
       },
       {
+        pt: 'Ao converter um PDF feito no computador, as dinâmicas (p, mf, sfz...) impressas pequenas não somem mais, e as que ficam entre a melodia e o piano vão mais vezes para a pauta certa.',
+        en: 'When you convert a PDF made on a computer, dynamics (p, mf, sfz...) printed small no longer vanish, and those between the melody and the piano go to the right staff more often.',
+        es: 'Al convertir un PDF hecho en el ordenador, las dinámicas pequeñas (p, mf, sfz...) ya no desaparecen, y las que están entre la melodía y el piano van más al pentagrama correcto.',
+        fr: 'À la conversion d’un PDF créé sur ordinateur, les nuances (p, mf, sfz...) imprimées en petit ne disparaissent plus, et celles entre la mélodie et le piano sont mieux placées.',
+        de: 'Beim Konvertieren eines am Computer erstellten PDFs verschwinden kleine Dynamikangaben (p, mf, sfz...) nicht mehr, und die zwischen Melodie und Klavier landen öfter im richtigen System.',
+        ja: 'パソコンで作ったPDFを変換するとき、小さく印刷された強弱記号（p、mf、sfzなど）が消えなくなり、メロディーとピアノの間の記号も正しい譜表に入りやすくなりました。',
+        zh: '转换电脑制作的 PDF 时，印得较小的力度记号（p、mf、sfz 等）不再丢失，旋律与钢琴之间的记号也更常归入正确的谱表。',
+      },
+      {
         pt: 'No celular, o leitor de tela agora diz a nota, a pausa ou o compasso que você escolhe.',
         en: 'On a phone, the screen reader now says the note, rest or measure you select.',
         es: 'En el móvil, el lector de pantalla ahora dice la nota, el silencio o el compás que eliges.',
