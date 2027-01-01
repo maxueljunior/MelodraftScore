@@ -23,6 +23,55 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.13.0',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Crescendos e diminuendos do PDF',
+          en: 'Crescendos and diminuendos from a PDF',
+          es: 'Crescendos y diminuendos del PDF',
+          fr: 'Crescendos et diminuendos du PDF',
+          de: 'Crescendi und Diminuendi aus dem PDF',
+          ja: 'PDFのクレッシェンドも読み取ります',
+          zh: '识别 PDF 中的渐强与渐弱',
+        },
+        text: {
+          pt: 'Ao converter um PDF feito no computador, os sinais de crescendo e diminuendo agora vêm junto com as notas. Antes, eles se perdiam.',
+          en: 'When you convert a PDF made on a computer, its crescendo and diminuendo hairpins now come along with the notes. They used to be lost.',
+          es: 'Al convertir un PDF hecho en el ordenador, los reguladores de crescendo y diminuendo ahora vienen con las notas. Antes se perdían.',
+          fr: 'À la conversion d’un PDF créé sur ordinateur, les soufflets de crescendo et de diminuendo sont maintenant repris avec les notes. Avant, ils se perdaient.',
+          de: 'Beim Konvertieren eines am Computer erstellten PDFs kommen die Crescendo- und Diminuendo-Gabeln jetzt mit den Noten mit. Bisher gingen sie verloren.',
+          ja: 'パソコンで作られたPDFを変換すると、クレッシェンドとディミヌエンドの記号も音符と一緒に出るようになりました。これまでは失われていました。',
+          zh: '转换用电脑制作的 PDF 时，渐强和渐弱记号现在会随音符一起保留。以前它们会丢失。',
+        },
+      },
+      {
+        icon: 'i-accent',
+        title: {
+          pt: 'Dinâmica e articulações mais fiéis',
+          en: 'Truer dynamics and articulations',
+          es: 'Dinámica y articulaciones más fieles',
+          fr: 'Nuances et articulations plus fidèles',
+          de: 'Dynamik und Artikulation genauer',
+          ja: '強弱とアーティキュレーションがより正確に',
+          zh: '力度与演奏记号更准确',
+        },
+        text: {
+          pt: 'Nesses PDFs, sinais como p, mf e sfz, os acentos e os staccatos agora saem quase todos no lugar em que estão impressos.',
+          en: 'In those PDFs, marks such as p, mf and sfz, the accents and the staccatos now nearly all come out where they are printed.',
+          es: 'En esos PDF, indicaciones como p, mf y sfz, los acentos y los staccatos ahora salen casi todos donde están impresos.',
+          fr: 'Dans ces PDF, les indications comme p, mf et sfz, les accents et les staccatos sont maintenant presque tous repris là où ils sont imprimés.',
+          de: 'In diesen PDFs stehen Angaben wie p, mf und sfz, Akzente und Staccati jetzt fast alle dort, wo sie gedruckt sind.',
+          ja: 'そのようなPDFでは、p、mf、sfzなどの強弱記号、アクセント、スタッカートのほとんどが、印刷どおりの位置に出るようになりました。',
+          zh: '在这类 PDF 中，p、mf、sfz 等力度记号、重音和断奏现在几乎都能出现在印刷的位置。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.12.3',
     month: '2027-01',
     main: [

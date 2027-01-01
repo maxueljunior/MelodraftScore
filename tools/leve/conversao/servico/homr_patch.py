@@ -9,7 +9,8 @@
 # L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
 # L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; L23y's,
 # the words that are sung; L23w2's, the staffs found twice; L60's, two pages on one sheet; L61's, the tablature under a staff;
-# and L23n2's, where the bar lines are):
+# L23n2's, where the bar lines are; and L35's, how loud, the hairpins and the articulations of a clean page, found in the
+# picture):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -10809,6 +10810,1221 @@ WRITER_L23N2 = [
 '''),
 ]
 
+# Item L35: how loud, the hairpins and the articulations of a clean page, where homr read about half of them and no hairpin: now they are
+# looked for in the picture, in a page made by a computer (docs/LEVE-REGISTRO.md, L35). The two small networks: tools/leve/conversao/marcas_treino.py
+MARK_L35 = 'Melodraft L35:'  # (and not L35b)
+
+PRINTED_MARKS = r'''# Melodraft L35: how loud, the hairpins and the articulations of a clean page (docs/LEVE-REGISTRO.md, L35)
+"""What is printed round the notes of a page which was made by a computer: how loud ("mf"), the hairpins, and the dots,
+dashes and accents. homr reads some of them with the notes; here they are looked for in the picture, where they are drawn."""
+
+import base64
+
+import cv2
+import numpy as np
+
+from homr.fingerings import Head
+from homr.printed_texts import Lane, PageText, _without
+from homr.simple_logging import eprint
+from homr.staffs_together import _place, _Row
+from homr.type_definitions import NDArray
+
+Box = tuple[int, int, int, int]  # left, top, width and height
+LOUD = ("", "p", "pp", "ppp", "pppp", "mp", "mf", "f", "ff", "fff", "ffff", "sf", "sfz", "sffz", "fp", "fz", "sfp", "rf", "rfz", "sfpp")
+SIGNS = ("", "staccato", "tenuto", "accent", "strong-accent", "strong-accent", "staccatissimo", "fermata", "fermata")
+WORD = 24, 64, 7.0  # the picture of a word: how high and wide, and the pixels of a staff space
+SIGN = 24, 28, 8.0  # and that of a sign
+LEAST = 2.2  # staff spaces: the shortest hairpin
+FAR = 11.0  # staff spaces from a staff to what is of it
+SURE_WORD, SURE_SIGN = 0.8, 0.8
+
+
+class Mark:
+    """Something found: what it is, where, its staff, and the symbols of the reading it goes with."""
+
+    def __init__(self, what: str, box: Box, sure: float = 1.0):
+        self.what, self.box, self.sure = what, box, sure
+        self.lane: Lane | None = None
+        self.index = -1  # the symbol it is at
+        self.last = -1  # and the one it ends after (a hairpin)
+        self.last_lane: Lane | None = None
+        self.above = False
+        self.goes_on = self.comes_from = False  # a hairpin which the end of the line cuts in two
+
+    @property
+    def x(self) -> float:
+        return self.box[0] + (self.box[2] - 1) / 2
+
+    @property
+    def y(self) -> float:
+        return self.box[1] + (self.box[3] - 1) / 2
+
+
+def page_ink(lanes: list[Lane], gray: NDArray) -> tuple[NDArray, NDArray]:
+    """The ink of the page without the lines of any staff, and the picture of it."""
+    dark = lanes[0].dark  # type: ignore[attr-defined]
+    ink = dark.copy()
+    for lane in lanes:
+        ink &= lane.ink  # type: ignore[attr-defined]
+    near = cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    paper = float(np.percentile(gray[:: 7, :: 7], 80))
+    return ink, np.where(near, gray, paper).astype(np.float32)
+
+
+def picture(clean: NDArray, x: float, y: float, unit: float, shape: tuple[int, int, float]) -> NDArray:
+    """What is around a place, every page's staff spaces as large: the ink 1 and the paper 0."""
+    high, wide, scale = shape
+    size = scale / unit
+    across = ((np.arange(wide, dtype=np.float32) - (wide - 1) / 2) / size + x).astype(np.float32)
+    down = ((np.arange(high, dtype=np.float32) - (high - 1) / 2) / size + y).astype(np.float32)
+    left, top = max(0, int(across[0]) - 3), max(0, int(down[0]) - 3)
+    part = clean[top : int(down[-1]) + 4, left : int(across[-1]) + 4]
+    if size < 0.9:  # noqa: PLR2004
+        part = cv2.GaussianBlur(part, (0, 0), 0.4 / size)
+    mapped = cv2.remap(part, np.repeat((across - left)[None], high, 0), np.repeat((down - top)[:, None], wide, 1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    paper, ink = float(part.max()), float(part.min())
+    return np.clip((paper - mapped) / max(40.0, paper - ink), 0, 1)
+
+
+def pieces_of(ink: NDArray, unit: float) -> list[Box]:
+    """Every piece of ink of the page which isn't a speck or as large as the notes with their beams."""
+    count, _, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    return [(int(x), int(y), int(w), int(h)) for x, y, w, h, area in stats[1:count] if area >= max(3, 0.03 * unit * unit) and h <= 6 * unit and w <= 9 * unit]  # noqa: PLR2004
+
+
+def _between(box: Box, lanes: list[Lane]) -> bool:
+    """Whether its middle is on the lines of a staff."""
+    x, y = box[0] + box[2] / 2, box[1] + box[3] / 2
+    return any(lane.x[0] <= x <= lane.x[-1] and lane.top(x) - 0.1 * lane.unit < y < lane.bottom(x) + 0.1 * lane.unit for lane in lanes)
+
+
+def words_of(pieces: list[Box], lanes: list[Lane], unit: float) -> list[Box]:
+    """The pieces which are as letters side by side, off the staffs, together: the places of "mf" and of the other words."""
+    letters = sorted(p for p in pieces if 0.5 * unit <= p[3] <= 3.6 * unit and p[2] >= 0.35 * unit and not _between(p, lanes))  # noqa: PLR2004
+    words: list[list[Box]] = []
+    ends: list[list[int]] = []
+    for letter in letters:
+        x, y, w, h = letter
+        for word, end in zip(words[::-1], ends[::-1], strict=True):
+            high = min(y + h, end[2]) - max(y, end[1])
+            if x - end[0] < 0.42 * unit and high > 0.35 * min(h, end[2] - end[1]):  # noqa: PLR2004
+                word.append(letter)
+                end[:] = max(end[0], x + w), min(end[1], y), max(end[2], y + h)
+                break
+        else:
+            words.append([letter])
+            ends.append([x + w, y, y + h])
+    boxes = [_around(word) for word in [*words, *(part for word in words for part in _loud_in(word, unit))]]
+    return [b for b in boxes if 0.7 * unit <= b[2] <= 8 * unit and 0.9 * unit <= b[3] <= 3.8 * unit]  # noqa: PLR2004
+
+
+def _in_a_word(box: Box, pieces: list[Box], unit: float, sides_of_it: int = 2) -> bool:
+    """Whether there is a letter close to it at each side (or at one): it is one too, or some of them."""
+    x, y, w, h = box
+    sides = {ox > x for ox, oy, ow, oh in pieces if (ox, oy, ow, oh) != box and ow <= 4 * unit and 0.5 * unit <= oh <= 5 * unit  # noqa: PLR2004
+             and min(y + h, oy + oh) - max(y, oy) > 0.5 * h and (-0.3 * unit <= ox - x - w < 0.3 * unit or -0.3 * unit <= x - ox - ow < 0.3 * unit)}  # noqa: PLR2004
+    return len(sides) >= sides_of_it
+
+
+def _around(boxes: list[Box]) -> Box:
+    left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    return left, top, max(b[0] + b[2] for b in boxes) - left, max(b[1] + b[3] for b in boxes) - top
+
+
+def _loud_in(word: list[Box], unit: float) -> list[list[Box]]:
+    """What may be the "f" of "f espress." and of "sempre f": the letters before the first wide gap, and after the last."""
+    gaps = [b[0] - max(a[0] + a[2] for a in word[: i + 1]) for i, b in enumerate(word[1:])]
+    wide = [i + 1 for i, gap in enumerate(gaps) if gap > 0.2 * unit]
+    return [part for part in (word[: wide[0]], word[wide[-1] :]) if len(part) < 5 and len(word) - len(part) > 1] if wide else []  # noqa: PLR2004
+
+
+def _system_of(lanes: list[Lane], number: int) -> list[Lane]:
+    return [lane for lane in lanes if lane.system == number]
+
+
+def _reach(lane: Lane, x: float) -> tuple[float, float]:
+    """How high and how low a staff goes at a place, with its notes there."""
+    here = [head.y for head in lane.heads if abs(head.x - x) < 1.5 * lane.unit]  # type: ignore[attr-defined]  # noqa: PLR2004
+    top, bottom, half = lane.top(x), lane.bottom(x), 0.5 * lane.unit
+    return min([top, *(y - half for y in here)]), max([bottom, *(y + half for y in here)])
+
+
+def its_lanes(x: float, top: float, bottom: float, lanes: list[Lane], habit: int = 0) -> tuple[Lane, bool, float] | None:
+    """
+    The staff that something between two staffs is of, whether it is over it, and how clear that is: more than 0 under it, less over it.
+    habit: 1 when these are under their staffs on this page, and -1 when over them.
+    """
+    y = (top + bottom) / 2
+    here = [lane for lane in lanes if lane.x[0] - 3 * lane.unit < x < lane.x[-1] + 3 * lane.unit]
+    over = max((lane for lane in here if (lane.top(x) + lane.bottom(x)) / 2 < y), key=lambda lane: lane.bottom(x), default=None)
+    under = min((lane for lane in here if (lane.top(x) + lane.bottom(x)) / 2 >= y), key=lambda lane: lane.top(x), default=None)
+    if min((top - over.bottom(x)) / over.unit if over else 99.0, (under.top(x) - bottom) / under.unit if under else 99.0) > FAR:
+        return None
+    up = max(0.0, top - _reach(over, x)[1]) / over.unit if over else 99.0
+    down = max(0.0, _reach(under, x)[0] - bottom) / under.unit if under else 99.0
+    if over and under and over.system == under.system:
+        if over.row is under.row:
+            return over, False, 0.0  # (between the hands of a piano)
+        if under.row.staff.is_grandstaff:
+            return (under, True, 0.0) if down < up else (over, False, 0.0)
+        if habit:
+            below = up <= 4 * down + 4.5 if habit > 0 else not down <= 4 * up + 4.5  # noqa: PLR2004
+        else:
+            below = up <= 1.6 * down + 1
+        clear = float(np.log((down + 0.3) / (up + 0.3)))
+        return (over, False, clear) if below else (under, True, clear)
+    if down < up and under:
+        return under, True, 0.0
+    return (over, False, 0.0) if over else None
+
+
+def settle(marks: list[Mark], lanes: list[Lane], unit: float) -> list[Mark]:
+    """
+    Each of them with its staff: on most pages all are under theirs, or over it where there are words; and what is in a
+    row, "p", a hairpin and "f", is all of one staff.
+    """
+    first, last = ({id(_system_of(lanes, number)[k]) for number in {lane.system for lane in lanes}} for k in (0, -1))
+    every = [at for m in marks if (at := its_lanes(m.x, m.y - unit, m.y + unit, lanes)) is not None]
+    # (over the first staff of a system and under the last one there is no other staff they could be of)
+    over, under = sum(id(at[0]) in first and at[1] for at in every), sum(id(at[0]) in last and not at[1] for at in every)
+    if max(over, under) < 2 or min(over, under) > 0.25 * max(over, under):  # noqa: PLR2004
+        over, under = sum(at[2] < -1 for at in every), sum(at[2] > 1 for at in every)
+    habit = 0 if max(over, under) < 2 or min(over, under) > 0.25 * max(over, under) else 1 if under > over else -1  # noqa: PLR2004
+    found = [(m, at) for m in sorted(marks, key=lambda m: m.box[0]) if (at := its_lanes(m.x, m.y - unit, m.y + unit, lanes, habit)) is not None]
+    rows: list[list] = []
+    for m, at in found:
+        row = next((row for row in rows if -unit < m.box[0] - row[-1][0].box[0] - row[-1][0].box[2] < 2.5 * unit and abs(m.y - row[-1][0].y) < unit), None)  # noqa: PLR2004
+        if row is None:
+            rows.append([(m, at)])
+        else:
+            row.append((m, at))
+    for row in rows:
+        lane, above, _ = max((at for _, at in row), key=lambda at: abs(at[2]))
+        for m, _ in row:
+            m.lane, m.above = lane, above
+    return [m for m, _ in found]
+
+
+def _steady(lane: Lane) -> list[tuple[float, int]]:
+    """Its notes and rests and where they are: the ones homr has somewhere else (left of the one before them) go between their neighbours."""
+    if hasattr(lane, "steady"):
+        return lane.steady
+    where = {i: x for x, i in lane.played}
+    marks = [(i, x) for i, s in enumerate(lane.row.symbols) if (x := where.get(i, _place(lane.row, i) if s.rhythm == "barline" or s.rhythm.startswith("dynamic_") else None)) is not None]
+    # the most of them that go from left to right
+    best: list[tuple[int, int]] = []
+    for k, (_, x) in enumerate(marks):
+        before = max(((best[j][0], j) for j in range(k) if marks[j][1] <= x + 1.2 * lane.unit), default=(0, -1))  # noqa: PLR2004
+        best.append((before[0] + 1, before[1]))
+    right, k = [], max(range(len(best)), key=lambda k: best[k][0], default=-1)
+    while k >= 0:
+        right.append(marks[k])
+        k = best[k][1]
+    right.reverse()
+    if len(right) > 1:
+        for i in where.keys() - dict(right).keys():
+            before, after = [m for m in right if m[0] < i], [m for m in right if m[0] > i]
+            if before and after:
+                # (a mark homr read right before it is at it)
+                at_it = before[-1][0] == i - 1 and lane.row.symbols[i - 1].rhythm.startswith("dynamic")
+                where[i] = before[-1][1] if at_it else (before[-1][1] + after[0][1]) / 2
+    lane.steady = sorted((x, i) for i, x in where.items())  # type: ignore[attr-defined]
+    return lane.steady  # type: ignore[attr-defined]
+
+
+def _played(lane: Lane, lanes: list[Lane]) -> list[tuple[float, int, Lane]]:
+    """The notes and rests of a staff, and of the other hand of a piano, from left to right."""
+    return sorted(((x, i, one) for one in lanes if one.row is lane.row for x, i in _steady(one)), key=lambda p: (p[0], p[2] is not lane, p[1]))
+
+
+def _nearest(lane: Lane, lanes: list[Lane], x: float) -> tuple[int, Lane] | None:
+    near = min(((abs(at - x) + (0 if one is lane else 0.3 * lane.unit), k, i, one) for k, (at, i, one) in enumerate(_played(lane, lanes))), key=lambda p: p[:2], default=None)
+    return None if near is None else (near[2], near[3])
+
+
+def find_loud(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float) -> list[Mark]:
+    words = [w for w in words_of(pieces, lanes, unit) if its_lanes(w[0] + w[2] / 2, w[1], w[1] + w[3], lanes)]
+    if not words:
+        return []
+    result = []
+    for box, chances in zip(words, chances_of([picture(clean, b[0] + (b[2] - 1) / 2, b[1] + (b[3] - 1) / 2, unit, WORD) for b in words], "word"), strict=True):
+        best = int(chances.argmax())
+        if best == 0 or chances[best] < SURE_WORD or any(o.box == box for o in result) or _in_a_word(box, pieces, unit):
+            continue
+        result.append(Mark(LOUD[best], box, float(chances[best])))
+    return result
+
+
+# -------------------------------------------------------------------------------------------------- the articulations
+
+
+def find_signs(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float, taken: list[Box]) -> list[Mark]:
+    """The dots, dashes, accents and fermatas: each over or under a chord, in line with its heads."""
+    chords: list[tuple[Lane, list[Head]]] = []
+    for lane in lanes:
+        own: dict[int, list[Head]] = {}
+        for head in lane.heads:  # type: ignore[attr-defined]
+            own.setdefault(head.chord, []).append(head)
+        chords += [(lane, heads) for heads in own.values()]
+        # (a rest may have a fermata too; it is somewhere in the staff)
+        chords += [(lane, [Head(x, (lane.top(x) + lane.bottom(x)) / 2, i, lane, 0)]) for x, i in _steady(lane) if lane.row.symbols[i].rhythm.startswith("rest")]
+    chords.sort(key=lambda c: c[1][0].x)
+    at = np.array([np.mean([h.x for h in heads]) for _, heads in chords])
+    places: list[tuple[Box, Lane, list[Head], bool, float, bool]] = []
+    for box in pieces:
+        x, y, w, h = box
+        if not (0.18 * unit <= w <= 3.4 * unit and 0.1 * unit <= h <= 2.3 * unit) or any(_inside(box, t) for t in taken):  # noqa: PLR2004
+            continue
+        cx, cy = x + (w - 1) / 2, y + (h - 1) / 2
+        best = None
+        for k in range(int(np.searchsorted(at, cx - 1.6 * unit)), int(np.searchsorted(at, cx + 1.6 * unit))):
+            lane, heads = chords[k]
+            top, bottom = min(h.y for h in heads), max(h.y for h in heads)
+            side = min(abs(cx - h.x) for h in heads) / unit
+            rest = lane.row.symbols[heads[0].index].rhythm.startswith("rest")
+            if side > (1.5 if rest else 0.8) or rest and box[2] < 1.5 * unit or top - 0.6 * unit < cy < bottom + 0.6 * unit:  # noqa: PLR2004
+                continue
+            above = cy < top
+            line = lane.top(cx) if above else lane.bottom(cx)
+            # (in the staff there are only dots, right at the head: what is as a dash there is a piece of a slur)
+            within = cy > line + 0.45 * unit if above else cy < line - 0.45 * unit  # noqa: PLR2004
+            if within and (top - cy if above else cy - bottom) > 2.2 * unit:  # noqa: PLR2004
+                continue
+            # (a mark over the staff is near the staff or near the head, whichever is further out)
+            far = (min(top, line + 0.5 * unit) - cy if above else cy - max(bottom, line - 0.5 * unit)) / unit
+            other = [o for o in lanes if o is not lane and o.system == lane.system and o.x[0] < cx < o.x[-1] and o.top(cx) < cy < o.bottom(cx)]
+            if far > 5.5 or other:  # noqa: PLR2004
+                continue
+            value = max(far, 0) + 2 * side
+            if best is None or value < best[0]:
+                best = value, lane, heads, above, far, within
+        if best is not None:
+            places.append((box, best[1], best[2], best[3], best[4], best[5]))
+    if not places:
+        return []
+    result: list[Mark] = []
+    for (box, lane, heads, above, far, within), chances in zip(places, chances_of([picture(clean, b[0] + (b[2] - 1) / 2, b[1] + (b[3] - 1) / 2, unit, SIGN) for b, *_ in places], "sign"), strict=True):
+        best = int(chances.argmax())
+        rest = lane.row.symbols[heads[0].index].rhythm.startswith("rest")
+        if best == 0 or chances[best] < SURE_SIGN or not _fits(SIGNS[best], box, unit) or rest and SIGNS[best] != "fermata":
+            continue
+        if within and SIGNS[best] != "staccato":
+            continue
+        if _in_a_word(box, pieces, unit, 1 if SIGNS[best] == "strong-accent" else 2):  # (the "v" of "vivace")
+            continue
+        mark = Mark(SIGNS[best], box, float(chances[best]))
+        mark.lane, mark.index, mark.above = lane, min(h.index for h in heads), above
+        mark.far = far  # type: ignore[attr-defined]
+        if not any(o.lane is lane and o.index == mark.index and o.what == mark.what for o in result):
+            result.append(mark)
+    return result
+
+
+# (the narrowest and the widest, in staff spaces, and the highest: what is left of a line or of a word is not so)
+SIZES = {"staccato": (0.2, 0.8, 0.8), "tenuto": (0.9, 2.1, 0.55), "accent": (0.9, 2.6, 1.6), "strong-accent": (0.5, 2.0, 2.0), "staccatissimo": (0.15, 0.9, 1.7), "fermata": (1.5, 3.4, 2.3)}
+
+
+def _fits(what: str, box: Box, unit: float) -> bool:
+    least, most, high = SIZES[what]
+    return least * unit <= box[2] <= most * unit and box[3] <= high * unit
+
+
+def _inside(box: Box, other: tuple) -> bool:
+    x, y = box[0] + box[2] / 2, box[1] + box[3] / 2
+    return other[0] <= x <= other[0] + other[2] and other[1] <= y <= other[1] + other[3]
+
+
+# ------------------------------------------------------------------------------------------------------ the hairpins
+
+
+class _Line:
+    """A thin line which is nearly level: its middle in each column."""
+
+    def __init__(self, x: int, y: float):
+        self.xs, self.ys = [x], [y]
+
+    def fitted(self) -> tuple[float, float, float]:
+        xs, ys = np.array(self.xs, float), np.array(self.ys, float)
+        slope, start = np.polyfit(xs, ys, 1) if len(xs) > 1 else (0.0, ys[0])
+        return float(slope), float(start), float(np.abs(ys - slope * xs - start).max())
+
+
+def _thin_lines(ink: NDArray, unit: float) -> list[_Line]:
+    """The lines of the page thinner than a beam, from left to right, straight, and longer than a staff space."""
+    most = max(2, round(0.34 * unit))
+    gone: list[_Line] = []
+    open_ones: list[_Line] = []
+    jump = max(2, round(0.55 * unit))
+    steps = np.diff(np.vstack([np.zeros((1, ink.shape[1]), np.int8), ink.astype(np.int8), np.zeros((1, ink.shape[1]), np.int8)]), axis=0)
+    for x in range(ink.shape[1]):
+        starts, stops = np.flatnonzero(steps[:, x] == 1), np.flatnonzero(steps[:, x] == -1)
+        middles = [(a + b - 1) / 2 for a, b in zip(starts, stops) if b - a <= most]
+        still = []
+        for line in open_ones:
+            if x - line.xs[-1] > jump:
+                gone.append(line)
+            else:
+                still.append(line)
+        open_ones = still
+        free = list(middles)
+        for line in sorted(open_ones, key=lambda one: one.xs[-1], reverse=True):
+            if not free:
+                break
+            if len(line.xs) >= 0.8 * unit:  # noqa: PLR2004
+                back = max(0, len(line.xs) - round(3 * unit))
+                slope = (line.ys[-1] - line.ys[back]) / max(1, line.xs[-1] - line.xs[back])
+            else:
+                slope = 0.0
+            wanted = line.ys[-1] + slope * (x - line.xs[-1])
+            near = min(free, key=lambda y: abs(y - wanted))
+            if abs(near - wanted) <= 1.0 + (0.06 * unit if x - line.xs[-1] > 1 else 0):
+                line.xs.append(x)
+                line.ys.append(near)
+                free.remove(near)
+        open_ones += [_Line(x, y) for y in free]
+    result = []
+    for line in gone + open_ones:
+        wide = line.xs[-1] - line.xs[0]
+        if wide >= 0.9 * unit and len(line.xs) > 0.75 * wide:  # noqa: PLR2004
+            result.append(line)
+    return result
+
+
+def find_hairpins(ink: NDArray, lanes: list[Lane], unit: float) -> list[Mark]:
+    """Two thin straight lines which begin or end together and are as far from each other as a hairpin at the other end."""
+    off = ink.copy()
+    for lane in lanes:  # (nothing on the staffs)
+        xs = np.arange(max(0, int(lane.x[0])), min(ink.shape[1], int(lane.x[-1]) + 1))
+        tops, bottoms = np.round(np.interp(xs, lane.x, lane.tops) - 0.2 * unit).astype(int), np.round(np.interp(xs, lane.x, lane.bottoms) + 0.2 * unit).astype(int)
+        for x, a, b in zip(xs, tops, bottoms, strict=True):
+            off[max(0, a) : b + 1, x] = False
+    lines = []
+    for line in _thin_lines(off, unit):
+        slope, start, away = line.fitted()
+        if away <= 0.1 * unit + 0.6 and 0.002 < abs(slope) < 0.45:  # noqa: PLR2004
+            lines.append((line.xs[0], line.xs[-1], slope, start))
+    found: list[tuple[float, Mark]] = []
+    for a in lines:  # the upper line
+        for b in lines:
+            if a is b or (a[2] < 0) == (b[2] < 0):
+                continue
+            first, last = max(a[0], b[0]), min(a[1], b[1])
+            if last - first < 0.7 * (max(a[1], b[1]) - min(a[0], b[0])) or last - first < 1.3 * unit:  # noqa: PLR2004
+                continue
+            gap = lambda x: (b[2] * x + b[3]) - (a[2] * x + a[3])  # noqa: B023, E731
+            left, right = min(a[0], b[0]), max(a[1], b[1])
+            g0, g1 = gap(left) / unit, gap(right) / unit
+            opens = g1 > g0
+            small, large = min(g0, g1), max(g0, g1)
+            wide_ends = abs(a[1] - b[1]) if opens else abs(a[0] - b[0])
+            # (one line may be a little longer where they meet, not where they are apart)
+            if not (-0.35 < small and 0.45 < large < 3 and large - small > 0.3) or wide_ends > max(0.45 * unit, min(1.2 * unit, 0.2 * (right - left))):  # noqa: PLR2004
+                continue
+            if abs(a[2] + b[2]) > 0.6 * max(abs(a[2]), abs(b[2])):  # noqa: PLR2004
+                continue
+            top, bottom = min(a[2] * left + a[3], a[2] * right + a[3]), max(b[2] * left + b[3], b[2] * right + b[3])
+            mark = Mark("crescendo" if opens else "diminuendo", (int(left), int(top), int(right - left) + 1, max(1, int(bottom - top) + 1)))
+            mark.small, mark.lines = small, ((a[2], a[3]), (b[2], b[3]))  # type: ignore[attr-defined]
+            found.append((wide_ends / unit + abs(small), mark))
+    result: list[Mark] = []
+    for _, mark in sorted(found, key=lambda f: f[0]):
+        if any(min(mark.box[0] + mark.box[2], o.box[0] + o.box[2]) - max(mark.box[0], o.box[0]) > 0.3 * min(mark.box[2], o.box[2]) and abs(mark.y - o.y) < 1.2 * unit for o in result):  # noqa: PLR2004
+            continue
+        result.append(mark)
+    for mark in result:  # (where the two lines meet they are one thick one)
+        _whole(mark, ink, unit)
+    for mark in result:
+        mark.short = mark.box[2] <= LEAST * unit  # type: ignore[attr-defined]  # (an accent is as a short one)
+    return sorted(result, key=lambda m: m.box[0])
+
+
+def _whole(mark: Mark, ink: NDArray, unit: float) -> None:
+    """The hairpin as far as its point, which may be joined to the word next to it."""
+    (a, a0), (b, b0) = mark.lines  # type: ignore[attr-defined]
+    left, _, wide, _ = mark.box
+    opens = mark.what == "crescendo"
+    x, step = (left, -1) if opens else (left + wide - 1, 1)
+    near = max(1, round(0.1 * unit))
+    for _ in range(round(6 * unit) + wide // 3):
+        y = round(((a + b) * (x + step) + a0 + b0) / 2)
+        half = max(0, ((b - a) * (x + step) + b0 - a0) / 2)
+        if not 0 <= x + step < ink.shape[1] or half < 0 and abs(half) > 0.1 * unit:  # noqa: PLR2004
+            break
+        column = ink[max(0, round(y - half) - 3 * near) : round(y + half) + 3 * near + 1, x + step]
+        if not column.any() or column[[0, -1]].any() or (half == 0 and column.sum() < 1):
+            break
+        x += step
+    mark.box = (x, mark.box[1], left + wide - x, mark.box[3]) if opens else (left, mark.box[1], x - left + 1, mark.box[3])
+
+
+def without_hairpins(ink: NDArray, hairpins: list[Mark], unit: float) -> NDArray:
+    """The ink without them, for the words next to them to be read by themselves."""
+    result, near = ink.copy(), max(2, round(0.2 * unit))
+    for mark in hairpins:
+        (a, a0), (b, b0) = mark.lines  # type: ignore[attr-defined]
+        for x in range(mark.box[0], min(ink.shape[1], mark.box[0] + mark.box[2] + 1)):
+            one, two = a * x + a0, b * x + b0
+            if two < one:
+                one = two = (one + two) / 2
+            for y in (one, two):
+                result[max(0, round(y) - near) : round(y) + near + 1, x] = False
+    return result
+
+
+def place_hairpins(hairpins: list[Mark], loud: list[Mark], lanes: list[Lane], unit: float) -> list[Mark]:
+    """The note each hairpin begins at, and the last one which is under it."""
+    result = []
+    for mark in hairpins:
+        lane = mark.lane
+        played = _played(lane, lanes)  # type: ignore[arg-type]
+        if not played:
+            continue
+        left, right = mark.box[0], mark.box[0] + mark.box[2]
+        level = [m for m in loud if m.lane is not None and m.lane.row is lane.row and abs(m.y - mark.y) < 2 * unit]  # type: ignore[union-attr]  # noqa: PLR2004
+        before = max((m for m in level if m.x < left and left - m.box[0] - m.box[2] < 2 * unit), key=lambda m: m.x, default=None)  # noqa: PLR2004
+        begins = [k for k, (x, _, _) in enumerate(played) if x <= left + 0.9 * unit]  # (a hairpin begins at the left of the head, or after a word)
+        k = begins[-1] if begins else 0
+        if before is not None:
+            own = next((j for j, (_, i, one) in enumerate(played) if i == before.index and one is before.last_lane), k)
+            # (next to "f" it begins where that is: the word only takes its place)
+            if left - before.box[0] - before.box[2] < 0.8 * unit or played[k][0] <= before.box[0] + before.box[2] + 0.2 * unit:  # noqa: PLR2004
+                k = own
+        elif begins and left - played[k][0] > 1.5 * unit and k + 1 < len(played) and played[k + 1][0] - left < 1.2 * unit:  # noqa: PLR2004
+            k += 1
+        after = min((m for m in level if m.x > right and m.box[0] - right < 2 * unit), key=lambda m: m.x, default=None)  # noqa: PLR2004
+        limit = right - 0.5 * unit if after is None else min(right, after.x - unit)
+        ends = [j for j, (x, _, _) in enumerate(played) if x <= limit and j >= k]
+        j = ends[-1] if ends else k
+        mark.index, mark.start_lane = played[k][1], played[k][2]  # type: ignore[attr-defined]
+        mark.last, mark.last_lane = played[j][1], played[j][2]
+        row_end, row_start = lane.x[-1], min(x for x, _, _ in played)  # type: ignore[union-attr]
+        mark.goes_on = right > row_end - 2.5 * unit and (mark.what == "crescendo" or mark.small > 0.3)  # type: ignore[attr-defined]  # noqa: PLR2004
+        mark.comes_from = left < row_start + unit and (mark.what == "diminuendo" or mark.small > 0.3)  # type: ignore[attr-defined]  # noqa: PLR2004
+        mark.joined_before = mark.joined_after = False  # type: ignore[attr-defined]
+        mark.begins, mark.ends, mark.at = "", "", (played[k][0], played[j][0])  # type: ignore[attr-defined]
+        result.append(mark)
+    # two at one note: the first ends where the second begins, which is halfway when it has both
+    for mark, other in zip(ordered := sorted(result, key=lambda m: (id(m.lane), m.box[0])), ordered[1:]):  # type: ignore[union-attr]
+        if mark.lane is other.lane and mark.at[1] > other.at[0] - 0.8 * unit:  # type: ignore[attr-defined]  # noqa: PLR2004
+            if mark.at[0] > other.at[0] - 0.8 * unit:  # type: ignore[attr-defined]  # noqa: PLR2004
+                mark.ends = other.begins = "half"  # type: ignore[attr-defined]
+            else:
+                mark.ends, mark.last, mark.last_lane = "before", other.index, other.start_lane  # type: ignore[attr-defined]
+    # a hairpin which goes on in the next line is one
+    for mark in result:
+        for other in result:
+            if (mark.goes_on and other.comes_from and mark.what == other.what and other.lane.system == mark.lane.system + 1  # type: ignore[union-attr]
+                    and _part_of(mark.lane, lanes) == _part_of(other.lane, lanes) and not mark.joined_after  # type: ignore[arg-type, attr-defined]
+                    and (mark.small > 0.3 or other.small > 0.3)):  # type: ignore[attr-defined]  # noqa: PLR2004
+                mark.joined_after = other.joined_before = True  # type: ignore[attr-defined]
+    return result
+
+
+def _part_of(lane: Lane, lanes: list[Lane]) -> tuple[int, int]:
+    """Which staff of its system it is, and of how many."""
+    own = _system_of(lanes, lane.system)
+    return next(i for i, one in enumerate(own) if one is lane), len(own)
+
+
+# --------------------------------------------------------------------------------------------------------- into the score
+
+NAMES = {"strong-accent": "accentStrong"}  # as homr calls it
+
+
+def is_clean(image: NDArray, lanes: list[Lane]) -> bool:
+    """Whether the page was made by a computer: its paper is all of one colour, and its staff lines are ruled, which a photo or a scan never are."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    count = np.bincount(gray.reshape(-1), minlength=256)
+    paper = int(count.argmax())
+    near = count[max(0, paper - 12) : paper + 13].sum()
+    if not (paper > 160 and count[max(0, paper - 1) : paper + 2].sum() >= 0.97 * near and near > 0.6 * gray.size):  # noqa: PLR2004
+        return False
+    # (a scan in black and white has such a paper too, but its lines are never dark in one row of the picture from end to end)
+    ruled = []
+    for lane in lanes:
+        first, last = int(lane.x.min()) + 2, int(lane.x.max()) - 2
+        for k in range(5):
+            y = lane.tops + (lane.bottoms - lane.tops) * k / 4
+            band = gray[max(0, int(y.min() - 0.5 * lane.unit)) : int(y.max() + 0.5 * lane.unit) + 1, first:last]
+            if band.size:
+                row = np.minimum(np.median(band, axis=1) + 40, paper - 50)[:, None]
+                ruled.append(float((band <= row).mean(axis=1).max()))
+    return bool(ruled and np.median(ruled) > 0.93)  # noqa: PLR2004
+
+
+class Marks:
+    """All that was found on a page."""
+
+    def __init__(self) -> None:
+        self.loud: list[Mark] = []
+        self.signs: list[Mark] = []
+        self.hairpins: list[Mark] = []
+        self.looked = False  # (only a page made by a computer is)
+
+
+def _only(ink: NDArray, clean: NDArray, left: NDArray) -> tuple[NDArray, NDArray]:
+    """The page with only the ink which is left."""
+    return left, np.where(cv2.dilate(left.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0, clean, clean.max())
+
+
+def _next_to(box: Box, other: Box, unit: float) -> bool:
+    gap = max(box[0] - other[0] - other[2], other[0] - box[0] - box[2])
+    return -0.3 * unit < gap < 1.3 * unit and abs(box[1] + box[3] / 2 - other[1] - other[3] / 2) < unit  # noqa: PLR2004
+
+
+def _placed(mark: Mark, lanes: list[Lane]) -> bool:
+    """The note that a place is at."""
+    at = _nearest(mark.lane, lanes, mark.x)  # type: ignore[arg-type]
+    if at is not None:
+        mark.index, mark.last_lane = at
+    return at is not None
+
+
+def find_marks(lanes: list[Lane], image: NDArray, texts: list[PageText]) -> Marks:
+    marks = Marks()
+    lanes = [lane for lane in lanes if hasattr(lane, "heads")]
+    if not lanes or not is_clean(image, lanes):
+        return marks
+    marks.looked = True
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image  # noqa: PLR2004
+    unit = float(np.median([lane.unit for lane in lanes]))
+    ink, clean = page_ink(lanes, gray)
+    marks.hairpins = find_hairpins(ink, lanes, unit)
+    alone = _only(ink, clean, without_hairpins(ink, marks.hairpins, unit))
+    marks.loud = find_loud(pieces_of(alone[0], unit), alone[1], lanes, unit)
+    # (a short one is a hairpin when it is next to how loud, and an accent when it is over or under a head)
+    marks.hairpins = [m for m in marks.hairpins if not m.short or any(_next_to(m.box, o.box, unit) for o in marks.loud)]  # type: ignore[attr-defined]
+    settled = settle([*marks.loud, *marks.hairpins], lanes, unit)
+    marks.hairpins = [m for m in marks.hairpins if m in settled]
+    marks.loud = [m for m in marks.loud if m in settled and _placed(m, lanes)]
+    ink, clean = _only(ink, clean, without_hairpins(ink, marks.hairpins, unit))
+    marks.signs = find_signs(pieces_of(ink, unit), clean, lanes, unit, [m.box for m in [*marks.loud, *marks.hairpins]])
+    # ("sempre p" is a text with how loud it is)
+    marks.loud = [m for m in marks.loud if not any(t.loud and t.lane.row is m.lane.row and t.span[0] - unit < m.x < t.span[1] + unit for t in texts)]  # type: ignore[union-attr]
+    marks.hairpins = place_hairpins(marks.hairpins, marks.loud, lanes, unit)
+    for m in marks.loud:
+        m.symbol = m.last_lane.row.symbols[m.index]  # type: ignore[attr-defined, union-attr]
+    for m in marks.signs:
+        m.symbol = m.lane.row.symbols[m.index]  # type: ignore[attr-defined, union-attr]
+    for m in marks.hairpins:
+        m.symbol, m.end = m.start_lane.row.symbols[m.index], m.last_lane.row.symbols[m.last]  # type: ignore[attr-defined, union-attr]
+    eprint("How loud:", [m.what for m in marks.loud], "hairpins:", len(marks.hairpins), "articulations:", len(marks.signs))
+    return marks
+
+
+def drop_read(marks: Marks, lanes: list[Lane]) -> None:
+    """What homr read of these goes, as what was found in the picture takes its place."""
+    if not marks.looked:
+        return
+    for row in {id(lane.row): lane.row for lane in lanes}.values():
+        gone = [s for s in row.symbols if s.rhythm.startswith("dynamic") and s.rhythm != "dynamic_empty" and not s.articulation.startswith("dynamic")]
+        _without(row.symbols, gone)
+
+
+def _now(lane: Lane, symbol: object, x: float) -> object | None:
+    """The symbol, or the one in its place, when its measure was read again."""
+    if any(symbol is one for one in lane.row.symbols):
+        return symbol
+    again = Lane(lane.system, _Row(lane.row.staff, lane.row.symbols, lane.row.lean), lane.hand)
+    near = min(((abs(at - x), i) for at, i in again.played), default=None)
+    return None if near is None or near[0] > 3 * lane.unit else lane.row.symbols[near[1]]
+
+
+def put_marks(marks: Marks, lanes: list[Lane]) -> bool:
+    """Each goes with its symbol, for the score to have it there."""
+    for m in marks.loud:
+        symbol = _now(m.last_lane, m.symbol, m.x)  # type: ignore[arg-type, attr-defined]
+        if symbol is not None:
+            symbol.melodraft_loud = [*getattr(symbol, "melodraft_loud", ()), (m.what, m.lane.hand, m.above)]  # type: ignore[attr-defined, union-attr]
+    for m in marks.signs:
+        symbol = _now(m.lane, m.symbol, m.x)  # type: ignore[arg-type, attr-defined]
+        if symbol is not None:
+            symbol.melodraft_signs = [*getattr(symbol, "melodraft_signs", ()), NAMES.get(m.what, m.what)]  # type: ignore[attr-defined]
+    for m in marks.hairpins:
+        first, last = _now(m.start_lane, m.symbol, m.box[0]), _now(m.last_lane, m.end, m.box[0] + m.box[2])  # type: ignore[arg-type, attr-defined]
+        if first is None or last is None:
+            continue
+        hand = m.lane.hand  # type: ignore[union-attr]
+        if not m.joined_before:  # type: ignore[attr-defined]
+            first.melodraft_hairpins = [*getattr(first, "melodraft_hairpins", ()), (m.what, hand, m.above, m.begins)]  # type: ignore[attr-defined]
+        if not m.joined_after:  # type: ignore[attr-defined]
+            last.melodraft_hairpins = [*getattr(last, "melodraft_hairpins", ()), ("stop", hand, m.above, m.ends)]  # type: ignore[attr-defined]
+    return bool(marks.loud or marks.signs or marks.hairpins)
+
+
+# ----------------------------------------------------------------------------- two small networks of ours (marcas_treino.py)
+
+WORD_SHAPES = [
+    ((10, 1, 3, 3), 0.0045025),
+    ((10,), 0.0019788),
+    ((20, 10, 3, 3), 0.0072055),
+    ((20,), 0.0012242),
+    ((28, 20, 3, 3), 0.0055818),
+    ((28,), 0.0007132),
+    ((32, 672), 0.0072859),
+    ((32,), 0.0005298),
+    ((20, 32), 0.0039764),
+    ((20,), 0.0018483),
+]
+WORD_WEIGHTS = """
+LETzBO4ZUBmuM~&-
+ZwEKWHZiOJI2FI9<UfH`1SP`;45)xf8qFiKLX%dY*$?<PZ3}V2lzlePulHZztsHj;#L<tQ{`9n2Txc~LSX6$_Vwo|GQZXA|Jkj|0Q;Wt0Pu2u_UiEV1@Y_q`uFq$?e+fv>h=Wu0Ph0w@dN_;?DXmF_
+WA1u1?d6t=?C!g`TqIy{O|4e`Ty|h^y&Bi_W%O?2Ko8$0R-&`{rBqa?d<LI?)3-%{09yW5&_ZTE*A;*9UcYb^!x%04-FC+@%A1800<WtApHIVARP=I6A<k6{U8Jm7#s`W-w6H=2oet$-
+}d_b1mP725#$E!0ulEE1PbZw^bra01QQnv4;cjY3G(j=>JI_n8U^zR{Qme1_Y4C4{`M9bEC3fD4g&5A92X1#1`-
+1Z>;Db+1qK5Y>FN#n?++Lc`tj`t4*v=b{R#Z{6bcv_3lakP{R;g74h#|h{P+0w2k`m=6A=~*`|u7D3m63l`3VgF1o#N)Djp~k5)1<J`vV99_zvy|`04}v1Qh`W0|o904-
+XIm4*m8D1{E6u0|)yM`41EI2NebT0si<65EBgr3;Y1}3H$H)0RjB`5gY^e%;)Ll_wo1o`Tg+v0{I&#5DWJC7zh07<OTis_$nD02=xK?@Awu11r!JN?(6#l4FoV374!S^?*{P@4e;#r_zM6E5e*Oj^!
+EZ11PuWV6#Do6`1uRw4EN;)>)-
+bc{r2?q3HSy4B{oMZD<%gv2@(Ac`x^fB1sn<e6$1(n=L8D<2=NW~3;Oi;8x0Q;1M>6%_xbky{Q(2}`uGI@2@4Jk`vVU41N8v>3iJu|0r>9e^XuaO=j;9G0r}+_8v+Lp?fv%d8WH{p3grk3^a~^r1o`
+g}{plMY_51be2K(#;59<mG`upM64DQ+i_}~Zs{}m1H2KW8||MdU}1^NL73H=fL6B`lo?fT=}=eX1J{Ra5&7YykM4lyYZIacooMEU3t0^=A91rPNU5B}#Q2=?>$1qS-
+_81M83`3@lF5FzRMD*g=p==2rw?GFkN0SNOB^7Rx70QCb71pNs5`uYa>4gK^6`tk?%^YQlu^8yL?1r84N`vV63|NQm%2=@dG_5cG8^Y#D(_6YLw^79M~_5$_<{Phd`1_S*0`t}L;_VNP*2mT8B_x}P
+1{Pgzu4Gj1I1`G=X3I6Ht;s5UT1rqH20`~9o2^|m!2@MGc2JZz1`v(yF2>$2=0_E-l;r##o5d-
+@S3hD3)7$Y1B4Gi)R4HX3j3j6x&`tSZ14+anV_WuSK2oMAN77hsu0{i*>`t}3#|M&a(0R0W|_4@$`0R;v53;+NB0RRH@_5}d;`t$n#1Ni>@_5S<x^au;}{QCy`{`&~{0{{L4`uhC(2ln&$_5c6<`}_
+6t0Qmv;{Q><41q1l;6yXOK0uK-
+b1N!&;4GR163MwEC6!Q`N<L?a%1rz!k`rPOE2=My~0sZv+{tfX2`124B@eKg#4e|dH3HJj33>*Cv{P6no3=Ini`ULp<^ZO444+8i52_6m;`1juA>jnrG_4Enj<lqzv81x1e_a74l?-
+23v1<}&a1rQ7L`T66`>Kq>#0sIr~=<Ns{4ip;^02LYz8w~Rc1lQs14;lgf{|Wi{^b7O~{0RUN3HtU7`_}~W@(b?;`Uv#?0`d#}EEf|f0UH(>7v}K<0UQMz|M}(l@9OpY@C)<y0Sog5_3#1r7Zn=;3I
+P-L^#A<%2@m=J{q_R~1P25C`TPPA4ipgo7X}d&{_X0~`vmsx2Lbc_@&)Vm3jq!qe^47xE@s&y1_JdD^#}t8Bmmn8CHDah5(NYI{O|Jz2J`~r78M8s_bufH>Glft00sj43-
+AW^`27n80{Z>*{RapH`vCp?0rvs=2?hoG`UCR-
+{P*(p^Z5M)3IPE5{09pK008#@0s8#&`vL_E`1cM9`up?r3kVDS1q1*C@dp9<@dW`3{rm$A`2F$!@A3lq_W$w)?)Clf^7#b<9@RC`)cWrnBj)E4;tm@32@nnX4$AisEd~VC^#KbT85j-s;^6-
+O_5<`87y9i1@9z}>5e6Xz8RY5s5)K>G=ojn$82}g^_W1q%^AH3C5B>!P0{H{@_Wc|a7wqBe0^;iV`4I*40T1>H7858B{TmSk6#Vx05&H=u5)%RQ0`>Li`~dX>5E1|P?f(Aw87vL|0s;Tu`2Ph6`0w-
+n0T2cV0QvCv2KW3E1O5F83Jwef{K)3-5$yN&#|`}i0u&ec0~+k;>op=HBp_iRDkBpPB>4Lj4h91X9WDG6HT2`&1QZDc1qABZ-x~}O1RON=0_PMP5fJGF2Kwt2`ws&S2LA^Y_4EY-{{7+j>-
+_)u*!TAA1OEsJ>k$9_{45IV`sW)89uExu5d{Jt8y4y3^#A$r6C3F8_Uick`uz#^_YL(3>F^ro0S5f|3l#_h3kCxE^ArO1{{r?F84Usk4H5(bu({3#9aKQrtlB|3=YK-
+d{%gl(>FNFG>HO~c?(zrg{`c(#4hHo2@C5??_Yd~+@&)ku@%#}30}J^V5d<3w_xJ?-_y`jN008v||Nav82NDVT_6P_AFb)A6{{I62|NZ^}{O}F?^cff#6$J|e0SXKH3-
+}KJ{s#v22Ko8_0rBwl2md1&`3eO92@Mwp3<mTC{tWvF1rrwk4EF#D4FmuP;ravd^#Jwj@D%y{5(^a?4g~J>@(T?I0TKBG{sZ<6{|_A${rvm|{too`016Qf@#y~+?hOC!|Mc+#83YX(_6GX~`Tz_8)8
+peB^xxOl>ihoz2nG5L7!V94^%)8@`QP~i@is3c{R9vj1PTfT3jzrL^!NfB?c2rh`}q70{|EX42o3@Y^#k$v2oL=V^4`<Qx61eN-vR;|3;hJ~_3;V^?hF9+1Qi$p1^fc~0t@~9_VOU>>i*-
+y@A>Hi3H<`#+vExJ00<QJ7zh#c8S)SnCk_`G1p4|20|xi{5c>=K>hcfx{q*kb3kdrR8Vddc?egyn`UDXP>iOvd;Oyhu@(lz4{0a*S{s99V_5m3y+w=JV7Ca{#2=)O82K)8*^Z@t&4EY2U`|kJ-_yGm
+@`2P6@4)+H00Q~m+1{MPk>)FiM(bf6?;qnm>3I`Da2=NR1`49&Y_z(~c3<wDT^!5e$;^h<S@$%xo`{(!i|MB$J<m(ds`Vbca6#o7W67?D+Eer?>^bGy<82bqT_yYt63JdG>!^-
+dtBNP?=`Stkg6$||p5exI~_53gY0yOC4{Qd+6{{Zp(4g>Sz0@%~;3=jAG7Ygdh^AZ0c{0sgA|Ni*=1@Yqi<oFE;1RwqQ`u76||Nj6IB`Oa85(Dt?&cX2o{sr3T{wO08{t6o&NI&-
+u1MB<n0ORZg^8@|;4h;VI93m$lOaTJ#_U;uE@$4%k{|xQ`3lIeB`RMcf<KOMl3MwiU1^o&N6c+*e0Q3O{9Vi6c)9B_9Blz_I2?p`=@e}^?0|E^65ef7Q03hi4`3v|0`~mv@4Ezu4;s_QC{`mIsFckI
+Q?EMk}_YD2}0r>I>0Qesk=<x>;9{~yk{QL+02Mq%U4Id2p2>}lM`3oD`*CG`Q2o?hm5Azfb5)StD0R0K+>HY5c1qAvB2mu5G`ye78Bnk2Q2=x*5|NANr_Y(8!2@v=2`|kJ`0N@rC6%O+X1P1y52KN5
+>0Qv*_`wapX3H$y91M&$D7848!5)1PR5*8B)-uC(0;@0Q|C<_J%5dH)V2@Ur9_xbPo@dN@7A_N;0?+pm|1NR2>0S5F7{NUyD<N5vU=H3DO{|5;B1PAy10SN^X3KbO;)adil(A3=E;NI@({Q~a!-
+r)uo77`x?1_=WO0R{O50{Hs&;0gi&4g(zxEA95}?cdqv2n+c82lo2&4f*);`U?2;<?-
+*=4+{0|_x<wm1MmUu5DXLh?EwMv00a#782k_i2kiL%^9%O?3J?1K2Ji?C{0;r{{|XWR2><m7{reCm==kLe=LZZ93*HnS3jg~91_Jo@^b!O3`w#I88Y2Jv_W%kH`TO_u`~(X101gNY1MlqOBkl?v-
+~0>v_6+_0{R{^L^z{x3@b3W&_5=P42LuNC-RJT9;pPYH{}KiK2^jnS1PJj7{rnpf1Lg<s@c#)KC;$2e3j+@Q`3C<12N((v|L@-o0^<k}9R3Le83+Un7a9c^4HXIw{Q?=z-
+0K$y2?PZi1ri7l4Fc@u)9u~S0`=<t0Qmm}@CNwm^aT9@4gB^54Damp?eOpQ==1pj{`va`0{;pF{}=-
+S4IKsz@(LN#=j7Vb=k(*?^4;U&>gW_42NDSc77Yjp2>1#5`vVFC2>kv11^5yv9_;uB@$d8h^$80G5Bv7z@b2I7@96N~$l~3^{txc`0sRmI^!W-
+33+Dng=HU|{=GO1|C;{sj9`@$$1|<gY_aWpp_WRHdB^&Pw5YP@K>JskOB2d`))Em;_(){C{`69tI0R{{B0`md<0Pi@)^z-^e&?)-
+;{q_U=2ln{=9scCr^EB=X3sTbV5F0VHG|&;%+S=APCmaI)2lET+&j!>1_yz?33kd!E)dm9v(CS;~J^2LS1s=%EIRX#*4*2N@I`rov?L8gV5VsNf?EePz`U3a(_z(OK_Xhg<>fP!1{Ppnz4fz56`U(F
+74+97B3IF!+;raOZ1^Wg45E2Xy1Q84f_9Gk#%MvdG7cm<R6YLB50s#j6{{R5=_Af046a5tG4)OZ?_6rIB{RjR3^b7R+1PTlG>DKDd#^C1r(;5T^3jYM{1p5F11Oycz2nYrI`~nUC_X`2^<?kEN(Z|Q
+nz6KEq@%ZuK_5lqB919;G<@Ed$5(Oh64eS#&?hym<1@rq7<ml)0;1m-
+a0_YqW@Zt^s6Ated7XAGY|NavI@B0M(5ftYZDE9pn1orv^@c{eSHxTFT2|WS_^&tMZ1S#PG{|*2C`V9O1{ooM;!sPM&I1B^#1^@Q`{|)^P0`2Sj2?7KEx)l<p2{a87C-
+4Lc?f3Kb5%vTP5CjSi?hp0{{rmj~0RQ#&=;qhW?E72v0|o>d?+x?(6D9)y2-*)14Hxqx?JV`-
+{PGnb1OoaG=lSyP8W9}`?b`14@k0yr?f>lu75WGH0{RaI0RH+B9SG|L00{~K00Q#{2?PcN1q&hc2^s7W=Dp+P#N+z-
+1JBj%|Mma~{rU$3`}+g}@#pCK8UgwJ4G9AP2><;9|LXbw_5%hI4jcE}<nJ6NAOZ#d_zV6B4fOT-@c!@s1`HGk`}YL)0{{yRA`0Tj(dzWW8vpeJ5exVS=>!N73Ih4~0t!9`02CGh6#?-
+57WD@Z@BtF}{RI&s3HlJ)+VuSV`WONg5Bvu8@azu|6ZH=c84Lj1@cIA-
+{`Uv_@(BC={P`_H8_E6b7zOnE?gG=*#O?GA_zCq32>=B32K^89+1}b5C=~br_y7y{0s;5~0Qm;_`UeU7%*)lW{`MqAH3tIt=H>Se5e^0g`vdIm_2vQo3JVPi2?7N92LclY_Xhz3_X!c{?d<*!{rLR~
+0{r~>;M@`wFCG8>`2-
+I25fuOI7VrfC4D;I6@%kJmCkhA<*5lV6|0NqC3*FYy@b3N@vD*|HN)OrZ85aZZ?Df_K{r1}!4IB60Dk}L>_wn}p$n+A`2nPWQ0r?3H1`P`oGy}dU<@){q{r&m+`u_bgCItrrCg~{`1`iY#AN&FABM}
+=KG7|pi@Am*E<oE082<Pbt_5uF{{S5p79o6p90U8+*_Q~!GA}-
+?6{_hj?)6MGxDhm+ZAo~^k@H`v<@%|6_2MYNW4Eh57Aq)Ee)c_MK|M>Ut3GM<48vg?P`V9;F>iHG>ASe9(1qt{G`}6$y`U=#({}%-
+?8R*L*{N>il3iKH)`~m>@00{g42jvCY><I}4A0hk>`uYU=_WJ(_9{lzS0r~R;3kMSB2?g2~8~y(P?Ewb)2m=7~0P6Pe^YrKb1NH**3IzZ71{VTEBpVnEE(Hek@DCRd68iNA3JLS>2<Qjr)eP|L842R
+@2m9^|^X>`j{QB$g1OoN`@BHrq{S5X8{qgti{0Iv4^Zoe)3<>x6`T+qW7zPOv{{{Q?{Rt5T=lm1~>>nKk00#jZ6Zh>83-
+ksE4gUP~{|Nd4`vMCk1|<Xs_zVmM3kCcJ@%<4H{15K&0_)`l8WJ4|CjAQp69Wnd1`P}M{r>?C0SycP3;Oo^4E6>I0M+>n<KySk=noeH>H`4*4khmA5Euv&|L^)03-
+SdX3imiY_xl9?1_=8T1_$;B`3dp!Dc<%3BL@KV|Ni^;=m!k`@b&)i6!-
+(?5cCZT2=NR7_YwZ;4hH}3^a$}1ArcPd{`=!A>ERj+2?F~C{RaH^2Mh5G{UjmX8x{=+`uqs}`3wI2_ZAiT{RtEH>IVS+LKO5R1q%BQ{1gca1RwMN4f*H#5eEPT0RR070RZ^@4igCfD)9tF*$nvh_yP
+j_5)9=20`3Fw2@U%A_w^I}76uqC4jKIW4FC`U01oW&0TB)92Kev${}BEI|NQ6(0{{pL_zVg1{`u?^4ht3#4EO*7^!oMf{RSQc{Qo2L05Jvk0sRFE>Gk;q^$Yg}1Na9E0sIaK6a4!IEg1s?2=@RE2nz
+KD^926=3J&!3(ee=a?*|+=AOHyr{`m+72Lc8E1N8#=@bmiy`}_9$`1uC+1o`zB9tbBF`~3y&1`zfO2oCo3`S<_{>I4c7>*@pi=MN7J6#nWF7WNko{QLgr@$CcX=-
+3Me`tAks<?spm00R8*@a^{h4F(Yp0SE;85eohL4EXyA{re6Z3hEps^Ct%#3hf>f1OfOK0{Qy~{sja52^bUwAP)lyBQ5s+3j_oX0sIF55C#bL0|5*A2n`J!2<`+AI0X;|AS4?aB_;;?^#}j;0Q3I?3i
+}874FdrK`~(j80{ZXj<{KCR6$bwm2M+i3`3MIN?&1IN{QC1EA{;>&{s;N^{Rr|51?>w1!xH})HX;o95ZnF{@E!*X{1fK^3*-0(1pfmE1Pbca?E(-1^!g0=`TOkr(i92{`Q7>C9U1=(F9-
+ba0R;K`_y7g}{17t;7c3;<%)0vj`Ud?D3=RDH`WEC0{`dj^BpBu$0_NGFy6X%49TpG#<KF%G{^#}U|MK_*01Nm4^!o?*{W~rHA}}aFN(t)*7y1p@+T{E60?_2)1pnmb3)<)Q@8{vq=nWD276}0o^8g
+4U>mBzF9^C=@0|*KU2_yFU^a=b76Z#zs_5tMMs>ICQ3;h!Q2p;<f83zz8_~;1M+w$uF01*@bzYP1?1oiv)`wjW@{oL3L?(pjZ3d#rw`UwT~4e|&7@c91+01YYh%=-W6=<*W#*y-
+Bu{ny|D+ST?12=W6Q?hyh44fg-|^9J(s<MJ-`>b)v8;Pw9S<iG0Q<@OUB1Nsu?`UTSnK?3Im-?P%?5D)<h=l1ON`2O$p=mq~b7!UFK4Fmk@5djAF2ov}Q2MGTQ0s{5{3>ftd00092_X7&{_zw&X-
+4+2K@%Q=(3nuvw!om;n00Hy@`u76+4GJ9%@%<0?CL9O%0R;yB2>1&L2oMeZ01@{E!`<KB3k4QC8wLy#2=)jH0TcZH3H}2K1@!+6`V0#F2L22K;OF}K{pA_>3;Fu|6&4Qx8VL3N|L6hXDFO)*{qyqj6
+$1|w{rmv+9PtzS1O@@}@eKqK==Kl%;{*o$8u#@N`tS(@0s9O6{0#E{1n~|J0r~$4{`30^2oMMx3I`Y=A^imb=N$6*`snNb{|N*M0{rv<1Mmw65&HoJ90U9J`~v?13k3fU?ez!%3;Xs0)7aSp75oq>6
+bT3y2l4p(|NRR3?*9Q20tf^D2KoH?`1<zw3-JdC5&HhS+Wi3v`3w6A9PkYA;Q$K>67~588~*_iB`X&P=nnt;5BCA{`1bniAM4mE>enhU{uKKA582)j9{B_e0UPr3?D7X15e*Im3=a7W3-k023hczN-
+x0mBKpgP~@#D{d-$C5w1Pb#2`1=9;`nt;RHx2`9^85+={s;Z`0SfjL4H5YL`U?34sq6t5S1KOF_WSDv{rmY1{{#*M0rLv$_w?`l0`>>~0Q~g&4j<-B^44ki>G2T^2o?_p1P~hX>+tF2AL-
+`i;rZIU=@A9~2Ke;%_73sx`}6?v`VtxH)A9QW2mSK?{|*BT`Ske(^#TC|008w01MvR&^bPp>1_2NM01NpF^#d9P@9)G6>HQh*{_6<-
+^aS|%2KfZ}`u`pU9Rc4H9tjHw`uGd}{r&>_@B0Gw`w00801fyH+`$zu1PA>P7X1ef3j_fO{RasR0S6BK^#}j}_y7s><pBBI^!M4!#0>-
+Y2oU`D1Lz480s|Em{sRpG{_+kJ4;Tmg4Ezr5{Q?*B8vE_=?E3ri&hr2O>Hqor{`UR`@AL%*`tl6>4G8uH5)b$g^a}L!4)hE12@4q%1@%J$>=NV)1oAEb5eNP$_4oGm1NsR8`1u(F68r@m5;6t*2>Ap
+E2nhfH`1Jn+_z4UL_woh#?d=mQHv$y{6$bkj7X=XY?*RJn@9O;t0t*WZ{|g8M{@L{o5d;0m7YGy#{QLX-7Z3vO{{Ia6_V@b&4+-=h0S*5F0TBN45C7-
+z>JJzt%kt6d6A0@6`Rft?^$_g+{r&L`3kMGK=K1Ub{{I008TbbL3=s(P2oC%t6aXCr+7TrD?bs0x3)A=x{{;Q{1P1{J{{sE-
+2Nw6~9~cA)_zDRL0|*TL`|Sk%_y`IM%g^!4*b4kK_5||l1`F}|{s!{_0sH^?2m%)L_4y43{0Z{>+x!Zw!L#n*;RD;;3;qND1_2u@AMyC}_8J%n86Xe=^8OJc2k8X^{|D{$@dya}<o5p`>jd@Y?F9k?
+2>%Q9?Dhx_2n7ld_VV`p?c)mx?F9D>0}c@Y2@DA%1o;U8-3a{@_82z;7|`|h`3?2`2?_T4^b-pV|M&s~0tF5F_X_>@2lxv1>GS;w2m}lc%i-
+em=FJKb<_Qr40uB2K3JCxE2n_xG2Kx#L`uzb7`~(L9<?smd*8Tq1_Xqd>4*BQr@%j%65B>=K0tW91B^CS_`wR~bKK~ehe6S<J^Krv}8rnu(=Mp0aw-
+89%BXkj20tN>Q1qk~J8w~&d0s{d0`0C^u82keJ0SXZb8xs2f4ipm<4g>xD_w?ch4HF3h{{{&L85jNm5Df|o5)lav3Hj;?5Df<Y_3q~4>-
+!e$&hPB=00<8f7Y6nS|N8s>|M>mx^AQvB4iW(b3IPQN2lwgx3I_=O1_TNY{{8&({Q?XM1p5X400H|5`}_h82@DSn1p@a43<U!R1O)~P3<>%E4+#YW{|E~X5)2Fq1q1^H`2hq66buXq1O5R4`2ha;{0
+02|`1}O|1O^NZ4+{eq2MPxV{R0RL3j+K54HE_Z2@Vw{8SC=?0tNp1{t5j90{;350`&m={{smH5(WDf1`-GW^#TS14g>`U1`P-a{PXtv_!12L1qlZN`1bz?|M&U+0{aLK|MvqB3jqBB4-
+o|e0tEs9DB}D7?cneL`}+nNIQQxC^ArOM00;Z`<mn6y000371Of*M1PlEH3j+oN0ssI4?$ZAI3k?SZ0R0ID@b&Tw0RjL61^)v5^#}Fl02B=a3<LxQ{p<k$3i|v50{{R71^D>{3<&}N1_cQT1NH$62n
+7HK0{;I9{{|2I{Qm_51pW>Z`uhq5`1%0-2l)8k-
+t+D576btV{_XAP;O6xV1oY|*1_}fZ4h{DB{{jO6{QL$B3I_%T2m<{B0|y59_zC{}4hIbV2?zuS0r2Ds8xRTq{{a2__5b=04FLZG009B*^y%{k1`7rM{|5*T3JeYa?(Ome2NMMR0|od03Iz!N0tE*a3
+jFf{3kCrL|Ns9B76bPC1rGxH2?z=g3;XyB7W@MN0RIaU`vnOT0|xs31O^Bk7!CIG2Nezp1O)yQ6#@SU5(xwL{sIO93<2`<3JVJh00j#d3H<p11`z=T`u6|?1_%5F1_1*B`uP9?{QmPD{saH}1qA;B4
+Fv!72mAs94E_2J^Yjq_5D5JD`vU|A5DxS70sI35`~Cd?@%so63;_WE1q$)=^$zq877q*u2KxgH4Gi@K|N00B{{jaE4HN<e{`~>~1pfsA3;P851^)yE4+8-
+F_yGF$0t^8P1_uWF{_pev2M7NR`}Y3{4FduE2>k{70{H*~1N{aF{{RF1`2hL(_Wktm@&g3*^Y;4s1^e&!`vV391Ofx+2@??O67~534HORZ1sU=O7XA4L0|yNd3>5VF00IC3{q_3%1m*q$2Lk^I2nX{
+83<L7?00H;`2@MAl4G-`R{R038|M&$65d9AL`UU|10RsjL`U4m52m|{0`~D0R5(4}D`3nXB2Lcif4-p6R2Lb#2>;VJ@8Z`di=JN>{3-
+Q(G0vGY$3H0{_1qcQG_x}$A`}PO+2LlBM3ls?i|NZ>=`~ngS5&8!5|NQ|A1N{sB^7H}j3j_iV`~3R(1{&fH1@{2|`TPG12N41u`u_y|{r3Y77ZUsg1pfsE3I7HN1quoK2Lk^A|Mw6I`SuD0@dE(|{Q
+Cm|_x%m-?gak@2mc200s8*;3i#>!3kVMp0R-S082#?<5dZ@T3kv221P1s13H$>F4*B~E0s{jB0SN;C2?zW02ml5C1px{W2m$#01OfI31p)&RD-
+!kX5C;eU4h9DR0~O}~4*>rE{_yDZ`v3*)68;7M1pD#$0tf#27Wn-
+6{Q3h377X(2`}hL`2LSo|`w<2L1qb~C{Q3eB75@VU1pNj7|NI072?Y!d_6Yt61p^Tm4G;1E@%{k+0sIO71pWO4_zU>|2?qfS6$ShF1px~J2><#81O5R3`Uv~~1pf#91@`s;2>bp50|^ED`|aib<>>b
+S`tb7r?)eB14h#PR0R8Ua?(YBb<>v7Q0{s34_VfuB4FUiF1OfT=>-7Zl@$CE!0s##lEer9*%kc661qTNL00RN>0RsU3|NZ_B4fy)`7X<qS`vL_1^Y-
+}v@cae>`S<nt0R;&P1q=@r_wM!b0tE^S2?_}f1posC1pfLA4h;kS{Qdy>0{#dG`2G9{90mjg01yfZ4Gazx4*vW00|NsH4haVY{QnCD8}|s<2nPNA2LAd0@BI+}1MBYs0sQ>@{sRjQ8V>yd2?hS?)BF
+YV>-
+qx*0RRO72KyBK{QLn30SE&1?E@DP1pxi``vCv@{qX}03j_l94GIeg4+ISH_4@q?1^NB?1_uKL1pEc{2@MMU1_u)m0{#dK`s(oV^)T_@@)7>^@&@YSslnzEAlwE4{Qd?J8w>pJ?EU%z{r&<33;hN3{Q
+m(02?_-
+2_U!iv5C#7I0s{c^{Nx7R|N8<0`ThV14EW9d1QP@d{{saA1R3u2>GAsu009C8`t<z;0R9670R;s60TLSh0{;I20|5p51J~da`TPX_1_Jx^0P*zZ=KTZx_5S$<4+{YY_Y4^)`U3_J76;?^2@@G11o-
+~^^$i3K4h#hX|NH&*_Y?&c1_1;I0sH+71N-m+2Lt^E`UL~?^b!>e3IF>93JCxE0r3n0`UM691PA^I>;nJ!4Fd!N77q&#1`Yz;=KTN%4h|0v_W}<H5d;PS`T+a?^zs503Ih891`Pu3>-
+Pu#^zr})009gB4fzBa0{R6B0|^B95B?1G_3;b`^78lQ@&gDK77YRU1_}T5`3D0H@$dWw0rLF*{PP464GRbW{Rjg82>cHO0RaXB`uqR<1N!{;`Tzm|{{a011Nr*+{{aC10{8g-1pom0{rUO-
+`TY6$`T_m~1N{2_`1}L{00IE`{s8~_{{8y{_yPI%`1||%`vCm;{Q3U{1N!;<{r>v<0RQ^>0R;H|{Q3O+{R9I7{R930`~ms={R95|`~m;|1pEO30RRB_`S|?*|M>a=_y7g|{QCg-
+`uz9+`u+X?`T6+(0Q~*|`ThL-`~Lv`0Qdd-`1t|-
+{{a2^0{Hy=00IB`0Qma*`~U>~`2YR?0{i&*0Qm+1_y_^~2>tm0{Q>;^{00B}0s{f}0{;R5{Q&#~`U3<3`1b<*{QLX;0{i^?{rdX<_yYR<`1$$$0RQ{|1Ni>^`~v;}{r&s`0ss60{sR920s{H`0{8g-
+0{Z^@1pfp50sQ&;`T_j`0R#O5`~d?6|NjI200jI5{RIU91qA>71pfE=008|0{`&*__xk(${sI5^0{;B|`vU&``u_d@{Q(30{QCa=0Qmj(0sH*}{r&;|1pxc@`u+g`00sa60|EW~`ULm;`1=9+|NZy=
+0{Z#*_yYR(0Qmj-1Ni><0{;5|`S|zz0sa2}0sH#__x<|%{r?2~`u_U+_Xzs_{sI2^{Q>#<00a5=_W}R>`vLv>00ag9`T+I-
+_x$+${`&j@{P_d=0s8s)`~Uv>`}+F#`1=6({rva&`uz9&2>$~A3Hkv20Q>v{{`>p``uX|(0QUv|0sjE{{`mO)0sHy`|Nj31_xJz*1^4~^`~dv`{`&g?`u_X>0R;jD{{Q>|0{{L40|Nd1`Th6({`&X-
+|NZ;@{`>p?{QCg|`1}F@|N8^{{r>s*`~(8}{s08~009L1{QLd<0s8>@{{8?00Q>{~`u+a>`}_d^00RO10s{j9{{;N|{Q>>^1N{C30|5a5`~Uy}0|5j60sj92{{s8{00aI0`u_X-
+0{Z;|0Q&?10|fs90{j911pfj1{{H;@{r>y?{R991{Qmy>{{#d6_5b|+`u+C%{r&s|0Q&<1{sQ~`{Q&y`0|Wd4{QCg?|NZ|1{`&y~{{9930R{X4{Qv_1{{Z{@009301O@&2{Q&?1{sj8~1pEX00{{a2
+{{sF30s;jA{QLd?{{s8}1OWj6{r>y{{Qdm>`u_U)|NQ+0{`~+1_5uC({Q3R<|Nj5}|N8+1{`~&`{rms|0R#a9`~m>{0RR91|NQ#|1pfmB{Q~^|{RRC60|Ws6|Nr^}0t5d8`vL+3{saU2|NH|51Oo&6
+{`&v}{{Q>_1Oog5`UCs|0Q~|1`vd<10{;610{aF2{00B}`~w67{{02}`~3t2{Qdp^{Qv;``~Cz2{rv*}{Q?63|NR5{{Q>~}`u+X<0{;5^`}_g_1N{L1{{sR1{saI6{rm+200RH~`~3n0{s98~{saC3
+0sj2^|Ni>_`T_p{0s#B}1OWX50R#a80Q>^}{sR621poj40sZ^@0tEX4{r~{`008?01poa4`~v|50r~^`0{;H}`v3&|0Q>>`0s;X40|Ns5`~&{{0sZ^|0RsC1{Qm$1`UL+00s;a30sQ^_`~Cg}{`>j^
+0|Nd3{s8|0`v3v_{saI10|Wc}`~3g^0s#U0`T+n00{Z;@`vC*{`}_X-
+{r~&_`~U;}{s005{Qd&}{r>*|{Q&y{00a6300RL7|NZ>{0s;g81pNE_{sQ{|0sR5|`u_m}1pE5^{RH~}1^)y5{sjI50{#2}|NaF3{r>s^1O)p7{Q>^_1pfd00{{X4{r&_F4hjPQ6b%s#1OoyI5)%FS
+BNh)53K0ng|MLM21_1Q-2mJl*-Tey)4iX0j0tpfe0`UD35d-=81qb)w?E?+^8U*?M`}zg}^CJTZ7X$<U2?z%Q?g$k4^6U8h00jgS4EpK_3keDY4g~`O`UVLK3;_rXEfoa%{{jO0=j-?VA{Pw>1^xZ-
+{16lp2?_`S4Eh5F0t*TV3J3@V|L*}68x#r$H4^si`u+Co<mT`JF((iV2?F-
+&`ve683<&iC`xOZT0{HFp76}mO>Ie(;5GofO2nGZF1NHw34+#nc2><!_=l=i)2KoX469o<v{{#{O`~&~|2L=BR{{0L95fKOq1{4+q`~Lb4{0$BV1qBlS|MdnN3<v`R3LFgo{`>j{0Sy)t0|W&C@azf
+?3;*))^zi!~!X8fa+VTYX^y=#!_zeEZ?E3ok2mt~D2NC=N5(W7Q4-
+^mr{s0gY3IzrR0|E30AOHIe2@MGd0|E8v2K*fg2?z)V{s90A5d8_}5dH@S2mk~M`v(&fFccLK0R9XP1_c8P1q}@Y1OEUB{rCP769NYN1O@%{2?*%`1Ni{_1Oov2^7|t&6#W1H_W2794+RbJ>+Aaa`u
+qX@4i^sX2oM+=9TW=k0rmF)`vv~|4+;tV_Xp_p4FLoO{{;LE75WDL00ssR2n7QI`ve{V5EBaz1^WIJ2J9mT00;#I2mR;i|Nj^A0S*uf4*?AZ0|*NA_VoY(1^NFD_Xqjz{}2fa0|*EG00IgI4G07O|N
+8Ls|Mv_h8UgwA{t5vA{O<e%5CQ-
+G{R{~D_wWThEB^xk3JDDT`{)M(77HC3{sRd5@bU#48~yn62oVMZ0RR033knAY1qTTH{rd(D5DEhX{Qdm;_xt?${r>&>`U3g+`u_d|`}6_(`~Uj|0tEg80|5dB0|op3{P_U;0Qvp<`vL_200I8|`~w9
+70Q>#}1Oov80{sC1{`&j)^!x+_0s8&>^!oVt`~m#|`}p+r0Rj601pEL0|Nr{`{rmg`0|5I40s{X11N#H~0Q~&?{r&#`1pNF1`vCd=1pfm8`~Lp~`~w980{jF0|NH;?|NjI8`vd#`0|5X51OWZ}|NH&
+~{r&s_0s903`vm;`0R{g8{QUw0`1Jw&`~Uj>`}_R?{qzI>{{H_21pWm5`~m&|0t5g61ONL300Ra50|Np70t5p9{saF4{RIC70Q>|4{{aF0{saU9008^{0|NU5{{8^`0{sB|`vCv~{RI94{{Z^?{sIC
+7`vL$2`~Ly^`vC#|{s8|1`vU#^0|fg3{rm<0{Qw2~{saX5{sa8{0s#F3{{sK}{{H*|0sH#_|NH&@0sH?1{`&*_{rmg?1N#I20R#N~`T+j_1N!^`|NjC50s{X3`vL(1{rmg*0RaK~0R061{{H&?`~d{
+~`T+a`0ssF2`vC(00tEg4{P_a^|N8p;0sRC50R#gC0sj8`_WAnw`TYI${P_3v0{Z*+{Qms=`Stkz{Q?66`UC&}1^)m1`~m_30Q~&={sRI00t5v7`}_g@{{sB~{Qv(21p)yB0|fp2`uqa{{R0I3{r~_
+2{Qm*_0{s2^0R;Z~0s{T~`u+m}{r~;?{Qv^~{sIF10R8~{`vm*}`~3a=0{;H{{{H{``T+g@1pxp7`vU&|{{#U000jO60sQ^^`~m^{`~ds^1pWW}0RjUB1N{F3`vL*{{`~p_0{#I5{r>&`00aU41pfU
+1{RIRB0sR2`0Rsd40s#RB3j*Qp_yz?7{rUzD7y#z^`vM3J2n+o50|x^C`vw9E_5J+*3i;pX-thzv3j_D@{|5m2`Tzq4|NHq49QWem-
+2V|00Q~;u?DGEi`2+m_1qSco^8y4G4G01Y0tgE8_y_|C3J3oI{rva+3kBo*^ZNq{=H&4B{}BxR_~YsA*3#+y4ig3O)!^Ig2mSf~|NICD1_}NG2MGuW|N8Ii{{a61=jGt*{09>V3;*f&<>cw=4-
+XFf^5^I7_x9lI1|b3(4h#h71MTzyBpB@-?c((E4igdu{{{&K4+#DO1O)~G0SO7@>j4G_{r&&l(*g+-3h(p;0rU|1@AnZM_3rfr1P22V2JGt#90vjY2m}TY`|a)h1q1>A7!UyV@9Pd16aWhk4-
+EeH?C}Z$4h8}P4hQ(#y3Z*%2kZa%{~Q$Afq~x<>iY#7{P^zz{RIdH3IzfM2LJW*`Uv|67X1ba0RI9b_sYZk4GISL{{agU?cV7K4Fm)L{Qmg<4-EO+>H-A*{rvCq4h0g&^!xw|1OxW?-
+{1NT2mt#30t^iP?)4822>t^D2?Yfk^Srj!2nY-Z2m=TI<G{)34GabY_x}F`1rqxM?F<A5=kW0Y6Au2%?+p0_{_N}c2n!1a0qOSm_U-un1OE>E?CazD1Oox-
+0}KKA0rL6&`vdp=1_=KP{__S50Q(6Pz}5B*1OfH;000pa>E!_u3;*r#{sH;<>jnZ30R`sg00#x_`u__W1^43e2o41S@$(D^1P=WL3<nMy?%L|~{tpNX1qJ>O1LENL1_%ZR1^@>V1lQ`{2M-
+4W3=0(o`3U&>5DO6j2o4VT>kR+?_x}V22L}E94+jAF0s;I10ss6H2n724`vU+3{QdR(`3w6J2@eAQ`TP0_0}TNK3IzE11NiXk`|bA!3j_xY_~`NO?fw276bS|T0rvOt{`B(*4hjeX_~_y2_W%JK7Ze
+8r4ICv07Z(W${`U3!|Ns324h8uB`uqa{4+94S1q%K00R;m91^odE{Qw391_uTF^YZoi_V)4s0tyZV?d$RL_xb(|6A}~;0Q>v^1^)>L|NaF7_w@Gs0R#UE2?GTE;OzbT0{HRl`vm#;?fdxj^X&5e2n-
+Ae^zro;03q)c`}_L}{r33_5C-
+W6{|gQX2LlZQ0QBzv0tpEQ`}Oqg@bd@~2L%BH^Yj1+{}S;3{Qms<1N;L83i$E_1qc8I0{r$13={wU`u+s~0}Tut1OosA1P1;72L}fk68in<^Zo?=5(^9g^7i=$2MGTF0|EZq-
+46})_VD%=4Fd!11M<}N4GkI!0Q&+B1`h@K@dEw$`u_b30SEa8`2PU`0tNvX4g(ta0|5jI2?+)R3K{$i0{j321qb~E3;6^7`v(RB_5lI}75W$f`T7I-
+0{8R;7!vmT0RjC03<LuF1OWvD{Qv>}0RR0L`uz#~2nYlL1O^29?+_0H0t5sI3=<g%00;d2^!@hh{|Fc+Boq`72KV*s_4)((67=){`w0dN0RsE?_~{7^2oeql1^oH>5A*#50ty5K0|5vH3;O#50s{g5
+2?-4#3>p0a0sa982m%ii7ZUsk{{;I3>;4P=2o(hZ_Vx1p{{ILD3=#AG{`~$02mb&64+Qr80{;aD1N#F1`3nL71_lKH1^)IF1NaR22Lc8K3<CcH@edOP0|Wa9|NjFH2JG|#3knSh3<U-
+F_VES#2@3i21_k^80sH>{0|f~J{{Qv=@&^0_0|fv4{Qdj{_5J-36b}CQ0R96B`~La*-0S%K`}zL*4gvuf6BGva3=a_;4*?4O2KxjG`}g<v2@C-
+fBNhks00Ryh1_Kff3I7HJ3<wqy0Q&0K%H8%1_5lG178wBq69@tS0R{~I_yq#`5eNSV`T_n52LBQc2nzuR`2hd`1qT2F3l<Lz2Lbj1`}_q985tN5`~Cj-
+0rmw93km@D0R9FD{sRN}_WS$(?(+Wh^!M}T@%{n}0Q>Lj?dI_I0|o>M0t5#F1?}(h<`)wR3J(JP6Akwj{?pv_{rdX*0Sf~I7Z?f$1PBHX1_T5E`~Lg(`2GC`1^@&G{Qmg}0s{gD{|5&K3HtN*0tN&A
+{Qw3A1N{N}{{;aL`~3my{Qv&>{Qmaz_VxDc_WT0!`1t_*0S5>R4hH}H{`~O*^zj7T?g$m_2n+ZDD;5MTX9@TI0R;#L`27C)?D6~n_XGm|1q1u`0|@>1{{aF00SOWj77qso0tg5U3=sY2_Xi3B1qufL
+1L^Pn79kr91^xjB1qTiX?D`4<2L=7~_yGwD3;_WI`vC_D`UD69`UnLI0|x-
+`01pue3k(ee1ONmB1P=!C><<G33J4Al1^4Oh@(K<Y5ds7Q0ssE?^#B0}_Wbkx1ON5?4iyp>0sZ_4{P_VA2?q`Y_yq^_{{8m{5)%vo{Q&_71o{U41qA^I2Lb~85D*6n1q1#E2niPl{|f*C3j+ZN4*LJ
+{_5=O*<K+1R0sIUB4+ZrJ2mAd41_l51@&ot~4GRAF{{#sH{s#*G`ve2~{{#B?`wIvW7ZD5o00IIG`war|?*#(>{`&Iw{`~?55)}sj0RRR800a2;@cjJt0s;E~1pxmN5)cLd{r?9B2l)U300jU31ONg
+63J@Ok0SW*91P1-
+~`U42|76}Cg_x$?t_5Ahz`vv~}`tRM|yv^(T3IhN7|NjaG1pE8?1N!y){rl_LzuNZq0}BEK00sFA@&ykI3<nMd0}c`s_x=q53G)O60Qvm`5EKUU@&Wz%0uT)b4*vfP{sQ>{_WAei?)3Tk`Tzp-
+@Av%a>-75l^Z5Pq{tFBW2onYV_xcF~0|N2<`3&~=0R9000{H6g?)Uuu{r>~}_V@1d`ThX*`11h!3K0?z4IKvw4j1(H4FeJI1s@j$^7j4<{{RI3{`dR!{Q(F8|M~#+-Ph{=2MY-P_5}O|69onP`}+a{
+3jYKA0{{T~{rd<40R#p8{{aLB_y7d{1_1Z?5c&BG{|5Z~0umAe4-WzO_y7F?1_J~R{PpYp`uq9;*4yhO8Qu*5{0#!@-
+R#=${pQ`*+VKhm1`P%S7!L;m`~v*|5e^d)6$=Xr1O5a62L}D)7y!=p{s;X30{`~$)&2GT{00CD_WAw-1`Qtm1_J{51`-
+Pd{tXBE1PKTL{P+e26&V8h00RF31O)&A1O@>E`2_v?0{#E@2H@fX2?PHG2m}ZY{Mq0B0s{gE2@3`L^5_2v4FvV`5grW%2M!(j`vnaP1rH7O@%{|?`uzd|{{Q{y^#}s?`u_<8_WAe(1PTKD`2+y=2?z
+cG{{i{-
+{RRRA2>t;79r*YK0{ip>1^xBw{`w2|`vd^~75?)5_5v3R0|)~P1q1p8^9&CI_4xG${r&+3{`>;>{Qvp`1^@En;nef>1q1{K00jvG92MmC4F3QC2?_xM{_pGo1_Js31qcZM3<C%1@%;t?1^)>L{N(WY
+0R0602Mr7e`v?R5`~L$30|Nf}`1t<-0RRF500IO95C0bZ{rd+1{QUj=2Knv$1oZ&}{RajR1rG@V1_c8J2MGrP_4o@11_}BB`UM0M3Jnhf1p)>41q%-
+W@B#(~3;+E3{|5p3`R@D?4+R4L3JMDx4G|X$2L}oJ1_uQM2LJ&J00;;I0tW;M3=j+m3jGHG7zYLZ0RaR5{r&<72L}xQ{RavH1^xj20RsXF1PKNB_4oe*2>k*G4EhlK1pojH5&!!C`Stey`u+y=1^WU
+8^#l6@00R8>2n+`O`1T735BB;31`ZY-5F#oAAqo5J1Ofp92>%NL{r(XJ4-
+p9!2LSX1`~3m;00;T*0r?970RaB=1pWE_3>6Fk1rQ7L1ONR5_z4RB3=ISR{O|Mj_Ur)*1q1*7`1|?v@c8cm@%8@*@%8Zp^Ys7+`~Lg)_yh$l5bO023iA6I1rGxZI5SBq5FQx_2mu8E`~vq15(WwX1p
+5C01^g2P1p@*K0|Nm00|NC101O2P2LA*G-
+~R{)1MvX|1pxf|1qBra`~C<E00I8~0t*Tg2mt~E1_c8B`~eXF_yqm<|NQ#}`}_k50RaI42LuKJ0SyZi2oVqt0s;*e{rL_P3;G8L`~m*~`Q+{J0r&a^>htmR{RayB>g4kH0Q&*~{RaaE{rK_o0R;vO0
+t^BY4G8!71_A&6_5Th1`T7e30Q>j?{QLy{0s{yK|NjR2`SlY92?7271N{Q%`1BP53JLlD`~Cm(_3H-
+|AOG_5{`mm?`U3|C5D5VH3jzT9@%a$^2n+`Q0Qvjz{__V21o`>?00syJ`2q*`0uBcT1Oo>S`t=401p4{`00Rd55&;wh{rL_C`1$$#4dek20rmy@0RsUC`~nOD{sjL50s{mB0QCO@{{I35`U3p@^Z5G
+t`1$ww0Qvm(1^WE`1p@l@{QLa#`~Cg)_4fDn{r~*-`SbVu_WAw$`2hCy|M~y{`u+U-0Q>&=`~Lj;`~CX-
+`UCm^1_J{C0sR34`uzk33IP570Qvm_{{aI000R90{{;R5{{R5|1Oxy30{#I00si~__x}3+`ThI@|Nr~?`2P9$_y73?`}_a@0sZ{@0Q&&_{Q3U>`1$+){r>v@2?zZD{{932^a2A100aH{0RH;?`Tha{
+0RjR3{`~>{0QL6?0tEp71Nrp?`tk(+`}+X>0sH{~{{j00{RIB{{r~>_0|NvE_yPm``uz3){rCF=1P1;70ss8{{r3F>{R8^?1pWX70Q>s<0RH;_|NR8~0{i>^{rLO?1N#2=`2hR(|Ns62{`>s?|Ni;=
+0sjI30RRC6{QLs_0R;L10tNm0`~Cm{{`&p?00aO4{sH>^1N;F00r~*|1N{H|1N!;``TPR<`u+d<{{R2}`vCv}`}zR>0{Hy;0RZ^@{s95~0RH#(0Q>;>{Q&{<0Rs900RRI30Q~v){`v#?`}zX_0si~@
+{{a92`~Lz0{{j5@`Tzg^`~>^|`uq3-0{#2^0sQ^>1p@;E`u+X-3;O!{_yq#`{{8*?`2qj?`~d(02>ky4`}qI?^8f+-
+0Q>v?0R#I1`vCy_008>={R062{r&_20{H#|`uqU@0QmR*`TPX^0RI62`~Uj;`3C&{0R;W}|MmL*{{I5@`UC{{_V)V)0s{a51O)m4`2+a^`UCv|`~w660RsX20s8&=0si~>`2GO{{QCL=`vm;{|N8m*
+00RO6{r>#_`Tza>0t5Q}`~CX;{{s8^1OWm70{Z*|`~Up{0RaE|1N`~}|Ni{{`~3L)|NZ>^`2YO@`uqa_{Q&^@0R#a40sH~}{{I9200sO3`~d&`{QCd``27C<`~Uj`0|fm1`TGL}{sQ>=0RQ^?0{#8`
+0R0300|fs0`uqa?{QUs^0|Na3`v3v}0tEj9|Ns611Oxl|0{Z?00ss5^{Qm*{_y7U<{`>#=`u+a@0{#I3{r~~}{QUj}|N8p>`uzd`{{a2{0Q~{@1N{B`0{{T~`~Cd>`}+6+`~Lj<{rvy_1N!><0s;U1
+00IE{|NH+10098}|NH^`0RH*>0{{B_{Q>&?{{jR8{{#L0{r&^||NQ{{00094008~@1^NB>{sH;>`TYR<`S=0-
+{{j610Qv#{`TG3+0{i{~{r>*`0sj920Q>v=|N8&_`2zp_`}zU?`~vy`0r~>}`2Pa<0{a34{r~_40{;a51N{U80R;d60|fm9`~3m}{rvj?1N`~>`~3m@`2zg<0sQ~}_y7O|{rUp<{Qdj*`TGO-
+{r~>}1N;5|{rUm_0R8#;`}hI+_yGC){{j60`uha`{QLj=`ThX`{QCj|_yYg{0Rs8>{rLO<{{aC40|EU0`~&;^`1t?*`1u9?0RjK~`~m#=0s{Q~0|EX0{`vm@0Qvs_{QUp|0|Ea1{rLd+|N8m+1^oj3
+_yqp=0Qvd@{r&j+0s;d3{r&*{`1<|+0s;K`0Q>#}`vCs_`~Lw10Q>s@`uhL^|N8+01N{K}_y7R?{rdX;0Q~{}{r&g@0sa5~_yPd@|Na91`uh6$00I5^`~v{_{{Q>>0s#E@_yPL_{Q&#^{QCm{`2Ya{
+0Q>&}{{sK``T+d`{QUs@{Q(300si{|0sj2`0Q?000s;R2{R8^?`TGF@`TGI<1OEX30{;B_{`~y?`2YC(`u+a<0Qmm_`}qR^0{r~@`~3U=`T6|(0|fc{`u_I-`}q3={rvj;{rdX=`~m+00R#W}{`vU-
+`~Ls{{{#C0{Q?C92>}2A0s8~{1o;2`00H^?{`>*`0{#E~|NH;~0RR2_0s;I30|Wv41OWU5{rUU+0s8{^{`&d+`vLy{0sI2`1OEQ{|NQ*`0s{a8{{sR3`~Cj@{{#E`0t5d60RI2@`T_s{`T+R>0s;X2
+{rdy{0rvy_`vC#`0Q&&^0sH*_`2YF)`2PO*0RIB}1Oxj31N;F50RaO21O5X8{{H>^{Q>>~{Qdg;_x$?(0Q>y@{QUp;|NH^|0r~*^{QLa@0|5a1`U3+31NsB~1pE8`|Nr~@0R8y*1N{L5`~3j}{Q3a@
+|NZ?0`uqL^{{sC1008~}{{#C00{i|0|NZ{^1ONU10sQ&`0sjH}`}_d_{{s911N;F3|Nr{^`v3y`{rvp^0Q><1`}_I>|Ni>``~>_00s8s?1N{E}0Rs91{Q~{@|NZ*=1NZ_2`~d^{`u_U-
+{Qd(1`~m>^000930RaR3`ThL@2LAm0`Thd@`uq6)0{sK}{Qm*~`}_R*0R;Z{{Q3O?`2GC>1_=NE`T79<`~m#``vC&^0R;N@0Q>^_008>^`2_m-
+`2qv``~m&|{`>s_`~m*^{{jF100RC10005~`vL&~`v3a@0RsU5`vdv?0|EU4`1=I@{rmp^{{a2|`u_g<_xb?+|Nr>_0{#L4{QLd^{Qm*}00jE~`~w631pfa51OEU00Rsd21Nr_0`}_d@`2hX^{R065
+1N#I00sa8`1N;5@0{#K{`UC<2{QLj^1O)#40RR8|`T+s}`~&^{{{RC2`~3X?@$>xz2MO>5^X~xv`1kw<^zzRR^!xY#`1}Y46cZ2w1^)p6_VEMq0tp%n`sU;K_x=F`5El;r`1|(#^Ys4m_7D~O^W5$H
+1^)!@+urRN83Y*<2>${P00|Ta`vnOL{0RvH<^l;8`uZ0Q1_lHO<{1_K_wf1xB@h1t1q=lN`vU_N3<L@c6$c6V{|fvO0|*KR4E6i=0R#vI1PA~O8tVlF^6~ixH532(1_uEJ{sRXL69D!83JC-
+E{|fyB4iW|T_V(`q2mS;567>uS{2KZ12MPQG0RRIH3=SF!0{;XD@A2{d3MLWn?d<yj9Sj2w|Nra<`2+_41p)*L`wR^I_xS+-
+{09jN{tOHL1N{gG1pWm5`2rIN0rUR?5d{Vl4h9Ma8VUvf3I72F5c(7U`t14#^77OeF2~aSAR-6f`TV}q;uhB37!UOQ7!C{w-
+{=Jo4E_Tb777Rn`tSt*`2PqD{r&Oi?gRPW?(Y8l`tSJ!`O*^4`Skqu0s;&I_1zW-0PzC`00#*U5Z~|z5fK3g{`&qE{`Bbr`T_g?`UV6E4G8u6{O$e!`vLdooVxbb^X>Nm0{ij-
+1Jw2d>+b#q5DN<g2KxmH@b3yA2?YWO_RH?==?4cA69oYL1q1{5{Q&<0{Qdd;1PuH83Ih8I`~n3B0samJ0ssXD00jdL5danc00jU3{QU9^7y$nE2mk-
+`0sZsq@a_u)`}F|z1pD{y`{>vL5()<X3jzN401Eo_0s;j2^ZEM<6buIm2K@f=^8oMf7!LXe?dI|S{saF6_}~Wn^8ft;`TzO_1MB(k>f{0i{`K|;7!e}~`}6+x^7irv3K0((0`LM2{sjdI4Gswh0Q>(
+1_W%O~2?zWK_VfV-{rmd(`vemE_yY<4{rd6o_y!K@_x=6?0|yTe{s|Kj1`G-X1qcBO3;_uO1PcBL0R#yU1qTrh02B=Y1_1^90tX8O{|5pB2nZ4h1>EHT_uuUN1_=xS2LcKV4-
+WtR{{sUE2=V~_00RR71ONX32LcKL{Q?9691sNm{`~y}3l0zs4+H%A`TO_;0{;g8{r~&~{0avC0|yEL{s#T~{RadF1p@yC7Yzsd?&b9c1^)yE4+;P5>Ff6Y`uG6?2@nMb|Md9!=>QT63>W<Z0t*xi0s
+RF4{tE;F1ql-
+j1qTZX2L}WD_x=9}2L1g31qllK0s;E+_zndC2@wJV5)uji2?Y!W0R;a2{sR374FdZ7`uY9^5e5JS0R{^L{Qmp*0tW{H2Lbi@{0IgQ6%hsr2n_}L^z9f7`Sj}r>;LQm^#2hB{ORKQ_7fQd0to*93;pK
+m`T+(21Ox#D0tW;I2?GBI{QdOn2@&}L_yY_6_yYU&0t@{N^#1_({Qv;-`tb`3`TYk60{Q>=1O^QK2MGfL_x%6%{SFWP2MPTE{{8?22?_%R1qKWQ|Ni{@|LgAp3;q23{{H>}2l?j-
+2m15#2Lk^J1oh<V@(cY0`SkYq3H<Tw<L&hQ4i5(a@cIk{{Q?383JM7S_yZCN0S5#90R000{`&<7`~eCF|NZ~`01*lc{{sdG{QCL;6BY{p0|){A0R8;_3<nDR{rv_30sR2=^W*aa{Qms&1p);B`2GhC
+`vV060sZ{^_5=<F2nYiH`uY6@0RaU9{|E#B0R8>^{SW*4{0IE?{Q&#{5DNMA{s8;<0R{y62MZPw0RQ>}0Rs&L3kd`W3JC}P{{;aB`3e^X0tW{H{{jO50tW^G0|f;G0Q>;{`}+X<0Ri~^{s95~0`~s}
+_W%9(0RjE|{QLX=0sZ;{0s;E^`ThL-
+0RH*?`vCv@{QU$01p@;A|Na2`{`&y|{`~*^1Nr^?{{Z>_|Ns2_`u_p_`~dy;00aU7{sR60|NI2}{`>?30Q>*|0sH{~0|5j6`~Lm@{QUm@{{a5`|NZ;<{Qd#^|NH&@`~v_1`~w96{rvy_0sZ^|0{s90
+1O)o~{Q>>`|NHp={{Q>>{r&;|0Q~s-
+`~Ca({r>y+{{8{~`~dy}`uzU<_xktv0R8;@{sI96{QUv_`~w2~1pxc|{{I2~{{;X2{rvs?0R8#>`~Uj_{QLa?{Qm&^`~v#_1N{O5|NQ^}{{jO6`}_X>{r&;`1^xa01OWX000aK|`T_v`{{H_1`uqd?
+0t5W}0|f*90t5y81poX1`vC(0{QL#`0s#aC`Tzj_`~La>0|Ed20sR8{0Q>(0{Qv(000RO00Q&v|`vU^|{{Z{{1^WR4`Tzg|0sa2~{{sU5{Q>>|`T_#|1OEQ|0{#2@|M~&~1Oxm200I2{00aI3{{jN~
+{QUs|0RaI7{{;jA0s;U100aH~1p5U0|NQ~}`2PF*`26|<`}q0*0Q~^{|M~p>`v3p{_X7g{1O5U0{{#U1`T+m@{Q&m;|Ni#<0s{K{1o{I30sZ{{0{s93{{H*@{`>;~{rdd?1OWg800RO1{r&m;{rm$0
+1N#62{P_U`0{{B|`2PC>_W1z;0{s8`|NZ{{`vL&|1poj0{sRB|`Tzz0`vL>~{QLp_|NR5|0|NpB{saU40s{R1`vLs}0ssB~{saR200aU6{{j5{`~(9700aU1{sRO81p)p7{{8v^{QU#~1p@v600IO8
+`~m?0{r&p>`t<nq0Rj2{`1t+y{r>p;{Q3U+`U3m<1pW5-
+{`UL%0Q>y<^#b+x`2qj_`~(02|Na2}{QLs_{{sU1{`&v{1pfs6`S<+%{r&&{_xSkt`2PI&|NHv?{Qmj&0{{I3{{;R41N;E}{s8<0{Q?C3{r~+0`vv^_`2YR-
+`vU_6{Qmy_{{jF1{rvs?{s902{r&>|{Q~>|0|Ep51O5a00R#jA1N;62{`&R%`TzR^{Q&#?{{Z{?{Qd+1_x1bz{QLp^_V)by{q_0<`t||(|Ni;;0sjI70R#gC0RjX5{s9340s;aA|N8#|{Q3I={QUp?
+`vL#}|Na30{`>#_{Q&#_0RsN~{r>y}0|Nd41pWd0`vLw0|NQ>`0Ra31{{H>|{Q&+1`~d+00{#2@0s903`~v&{1pWL40Q>;_1N{O5{{R97{sjO9|Nr~`{Q&{`{r><3{Qm?10{s2|{s064`}+R={{R32
+00RX4`~&;}1Ni;_{Q&#~0s;K}{rv#}`T+g;0{#O30Qvg*0sZ{?{{8|0{rvv`{Qd&``~v~|`~U(3{Q>&|{rUg^1pE8?1pWd60Q~|1{r3R=0s#L3`T6zt0RjF61q1o~_5Aky{{j920sQ*@{Q>{|{rmj;
+`Tzm@`~d;|0{a2_`TYU~`v3m>{QLj?1ONd60sH*{`U3*}`~3m@00R91`vLy{{QLg={r&s^`uYR_`~&^`{QLd_{{I2|`T+y~`v3v_{Qd#`0Ra2^`uhR^`T+t20{;2~`~L#{0tEg30{#L7{QLj|{Q?64
+1pNU6{QUy`1N{B{`UCp}0|5d8{rUj`0|Em4{QCj}{{#K{0{jI30{{g30RsL5{r>#{{rdj={{aL400RH|0{jE}{rdCw0sjO3{{#N{{|^ZS92W-
+w4hIPT2K)v4`}y_x0|WaA82|qj4+sGO0R0922MG=T|Nr>>{Q~#>6aWAT0|NQ^6BHIE2>t2P1Oy2I1Oov74Hgd*5e5eR2nYiL1pxa9{{aL40sR2`3kmxP1qulK2LJN-
+`vm*{00RU22KoO3{QK?s|Mm3n{`v#^_y!040sI01{sjC2{saUA2LS&D1n%DJ`}qO@_4V}r{PW}N@9XQ|<MQ|U0S5{E{{;K`@BQ!o|NaF34iyFb`xF-q1q22N2oo6+{{R91{rvd;2?zc7_x%6-
+0s#X91q=E50tEgC2n7NF5)=pq{sRUI0{{j5009I70s#C22M7oO3IPWa^#20{0{8;<3JVAd3IGE84FUW72M-Di1o-
+;@00aH`=nx+N@Ad}_>+%cm3l2ap87cn!4hIGU`ve8|2mS>A3Iqc80|x&O5C8}S0{RC73IqNW0sj2^1O5gO6BPIg1pxH-
+1`Guc`w8+A0tx^9{{sC71OOBW4i*di{Q>>>`w0#W2>}8B1O4^<3jzra3<m%L`~dy@|NH<I4g&xK1pxm90}K8U3;_823K9tm5(DuL5)BFi3=b9$0R!m-@$~@v{{a2={ssZ^`2YU=00i{(|Ml|d`v3d-
+0t)^L{09B=^Z^0=00R2;4-*s=5)K3V{rm?C5E={o1q1y91O@{W5Cj1U0RsL70Q>s%_4o4h`3C_C2L1j62n6^3`w0sR{QLg`1`-
+Yi00a8_2LJW_0Spcd1q%NC0Qdj={{sFF2MhxJ00I934FUcY6a@DC0S5p702vJ#3jhB90QdC$0}%%a3IF;10saI42LufT2LJ*70sH~^1pNgB2?F~8{R0a91_Trj1_uHL2n7oL1Pv7e{Q&|11qTKO|Mm
+j}0|yZW0}Bxi0{{jP1pE2|`~m_01^ER501F2Q0165R{QwFH0|Ep61pxjA0T2Qu6#NDU00$5T3j_A<`V$2B{sRR63j_QL`27I?0s{dB3=Ibi0RH|04F2}~`TF+q1PKQf00Q#<`Sb$-
+3>p;|1^@g41^fv7000C71pxp22muEJ_yG9=4FBfk=jZ0!==}-
+^1O55=^yu&L`xO`m`vLy^0RjL1^8Xb61pNg568i)E{tW&30RamE0tEd00tgEQ1_ufV{|gHS84Csk|Na33`TPp)^8yR}0|yBP3IzV`^Zx$;1_B5M{rd$7|NjI10sjX33IF^100IsO4h;(Z{QmX&`2GR
+{^#K3>2L%B40tEyF4FdoO`qS<nI2jQG`uq6??-(5%0|ox;0sQy-
+1PuT9^7;7v1qKHK5c>M`^!)(<{{8;{4;2y+`}+a=1qA{C2N4YU{Qd+72LAvC{sI^Y4*vuL2?+!U_X_?3|Nr>{1PBBG{|5yE_4W1t1Oo*K1`Pf5`S}9_0|x{H0|5pS7z6<V1q%%a5CQ%G{rLq8{s0CG
+0|N;0`U(I0{`L0)_y7e03<&-
+G1^@u|@AUij0v8Yq00sN_@A?G%85|Z3`}h0&{{jd81^xm41_=lS0tf^4_5b<?{`mz15CjnZ|Na2`{{Z&<3kU@K`2YI*1^)i}_Vo%42LJ&2`1}761Oom3=k)#e1qcKG|N99C0SE*E1q2KV1pWK~`~L+
+A0s{p60|N{X^#K0@00##L69NPD{Q3n32?_xL^#>LF1NsRB{RIRE{Ra5<3K0qh1_cQL{r>_70S5^N{s0IA1O@yI0R{*F{sRmO4*2~A6Z!%G3I_`h6aW46{QnF500;#S2lM?A1p)#91_cTc9T^M(2@4J
+U`uzR|1^E0B4*m!Q{{RdV5)lIa2M7Q91q1Q@1r`w!3K0PT2L1;F0uccG{Py<v3I7HD2>tN|4*~xF2>}BC{s;#M3Hk*70s#gD1O)^6{rLa>{{R930Rj8>2o?_&0R;sC`}6|@1^)p73kC}d0`UF=1pfs
+E`1JSw`1I}Q=kWde{rCF={rB$h_6-sY{_O7g5A+NA8u;z-
+`}_I=0{iv!0T2=a0s#gC{Pp+)3I7NP1_1>W2nh!M1p@m1`S$|{1O5{F1NZ;?`uPU`{`dm@{{;p4009XP1^WU10|*KM0SXE8_4E1!2>}EJ{Rt8Q`0wla@A?J;1OfZ;?ez!;0RjN|2nzh*zWoX4@%jo3
+3Jdr266f{w2M-
+kq{rLd?{S6BT{Q&&?3jziJ{P_y~1NQ*|{sj&L0|N^Z1p@g11q%uW2@wSV1^@v41_%QK2L<;F00R621qlcX`vC|S{Q?3C{RIvW`2GP7_xkz)1_k~H{{Q>{1pNE_0{;vL{tgEV3kC!H1_A^70S*lh5(f
+ST1^fN~5e*IQ1`hY~_x=P2`~v;^68Q!E0s09D{`l+u2LSy5_W%k6`u6qy3lt3o0RRF51pE912>$;B1OEpI0QLO<{r&$0`vL*?_V*D71_K5F{Q3I_3<L%I0|xv8`vL$7{rnF30s#2~|MdP42?P262L1
+x|00;#L1o8m|0s#gD1O*8T2L1yO1pop62?YxR@B9iE0{I652LTQK{Qd(D4g>=K2?P)e{Ok4o4*~`d0s#K~_WS<>00;U70s#dB{rUa~4gUfM{R9I3`1=F|2><;72L%8P3jhib0R#R81O*5e5)S_+7#j
+%(|N8O&{0tKR0P^(m{|pfh3ib#2^7ai0_xbSp{R|fR`u6+!^86DJ76btN@A(J{3H<r*@A32)Kr|^K^6%~e{s|cx5d;DU2LS>I`ttJ{^Zow*`1%410SpZN2l)5~_WA({3kL)J00a2(5fTjy3<UV>_5J
+hm0r>y~1N{gE3jO%_{rdn36zT{01_1)~@%s7w`S|zt_xcG22n6~E0S5T=_4xn-
+^#%bC1O5C578DHw_4@k|68#A3`vnLO1pD>x0|FBK^Y#A!_w)D*5+4Kw_yQFO0tx;80SpNI0tg5Z_W%S5{tgB9_5A__1qBBT^YHo!0RI310}Bof?c)Cb1qTTR1q}uK>+=B}5CQ-
+N^Zxe!2l)yC0|W~L2l>{%`0C2}3g+eZ2>0o{uIL^J#LfXE_5J=6^Zp484gd`R_4NA*{`V395eowZ0|^8Z_5b`5@%;e;`UC_B1nnH}91aEr0ssaS5(Wwg5%28(|M>#_4EppD84Lsi1_b^8_Wb-
+21qS~A`}+C)2MF>82?729`~(OI%l8Zi`~3m~1N{E@_~HNd4Hy6k2Mih|82a}4`u+b49vv4J6Y2Bv1|Js+1O*2D{0jN~0SE>U1_T2I3J2}>_x$|-
+0|f^O0ssvI2LSm1`~Cz62J;5*1N!;}0SX5b`1}I)2L=QN0}vJs1@r{~0{;mN4ip3Y0sry>ARihe`UC#_1P}=U6#)$v2LAT-
+`34^i{Ph9(^#Km~{QLR>4G9Yw{RI06@9PQ>{{#5@{{8+8{oo4o2n_}Q3jFr-
+{Q?gH_3rrk|NQ;$0sQ#~_X!IM{{jC32mlcS|N8d$00RFD5B>oJ{{8>|2L}87`Sb?<|NQ#^0s{L25eW$F_w@Y&0Sx}+<?jmw_5J?;3IPZQ7V7i#>H7o%1qJ--
+<m?Uv_6!3A2m<*53GfK+@B0G=_yq_d0SW*61Nrj__V?xC_9Gq_4+sYW3J3`f`S}J71Nr|4`S<Sr4gUia`~Cm}>h99h{0ImR5B>)4^6%5+{toij@%ZZB3IFoz{sRsO0SEpG0RH{*`~d{~^8EY(<l))c
+@CykK4hQM$;p^bx{s92=?gHoC?eOLf5B@D05BCA}==Agi{vsat=l1pJ1OEmH^8En&_yYq23Ig`+^9uk7`2Pm~@$mWe)%+&~|Nja8`ugzk^9Bv)@BsJ(0Rr~$1OEsI1pWp41OEXK6yom$3I6p2_ygPO
+{{8_1^#lV30t5Z(`0Wr90|y8N5CiiAz0C3-`s)e`4<QLK-o5bg-TWjH0r%|w8xIx;5&!@C_3h;K{s0sO2KV^@2>b;T7wGN`1pEd90Rs391Nt8d0sI600tEN@4-
+*3r{`mR+{rB(Y3l{(W^7;A#{RH^q<oXl}`}_a|2L}E7^Y{)F2>JpA0{s336YJ9h2?YoQ0sQ|3^xNYO3<CoE@&f=H6A}Rx4i@$D_4Mr%8WsKA|MTna^X>e{_6!dH1pWT$^aAtd{0#r(`ug|n1_A;3^#
+}z5`1tz*{Q3F&{tx^2>HY-={sIpW@%SGL{`~g){sa;m`~f8k{r39<?Ct~u>I)MR4g%`!>hl8i>l_yh1o-s;1pWNs>kShR{tE;E2>$~F-
+`4#W0|Np90sZa!3jy*A0|)&F2Lkm34CeUs5eNbP|M&Ut?Fat!000I62@wh9<^Jda^Y{V&{{{B={r&+0{Rad81p)c_1M~s|`T+w3{Qm*~{{jE}00I5|{r~&{`~m#@{{sL4{r&~{`uqR*`~Up^0{{L3|
+NQ;<`uqF={{#K~`TP3-`UC>|`uhO={Qv>}`~Ls|0Q&s-
+0{j94{Q>{`{`~y=0s#F2{QCa+{r>*@{Qvp`|NZ~{{{j8^`vCv?`}+L<0R994{Qms@`TYR`{QUm@0Q&y?|NQ&?{sH^^`}zX@`}_L>`}+a=0|5a21N!;`|NR93{Q3g^{{#X31p@v7{{8#;`~d;~0s{R7
+0Q~v=|N8;^|Ns331pNU5{r>;_`~dm-
+{s8^?`u+R+`2hj=0{!>^0RH;^{`mm=`T+g_`}_L;`TP6<1pol}`v3s^{`>#_0|Ed0{{Q;={Qv_0{QLd@{rvs{{`>;``2Yg>0RZ~>{`&j+0sj2`|Nj300RI351O5d71p)v81N;5^{Qm+10{;X50RjE_
+0ssH}0RsF0|NHs=0{{C0`2PR@`T_v@{Q3d@{{Q;?0Qm#^{`~*^{`~^@`vC&~{{Q#_0{sB|0sI600s#B}{{s5|{`~s;{{8y_`2hL>`ULv?{rmj=0R8;@`uqU?0RH^?{QUd){r>s_{{jE}`}_I=|NHs-
+`UCs{0{jC00RaE~{Q&^`0s#O61pxv5{r~y={`>?21Ofg3{P+U@`~dz10Q>#<`~Cv`0r~;_|NQ#^|Na610sH#{{Qm#^0|NQ~`u+g<{QCg=0002_0RI8~0{#U01^EH~`~3O-
+{{Q>`00I8{0Q&*^{Qds{`vCj`0{Q*^|M~v`0s{Q~0ssB|{rUU){Qv;}0tNa4|M~<000R2_0s;B^{r~;|{`vd;|N8;`0RH^}`TF_&_yPd@`vLm_|Na2``TG3%`T6_+`2GR-
+`~Lp=`2Yg|_WAhx`Thg={`dL&`u+g=_x}O@_yGj{`}z3+{{;R0`vL&`{Q?36`UC(0|Na5|1N!>|`T+m@`~m*^1N{L1{Qdm``~mt4_xS<y_4xk!^Y91s{_y(y^zHff|NR910RaO80|5N}0RjH}{Qv_0
+1O5L4{Qd;{1N`{_`}_R<1p)v3{`>*_0RI3000902{Qv<3`uzg_|Nr{|`~U>|{Q3g@0R#U41qA>6{saU4{rvp<`~ds}|NjF0{P+O(`T6+!^zr%i`TzX@`1bw(@b>fY`vU~~1pNd1{{s91`vLm_{saL4
+`vUv}{rLd<{Q&*;{r&+3`UCs{0sH_1{Qms_{R9C51pfU3|N8*~`~w92{{#O31O5H}0sj61{QLX;0{#I4{saO30R#gA`v3d>^#1$x0`dO*_4fh${`&Uw`~3g|00Q~@0RR630saC10R#O1{{#U20{{R1
+1N{O81OEN~`~v^|`TGR^{sa8~{P_9%`vL^~{r>;|0s#H~0Q~*|0sjB~{R02|{saC1|NH^~`vV001pER0`vCd@1OWv90|Nd4{Qmm+0{{B~{`>m<`~ms`|Na2{{{8?2_Wk?=_xAe#{P_U&{rCm-_yhX{
+{r&s+0RRL9{{02}{{Z|1`~d?3`ve021N{K|{{#d9`~&|10s;XA1pEI4|NHv`1O5R500sU6{Qv>_{Q3d=0Q&*}|NQ~|1NsC60Q~*|`~my^1pWT{`vU<4{`~v__x%6>{Q>_2{r~(0{r>_3{Q&{~0RZ{~
+1Ofj7`u+X=0|5N`00aF2|Na03{{H?11Ofm4|N8y?0|Nv60Q&m+0RsO7`vLs~1q1s40sI2{`vC*}{{aB~`vLy~`U3s`{{jB{1OEU20v7rA{0syH{{i;+;syQr0S*KZ3kCoT3I+lI008^|2m}H776u9G
+`U4#s0sr{|4G;kR{{#O32nr1V1P>1I00|Qn0`&(C6CLRH3I_!R0tyiv4gL-
+X2K)N{00RR301*2B00099{{RIE_5=h2{R8>~3lIeM`S}P4|Nrsj6$ShA_V)bo_W}On2>Sa33jPB90|WT}00jQ@3Gf02015*G{tpTD`~ds<00j8y1p@f=`uq9r`1bJV2mc27{RR^S7X%3b0R{Q{-
+uWK*1^x~Y1N;9F1q%ZD0RaU81q=}q_znN}`1S|?0RaC8`UMCA4GI1S0R;gH=?DP;1q22M0s8?64h8!J2mAyC`2+L%2m1r{2n7NK{sICJ5(NSG0Q&a%^Z5k=3-$*82ml5H3-
+9(94f^8=*Uae!`w0mh?gRV$`TzVK2?YfO`VkKR5(5VQ0ssX62l*5S3JCiE`~(F5@C5Jy1po#F{tOKo70wmp{t5;J{RR30`28IJ2KoE?2LlKE0|f#T2@41T1qcKS2><^E2@41N0Rs*B`2F<(6ATRj0|
+W;N790Bg^8N<}0R;sKE%@^S@DKz4`talB@&5}I{RjO3`||qq=<x~m`2+a$2?q@Y`uzO^0QvO%1qA-|1q<``0R8;>{R;#D2mS^F0|WsB1OEs3^XvQo{|^!n0tENw2J-
+#@1qJ^M`U(Z}<M#sv3<(DX1pfg74gB)^1_S;7{`vg^`TGX|69fPR1OWjL5)ShK`2ha}1PlW7{s!*}_X-UP0RaF57Y6YV2NC}S`~&;|4EOZ@6bTCj{s#mU1_t^2_5uh4{`&p;2oCf0_X7zG0{{X91p@
+p4|NQ|3{s9H{1^@s1`2q+A00I623J)In_Wl0{1Oxs54FM1P3=Ito`T6|(1sDJU{rLX>0S62c4I2><3;PBI{P_p_1{4SO^ZfM#{{;m810Ns^{{jE~4gCZW0pJrhAQ=n-
+2?qoV4g~i85)1kT2LJ*G0t*lB_yGX_0|@{O3jzuS1ONj51_=WA`T+j`{{s8`009C0`~?F5{Q&y?1_S~A1P=cB_4@$-2>$>73=sqS0R{g9_yq;_=j!|W_x1Mn2Lk-
+|?)m%z^7jAz7!VQv{qGnM3=IYZ4+jPN{p$t<0`dX=2?G8C2l@f}_5J??0tEvM3=9Pg2Lu8K0ty5E2lod20|osC1O@*83IP4~`1t_&1N#LB0u2EI`vL?51qcBL`3Cv@009I72LcNV5C!`H{sQ>(00sa
+8`~LLv_Wc0@{r>^{EcoUhD+TK60R0CoI0W(Q1OWv21qJ>C2loLJ`U3>|1P22O3;zTA0t^EL{t5vC3kLr2^Zx_;{{;jL`Uv&{1`7oN1^NC13I`Yo4gC8D2LJ;M4GQrC4F&@W1qTEO6AJ<N_WS?)0R;j
+D1pWK>{Qw041_=ZR3<nDO6b1zX3jq2A6AK0R2oL`N4gUTA{SF!90uc!X4hjhf2mkl&00s~b3=9JU_X7*~{QCF=5efMK_YMU7`Thb21N;H{0|y2J0RR941qcER2L<o+`uPC{1PulE1_1K_0tNv90SF2
+9`v3_3`~d_57zG0M_~#cC6%q{w0tx~E{R9aD^#B6}2>|^F4hHt}1o{F81q1^71rG)8{sRXC1qA>74hQ<`{tf~I0|o;A1O)c#`w9dF00ag975@PJ_xSVy1PTZJ3IPfE0s;jJ2>=EH1P})P0Rj8|0R;#
+I0t*EG`T_(01q22P{{;gG_XY(81PKHO{S6WT1qcQL|NZ_7`uh$60{8#?1OWf`?dR$5>hkC62mAyD`~Lp_0RRC52?PiQ_U-KZ^8EVr1OWQ)6dDc$0r>&^`}g+r2LAyF2nGcR0{Qj&1N;T{^8f}23IhQ
+D0R!~!^9Ke61qT8J0sr~~{`&_I2MY}e1_Ay3_xAY&1PK5P{0I~S`~wRG1_}xN@(BP8{{I006AKUu2Ko>Y5eyX>0}Bxe0tpig3Iqod_44=x_5<<~{Qd#{{Q&#`{OJ7!3>5$Q1^xi|1qcuj{Qv&|0|EQ
+?{PO?<{{8_71_J^A2om%T4Fd)O2mb^71_c2K1_=ED`vv>}>jwV=3I+ZK2?+=U0v-
+Pc4+jPS|NQs(`VAu$8v_FU2n7BC1qlQE|Ns94`~2>{?Ghjm`1<ht0q^p^$HTS8$Mf*c{{i*^3K9PK3kd`U`~(030tNjF0tE&F3k(hU;T{O<^#lY22m}M;>;d)y{0IR4`vCj=4+IDD=JEpl0s{jC2L2
+5A0{{U0|NQ>=0|^5B0Rsd83IhQG2MhWD0R{mA1_T5A_8S@7-}wU$008;!?g{Y!^8^V6{{s&Z3=IMc_v-
+`$0tf>K4h<U<?fU%i{Rs#I|Mv$A{Q&|10|^NQ1NsF83j+rT{{j981PBTS_5%Y00|g2N2@MPj1OWj71^of?_6_R+4F~}F4hH=63jyp22@VPb00IXN843ar4Gjke0|x;I3HAmJ1`G-
+Q{RRF2{|pZb0R9611P1>A{{Z&@0RspJ0tNvF@EQ#6;{^c-
+2?+uK^B4XE`UVFD0ssN}_6!OX0s;K{1pM^;1ppHV4+8%L1qA&D`v46E{r~*{1Of>N`4R#L3IhfK0|5g1`TqR)0s;a1{QUs?|Ni**{{jL20sa8~{`>v?`~v&>0Q&j-
+0|Eg50sR61`UL$10s;R20{#5``~L$4{{i{{1pWI00sZ>^{{jF1|NQy<0s8p)00R2{`v3U*0s{O50|EgA0Rsa1{{s8|{{;K}{QLd@`~Ls@_xu3=1o!;;{rmd>0{#B_`T79*1pEE``vU{}{Qv*^`U3*|
+{{i~^`~U+4`TYR;{`&*?{r&m@`~m&{`~Lj>0Qv#{{{H#^_yGU_00II1|Na641p5X0{r&j?1O5E`0RsC3{rmg_1N{U30s{p4{Qmp>`T_g-
+{QCa>0r~y@0sa63{RI2@{{Q{~1q1;50RaF30s;X30Q&p@`~v#_0{Z{^{R9I81pNa5|Ni{|0t5mB{{#R8|NH>|{Q>;|`~3w31O)&C1pfg41p)#A`UL?1`}zO_0|EL20R;U31Ofp11ONm90{;8_0s;j7
+{{8v_`~m|5{Qdv_0sH{~{R0C7{{8|2`uqa}0sH~`0{i>>|NH&>`~Us>0Q>*@0s{gB{{Q;`{Q~^`0RH{{0R005|Ns310r~*@1qJ;60sQ;{0Q>#_`vU&@`1||;{`Ua?0RZ~{{{jC2`uO|)0Qv#@_y7C*
+{rdm>{{8#^0R8*``TYF={Q>v+0RaR20{;X3`~?3100RU50RH;_|NR2{{QCj>1pWN{|M~&^{sR001OWmB{s8>|`vm^~1Oop400R5{`~m?20RjN}0RIE|0sj8``u_s{0s92~1OWj7{{H*`{{;L51pNC1
+{`~*~`~Lp`{{#8}0sa2{{Q&{|0{{K|{`~|3`~U#~{Qvy`{Q>*?{QLm~{r~|41N{5~{r&;~0RsE~|NR90`vm_1{{Q_6{r?OD2?75E{{jLA4j2RN1PcZU3kwnY_y-
+9K2>bW@{R06G2?FsF1PT5A`~U>@^aTzI3I6=^{r&X-3<2{F3IX{23-
+%TN==|mYB^wD5`}*|%1_uTQ0|EB`009OC`uG0?0|f;I1^xQ`2@L@N1ONpF4g>}c`vCy^{rm$95eyOk`~m$21popG{{jF2`2hz4|Ns33{R064`33(0{{aOA7yat>{p#-
+M^6c^k4hQ)L^Xc*Q`1<z>5dZxE`wHv__5uV968QTD4GQ=Q^9=?51O5pA`uqn62?zuK`2G0-
+3HbW}2mSs62l@f|00#d32K)g31or&~69E7Q{`>q05eWtY`3eXF{s0CG4E_QM1qJyD0s;p82?GB0{r3s`0tyNQ0|Ea50Rj921_1s3`uY6XB@)i}-
+4GP@`RLZ^0NDZT*ary)4Fm%P1^Dv%0|NXD2LAp7_zVFG{RRFA0sZ_42oVkt1Oo&D0sZ#-
+_XqX?_5=g~0Q?9A{R0O43Je4S1pfm01OXZa4G{$b0|5m0`~wOF1_lED1pEL74EOr|2?hcI1P1&0_x%F?3<UrC1^oO0`T+w33H$u~`wA8n1OMyh@9YE(1`P@M0RssV<@@{`0tNW=`tkq#0s#pQ2?GH6
+{pAV)0R#{S0RI62{RIH~2n78I00R2}5D*9k015;I2LuHR_6h?7{s#sB1OEF26#MlA{{II77yJP3{POMj?+OO`1N8s;0|EC6^!@?}{{a5^@%#$}1pxi@1^f350RR373I+WA`~w30?*S422K)pA2L1#G
+0RaF73kdxO3H|!?`vVyb5C{kT00993{rLn36bJS70|5p5{Q?sW1_A{H1^)yF`~>&}2L}HJ2nGub015O30{sLB4GI7H<pmGZ+XxXD2LBWX0P_?N1o-
+s&1_%BR87mJC`v3p>0{;*M{PYJ91^@T}1rPoG5FiW#{s8&@5&r=Q6&(8U4;2*^`v(^S68rH62mtr~0QUY38UXC}0{H<12m%QG0{jR1@c#q<4G01P1_A>Y6a)MD6A1wQ{Q(Xk7yk$i1_BQM_45V#00I
+IA3=aSP^c435?*9h~8yN-w|Md9s2nquS6BG&r{_qI@3=ake{tyif?*sA)5+Vlr0|o%?=K$;t-
+uM3i0RssI_W}P71OWO10S6EI4+Ied5cd270sR6A_X+L>3knSX^#A<t1rGNF`uF<!2MY!J@%#h@0R#XD1pess5Etz9{RIpH0s{>P5epCQ0|Ed2_4D-
+o2oL}N0s{N@{`UY17YO140u}h?5a|LCG|CGi;P(Ft2LS~C3=;Y6_y!3C2?_=T1`6r{{R9I7`~(L2?*beA1o-
+|1{{{l}{t@T=_zwdH0tE#C_WTDX5()wV5D^Xj0_qL#0UHet1_>b@|N8Xz{Qw04{`~g(2@LJ#2NDMb1`7)f4F(MZ`}G401_c5J78UFC4iXIn^Xum94jdUF1q1a30{r;)_3`l^`1}bZ77_yX3i1IH6$k
+tL0|@&75&Rhl5&r`X0s0070|f^X3<&@Q0R#g11qAyA^aKP30{Z&*-
+~#ae1PB8C{PySG>lNey`vL+492ph@_4e)c^$ZaH5DWeG2l)I9_W}U=0SFZl{`>6)_W=C?1p)Z}2^sDG`Um^^3=aqn_Vx}9{P_Y91P22C2?yfx1`q}U2?zb~;s*r}1^)F1@%ID}3lsF{2m$vC0|p2B0
+0R#X1O^5O2mk^E{SyBP1N{I3)lZ`n6o25~=xSmgA`IzCCGy5bU0nA+nbtOP<sDQp&I`}}@(1J193TxL;P~thCEe8_93u|_2<Z|o!R03i&gL`U=jIM7!v6#A=Gg5VHTn-mI}Qy$`4uz7ydw)85Bm`g)
+xPo|0X`HA4)pQJEba0?+s7oq1mM5=3g;T|>Han)A`%zZ-
+!JtZ`V#h183qUl49^hNDIyi^{u$u0BMt8R7Wo&h`qmQ|5ZTx>C)y7@@a4N){q?%p8s;Jb7Y!rc1F_z}88H*{(;?gKE&16owBW}*6&)ou<`T{n5-imE-
+p(7k>b3<7;wvUE4*eVe70e4Y>Fy~j>Dl!n3JAID783GD5brkF9~vbw4*vW6BKg};>KO$c$ROnD$RV>H8tCmnI=tEF{psYtIROR-
+A{sEpCK&weHUPg4$qP{w>i`GT$;u)0{M+lzAlVxD4>&iU2;|Z~8t2~h*y;ZY_7ecN=l>_JAQtd1$k*;157rec+6NB_AJjfNI?2uP@5u5yF7C`A+5q4T<s9YP`VBsWDA)l#&=(fkCGgJf{4ognrw6PT
+_8ANRxcdSdxIreq-_t7R;o`;41+d2Y^f1-mwa4WK_xd2I7U1*@#qsX^D<nesFbotj^#C6H@c`#BVL|7&?e^Ku&lmLG_ax-t*arUl`5_ei@<RRuDJ<0$I?u}g*BJNi-
+{U4Gza19>{UrUv)BY%~L@yW?8TAwL+$qHa1Qz|`p8Wcu3@GIz_!JTG+3EKq4G`P|A;kdg{@rgv3L77REG60B6XFP_`X~k}Aq5THBNh+w07DAH0nb+&|NQIW_68vIyX^1){_Pe7#vk447N0=}{1(}+0
+RHba-3%(+8QT21A|kyI*cs{e|LF7?CxP)QJr=scLrmNp#5(QD9TJoY
+"""
+SIGN_SHAPES = [
+    ((10, 1, 3, 3), 0.0076613),
+    ((10,), 0.0022909),
+    ((16, 10, 3, 3), 0.0078612),
+    ((16,), 0.0017304),
+    ((24, 16, 3, 3), 0.0049877),
+    ((24,), 0.001743),
+    ((24, 144), 0.0068406),
+    ((24,), 0.0018328),
+    ((9, 24), 0.0071763),
+    ((9,), 0.0020801),
+]
+SIGN_WEIGHTS = """
+AsJmULf!84fiM;c^duoEMIe<fJGJmoFZ?9rz`pqo`z%RFIq38`ApheqH!nLADF`tC{OTn+Kd%X6nDQL2%{crtMgLUs_9iDIA}Z+r>j(M-
+J>a_=8RQZG0SAEq00M1p`}6ko|N8a<|NQw1@&5z{@cRh@1NjH|_6h<1_4@Pm`~L9?2=oZ{^$Pd={|5j3|M~O*{{;E*{PFz+0R{jD3jhH51_t#C0{rpt^Yiuk^Yi@j`~Uz31@{Ed2Ib7*(eBFs1Q_-
+c8T=L&2mL1m81M=_^$iC6^9k7G?er7+A0G(}10x#!_8t8U7WoGf{T2uxEa(LX@&OJP>>2|18u0h>00{^8^b!yO`TZB^9rNEC%INIOQ$M)#)c*Pl{1Ev20{Q?E`tT+O3KrTGG%pMU{`dR+*W2p%?cf3
+w*60HD`Vt-q`0wHR@d+RM2m|Bv84?C61Oo~7{RQ{{4hjqY`u+9&74QZK6%Pjo^~dt>whin8_yh+91@#l{<_i4)D+3cD{S*)S;{xIA;Ke2M^cVF10SW;Q2nP!O5A*pA1Rn(%8~*+b-
+}Vyv<{A3~8v^$U3k(Ya2LS^94ha1O76bbS>B<rhzwR?VC-wCG0008^?&lOD`|%wv3<=`<<@^cu_ZsTl7XtMc(eeY#>=OIx{O$=21qL7&5%CJ`00Z0_|NiX^5DpXv3j+uL_Wc461Pb^Z6zK&3@&Ok0?
+=R&36WawM@a+%h2m|f^Chipm`4`^?5h=?8^YRSi+Xeyf`6Ki61lj8d4(KWI0tV{)4*VAp>-zBR4<FU{2IUI+`3npG1Qi7e{{IpM7WfYd2l))}>+}WW^6|g>@b>Zg`uXS?BN_bz^YZfQ3K#nd2?-
+Dk2NEtL7w!BO|N9*u7YFwI2<zwl7YYIf9qirK3IPuF`w{Tz;}{$c1@Q*^^zi`<761SG5&8b`3<ybC^9{3f3I8(h<^byLCk*@w0pH{F4>JcG5#HoH<liRv7YEtz&fw_@`y2oA_wV82BkueY{?OIk<r4
+b#`3Cm=?Dj$o6AT3e^8M`@^!*hA0`LR+{Q&g}3E~v>>HqW(4E6^7^XmBs{R|BA5D*ph2OJmj{Qmdr2Kf;e?*<4J+3*4R_YU^?`0or4@e1(+{qGC!4+Z)A_5up__4OPS4FnMY`~wCH0|5O39TWx-
+4;uT>*X-fW>8#HK7xnTO{_*h){TiJjB(L}n0U}53_8lSj-VPA}?D!)W-
+24{p1MdeV3+Dh36CM;hK?vwPC=&(791q$6%JTOL{R<iK_W=VI2qFLcDI5R`0{i;@`}YL(|M>j+0sam2_x%9~0R;v83jYBC0s;f~`33^``}F(&1N#5{_5l3#_6Q62{rv^}|NIB~0ssI5`~3a<2>AB;_
+W=R_{r&j%0{a8{{{sLB1_k>MMFQvl0~st1|N8^=4IBaj{ule*4fE;|2L<=|3g`73^zsMf=n~TQ6#M}Q01^HF_5KbR1rz}c7U=-~{ss031|0bb6%zjN3Je7Q`vCp(?*$0|9Qft?!OhC*+|SYS-VFWn4
+iWkgAo%#`_x=6f7$O5A0__F{?&k^bBL3hKA_5X3Bn=4u00aF876keN^cxicFB%5-4)p{H$r1<V1_|;8|MnFU`4;~M1Qq-
+J0Pgz%0M{TVfiU+1{{h_g_0$dY{t5~61MU726xs<A!1L}F69xGE>k04x%l_!|^at<(^~(78@&yC#4(<8s=kgB?@(k|t3HSyI2@4AZ`~wXf4j2*u7z7p;^YsM&*$n&!9t!XU_xtYe3I8GPKO_4i_AT-
+V+XUAR@9r4=4({XyC)fJ>>j4S$4DRs+1NRZ`9}o-
+=^egHd;R_V!8vqOh3h)N~^Zy700t5@{1{n$p`xNUE1^@{}KkzLE8X4OI2mI03^a1e!CkVOAyAv`v<<7`Q925`q0nQl_66FaO`~TbwD+==HD*y5Q3oPB*;SD1)1OgiWwZZ@k`t}$R1M%r1_URPp?-
+3914zwBD&<`rpE$P@9(tjHk`uzF_`ThL&4D{{K<N?kQA{`dq5#K=!A>t|p<MieE?)WGK0|xU8{nzOv^u-
+R+zyt=w58oP3uFSUj%rXG`_l?&}+4BbX3>e@4{PzJYB=PqZ@hi~*6HW383hxUE`u+>{_W|(t{p}6x0}$TV^Va(a0yGdF7ArX{>@pJX<Pyyd{R0XFEfd;8wj|y(0S^HI{Q2?q1@rU};vn1d7!M*29?c
+>0^W!E4@DuD9-w6Tq{NwTl<}(lF)%g|u{|Fc44CL$z1=>IO_8I~L{`98t^1vb=85siuIsO3#`v4dXHSg08@AB~T3kUQM?+gJH2MPBR`S&3Y*ZkfA7}@^$vNZJaCHfK|-
+75zD4<PCtA<*>n5a#1B%M4BR2MzM}5A*l^1`zQ1{PFVh{rCp^@C5n)@Bsw-2?hBH`U?y73km@B@(cFz_51S-
+5B~c80u1^0@9*;f01E&3@bL}^`VS2H{}1vB^6(Av^8on!_x=y~|L^h&1PJ>7^#}n6@C^0x^bYU$_V^D3?g;(*00j#A_xAnv^aT$A_44rk|NR5;{Qdq2@%Hfa4+!%7{r?32{|fQv+vFw3{~{6!Ht*;A
+u?6`N0Mi8Z7s>$!`|!f-5H9bxIVCI}5;^(i*#z(4*bfUm?-
+>Uc@+%_v3g_Sq5EBa^3`Oq$2uT|H^5WsM5D5zm1NQLq_5T1C1IY66@$K^&8yx)21S;ql^$_mrB{BEb8y6x!=+qV3=IPfmxu_}C_VWfM{rwIB^7{o23=`+~ANA`I3l{(jBJT(j=K=*2{nzje<pBW>*Z
+w2#>kstY0P_YU0TJK_5z*la1^xyy>KL^FDnc0<0od*80v{0v7zXU=^%dvY9rn&Z?ezik_w)!3_zLyu{|FTn1?~k2@(9)V1=tE30rAHg1_<~H=KdNE1QiDP4Ilsl`wso~5)Jte`T`63_5kz({T%%SCk
+r0g)#L^7D(CY4?B&}OBN^}v_v+vg1n?66_Z%UZoA3$?038Sd76I1r_3soa(ZJmS-73uH;S&-2>-Zk-2KMaQ<n0prI{WVb93c)2@(={_^ZfQ39r^|K5drh@;RE6r2OAgB?ETjI+4d>;9VG_~BIFSE3-
+#vo-2xm04l`H_^78}s0`mF*2LA}SAP<=u`KtN)?fx0P`5^@fA?5NSvF!-J7wz=D0uABZ`u`8~)f)iH69@VV1>G1i>^MUY^mP?78T<dT1@+eP2nG1#_UrMz3i-
++^`|kGe5dQiJ3ik{O0~X>Z`|IW8>lfDX5gq9L&LZIV5#;a!`y~4S-vQzj=H&npFE|Gffd~fq5C-
+@21NI9L`t{%P1rQ)205R?aAsF>O?(iA&_~{1*_8R>LA_5Kv1^g1!9_I2F75nxU6xtUA2ixiL#M!>r^f3k42G{St6(l1K7!wZ=92)%W1MTSz?iB_6@%j1<5c&88@c01y{38et>)F%${q+zI0xSO~2mu
+!H_#7Gf1`G)K6%_Xc@9hKL0@v)~^aKd{@(%p@0^t7)_uwcH0ORfj@eKnp1s&|*7YE||{T&|m!~g;>BKye!C<);V@6ie^0U;pzFj~XZ9@D<n?h@t9VkHF~5*H>L1Q{GA14tUxx4jYh`v46O{SXTK{{Q
+#)9PIxL3>_c~1M>12@EtVW@a_`(<oeb99rODX`ui673<UxB*f|#0BO%NJ3=Ied^8Wz#4d(jY3<K%~Ci)c_{xSnF_!0Q{1L_L^@dOVU1p6KG@!~+`_$%cj00GME{vILb{^b7;+U5n;01flo1=}6w0tg
+%=0|yo&6CfcM6vznO1{wSf_4oV>3keVH?CA&y`Vayl_w3{B)b9x%6e0s0BGVY+&m{%^1RwX^9QYv|4E-|94CEC4^bh{_2M+W10sQ#v3-
+k^A5D6Ii9Q_9Z6#5GK0sb2X7xVr2@eS|^^bq;%5bqlk8x0o^4i^sd^#;D{$FI~21rzM|775(;{SXHm92)ow6!G`>;t3EC1t9ed2oU@C@%;%4>E{ja0uTxH_w)B1;p!6t2<r<9@#6sS=^Xt6@evjj{|
+F=_#}Nkm-4N_13JD7M@&O3-^ZN(u3k~cE02(kF>loGT3GO5r4)!Af>-6*${pac@4E-nW8W;E<D-j$C?(5dayubV#@b)SZ{OJAv9uVN=77h6|B@-
+|VA_f=(+ug<n0~!Je4GH%C_5J?u^a%;>=lAgx4glfq>ih%p9}?OcH!3t14mA1;1{DJd68!f4^9JGE)B@$l0~7QG2?YuD1qt@q=Qr2X9^u^NB;ge#=pDKU1=RT@;pP9y9N#Jk1jZTN@XGMk@f6tw0Ug
+#99_3jPEFUiIrY6xE%dqdC_WU8?7X{<jDJ1%(4gmJqAHWOn`Sb$v`ST1T4I<<xBklhW7!$wRApq6%*c-
++tEz=+!1yS|%?C$jU=Dz(E{Y2wL7YRbK`UwCA00#~A1NHt0^YsMhBHjQ0^BNM=A`9;K`}5Yp_VE|=84uzok+0TI4cRC9CJGS!yv_qIMIad<?HthB?#%=c$>-
+$~86NKZ@BRxnC<)dHD;OL22L|!<0{#a3{r&I~83hLI`{)kp2;c$s-
+wpp904gmt02c)L<O=lM=lHkg<me3~5%LW*0q4In5(NSA5CQ)B@hB1d4H)Y883rW`1_S^7{udD!?gkGP1OV&?^3)v>*%B`F73Tlf3L*do8Qky#52*0v!}Qhq1OfCg5gH5)2oDGMFZ3EE8tL8&_5tJe`
+R@Gh2lV*)0`>$G0tf;E0SO-#?E>TV0o?%I<KVUw^y4ZL)fnvC`UwpfCjC3`_4wxo-|`sj2KV;?@dfe#_3Yvj+tT&<1{MkV{Qn&h8~GRa@b&oe00j&Y3Ih2)=F{Zk<Ra(!=<)y;BHGLm4iWVZ5g-
+IA3F1sU6aGi@1_$sT_WSz?@Dbq|$N@X<<p}%m2?GG}1N-ph;tBrl_Uz^C?awXc)BE}C3kn<gFZBHe_ZuDb4fN;+?-L~j6#(`bA^hhd|NZjz3k?DG@e~F75*`)w?H>&9<Q?w%?amVI=?U}*3JM7%-
+tzwP(eMK66V&tN3en{l>+t#d`}_m%8w~Ff^}gl5*{S6>1^Dm@3kU-S3I68>4jBF^GXDSz2MG}Q1Pk#61^)&6{`&YD^xy0Z9tS2N4gMM+;mF|%-
+2L<V5Df<qKMMyQAOh(Y4D%TS_X7hB{sjB>`3e^C{ub#a?Ftel3)=(#?G^e290ULn+3@oD`Qh#~GuY$B^XvEz1?30`6V=EEK_UC~`}6Yk0Q~J0|4}aj5-1=LDC-
+FX0v-eB%E}Bd<n9U#1O*Ha01)*B0{inO@BR-H_umWD<Iow;&>r6#7xEz;?E?$w^#0%h6WSoz<Rt9=2t_Oh1M&6_@(S_}3j_QS`tSf0(CG}Q^7Z4EKHnPk?GyFo8z1=U{tCI#&j(WY_t_xn0nPUo_2n
+ul(%}^^zuXl7@3Rxu);jRQ9RR-
+e()v^*021g~@HY|LAUqBT_4ot;_W$$${sjHp?k@h^1o2AZ3PB6u12Jam6dV#2>kIn%1_#a;{Tt8t8}0Q$_1NeP^zrrz{ss;52@40w0on8B`|;Y;?h54N{_NrU`S=6e<^Sg3;pz1B^6u#M=;Qwj?(o^
+;`1b4R?DgU2^a1eZ=Jx6A=kfUJ=H&SE_Uh;6?C9+24(9m+=Ijvu0sZ?6`2_v)3+DRq)$HZ#<qX>S_0;Ct`0VTI-
+Sh75^6cd8<Ky<>^yT9D2;Bkn;@!{K1Q7HM1N9CJ_z?CQ0U#&;7Y6_T9{Ln4<NVkB^63B^6$%g)5BLbq-RT419T@)f3HQwd@Dlvv2iO+g_VfxC?-
+Tjf|J&UDAo3y;2?h}lA`cDm9qtGP6W{^)0|WRC_4We!?*sD$D%|oX-
+{R#85d#Y&3pETC^4$6!`x6%X0t*+}CjJ=^4+#JB_s1!~5C;GC_YnsK^%?pA_zC{k?eiiH{`Khg2mt}}`tJY@7z_6M{r2z+@*n*W{`2P71_k)}@d5b>^84rI6Z`Qk@%8M%_v-
+=T2LAU56A%#?2m<#G5Hb)54GZz~_5<|_`t|x2|LPS30rC0_2l?;_6Z9GL`|kt%{O$_~0r>9_^8+FX{vHbb{NVf#*XBD1_zdvy1_AX10weUzIM&(|``Y9h+T8*3^YQNn@z@jj?Dp#F^2`VJ<NF~H$<6
+&j872q&2nZSc1Pu5u5DVe<90VW=0UPe<`3ngU7z-Q;_R!`2C+O-
+t<qG)n4e<F94*3b~|I`!}*ai>o@AT{i4D$~M1l0B)1qe3u6*U3i{tO4#2Lj;l03kB}CJFB%5A*vC2?P2C{Q3IkAQ#ml8^P314*c%><qYBf8YlYw-
+~8{vzTXeJV$7x9`RDdQ1T*H{_u%B$&=DaAM={vzQ!5=T?ED4B6bjY@EG6mf`~DRE5xL_K@azfm0Rr;-{qP6VClk~Q#OVFr760BSB@g}l;{5URAUN9wH53Hc8tDrl0|na)?g$3m8U`cv6jv7-
+8W6rxLMt#be_jvx5GE#+IWag$59KEF_z@WS_xcX^0Rj61_6Y_&@&GCa00aF92LK)t7XSbZ-
+R|Qu>G|gX`WNy20ucNE`1=O!>H`Q12?+}i1PlrS_!JEc6&UdI{Obk(DH8ku6bt(d90>;$8UzI$7!wc#0r&z70SXKH3Hcoe6d?lo<M;aq`xN{B4*2&c2MHe%^a%_84*T*H1px~K@&^_A>=G944I29c`
+uY0*2m1#P><=T?0{{8~{`vk1`~wOK|GDcn$pj1r5&8oF4Gr!B81?%769^vg4HX0b5&QQ30|^2R9`_0$=KvD@77_&j2MiGh_5%hK69fAX><kIn3KbXq^cVyK_7nyM5E2FY1quK85CabQ`v?yY6aWeh6
+%7pz68sMZ_Y?r>`VJut_zM;869EJb1^o&72@C)u^Z_#-^$-
+aQ791J?_yrC8=h6uw!wmfv1pV?20u==e5CR159rP6x1Og8B{rLp(|NG_`8w&Ln^zjVX2Ra1y2J89+?F0k}`3UL=0uu)U`2qtJ5A*IA0qE8w^!WGl-
+3{{${s#^I7y<kc2>Sy1>;4iMAO|uM4j>N(_WS?x0Q3F={t5X2^!x|+0SD^!?DYE@1qk;D`1kYn0{Q>^00Z~+0POVj3itQ@_4)hw_5TV63jg~D`u+O}^$Gm~{QCw5`Uw63{R7<l<pK5c2=fL60{is}_
+x=6#_Vxq%{`vg*1q22H^5+2o_wf7!_XPj;^Yr)p0rdL!`U?2-
+{P_C<^#cX@1^EUB^aBL&1^EUD{r39&`}_*@_XPtJ5B~`K1OD;#0Pyq&`1|zs1PJ;E0}1m13iJN=^91ws`1%9+_xJq@^#=v@`}+d^_w)V<^!x?-_yPU`3-
+<Z<0`~L*1_%HN^aJ?x@b2pP^a1((2L<x^`~3d!`1uI-2MYHH2>|y31_1>0{R;I1`26|!_5KO@_Xqj|{16fO_zDRI00R64_5TI<00RE_>Jb?X3IY%W{`Ly`1qT23-2?O={^|$?4-
+x<R0tNmJ_X7j{2L}KR0u2of4E_-U0vHGmAPxEm{Ojr%8Wj!p3JU@Q`~?RD5&-xP4F3WB4G9$s2L1T_2Jj>K4*dE1@d@(%{S5>M1_cTG4D}2G83hRz1qTEX_XQyV7Ubyy0Rg=sIL#yI0{aL30tEs0D-
+GWd!Vv|r`1qFSC-)2j4dxgK<pv2I{Rq_*?cNm#`y}cG3iHGu48R)qiVXj{3j*IP01FoFE%hG(tGeGW&ELnk8V?QC!V~=VA`<}u-
+`mc_73C%p7W4KO)7=CG0{8sw0t^NA9J})!`19%b%r61d%@^1U6z&QY?)mWf5BT->1NHy~0}2KB`3DdK0|NgB{_p<!1N-
+g=|M3I_0~itm3I_TG2=e|3{Q~m*^Y8Nl_52C_0R;F52Kn^@3hn;!?gstx0q^+h@a_Eu{`?B={sip#_4NJt_xbe$0Q~#``R)Jm`u+Fl00Z<00SoyE{RI97{{Z&&2>15>`UCL(|N8m*@csh(0u4aq|K|
+Y<2k9CY0Q~p+3<d`(0|qW56B!U5K^PkK@B#+s!rBc95&-
+)U1PL7*5Eu#p`t$}15dGyG4+#JA{`wCN1o09TA_CYP0{q|I3KIeK7xU{E@%RuQEB6FY93vAG6b=jz4CCq%{QM3E2LAE+3hn;$9u_AT92y4>02K`P67>l<2l@R11~eZc>kk(M0{jgQ(gO_Z00;dC3I`
+4F=L-!G76AMK2mBi!02TNS(Iwmt^yB{B;|T)T0P_|L{S^rM4h{qp^$h{@0T&Jk0}T@i6$$eN=j*#B8t@9-A}anC2?Y-N4G{7T85a*EE&>i8{P_y(_X{2R5dQuB=>h`>83*<oBM1oy1n&P9{pR)-
+68sMY0t7Mq6X7x510M<h7zYsd1Oop6_V@%m7WE$*`vnmL2KW{g00aU2)$#lx5Ger-2MqTM00;~Q3jhrW`xXii5(EtU4FmQG4*m}O{{-
+^$?g%XX4G$11`2Ga`{P__F8v_;!1_1^H^!EAq1R4+p3IGP}7!dgd0sHI;@COP8?GXMC5ElRZ{1yfG{Qva$7ANfj1-
+TOc3j`Jc_4o?z2MYxC`U(mZ_uj%B=?)6~7zh~<6Wrbl3o8)z1{3KB?&<6F`w$BX)Z_pIn+oC{`{o1R8vXbQ4+r`D$`R=N0Q@n&HwhCE@)QX26!;0^00<1t-
+00}j(dp3<2OSUN2+{Q777Pji_4f<}wi3n&*%b2??dbvo#{mPP76aB24<Eh@1^@uu0pJP@@cIVw0sZ~;`}hqf4>lI__VfPh{t*ZP{QK<ryZ{&oI5GX`@f#W!3<?Jh_5%q5(-
+Hy%`1tb#00ABb3m66z*9XY~2><2`A^ZXQ3;PZD_5%3^0s-y(=+^A(<M0#;2?rVh_vH%i2+RWv|L*f10S4|0?-
+uz03ikQ<|LPM31QhTS6BiE{7bEuy1_Jsl0T>P$`~w65000cbA{N3+4jK{R0uANv03QMd6CVNl9S9R9Aq)Tu2K*ce3>Fd^HuVA&0tf&O>IxkFBmoQ_`S&IK3LW__`11b?=llfQ@dN?>*8uta2I%zp4H
+N(N0`?ma8VeT$-s1)J2KE5~3JV1p5g7vD3-
+IXx3Lz8p1_mGo9}Oh)6Bhy|`z;^x6935y{So#1`wR&x_32j>1Pc2u3+x>q5!oUFEA;U4sO|*o!uQ|u<|+sF3;Pf91PUPo_ZR8<8wCqE_Vn|%66Pm4`wAoS2`DHc`{pkA?C$^&%L5$8!1m|~DG?YL3L
+on91R%vO87cGt1r-nW+q>1~Bhm-?7_%DnBMJK(9{VT(5)aGV>=m9c(@5|z3lSU&`Tha`0|W!478&vg{__bG{POey3<wPjJp1s$-
+;vRo!Qb%D5dHW76$k?J5amOo%<<F~+Yrdy*cr)^wYd!jF#i=O5a<CS)~ome?9u=d#1JCr75)Da_6r^a{TBxc2p|az_caXj5Bc==`MK`*{r(s57Yf}B0}%=U4EG=T2>>Js2ni4T3<CuG7Yqjo0rmj-
+`2-0c0UIa~2?GTR3J(YQ_X__6-
+|F!g0ucuZ2LSmG`uzq23H}KG9Rd9g2Mh)L0SyK56%7g&1pnm_|L_z21`GQ7`UU$3{`v$A90CIy{P+X|{{0010r>(41^Ny8^a}L%1_AT@0rvw20R#OF5fBCm77POv5C;<!`yUVc6ARM=6u;yR`L78J2
+M7rY2LKWD5&gO(#`+Ju`3%DJ4)y5^2p}f>N)-m?1N+?i4#Er#i}Df^?gY~g6WIs)?eYs0^ZOkC;ScTF7Y_OH`?l{6y(HbP2m%lO-wPAW4f_S!(Gau#6#e!0`seim5vu_I1Ox{N^A-
+IK@fGRx0qY70$mJKC;tbaU8VC0t76R1k6$|zH5Z2x#_xA+-
+0|yJz!P(js`Ue!eo(lR2>*xI$1_>AQ3lbf~@d|+n3fBV&+QAwP00ghx8|n!S4*3iP==&M<2>}%L_!Q0N0u&GN=k(z8;T;SD!xs|l?(!Y$8ZG$(3I@#A0wLS|C;{^U5DE(g8S5Ae;u#9s_}dmR^al+B
+-Vn+B8`$RY5diQo5)c*>?CKi+{0R5}0SyiO5(ly^;{O8R`vMjX2jkoa5G)b(2NntS_6QB>3Ks?lz3~wW)esy70{Qs`>ku0i4DJO11rQJI82ii>DgOZu@eT^Z695bR!ww0o9m?JH)9vLT5BUQ71?2`2
+0si&@1L+6^@b|t2B;x?~0sh|%$p8wd3Jm=c0rlz#5BCEg1UDS+8T<qm0RR2<0Rr&_6x;mv2>=cX1q3Y|5cviHE(H%R_AL|=3=9Mb1}*;w|N0CD{}nd+2^9nlA_EQ;0}A^E4*MJf_#6uUGh84n009vb
+2?z=j_YoB0@dWq;`UfHs03q`T6#@1U2`&Q>_3s1}<?{Lc`vm|J7ZM8)3L6I6I~F4m2>RF!2>vAk06QlTAS(g|{`L6(2lpR26#y*+7$gZD8Vw~K3HK2K(f|Jf?+yGG|Lz9!_zw&WAOZ>r3<Mhm{`~;x
+=>Yln`~%qk6!s7b>KzyV>lYs@```WU)c_6i9s>>w@EiXJ8T}9#5)ly(3l94R0~h)7<NN;*?g9h~_xTJQ1_9{;5(5kZ5)2v{8!r3m6%y+V5+oH17X<GX4E**C3jX~R?)vTz<_-
+oM1^)LM6W|sD`x6!C>;~)8`05uC_VyA8_znH}^#vpL`}6wq>*@?J(gD@3`Vto!BNq(m;_xOI2I=h<_vQoW^$sTg^Be;h9|{KcBMHC=5h%wk5gP>S^7!)(1q%fR2LS&l2H_a^4Dk&K$qxAT8x5=z3kU
+k@1N`s;6#@tP{`mv^0{9350wVtQ0rCdt?e5e87ZwK%+4=Gt4D$Ty01Mm-4&?$9BNXom9}Dsj3=I(j2@d-
+03?eEiA_@QS0tXWn?&|>y84TzV8y*e<836$`1s@pq3jhx40u>bo4g(|p0rUL>5DWeIAQKG-<^Kl^0q_(J7zYRv0}tx@@DnxyJS-
++B4pJ8d$P^PlA%70oHtzIfU}8o}8z2ts>=E?#{|^}I8UhBL8>S5E6%qj+8R+uy_~-l;_4OrBANQm!>mBAUC<OKB<OT}&<pk{n&Jfew!6-cQ_)M%R9t;ZP?-
+AVk>*^Tk#_|vr@({=~<?HC(3mq;h>>cj<>g?AO7wP%+5994R_bfrp4dWaT5$+`z66#C@AKT^w&EW(Q5-axS1MLw7{mtm<8T~2k3<B@z79xKY`$P~A>&>YlGZNeC@(cSE`8wJJ5WfOJ-
+5l%h{Ounm?D7o(5bya7C>`q==MCyg_WJ7r&>I}@>laNB4+7%bfd
+"""
+
+
+def _network(shapes: list, weights: str) -> list[NDArray]:
+    raw, result, at = np.frombuffer(base64.b85decode("".join(weights.split())), dtype=np.int8), [], 0
+    for shape, scale in shapes:
+        size = int(np.prod(shape))
+        result.append(raw[at : at + size].reshape(shape).astype(np.float32) * scale)
+        at += size
+    return result
+
+
+def _seen_through(x: NDArray, kernel: NDArray, bias: NDArray) -> NDArray:
+    count, _, high, wide = x.shape
+    out = np.zeros((count, len(kernel), high - 2, wide - 2), np.float32) + bias[None, :, None, None]
+    for i in range(3):
+        for j in range(3):
+            out += np.einsum("ncyx,kc->nkyx", x[:, :, i : high - 2 + i, j : wide - 2 + j], kernel[:, :, i, j], optimize=True)
+    return np.maximum(out, 0)
+
+
+def _halved(x: NDArray) -> NDArray:
+    count, deep, high, wide = x.shape
+    return x[:, :, : high // 2 * 2, : wide // 2 * 2].reshape(count, deep, high // 2, 2, wide // 2, 2).max(axis=(3, 5))
+
+
+def chances_of(pictures: list[NDArray], kind: str) -> NDArray:
+    """How likely each picture is each of LOUD or of SIGNS; the first is none of them."""
+    a, a0, b, b0, c, c0, d, d0, e, e0 = _network(*((WORD_SHAPES, WORD_WEIGHTS) if kind == "word" else (SIGN_SHAPES, SIGN_WEIGHTS)))
+    result = []
+    for first in range(0, len(pictures), 256):
+        x = np.stack(pictures[first : first + 256]).astype(np.float32)[:, None]
+        x = _seen_through(_halved(_seen_through(_halved(_seen_through(x, a, a0)), b, b0)), c, c0)
+        last = np.maximum(x.reshape(len(x), -1) @ d.T + d0, 0) @ e.T + e0
+        last = np.exp(last - last.max(axis=1, keepdims=True))
+        result.append(last / last.sum(axis=1, keepdims=True))
+    return np.concatenate(result)
+'''
+
+STAFF_PARSING_L35 = [
+    ('from homr.printed_texts import drop_from_above,', 'from homr.printed_marks import Marks, drop_read, find_marks, put_marks  # Melodraft L35: how loud, hairpins and articulations\nfrom homr.printed_texts import drop_from_above,'),
+    ('''    try:
+        drop_loudness(texts)  # Melodraft L50
+''', '''    marks = Marks()  # Melodraft L35
+    try:
+        marks = find_marks(lanes, image, texts)  # (before any symbol goes: the lanes say which one by its number)
+    except Exception as e:  # noqa: BLE001 (a score with the marks homr read, not no score)
+        eprint("The marks of the page could not be read:", repr(e))
+    try:
+        drop_loudness(texts)  # Melodraft L50
+'''),
+    ('''        eprint("The marks read twice could not be dropped:", repr(e))
+''', '''        eprint("The marks read twice could not be dropped:", repr(e))
+    drop_read(marks, lanes)  # Melodraft L35
+'''),
+    ('''    try:  # Melodraft L23y
+        changed = bool(put_sung(sung, image)) or changed
+''', '''    try:  # Melodraft L35
+        changed = put_marks(marks, lanes) or changed
+    except Exception as e:  # noqa: BLE001
+        eprint("The marks of the page could not be put in the score:", repr(e))
+    try:  # Melodraft L23y
+        changed = bool(put_sung(sung, image)) or changed
+'''),
+]
+MODEL_L35 = [
+    ('''Item = Note | Attribute | Dynamics |''', '''@dataclass
+class Hairpin:  # Melodraft L35: "crescendo", "diminuendo" or "stop"
+    staff: int
+    type: str
+    placement: str
+    time: int = 0
+
+
+Item = Note | Attribute | Dynamics | Hairpin |'''),
+]
+BUILDER_L35 = [
+    ('''            self.handlers[kind_of(group)](group, index)
+''', '''            self.add_marks(group, index)  # Melodraft L35: how loud, and the hairpins
+            self.handlers[kind_of(group)](group, index)
+'''),
+    ('''    def close_measure(self) -> None:
+''', '''    def add_marks(self, group: SymbolChord, index: int) -> None:  # Melodraft L35
+        ends = None
+        for symbol in group.symbols:
+            for what, staff, above in getattr(symbol, "melodraft_loud", ()):
+                self.measure.items.append(m.Dynamics(staff, [(what, None)], self.time))
+                self.measure.items[-1].placement = "above" if above else "below"  # type: ignore[union-attr]
+            for what, staff, above, at in sorted(getattr(symbol, "melodraft_hairpins", ()), key=lambda one: one[0] != "stop" or one[3] == ""):
+                time = self.time
+                if at == "half":
+                    time += self.divisions(symbol.get_duration().fraction or self.nominator) // 2
+                elif what == "stop" and not at:  # at the next note or rest, or at the end of the measure
+                    if ends is None:
+                        ends = self.time + self.divisions(symbol.get_duration().fraction or self.nominator)
+                        for later in self.groups[index + 1 :]:
+                            if later.is_barline() or later.rhythm == "newline":
+                                break
+                            if kind_of(later) == "notes" and later.start > group.start:
+                                ends = min(ends, self.divisions(later.start, minimum=0))
+                                break
+                    time = ends
+                self.measure.items.append(m.Hairpin(staff, what, "above" if above else "below", time))
+
+    def close_measure(self) -> None:
+'''),
+    ('''            self.measure.items.append(self.measure_rest(get_staff(rest)))
+            if getattr''', '''            self.measure.items.append(self.measure_rest(get_staff(rest)))
+            if getattr(rest, "melodraft_signs", ()):  # Melodraft L35: a fermata over it
+                self.add_articulations(self.measure.items[-1], "_".join(rest.melodraft_signs))
+            if getattr'''),
+    ('''        self.add_articulations(note, symbol.articulation)
+''', '''        self.add_articulations(note, with_signs(symbol))  # Melodraft L35
+'''),
+    ('''def kind_of(group: SymbolChord) -> str:
+''', '''def with_signs(symbol: EncodedSymbol) -> str:  # Melodraft L35
+    """The articulations of a note, with those which were found in the picture."""
+    own, signs = symbol.articulation, getattr(symbol, "melodraft_signs", ())
+    if own.startswith("dynamic"):
+        return own if not signs else "_".join(signs)
+    return "_".join(dict.fromkeys([*(one for one in own.split("_") if one and one != nonote), *signs])) or own
+
+
+def kind_of(group: SymbolChord) -> str:
+'''),
+]
+WRITER_L35 = [
+    ('''        if isinstance(item, m.Dynamics):
+            _dynamics(self.xml, item)
+''', '''        if isinstance(item, m.Dynamics):
+            _dynamics(self.xml, item)
+        elif isinstance(item, m.Hairpin):  # Melodraft L35: the hairpins
+            _hairpin(self.xml, item)
+'''),
+    ('''        if isinstance(item, m.Dynamics | m.OctaveShift) or''', '''        if isinstance(item, m.Dynamics | m.Hairpin | m.OctaveShift) or'''),
+    ('''    if isinstance(item, m.Words) and item.staff:  # Melodraft L35b: after the attributes, which are one element
+''', '''    if isinstance(item, m.Words) and item.staff or isinstance(item, m.Hairpin) or hasattr(item, "placement"):  # Melodraft L35b, L35: after the attributes, which are one element
+'''),
+    ('''    direction = _sub(parent, "direction", placement="below")
+''', '''    direction = _sub(parent, "direction", placement=getattr(dynamics, "placement", "below"))  # Melodraft L35
+'''),
+    ('''def _octave_shift(parent''', '''def _hairpin(parent: ET.Element, hairpin: m.Hairpin) -> None:  # Melodraft L35
+    direction = _sub(parent, "direction", placement=hairpin.placement)
+    _sub(_sub(direction, "direction-type"), "wedge", type=hairpin.type, number=str(hairpin.staff))
+    _sub(direction, "staff", hairpin.staff)
+
+
+def _octave_shift(parent'''),
+]
+
 STEPS = [
     ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
@@ -10938,6 +12154,11 @@ STEPS = [
     ('staff_parsing.py', MARK_L23N2, STAFF_PARSING_L23N2),
     ('music_xml/builder.py', MARK_L23N2, BUILDER_L23N2),
     ('music_xml/writer.py', MARK_L23N2, WRITER_L23N2),
+    ('printed_marks.py', MARK_L35, PRINTED_MARKS),
+    ('staff_parsing.py', MARK_L35, STAFF_PARSING_L35),
+    ('music_xml/model.py', MARK_L35, MODEL_L35),
+    ('music_xml/builder.py', MARK_L35, BUILDER_L35),
+    ('music_xml/writer.py', MARK_L35, WRITER_L35),
 ]
 
 
