@@ -10830,6 +10830,7 @@ from homr.staffs_together import _place, _Row
 from homr.type_definitions import NDArray
 
 Box = tuple[int, int, int, int]  # left, top, width and height
+Read = tuple[str, _Row, float]  # how loud, as homr read it: the word, its staff and where its note is
 LOUD = ("", "p", "pp", "ppp", "pppp", "mp", "mf", "f", "ff", "fff", "ffff", "sf", "sfz", "sffz", "fp", "fz", "sfp", "rf", "rfz", "sfpp")
 SIGNS = ("", "staccato", "tenuto", "accent", "strong-accent", "strong-accent", "staccatissimo", "fermata", "fermata")
 WORD = 24, 64, 7.0  # the picture of a word: how high and wide, and the pixels of a staff space
@@ -10837,6 +10838,9 @@ SIGN = 24, 28, 8.0  # and that of a sign
 LEAST = 2.2  # staff spaces: the shortest hairpin
 FAR = 11.0  # staff spaces from a staff to what is of it
 SURE_WORD, SURE_SIGN = 0.8, 0.8
+# (L82) a word smaller than usual: how much closer its letters are, as how large the staff spaces are taken to look at it again, and
+# how sure to be of it, when homr read the same word there (in one look) and when it read another one (in every look)
+SMALL, CLOSER, SURE_CLOSER, SURE_OTHER = 0.75, (0.8, 0.65), 0.5, 0.95
 
 
 class Mark:
@@ -10978,7 +10982,30 @@ def its_lanes(x: float, top: float, bottom: float, lanes: list[Lane], habit: int
     return (over, False, 0.0) if over else None
 
 
-def settle(marks: list[Mark], lanes: list[Lane], unit: float) -> list[Mark]:
+def _as_read(row: list[Mark], lane: Lane, above: bool, lanes: list[Lane], unit: float, read: list[Read]) -> Lane | None:
+    """
+    L82: what is between a staff and the piano under it, and about as near to one as to the other, is of the one where
+    homr read it, when it read it there only: that staff, if it is the other one.
+    """
+    first = row[0]
+    there = [o for o in lanes if o.system == lane.system and o.row is not lane.row and o.x[0] < first.x < o.x[-1] and (o.bottom(first.x) < first.y if above else o.top(first.x) > first.y)]
+    if not there:
+        return None
+    other = max(there, key=lambda o: o.bottom(first.x)) if above else min(there, key=lambda o: o.top(first.x))
+    its = [of for m in row for what, of, at in read if what == m.what and abs(at - m.x) < 3 * lane.unit]  # noqa: PLR2004
+    if not any(of is other.row for of in its) or any(of is lane.row for of in its):
+        return None
+    near, far = max(0.0, _gap(first, lane, above, unit)), max(0.0, _gap(first, other, not above, unit))
+    return other if far <= 1.6 * near + 2.5 else None  # noqa: PLR2004
+
+
+def _gap(mark: Mark, lane: Lane, above: bool, unit: float) -> float:
+    """How far a mark is over or under a staff with its notes, in staff spaces."""
+    top, bottom = _reach(lane, mark.x)
+    return ((top - mark.y if above else mark.y - bottom) - unit) / unit
+
+
+def settle(marks: list[Mark], lanes: list[Lane], unit: float, read: list[Read]) -> list[Mark]:
     """
     Each of them with its staff: on most pages all are under theirs, or over it where there are words; and what is in a
     row, "p", a hairpin and "f", is all of one staff.
@@ -10999,7 +11026,10 @@ def settle(marks: list[Mark], lanes: list[Lane], unit: float) -> list[Mark]:
         else:
             row.append((m, at))
     for row in rows:
-        lane, above, _ = max((at for _, at in row), key=lambda at: abs(at[2]))
+        lane, above, clear = max((at for _, at in row), key=lambda at: abs(at[2]))
+        other = None if clear else _as_read([m for m, _ in row], lane, above, lanes, unit, read)
+        if other is not None:
+            lane, above = other, not above
         for m, _ in row:
             m.lane, m.above = lane, above
     return [m for m, _ in found]
@@ -11042,17 +11072,62 @@ def _nearest(lane: Lane, lanes: list[Lane], x: float) -> tuple[int, Lane] | None
     return None if near is None else (near[2], near[3])
 
 
-def find_loud(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float) -> list[Mark]:
-    words = [w for w in words_of(pieces, lanes, unit) if its_lanes(w[0] + w[2] / 2, w[1], w[1] + w[3], lanes)]
-    if not words:
-        return []
+def read_there(lanes: list[Lane]) -> list[Read]:
+    """L82: how loud as homr read it with the notes. It knows small words too, but not well where they are."""
     result = []
-    for box, chances in zip(words, chances_of([picture(clean, b[0] + (b[2] - 1) / 2, b[1] + (b[3] - 1) / 2, unit, WORD) for b in words], "word"), strict=True):
+    for row in {id(lane.row): lane.row for lane in lanes}.values():
+        where = {i: x for lane in lanes if lane.row is row for x, i in _steady(lane)}
+        for i, symbol in enumerate(row.symbols):
+            if symbol.rhythm.startswith("dynamic_") and symbol.rhythm != "dynamic_empty":
+                at = next((where[j] for j in range(i + 1, i + 6) if j in where), None)  # (it is read before its note)
+                if at is not None:
+                    result.append((symbol.rhythm.removeprefix("dynamic_"), row, at))
+    return result
+
+
+def _by_row(mark: Mark, row: _Row, lanes: list[Lane]) -> bool:
+    """Whether it is between the hands of a staff, or over or under it with no other staff between them."""
+    own = [lane for lane in lanes if lane.row is row and lane.x[0] - 3 * lane.unit < mark.x < lane.x[-1] + 3 * lane.unit]
+    if not own:
+        return False
+    top, bottom = min(lane.top(mark.x) for lane in own), max(lane.bottom(mark.x) for lane in own)
+    first, last = (bottom, mark.y) if mark.y > bottom else (mark.y, top)
+    return last - first < FAR * own[0].unit and not any(first < o.top(mark.x) < last for o in lanes if o.row is not row and o.x[0] < mark.x < o.x[-1])
+
+
+def _small_ones(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float, found: list[Mark], read: list[Read]) -> list[Mark]:
+    """
+    L82: the network was taught words from 0.8 to 1.2 of the usual size, and takes a smaller one (a small staff, or the style of
+    the score) for nothing. There it looks again, closer, and is only believed where homr read one too: the same word, or another when it is very sure.
+    """
+    words = [w for size in (1, SMALL) for w in words_of(pieces, lanes, size * unit) if not _in_a_word(w, pieces, size * unit)]
+    near = [(Mark("", b), b) for b in dict.fromkeys(words) if not any(_inside(b, m.box) or _inside(m.box, b) for m in found)]
+    tries = [(mark, box, one) for mark, box in near for one in read if one[0] in LOUD and abs(mark.x - one[2]) < 3 * unit and _by_row(mark, one[1], lanes)]  # noqa: PLR2004
+    if not tries:
+        return []
+    closer = [chances_of([picture(clean, m.x, m.y, unit * size, WORD) for m, _, _ in tries], "word") for size in CLOSER]
+    told = []
+    for k, (_, box, one) in enumerate(tries):
+        told.append((max(float(chances[k][LOUD.index(one[0])]) for chances in closer), one[0], box, SURE_CLOSER))
+        best = int(closer[0][k].argmax())
+        if best and LOUD[best] != one[0]:
+            told.append((min(float(chances[k][best]) for chances in closer), LOUD[best], box, SURE_OTHER))
+    result: list[Mark] = []
+    for sure, what, box, least in sorted(told, key=lambda t: -t[0]):
+        if sure >= least and not any(_inside(box, m.box) or _inside(m.box, box) for m in result):
+            result.append(Mark(what, box, sure))
+    return result
+
+
+def find_loud(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float, read: list[Read]) -> list[Mark]:
+    words = [w for w in words_of(pieces, lanes, unit) if its_lanes(w[0] + w[2] / 2, w[1], w[1] + w[3], lanes)]
+    result: list[Mark] = []
+    for box, chances in zip(words, chances_of([picture(clean, b[0] + (b[2] - 1) / 2, b[1] + (b[3] - 1) / 2, unit, WORD) for b in words], "word") if words else (), strict=True):
         best = int(chances.argmax())
         if best == 0 or chances[best] < SURE_WORD or any(o.box == box for o in result) or _in_a_word(box, pieces, unit):
             continue
         result.append(Mark(LOUD[best], box, float(chances[best])))
-    return result
+    return [*result, *_small_ones(pieces, clean, lanes, unit, result, read)]
 
 
 # -------------------------------------------------------------------------------------------------- the articulations
@@ -11401,10 +11476,11 @@ def find_marks(lanes: list[Lane], image: NDArray, texts: list[PageText]) -> Mark
     ink, clean = page_ink(lanes, gray)
     marks.hairpins = find_hairpins(ink, lanes, unit)
     alone = _only(ink, clean, without_hairpins(ink, marks.hairpins, unit))
-    marks.loud = find_loud(pieces_of(alone[0], unit), alone[1], lanes, unit)
+    read = read_there(lanes)
+    marks.loud = find_loud(pieces_of(alone[0], unit), alone[1], lanes, unit, read)
     # (a short one is a hairpin when it is next to how loud, and an accent when it is over or under a head)
     marks.hairpins = [m for m in marks.hairpins if not m.short or any(_next_to(m.box, o.box, unit) for o in marks.loud)]  # type: ignore[attr-defined]
-    settled = settle([*marks.loud, *marks.hairpins], lanes, unit)
+    settled = settle([*marks.loud, *marks.hairpins], lanes, unit, read)
     marks.hairpins = [m for m in marks.hairpins if m in settled]
     marks.loud = [m for m in marks.loud if m in settled and _placed(m, lanes)]
     ink, clean = _only(ink, clean, without_hairpins(ink, marks.hairpins, unit))
