@@ -11731,3 +11731,9 @@ No ar às 21h17 (app) e 21h19 (site), commit `aa10cb45`: L78, L23m4 e L14b. O se
 - **Sobras, sem item na fila.** Numa página só com abreviaturas, as duas trompas saem como duas partes com o mesmo nome. Duas trompas unidas por uma chave de piano ainda podem tocar com som de piano. Numa imagem ruim, "1 - 4" saiu "1 · 4".
 - **Para a publicação.** Precisa do `deploy.mjs` do serviço, além do app.
 - **Testes.** `tests/unit/homrNames.test.ts` e `homrDivided.test.ts`. **Como refazer:** `.cache/conversao/l23x2/` (fora do Git): `mk.sh`, `run.sh`, `short.py`, `texts_cmp.py`, `play.mjs`.
+
+## A publicação da 4.12.1 (2027-01-01)
+
+No ar às 2h35 (app) e 2h37 (site), commit `8a3aaed7`: o L23x2. O serviço foi antes, às 2h14 (`2027-01-01-15cfbb36`).
+
+- **Conferido no ar**, no app: as novidades em computador, celular (Chromium) e iPhone (WebKit); duas páginas desenhadas, a das trompas com o nome no meio de duas pautas e a dos metais com "B♭ Trumpet", que saíram com todos os nomes na primeira linha. Na das trompas, a segunda linha ficou sem a abreviatura do trompete ("B♭ Tpts.").
