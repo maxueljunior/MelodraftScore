@@ -11951,3 +11951,15 @@ O L35 (a dinâmica, os garfos e as articulações do PDF). O L23k7b vai junto s�
   4. Completar esta seção, pôr a imagem nova em `docs/CONVERSOR.md` e tirar o recado do começo da fila de `docs/LEVE.md`.
 
 **Visto no celular, e ainda sem item:** depois de converter, com "Conferir" e "Original" abertos e uma nota escolhida, a 390 por 664, sobram uns 103 pontos de altura para a partitura (15%) e uns 52 para o original (8%). O L76 só mediu com o original fechado. Recomendado ao usuário; falta o ok dele para entrar na fila.
+
+## A auditoria de 2027-01-01: o que entra (L79 a L82)
+
+O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pdf`, na pasta principal, fora do Git). O orquestrador conferiu cada uma no código da 4.13.0 (`a8bf0671`), sem repetir os testes dela, e o usuário aceitou a recomendação.
+
+- **Ficha 1, L79.** `offerRestore` (`main.ts`): o "Não" chama `deleteAutosave()` sem dizer qual, e apaga também a cópia de uma partitura aberta em outra aba, que só se grava de novo na próxima edição; a segunda aba também oferece restaurar o que a primeira ainda tem aberto. Esc já guarda as cópias. `autosaveScore`: quando `putAutosave` dá `false`, ninguém é avisado. `writeIntoFolder` (`saving.ts`): apaga o que havia (`removeEntry`) antes de gravar; com o disco cheio, o `.mscx` some. O `.mscz` comum não passa por aí.
+- **Ficha 2, L80.** `tellLeftOut` (`convertFile.ts`) só é chamado para imagens; no PDF, `long.empty` só guarda o lote inteiro vazio. As marcas `imgpage` já existem (`pagesLeftOut`, `convertRules.ts`).
+- **Ficha 3, L81.** `noteScript` (`doubtNotes.ts`) procura por pauta, altura e instante, sem a voz, e seleciona a primeira.
+- **Ficha 4, L81.** `follow` (`originalPlaces.ts`) guarda os vínculos pela assinatura (quais pautas têm notas em cada compasso). Quatro compassos iguais: apagar o 3, desfazer e apagar o 1 dá a mesma assinatura, e volta [1, 2, 4] no lugar de [2, 3, 4].
+- **Ficha 5** é o L52.
+- **Ficha 6, L82.** Numa página limpa, `drop_read` (`printed_marks.py`, em `homr_patch.py`) tira todas as dinâmicas do homr e põe as da rede nova, treinada com tamanhos de 0,8 a 1,2. A auditoria viu o mf sumir a 80% e as quatro a 70% (fonte Leipzig). Falta saber se antes do L35 elas saíam. Se não piorou, vai para "Os ignorados".
+- **Ficha 7, fora.** É função nova, não defeito: "metade ou dobro" acertaria a batida em até 54 das 81 gravações de gente que saem erradas (L23k7b), mas não as barras.

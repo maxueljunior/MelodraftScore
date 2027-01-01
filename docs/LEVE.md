@@ -76,6 +76,10 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
+- [ ] **L79. As cópias automáticas e a pasta `.mscx` não perdem trabalho [Opus]**: "Não" numa aba não apaga a cópia da outra; aviso quando a cópia automática falha; a pasta só perde o que tinha depois de o novo estar gravado (registro, "A auditoria de 2027-01-01").
+- [ ] **L80. O PDF convertido diz qual página ficou sem música [Opus]**: hoje só as fotos dizem; sem alarme falso em capa, folha em branco e página não escolhida (mesma seção).
+- [ ] **L81. A revisão de um convertido vai à nota e ao compasso certos [Opus]**: a dúvida na voz certa, e o Original depois de apagar, desfazer e apagar outro compasso (mesma seção).
+- [ ] **L82. As dinâmicas pequenas do PDF pioraram com o L35? [Opus]**: medir a 100%, 85%, 80% e 70%, antes e depois do L35; só corrigir se piorou (mesma seção).
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
 - [ ] **L53b. O Desenhar com caneta de verdade (com o usuário)**: em compassos inteiros, no iPad e num tablet Android, e medir de novo (`docs/CANETA.md`; registro, L53).
 - [ ] **L48b. A busca lida por quem fala cada língua (com o usuário)**: espanhol, francês, alemão, japonês e chinês estão prontos, mas os textos são de IA; o espanhol do app mistura tú e usted (registro, L48 e L53c).
@@ -100,6 +104,7 @@ As decisões de cada item estão em `docs/LEVE-REGISTRO.md`, e as antigas do usu
 - 2026-12-30 (usuário): publicar não espera resposta: se o orquestrador pergunta se pode publicar e ele não responde, é para publicar (com os testes passando). Vale sobre o limite de duas publicações. Não vale para o que é só do site de teste (L71, T1, T2). A próxima é a 4.9.2, com o L73.
 - 2026-12-30 (usuário): a sobra rara de um item já feito não volta à fila: vai para "Os ignorados" do registro, inteira, e espera ele ou um relato pedir. Vale sobre as regras 8 e 10. O que perde música sem avisar, ou que a pessoa sente no uso comum, continua virando item.
 - 2026-12-29 (usuário): fazer todos os itens, vários ao mesmo tempo; desde 2026-12-30, no máximo dois agentes juntos, para o limite da conta durar. Aqui, um comando pesado por vez (15 GB), e cada agente só nos arquivos do seu item; os do app podem ir para a nuvem.
+- 2027-01-01 (usuário): da auditoria que ele trouxe, entram o L79 a L82, antes do L40h; a batida do piano escolhida pela pessoa fica fora. Nas escolhas assim, vale a recomendação do orquestrador.
 - 2026-12-29 (usuário): antes de publicar, os testes rodam no GitHub; o `test:linux` é reserva (regra 7).
 
 ## Onde estamos
