@@ -23,6 +23,34 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.12.3',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-tuplet',
+        title: {
+          pt: 'Quiálteras certas ao converter',
+          en: 'Tuplets come out right',
+          es: 'Grupos irregulares bien leídos',
+          fr: 'Des n-olets mieux lus',
+          de: 'N-Tolen richtig gelesen',
+          ja: '連符を正しく読み取ります',
+          zh: '连音识别更准确',
+        },
+        text: {
+          pt: 'Muitas edições só imprimem o 3 da tercina nas primeiras. Ao converter uma foto ou um PDF, as seguintes agora também saem certas, e as de cinco e seis notas também.',
+          en: 'Many editions print the 3 of a triplet only on the first ones. When you convert a photo or PDF, the next ones now come out right too, and so do groups of five and six.',
+          es: 'Muchas ediciones solo imprimen el 3 del tresillo en los primeros. Al convertir una foto o un PDF, los siguientes ahora también salen bien, y los de cinco y seis notas.',
+          fr: 'Beaucoup d’éditions n’impriment le 3 que sur les premiers triolets. À la conversion d’une photo ou d’un PDF, les suivants sont maintenant justes, comme ceux de cinq et six notes.',
+          de: 'Viele Ausgaben drucken die 3 nur bei den ersten Triolen. Beim Konvertieren eines Fotos oder PDFs stimmen jetzt auch die folgenden, ebenso Gruppen mit fünf und sechs Noten.',
+          ja: '3連符の「3」は、最初だけに印刷されることがよくあります。写真やPDFを変換すると、その後の3連符も、5連符や6連符も正しく出るようになりました。',
+          zh: '许多版本只在最前面的三连音上印出数字 3。转换照片或 PDF 时，后面的三连音现在也能正确识别，五连音和六连音也一样。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.12.2',
     month: '2027-01',
     main: [
