@@ -4982,6 +4982,26 @@ let selectionQueue: Promise<unknown> = Promise.resolve();
 /** The status bar's text for the selection last shown (item L5j2). */
 let selectionInfo = '';
 
+/** Item L83: a phone has no status bar, so the selection's text goes also to a line only its screen reader finds (style.css
+ *  shows it on a phone alone). Said when the selection rests: not each step of a key held, of the lasso or
+ *  of a grip; and not again when it is the same. */
+const selectionSaid = $('#selection-said');
+const SAY_SELECTION_MS = 200;
+let sayingSelection = 0;
+function saySelection(text: string): void {
+  clearTimeout(sayingSelection);
+  if (text === selectionSaid.textContent) return;
+  // (what is no longer selected is not left there to be read)
+  if (!text) {
+    selectionSaid.textContent = '';
+    return;
+  }
+  sayingSelection = window.setTimeout(() => {
+    if (pressed?.lasso === 'on' || gripPressed) saySelection(text);
+    else selectionSaid.textContent = text;
+  }, SAY_SELECTION_MS);
+}
+
 type SelectionReply = { selection: SelectionState; play: PlayState | null };
 
 function applySelection(result: SelectionReply, fromBraille = false): void {
@@ -5044,6 +5064,7 @@ function applySelection(result: SelectionReply, fromBraille = false): void {
     if (selection.info || statusLine.textContent === selectionInfo) setStatus(selection.info);
     selectionInfo = selection.info;
   }
+  saySelection(selection.info);
   // NotationInteraction::showItem, when "Pan score automatically" is on (NotationConfiguration::isAutomaticallyPanEnabled)
   if (selection.show && playSettings.pan) view.showRect(...selection.show);
   if (selection.play) hearSelected();

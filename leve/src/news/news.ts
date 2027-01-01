@@ -109,6 +109,15 @@ export const NEWS: Release[] = [
         ja: '変換した楽譜の確認で、正しい声部の音符が選ばれます。小節の削除や取り消しのあとも、横の元の楽譜は正しい小節を示します。',
         zh: '检查转换得到的乐谱时，会选中正确声部的音符；删除小节并撤销后，旁边的原件仍显示正确的小节。',
       },
+      {
+        pt: 'No celular, o leitor de tela agora diz a nota, a pausa ou o compasso que você escolhe.',
+        en: 'On a phone, the screen reader now says the note, rest or measure you select.',
+        es: 'En el móvil, el lector de pantalla ahora dice la nota, el silencio o el compás que eliges.',
+        fr: 'Sur un téléphone, le lecteur d’écran dit maintenant la note, le silence ou la mesure que vous sélectionnez.',
+        de: 'Auf dem Handy sagt der Screenreader jetzt die Note, die Pause oder den Takt an, den du auswählst.',
+        ja: 'スマートフォンで、選んだ音符や休符、小節をスクリーンリーダーが読み上げるようになりました。',
+        zh: '在手机上，屏幕阅读器现在会读出你选中的音符、休止符或小节。',
+      },
     ],
   },
   {
