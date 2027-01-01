@@ -74,7 +74,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
-- [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46). Conferir também a dinâmica do PDF lido no navegador, sem o serviço.
 - [ ] **L84b. Google Drive e OneDrive: os cadastros (com o usuário)**: a permissão dos arquivos no Google e na Microsoft, nas contas dele; termos e consentimentos só com o ok dele (mesma seção).
 - [ ] **L84c. Google Drive e OneDrive: abrir e salvar [Opus]**: os dois juntos, a pessoa escolhe; Salvar grava de novo no mesmo arquivo; sem conta no Melodraft (mesma seção).
 - [ ] **L84d. Google Drive e OneDrive: as explicações e a publicação [Opus]**: privacidade, como funciona, ajuda, site e busca nas sete línguas; os dois vão ao ar juntos (mesma seção).
