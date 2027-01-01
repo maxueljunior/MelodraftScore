@@ -10018,6 +10018,185 @@ def _melodraft_title(ranked'''),
 '''),
 ]
 
+# Item L23x2 (docs/LEVE-REGISTRO.md, L23x2): the names of two kinds that were missed. (1) "B-flat Trumpet": the raised flat
+# makes RapidOCR put a leaning box around the line, which is then cut askew and read as "Bbuup pet"; the same line cut
+# straight is read well, so a doubtful text beside a staff is read once more so, and counts only when it is a name then.
+# And a flat read as ">", "'", "p", "i" or "6" is a flat, only beside an instrument which is made in that key.
+# (2) A name in the middle of two staffs: "Horns in F 1-4" takes two staffs of one part, as "Horns" did already (L51);
+# "Violins", with I and II at the staffs, names the two parts; and with two clefs, each of the two staffs has the name.
+# Never when it may be of other staffs too (one without a text next to the two), and never a piano's or a choir's.
+# (3) A part without a name on the first page has the one that a later page of the same PDF prints.
+MARK_L23X2 = 'Melodraft L23x2'
+
+TITLE_DETECTION_L23X2 = [
+    ('''def _part_name(text: str, sure: float, short: bool = False) -> str:  # Melodraft L23x
+''', r'''_KEYED = set(  # Melodraft L23x2: the instruments which are named with their key
+    """trumpet trumpets trompete trompeten trompette trompettes trompeta trompetas tromba trombe tpt tpts trp clarinet clarinets clarinetto
+    clarinetti clarinete clarinetes clarinette clarinettes klarinette klarinetten cl cls clar kl klar horn horns horner corno corni cor cors
+    trompa trompas hn hns hr saxophone saxophones sax saxofone saxofones saxofon saxofono saxophon cornet cornets cornetto corneta kornett
+    flugelhorn fliscorne euphonium tuba piccolo""".split()
+)
+_ODD_FLAT = "[>'\u2019\u00b4\u00b0p6i]"  # what a flat sign is read as
+
+
+def _with_flats(text: str) -> str:  # Melodraft L23x2
+    """The name with the flat of its key, where it was read as another sign or, before a trumpet, not at all."""
+    import re
+
+    if _KEYED.isdisjoint(_name_words(text)):
+        return text
+    text = re.sub(rf"^([ABDE]){_ODD_FLAT} (?=[A-Z])", "\\1\u266d ", text)
+    text = re.sub(r"^([BE]) (?=(Alto |Tenor |Bass |Soprano |Baritone )?(Clarinet|Saxophone)s?\b)", "\\1\u266d ", text)
+    text = re.sub(r"^B (?=(Trumpet|Cornet)s?\b)", "B\u266d ", text)
+    text = re.sub(rf"\b(in|em|en) ([ABDE]|Si|Mi|L[a\u00e1]|R[e\u00e9]){_ODD_FLAT}(?=[ )]|$)", "\\1 \\2\u266d", text)
+    text = re.sub(r"\b(in [ABDE])b(?=\d)", "\\1\u266d ", text)
+    return re.sub(rf"\(([ABDE]){_ODD_FLAT}\)", "(\\1\u266d)", text)
+
+
+def _read_again(image: np.ndarray, own: list[TextBox], text: str, sure: float) -> tuple[str, float]:  # Melodraft L23x2
+    """A line which was not read well, read once more from an upright cut, when that is a name."""
+    left, right = min(one.left for one in own), max(one.right for one in own)
+    top, bottom = min(one.top for one in own), max(one.bottom for one in own)
+    if sure >= 0.9 or _part_name(text, sure) or right - left < 1.5 * (bottom - top):  # noqa: PLR2004
+        return text, sure
+    cut = image[max(0, int(top) - 2) : int(bottom) + 3, max(0, int(left) - 2) : int(right) + 3]
+    read = _reader.recognize_txt([cut])  # type: ignore[union-attr]
+    if read.txts and float(read.scores[0]) >= 0.9 and _part_name(read.txts[0], float(read.scores[0])):  # noqa: PLR2004
+        eprint("Read again beside a staff:", text, "is", read.txts[0])
+        return read.txts[0], float(read.scores[0])
+    return text, sure
+
+
+def _shared_names(  # Melodraft L23x2
+    found: list[tuple[str, float]], texts: list[tuple[str, float, float]], ends: list[tuple[float, float]], hands: list[bool], unit: float
+) -> list[tuple[str, float]]:
+    """The names printed between two staffs (or in the middle of four), for those which have only a number of their own,
+    or nothing. texts: with the height of their middle; ends: the first and the last line of each staff."""
+    import re
+
+    from homr.divided import TWO_HANDS  # noqa: PLC0415
+
+    numbers = [re.sub(r"[l|!]", "I", text.strip(" .")) if re.fullmatch(r"[\dIVl|!][\dIVl|!., &+-]*", text) else "" for text, _ in found]
+    result = list(found)
+    for text, sure, y in texts:
+        words = _name_words(text)
+        if sure < 0.9 or not TWO_HANDS.isdisjoint(words) or not (_part_name(text, sure) and _PLAYERS & set(words)):  # noqa: PLR2004
+            continue
+        for size in (4, 2):
+            rows = next((
+                range(i, i + size) for i in range(len(found) - size + 1)
+                if ends[i + size // 2 - 1][1] + unit < y < ends[i + size // 2][0] - unit
+                and abs(y - (ends[i][0] + ends[i + size - 1][1]) / 2) <= 2 * unit and not any(hands[i : i + size])
+            ), None)
+            if rows is None:
+                continue
+            own = [numbers[k] for k in rows]
+            if all(own) and len(set(own)) == size:
+                for k in rows:
+                    whole = f"{text} {numbers[k]}"
+                    result[k] = (whole if _part_name(whole, sure) else text, min(sure, found[k][1]))
+                break
+            around = [k for k in (rows[0] - 1, rows[-1] + 1) if 0 <= k < len(found)]
+            if size == 2 and not any(found[k][0] for k in rows) and all(re.search(r"[^\W\d_]{2}", found[k][0]) for k in around):  # noqa: PLR2004
+                for k in rows:
+                    result[k] = (text, sure)
+    return result
+
+
+def _part_name(text: str, sure: float, short: bool = False) -> str:  # Melodraft L23x
+'''),
+    ('''    text = " ".join(text.split()).strip(" ,;:-_|'")
+    # "Violin l"''', '''    text = _with_flats(" ".join(text.split())).strip(" ,;:-_|'")  # Melodraft L23x2
+    # "Violin l"'''),
+    ('''            found.append((" ".join(text.text.strip() for text in own), float(sure)))
+''', '''            found.append(_read_again(beside, own, " ".join(text.text.strip() for text in own), float(sure)))  # Melodraft L23x2
+'''),
+    ('''            found.append(("", 0.0))
+    return found
+''', '''            found.append(("", 0.0))
+    return _shared_names(  # Melodraft L23x2
+        found, [(text.text.strip(), float(getattr(text, "sure", 0.0)), float(top + (text.top + text.bottom) / 2)) for text in texts],
+        [(float(line[0]), float(line[-1])) for line in lines], [bool(staff.is_grandstaff) for staff in staffs], unit,
+    )
+'''),
+]
+
+DIVIDED_L23X2 = [
+    ('''def _may_divide(label: Label, cast: "hidden.Cast") -> bool:
+''', r'''def _in_a_key(label: Label) -> bool:  # Melodraft L23x2
+    """Whether it is an instrument with its key or its numbers: "Horns in F 1 - 4"."""
+    from homr.title_detection import _KEYED, _PLAYERS, _part_name, _name_words  # noqa: PLC0415
+
+    words = [word for word in _name_words(label.text) if word not in ("in", "em", "en") and not re.fullmatch(r"\d+|[a-h]|[a-h]b|si|sib|mi|mib|la|lab|re|reb|fa|do|sol|ut|es|as", word)]
+    return bool(words) and label.sure >= 0.9 and bool(_part_name(label.text, label.sure)) and all(word in _PLAYERS or word in _KEYED for word in words)  # noqa: PLR2004
+
+
+def _without_key(label: Label) -> "hidden.Said | None":  # Melodraft L23x2
+    """The name to compare: "F Hn. 1 - 4" is "Hn. 1 - 4", the short form of "Horns in F 1 - 4"."""
+    from homr.title_detection import _KEYED  # noqa: PLC0415
+
+    key = re.match(r"[A-H][b\u266d]? ?(?=([A-Z][a-z]+))", label.text)
+    return hidden.said(label.text[key.end():]) if label.said and key and key[1].lower() in _KEYED else label.said
+
+
+def _is_keyed(label: Label) -> bool:  # Melodraft L23x2
+    from homr.title_detection import _KEYED, _name_words  # noqa: PLC0415
+
+    return not _KEYED.isdisjoint(_name_words(re.sub(r"^[A-H][b\u266d]? ?(?=[A-Z][a-z])", "", label.text)))
+
+
+def _of_these_two(row: MultiStaff, i: int, labels: list[Label]) -> bool:  # Melodraft L23x2
+    """Whether the staffs next to these two have a name each, and these none: then the one between them is of no other."""
+    named = [any(label.said and _ends(s)[0] - _unit(row) < label.y < _ends(s)[1] + _unit(row) for label in labels) for s in row.staffs]
+    return not any(named[i : i + 2]) and all(named[max(0, i - 1) : i] + named[i + 2 : i + 3])
+
+
+def _may_divide(label: Label, cast: "hidden.Cast") -> bool:
+'''),
+    ('''    return label.said[0] in hidden._players() or label.said[0] in ("vle", "vlo") or any(''',
+     '''    return label.said[0] in hidden._players() or _in_a_key(label) or label.said[0] in ("vle", "vlo") or any('''),
+    ('''own[i] == own[i + 1] and not _numbered(row, i, its):
+''', '''own[i] == own[i + 1] and not _numbered(row, i, its):
+                        # Melodraft L23x2: (and in a system without names and with fewer staffs, nothing tells which of them are the two)
+                        lost = any(len(other.staffs) != len(row.staffs) and not any(one.said for one in own_) for other, own_ in zip(rows, labels, strict=True))
+                        if label.said[0] not in hidden._players() and _in_a_key(label) and (lost or not _of_these_two(row, i, its)):
+                            continue
+'''),
+    ('''    names = [label for label in labels if label.said]
+    n, m, q =''', '''        if any(part.second for part in parts):  # Melodraft L23x2
+            label.said = _without_key(label)
+    keyed = {k for k, label in enumerate(label for label in labels if label.said) if any(part.second for part in parts) and _is_keyed(label)}
+    names = [label for label in labels if label.said]
+    n, m, q ='''),
+    ("""                    away[i, size, k] += LEVEL
+    pairs = [""", """                    away[i, size, k] += LEVEL
+    for i, k in middle:  # Melodraft L23x2: (just between the two staffs of the horns: not of one of them, with the other the next part's)
+        for one in (i, i + 1) if k in keyed and away[i, 2, k] is not None else ():
+            away[one, 1, k] = None if away[one, 1, k] is None else away[one, 1, k] + LEVEL
+    pairs = ["""),
+    ('''        units = align(rows[at], systems[at], labels[at], parts)
+''', '''        if any(part.second for part in parts) and not any(label.said for label in labels[at]) and [one.grand for one in systems[at]] == [part.grand for part in cast.parts]:
+            for one, part in zip(systems[at], cast.parts, strict=True):  # Melodraft L23x2: no names, and as many staffs as there are: they are the same
+                hidden._learn(part, _shown(one, None), False)
+            of[at] = list(cast.parts)
+            continue
+        units = align(rows[at], systems[at], labels[at], parts)
+'''),
+    ('''        name = one.findtext("part-name") or ""
+''', '''        name = one.findtext("part-name") or ""
+        late = part.written(False)  # Melodraft L23x2: the name that a page after the first has
+        if name == "Voice" and not part.second_of and not part.written(True)[0] and late[1] >= 0.95 and _part_name(*late):  # noqa: PLR2004
+            eprint("A part has its name only on a later page:", late)
+            name_parts(root.find("part-list"), [(_part_name(*late) if k is one else "", "") for k in about])
+            changed = True
+            continue
+'''),
+    ('''    from homr.title_detection import _SHORT, _short_name  # noqa: PLC0415
+''', '''    from homr.music_xml_generator import name_parts  # noqa: PLC0415  (Melodraft L23x2)
+    from homr.title_detection import _SHORT, _part_name, _short_name  # noqa: PLC0415
+'''),
+]
+
 STEPS = [
     ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
@@ -10134,6 +10313,8 @@ STEPS = [
     ('main.py', MARK_L60, MAIN_L60),
     ('parts_after.py', 'dict.fromkeys(self.left)', PARTS_AFTER_L60),
     ('title_detection.py', MARK_L23M4, TITLE_DETECTION_L23M4),
+    ('title_detection.py', MARK_L23X2, TITLE_DETECTION_L23X2),
+    ('divided.py', MARK_L23X2, DIVIDED_L23X2),
 ]
 
 

@@ -77,7 +77,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
 - [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
-- [ ] **L23x2. Os nomes que faltam [Opus]**: "B♭ Trumpet" e um nome só para duas pautas (registro, L23x).
 - [ ] **L23n2. A marca do compasso no original [Opus]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, high]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.
 - [ ] **L40h. A 2ª publicação, com tudo [Opus]**: como no L40g, com as novidades dela (`docs/PUBLICAR.md`; registro, L40g e L46).
