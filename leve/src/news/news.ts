@@ -48,7 +48,17 @@ export const NEWS: Release[] = [
         },
       },
     ],
-    more: [],
+    more: [
+      {
+        pt: 'No original ao lado da partitura, a marca do compasso agora fica certa sobre as barras.',
+        en: 'In the original beside the score, the measure’s mark now sits right on the barlines.',
+        es: 'En el original junto a la partitura, la marca del compás ahora coincide con las barras.',
+        fr: 'Dans l’original à côté de la partition, le repère de la mesure tombe maintenant sur les barres.',
+        de: 'Im Original neben der Partitur sitzt die Taktmarkierung jetzt genau auf den Taktstrichen.',
+        ja: '楽譜の横の原本で、小節の目印が小節線にぴったり合うようになりました。',
+        zh: '在乐谱旁的原稿中，小节标记现在准确对齐小节线。',
+      },
+    ],
   },
   {
     version: '4.12.2',
