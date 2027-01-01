@@ -9934,6 +9934,281 @@ PARTS_AFTER_L60 = [
     ('''{' '.join(map(str, self.left))}''', '''{' '.join(map(str, dict.fromkeys(self.left)))}'''),
 ]
 
+# Item L62 (docs/LEVE-REGISTRO.md, L62): editions print the number of a tuplet on the first ones only, and homr reads the
+# others as plain notes: the measure is then too long. Before the measures which don't fill their time are read again
+# (L42), a measure in quarters or halves which fills its time in one way only with some of its groups as tuplets has them so (triplets, sextuplets, quintuplets),
+# if the number was read before it, or, by its beams alone, if it was read anywhere on the page or three measures agree.
+# And homr took the tuplets out of a measure shorter than most, which on such a page are the ones read right: not where
+# the measure, in one voice, is as long as its time with them. Five notes it often reads with the value of a sextuplet's (and six with
+# a quintuplet's): they have the one of as many as their beam joins, where the measure then fills its time. 6/8, 9/8 and 12/8 are left as they are.
+MARK_L62 = 'Melodraft L62'
+
+TUPLETS_BY_TIME = r'''# Melodraft L62: the tuplets printed without their number (docs/LEVE-REGISTRO.md, L62)
+import copy
+import re
+from collections import Counter
+from collections.abc import Iterator
+from fractions import Fraction
+
+from homr.music_xml.tokens import SymbolChord, group_into_chords, time_signature_length
+from homr.simple_logging import eprint
+from homr.transformer.vocabulary import EncodedSymbol, is_lower_position, split_slur_and_beam
+
+Note = list[EncodedSymbol]  # what one hand plays at once
+Choice = tuple[int, int, int]  # the notes from one to before another, and the number of their tuplet (0: as written)
+SPANS = {Fraction(1, 8), Fraction(1, 4), Fraction(1, 2)}  # what a triplet takes, in whole notes
+SURE = 3  # the measures on a page which their beams alone make fit, for a page without any number
+MOST = 64  # notes in a measure, and ways to fill it, that are looked at
+
+
+def _length(note: Note) -> Fraction:
+    return note[0].get_duration().fraction
+
+
+def _written(rhythm: str) -> str:
+    """The note without its tuplet, if it has one: a 16th for the ones of a quintuplet and of a sextuplet."""
+    match = re.fullmatch(r"(note|rest)_(\d+)(\.?)", rhythm)
+    value = int(match[2]) if match else 0
+    for actual, normal in ((3, 2), (5, 4)):
+        if match and value % actual == 0:
+            return f"{match[1]}_{value // actual * normal}{match[3]}"
+    return rhythm
+
+
+def _whole(notes: list[Note]) -> Fraction:
+    """What the notes take without their tuplets."""
+    return sum((EncodedSymbol(_written(n[0].rhythm)).get_duration().fraction for n in notes), Fraction(0))
+
+
+def _hands(chords: list[SymbolChord]) -> list[list[Note]]:
+    """What each staff plays in a measure, where that is one voice."""
+    hands: dict[bool, list[Note] | None] = {}
+    for chord in chords:
+        timed = chord.timed() if chord.is_notes() else []
+        for lower in (False, True):
+            note = [s for s in timed if is_lower_position(s.position) == lower]
+            if not note:
+                continue
+            hand = hands.setdefault(lower, [])
+            if len({s.get_duration().fraction for s in note}) > 1:
+                hands[lower] = None  # two voices
+            elif hand is not None:
+                hand.append(note)
+    return [hand for hand in hands.values() if hand]
+
+
+def _beam(note: Note) -> str:
+    return next((b for b in (split_slur_and_beam(s.slur)[1] for s in note) if b.startswith("beam")), "")
+
+
+def _beamed(hand: list[Note]) -> dict[int, int]:
+    """Where the notes joined by a beam begin, and where they end."""
+    result, start = {}, None
+    for i, note in enumerate(hand):
+        beam = _beam(note)
+        if beam == "beamStart":
+            start = i
+        elif beam == "beamStop" and start is not None:
+            result[start] = i + 1
+        if beam in ("", "beamStop"):
+            start = None
+    return result
+
+
+def _plain(note: Note) -> bool:
+    return re.fullmatch(r"(note|rest)_(4|8|16|32)\.?", note[0].rhythm) is not None
+
+
+def _sounds(notes: list[Note]) -> bool:
+    return any(n[0].rhythm.startswith("note") for n in notes)
+
+
+def _ways(hand: list[Note], start: int, end: int) -> Iterator[list[Choice]]:
+    """How the notes joined by a beam may be played: as written, or with tuplets in them."""
+    notes = hand[start:end]
+    yield [(start, end, 0)]
+    if len({n[0].rhythm for n in notes}) == 1 and notes[0][0].is_tuplet():
+        # five with the value of six, or six with the value of five: as many as the beam joins
+        number = {5: 5, 6: 3}.get(len(notes), 0)
+        if number and number not in _numbers(notes) and _whole(notes) * (2 if number == 3 else 4) / number in SPANS:  # noqa: PLR2004
+            yield [(start, end, number)]
+    if not all(map(_plain, notes)):
+        return
+    values, length = [_length(n) for n in notes], sum(map(_length, notes), Fraction(0))
+    alike = len(set(values)) == 1
+    if length * 2 / 3 in SPANS and (len(notes) == 3 or not alike or len(notes) % 3 == 0):  # noqa: PLR2004
+        yield [(start, end, 3)]
+    if alike and len(notes) == 5 and length * 4 / 5 in SPANS:  # noqa: PLR2004
+        yield [(start, end, 5)]
+    for here, after in ((start, start + 3), (end - 3, end)):  # an eighth and a triplet of 16ths, or the other way round
+        inside = values[here - start : after - start]
+        others = values[: here - start] + values[after - start :]
+        if others and len(set(inside)) == 1 and inside[0] not in others and sum(others, 2 * inside[0]) in SPANS:
+            yield [c for c in ((start, here, 0), (here, after, 3), (after, end, 0)) if c[0] < c[1]]
+
+
+def _loose(hand: list[Note], start: int, beamed: dict[int, int]) -> Iterator[list[Choice]]:
+    """A triplet without a beam over all of it: a quarter and an eighth, or with a rest. Two notes with a beam of
+    their own are of a triplet only with a rest beside them. Not with 16ths: a rest as short may be one that isn't there."""
+    for end in (start + 2, start + 3):
+        notes = hand[start:end]
+        if end > len(hand) or not all(map(_plain, notes)) or not _sounds(notes):
+            continue
+        joined = [(a, b) for a, b in beamed.items() if a < end and b > start]
+        alone = [n for i, n in enumerate(notes, start) if not any(a <= i < b for a, b in joined)]
+        if joined and (len(joined) > 1 or joined[0][0] < start or joined[0][1] > end or not alone or _sounds(alone)):
+            continue
+        length, shortest = sum(map(_length, notes), Fraction(0)), min(map(_length, notes))
+        if length == 3 * shortest and length >= Fraction(3, 8) and length * 2 / 3 in SPANS:
+            yield [(start, end, 3)]
+
+
+def _fillings(hand: list[Note], time: Fraction, loose: bool) -> list[list[Choice]]:
+    """The ways to play the hand which fill the time, each tuplet on its beat; two are enough to know it isn't sure."""
+    beamed, found, tried = _beamed(hand), [], 0
+    left = [Fraction(0)]
+    for note in reversed(hand):
+        left.append(left[-1] + _whole([note]))
+    left.reverse()
+
+    def go(i: int, at: Fraction, chosen: list[Choice]) -> None:
+        nonlocal tried
+        tried += 1
+        if len(found) > 1 or tried > MOST * MOST or at > time or at + left[i] * 2 / 3 > time or at + left[i] < time:
+            return
+        if i == len(hand):
+            found.append(chosen)
+            return
+        ways = list(_ways(hand, i, beamed[i])) if i in beamed else [[(i, i + 1, 0)]]
+        if loose:
+            ways += _loose(hand, i, beamed)
+        for way in ways:
+            now = at
+            for start, end, number in way:
+                length = sum(map(_length, hand[start:end]), Fraction(0))
+                if number:
+                    length = _whole(hand[start:end]) * (2 if number == 3 else 4) / number  # noqa: PLR2004
+                    if (now / length).denominator != 1:
+                        break
+                now += length
+            else:
+                go(way[-1][1], now, chosen + way)
+
+    go(0, Fraction(0), [])
+    return found
+
+
+def _as_tuplet(symbol: EncodedSymbol, number: int) -> EncodedSymbol:
+    match = re.fullmatch(r"(note|rest)_(\d+)(\.?)", _written(symbol.rhythm))
+    if match is None:
+        return symbol
+    result = copy.copy(symbol)
+    result.rhythm = f"{match[1]}_{int(match[2]) * number // (2 if number == 3 else 4)}{match[3]}"  # noqa: PLR2004
+    result._duration = None
+    return result
+
+
+def _numbers(hand: list[Note]) -> set[int]:
+    """The tuplets that were read in it."""
+    kinds = [re.match(r"(?:note|rest)_(\d+)", n[0].rhythm) for n in hand if n[0].is_tuplet()]
+    return {3 if int(k[1]) % 3 == 0 else 5 for k in kinds if k and (int(k[1]) % 3 == 0 or int(k[1]) % 5 == 0)}
+
+
+def fill_with_tuplets(voice: list[EncodedSymbol], inherited: tuple[str, str] | None = None) -> list[EncodedSymbol]:
+    """
+    Editions print the number of a tuplet on the first ones only. In a time of quarters or halves, a measure which is longer
+    than its time, and fills it in one way only with its groups of three (or five) notes as tuplets, has them so, if the
+    page has shown the number before; or, where its beams alone say so, anywhere, or several measures do.
+    """
+    time = time_signature_length(inherited)
+    by_two = inherited is not None and str(inherited[1]) in ("2", "4")
+    seen: set[int] = set()
+    sure: list[list[tuple[EncodedSymbol, int]]] = []
+    unsure: list[list[tuple[EncodedSymbol, int]]] = []
+    measure: list[SymbolChord] = []
+    for chord in [*group_into_chords(voice), None]:
+        for symbol in chord.symbols if chord else []:
+            signature = re.match(r"timeSignature(\d*)/(\d+)", symbol.rhythm)
+            if signature:
+                time = Fraction(int(signature[1]), int(signature[2])) if signature[1] else None
+                by_two = signature[2] in ("2", "4")
+        if chord is not None and not chord.is_barline():
+            measure.append(chord)
+            continue
+        hands = _hands(measure)
+        alone = not any(is_lower_position(s.position) for chord in measure for s in chord.timed())
+        for hand in hands:
+            read = _numbers(hand)
+            if time and by_two and len(hand) <= MOST and sum(map(_length, hand), Fraction(0)) != time:
+                known = seen | read
+                for loose in (False, True) if alone else (False,):  # (on a piano's page a rest is often of another voice)
+                    found = _fillings(hand, time, loose)
+                    if len(found) == 1:
+                        chosen = [(s, n) for a, b, n in found[0] if n for note in hand[a:b] for s in note]
+                        if all(n in known or s.is_tuplet() for s, n in chosen):
+                            sure.append(chosen)
+                            read |= {n for _, n in chosen}
+                        elif not loose:
+                            unsure.append(chosen)
+                    if found:
+                        break
+            seen |= read
+        measure = []
+    sure += unsure if len(unsure) >= SURE else [chosen for chosen in unsure if {n for _, n in chosen} <= seen]
+    if not sure:
+        return voice
+    eprint("Tuplets without their number, in measures:", len(sure))
+    changed = {id(symbol): number for chosen in sure for symbol, number in chosen}
+    return [_as_tuplet(s, changed[id(s)]) if id(s) in changed else s for s in voice]
+'''
+
+STAFF_PARSING_L62 = [
+    ('from homr.triplet_restoration import restore_unmarked_triplets\n',
+     'from homr.triplet_restoration import restore_unmarked_triplets\nfrom homr.tuplets_by_time import fill_with_tuplets  # Melodraft L62\n'),
+    ('''        return [_clean_up_voice(symbols_of(voice)) for voice in range(number_of_voices)]
+''', '''        return [with_tuplets(_clean_up_voice(symbols_of(voice)), voice) for voice in range(number_of_voices)]
+
+    def with_tuplets(symbols: list[EncodedSymbol], voice: int) -> list[EncodedSymbol]:  # Melodraft L62
+        times = inherited_times or []
+        try:
+            return fill_with_tuplets(symbols, times[voice] if voice < len(times) else None)
+        except Exception as e:  # noqa: BLE001
+            eprint("The tuplets without their number could not be told:", repr(e))
+            return symbols
+'''),
+]
+
+VOCABULARY_L62 = [
+    ('def _fix_over_eager_tuplets(', '''def _full_measures(measures: list[list[list[EncodedSymbol]]]) -> list[bool]:  # Melodraft L62
+    """Whether each measure is as long as its time signature, or longer: no tuplet of it is one too many. In one voice
+    only: with more, triplet_restoration.py puts the tuplets back by how the voices meet."""
+    from homr.music_xml.tokens import group_into_chords  # noqa: PLC0415 (it needs this file)
+
+    result, time = [], Fraction(0)
+    for measure in measures:
+        end, alone = Fraction(0), True
+        for group in group_into_chords(_flatten_chords(measure)):
+            for symbol in group.symbols:
+                signature = re.match(r"timeSignature(\\d+)/(\\d+)", symbol.rhythm)
+                if signature:
+                    time = Fraction(int(signature[1]), int(signature[2]))
+            timed = group.timed() if group.is_notes() else []
+            lengths = {symbol.get_duration().fraction for symbol in timed}
+            alone = alone and len(lengths) < 2 and not any(is_lower_position(s.position) for s in timed)  # noqa: PLR2004
+            end = max([end, *(group.start + length for length in lengths)])
+        result.append(alone and 0 < time <= end)
+    return result
+
+
+def _fix_over_eager_tuplets('''),
+    ('''    for i, measure in enumerate(measures):
+        if _get_duration_of_measure(measure) < mean:
+''', '''    full = _full_measures(measures)  # Melodraft L62
+    for i, measure in enumerate(measures):
+        if _get_duration_of_measure(measure) < mean and not full[i]:
+'''),
+]
+
 # (file, the text which says the change is there already, its replacements), in this order; a text instead of the
 # replacements is a new file
 # Item L23m4 (docs/LEVE-REGISTRO.md, L23m4): a title printed in two lines came out with the first alone ("TRY THIS ONE
@@ -10315,6 +10590,9 @@ STEPS = [
     ('title_detection.py', MARK_L23M4, TITLE_DETECTION_L23M4),
     ('title_detection.py', MARK_L23X2, TITLE_DETECTION_L23X2),
     ('divided.py', MARK_L23X2, DIVIDED_L23X2),
+    ('tuplets_by_time.py', MARK_L62, TUPLETS_BY_TIME),
+    ('staff_parsing.py', MARK_L62, STAFF_PARSING_L62),
+    ('transformer/vocabulary.py', MARK_L62, VOCABULARY_L62),
 ]
 
 

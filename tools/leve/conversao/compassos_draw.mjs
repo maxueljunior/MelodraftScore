@@ -10,7 +10,7 @@ import { startEngine } from '../engine.mjs';
 const [folder, ...only] = process.argv.slice(2);
 const pages = JSON.parse(readFileSync(join(folder, 'pages.json'), 'utf8'));
 const leve = await startEngine({});
-for (const [name, { lines }] of Object.entries(pages)) {
+for (const [name, { lines, hidden }] of Object.entries(pages)) {
   if (only.length && !only.includes(name)) continue;
   leve.open(join(folder, `${name}.musicxml`));
   if (leve.call('leve_save_mscz', 'number', ['string'], ['/work/page.mscz']) !== 1) throw new Error(`${name}: not saved`);
@@ -27,7 +27,9 @@ for (const [name, { lines }] of Object.entries(pages)) {
     // (in staff spaces: a line has about 100)
     return `${measure.replace(/<LayoutBreak>[\s\S]*?<\/LayoutBreak>/g, '')}<HBox><width>${Math.round(free * 100)}</width>${next}</HBox>`;
   });
-  files[score] = strToU8(text);
+  // (L62: the importer loses show-number="none", and the number would be drawn again)
+  const plain = (tuplet) => (tuplet.includes('<Number>') ? tuplet : tuplet.replace('<Tuplet>', '<Tuplet><numberType>2</numberType><bracketType>2</bracketType>'));
+  files[score] = strToU8(hidden ? text.replace(/<Tuplet>[\s\S]*?<\/Tuplet>/g, plain) : text);
   writeFileSync(join(folder, `${name}.mscz`), zipSync(files));
   const drawn = spawnSync(process.execPath, ['tools/leve/render.mjs', join(folder, `${name}.mscz`), join(folder, name), '--png', '--pages', '1'], { encoding: 'utf8' });
   if (drawn.status) throw new Error(drawn.stderr);
