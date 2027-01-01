@@ -42,13 +42,13 @@ WORDS = cv2.imdecode(np.frombuffer(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAWw
 PLACE = {'p': (4, 40), 'mf': (92, 48), 'f': (176, 36), 'ff': (266, 48)}
 UNIT, LEFT, GAP, STEP = 14, 80, 230, 110
 STEPS = {name: i for i, name in enumerate('CDEFGAB')}
-def page(staffs, photo=False, scan=False):
+def page(staffs, photo=False, scan=False, missed=None):
     """A staff over the other, each its notes: a pitch and what is over or under it, and, between two of them, the hairpins"""
     wide = LEFT + STEP * 6 + 120
     image, rows = np.full((GAP * (len(staffs) + 1), wide + 60), 255, np.uint8), []
     for s, (notes, hairpins) in enumerate(staffs):
         top = GAP * s + 120
-        for k in range(5): cv2.line(image, (LEFT, top + k * UNIT), (wide, top + k * UNIT), 0, 1)
+        for k in range(5): cv2.line(image, (LEFT, top + k * UNIT), (wide, top + k * UNIT), 0, 1 if missed is None else 2)
         symbols = [EncodedSymbol('clef_G2', x=LEFT + 20)]
         for n, (pitch, *printed) in enumerate(notes):
             x, y = LEFT + 100 + STEP * n, top + 4 * UNIT - (7 * int(pitch[1:]) + STEPS[pitch[0]] - 30) * UNIT // 2
@@ -71,6 +71,8 @@ def page(staffs, photo=False, scan=False):
             x0, x1, y = LEFT + 100 + STEP * a - 4, LEFT + 100 + STEP * b - 20, top + 112
             for d in (-9, 9): cv2.line(image, (x0, y if opens else y + d), (x1, y + d if opens else y), 0, 2, cv2.LINE_AA)
         grid = [types.SimpleNamespace(x=float(x), y=[top + k * UNIT for k in range(5)]) for x in range(LEFT, wide + 1, 10)]
+        for point in grid:  # homr put the lowest line beside where it is, at one note
+            if missed is not None and abs(point.x - LEFT - 100 - STEP * missed) <= 10: point.y[4] += 5
         staff = types.SimpleNamespace(grid=grid, is_grandstaff=False, average_unit_size=float(UNIT), symbols=[], min_x=LEFT, max_x=wide)
         for symbol in symbols: symbol.melodraft_of = types.SimpleNamespace(staff=staff)
         rows.append((staff, symbols))
@@ -87,7 +89,8 @@ first = [('C5', 'p'), ('G4',), ('B4',), ('E5', 'mf'), ('C5',), ('G4', 'ff')], [(
 second = [('C5', 'dot'), ('G4', 'dash'), ('G4', 'accent'), ('E5', 'dotted'), ('C5',), ('G4', 'f')], []
 wrong = [('C5', 'p', 'read dynamic_ff'), ('G4',), ('B4',), ('E5',), ('C5', 'read dynamic_mf'), ('G4',)], []
 print(json.dumps({'clean': page([first, second]), 'photo': page([first, second], photo=True), 'read': page([wrong]), 'read in a photo': page([wrong], photo=True), 'read in a scan': page([wrong], scan=True),
-    'nothing': page([([(p,) for p in ('C5', 'G4', 'B4', 'E5', 'C5', 'G4')], [])])}))
+    'nothing': page([([(p,) for p in ('C5', 'G4', 'B4', 'E5', 'C5', 'G4')], [])]),
+    'missed': page([([(p,) for p in ('C5', 'G4', 'B4', 'E5', 'C5', 'G4')], [])], missed=1), 'missed, and a dash': page([([('C5',), ('G4',), ('G4', 'dash')], [])], missed=1)}))
 `;
 
 // (a computer without Python, NumPy or OpenCV skips these)
@@ -134,6 +137,11 @@ describe.skipIf(!python)('the dynamics, hairpins and articulations of a clean pa
     expect(got['read in a photo'].read).toEqual([['dynamic_ff', 'dynamic_mf']]);
     expect(got['read in a scan']).toMatchObject({ clean: false, loud: [[]], read: [['dynamic_ff', 'dynamic_mf']] });
     expect(got.nothing).toMatchObject({ clean: true, loud: [[]], hairpins: [[]], signs: [[]] });
+  });
+
+  it('takes no piece of a staff line for a tenuto, where homr put the line beside where it is', () => {
+    expect(got.missed).toMatchObject({ clean: true, loud: [[]], hairpins: [[]], signs: [[]] });
+    expect(got['missed, and a dash'].signs).toEqual([[[2, 'tenuto']]]);
   });
 
   it('changes no note', () => {

@@ -11073,7 +11073,7 @@ def find_signs(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float
     places: list[tuple[Box, Lane, list[Head], bool, float, bool]] = []
     for box in pieces:
         x, y, w, h = box
-        if not (0.18 * unit <= w <= 3.4 * unit and 0.1 * unit <= h <= 2.3 * unit) or any(_inside(box, t) for t in taken):  # noqa: PLR2004
+        if not (0.18 * unit <= w <= 3.4 * unit and 0.1 * unit <= h <= 2.3 * unit) or any(_inside(box, t) for t in taken) or _of_a_line(box, lanes[0].dark, unit):  # type: ignore[attr-defined]  # noqa: PLR2004
             continue
         cx, cy = x + (w - 1) / 2, y + (h - 1) / 2
         best = None
@@ -11122,6 +11122,16 @@ def find_signs(pieces: list[Box], clean: NDArray, lanes: list[Lane], unit: float
 
 # (the narrowest and the widest, in staff spaces, and the highest: what is left of a line or of a word is not so)
 SIZES = {"staccato": (0.2, 0.8, 0.8), "tenuto": (0.9, 2.1, 0.55), "accent": (0.9, 2.6, 1.6), "strong-accent": (0.5, 2.0, 2.0), "staccatissimo": (0.15, 0.9, 1.7), "fermata": (1.5, 3.4, 2.3)}
+
+
+def _of_a_line(box: Box, dark: NDArray, unit: float) -> bool:
+    """Whether a flat piece goes on at both sides in the page: it is a piece of a staff line, left where the line wasn't found well, and no dash."""
+    x, y, w, h = box
+    if h > 0.35 * unit:  # noqa: PLR2004
+        return False
+    wide = max(3, round(0.6 * unit))
+    sides = dark[y : y + h, max(0, x - 1 - wide) : max(0, x - 1)], dark[y : y + h, x + w + 1 : x + w + 1 + wide]
+    return all(side.size > 0 and side.any(axis=0).mean() > 0.8 for side in sides)  # noqa: PLR2004
 
 
 def _fits(what: str, box: Box, unit: float) -> bool:
