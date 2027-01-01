@@ -75,7 +75,6 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L52. Digitalizações de verdade para medir o Converter [Opus]**: umas 20 do IMSLP, com o gabarito do OpenScore, baixadas uma a uma pelo Chrome (registro, L52).
 - [ ] **L23k7b. A batida do piano tocado por gente [Opus, high]**: a barra ainda erra em 29 de 47; nas peças lentas, a batida sai na metade ou no dobro (registro, L23k7). Pede música nova.
-- [ ] **L61. A tablatura embaixo da pauta [Opus]**: vira pautas inventadas, e claves e partes se trocam (R29).
 - [ ] **L62. As quiálteras que saem erradas [Opus]**: um relato sem arquivo; medir com páginas nossas (R29).
 - [ ] **L23n2. A marca do compasso no original [Opus]**: 18 das 26 divisões do piano longe da barra (registro, L23o).
 - [ ] **L35. A dinâmica e as articulações do PDF limpo [Opus, high]**: o copista ao lado do homr (dinâmica, 115 de 128 contra 76; registro, L31) ou o Audiveris, que já está no serviço.

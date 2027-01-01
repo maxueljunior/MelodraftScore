@@ -8,7 +8,7 @@
 # measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
 # L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
 # L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; L23y's,
-# the words that are sung; L23w2's, the staffs found twice; and L60's, two pages on one sheet):
+# the words that are sung; L23w2's, the staffs found twice; L60's, two pages on one sheet; and L61's, the tablature under a staff):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -10197,6 +10197,246 @@ def _may_divide(label: Label, cast: "hidden.Cast") -> bool:
 '''),
 ]
 
+# Item L61: the tablature under a staff was read as one more staff now and then: a part which is not there, and clefs and parts
+# that changed places. Now what has six lines, or four far apart, is left out before the staffs are grouped into systems, and
+# painted over before the notes are read (docs/LEVE-REGISTRO.md, L61).
+MARK_L61 = '# Melodraft L61'
+
+TABLATURE = r'''# Melodraft L61: the tablature under a staff (docs/LEVE-REGISTRO.md, L61)
+"""
+The strings of a guitar or a bass, with the numbers of the frets, were read as a staff now and then: a part which is not there,
+and the clefs and the parts changed places from one system to the next. A staff has five lines. What homr took for one is a
+tablature when, nearly all along it, there are six lines (or seven), as far from each other, or four, and none where the next one
+would be; four as close as the lines of the page's staffs are one only when it is so all along. Doubt means a staff: also five
+strings (a banjo, a bass of five). What the tablature has is on the staff over it too; alone on a page, it is not read.
+"""
+import cv2
+import numpy as np
+
+from homr.model import Staff
+from homr.simple_logging import eprint
+from homr.type_definitions import NDArray
+
+ROWS = 12  # how many rows a staff space is looked at in
+PIECES = 16  # a staff is looked at in so many pieces, and most have to say the same (see _told)
+NEARLY_ALL = 13
+APART = np.arange(8, 26.1, 0.5)[:, None]  # how far apart the lines may be, in rows
+TRACE = 0.1  # how much of a line's ink where a fifth would be is a pale line
+THICK = 2  # how much more ink a beam has than a line
+WIDER, WIDE = 1.1, 1.2  # how much further apart its lines are than those of a staff: where a staff has lost its first or
+# last line (a beam over it, a bad copy) four are left, as close as they were
+
+
+def _lines(dark: NDArray) -> tuple[int, float]:
+    """The lines as far from each other in a piece of a staff (how dark each row is): how many (0: can't tell; -4: four in doubt), how far."""
+    count = len(dark)
+    start = np.arange(count)[None, :]
+    around = [dark[np.clip(np.arange(count) + d, 0, count - 1)] for d in (-1, 0, 1)]
+    high, low = np.max(around, axis=0), np.min(around, axis=0)
+
+    def rows(of: NDArray, line: float) -> NDArray:
+        return of[np.clip(np.round(start + line * APART), 0, count - 1).astype(int)]
+
+    seen = max(0.04, 0.35 * float(np.sort(dark)[-ROWS:].mean()))
+    lines, spaces = [rows(high, k) for k in range(-1, 9)], [rows(low, k + 0.5) for k in range(-1, 9)]
+    exact, best, most, first = [rows(dark, k) for k in range(-1, 9)], (0, 0.0), 0.0, 0
+    trace = False  # whether a fifth line is hardly seen
+    for many in (4, 5, 6, 7):
+        faintest, between = np.min(lines[1 : many + 1], axis=0), np.max(spaces[1:many], axis=0)
+        beyond = np.maximum(lines[0], lines[many + 1])
+        good = (faintest > seen) & (between < 0.45 * faintest) & (beyond < 0.5 * faintest)
+        good &= start + (many - 1) * APART < count
+        if good.any():
+            value = np.where(good, np.sum(exact[1 : many + 1], axis=0) - many * between, -1)
+            i = np.unravel_index(value.argmax(), value.shape)
+            if value[i] > most:
+                most, best, first, trace = float(value[i]), (many, float(APART[i[0], 0])), int(i[1]), beyond[i] > TRACE * faintest[i]
+    many, apart = best
+    # a beam along the staff is as far from it as a line more, and much thicker
+    ink = [dark[max(0, round(first + k * apart) - 4) : round(first + k * apart) + 5] for k in range(many)]
+    thick = [float((one - one.min()).sum()) for one in ink if len(one)]
+    covered = sum(bool(end and end[0] > THICK * np.median(thick)) for end in (thick[:1], thick[-1:]))
+    # (four may also be a staff: with a beam on its last line, or a line that is hardly seen)
+    if many - covered == 4 and (covered or trace):  # noqa: PLR2004
+        return -4, apart / ROWS
+    many -= covered
+    return many if many >= 4 else 0, apart / ROWS  # noqa: PLR2004
+
+
+def count_lines(staff: Staff, gray: NDArray) -> tuple[dict[int, int], float]:
+    """In how many of the pieces of a staff there are so many lines, and how far apart they are (0: can't tell)."""
+    across = np.arange(max(0, int(staff.min_x)), min(gray.shape[1], int(staff.max_x)), 2)
+    if len(across) < 4 * PIECES:
+        return {}, 0.0
+    at = [point.x for point in staff.grid]
+    top, bottom = (np.interp(across, at, [point.y[line] for point in staff.grid]) for line in (0, -1))
+    down = np.arange(-4, 9, 1 / (3 * ROWS))[:, None]  # (three looks a row: a line may be thinner than one)
+    strip = gray[np.clip(np.round(top + down * (bottom - top) / 4), 0, gray.shape[0] - 1).astype(int), across].astype(np.float32)
+    strip = strip.reshape(-1, 3, len(across)).mean(axis=1)
+    paper = cv2.blur(np.percentile(strip, 75, axis=0)[None].astype(np.float32), (41, 1))
+    dark = np.clip(1 - strip / np.maximum(paper, 1), 0, 1)
+    found = [_lines(np.median(piece, axis=1)) for piece in np.array_split(dark, PIECES, axis=1)]
+    counts = {many: sum(one == many for one, _ in found) for many in (4, 5, 6, 7, -4)}
+    if min(top) < 1.5 * (bottom - top).mean() / 4 or max(bottom) + 1.5 * (bottom - top).mean() / 4 > len(gray):  # noqa: PLR2004
+        counts[4] = min(counts[4], PIECES - 1)  # the image may end at a line of it
+    usual = max(counts, key=lambda many: counts[many])
+    apart = [far for many, far in found if many == usual and many]
+    return counts, float(np.median(apart) * np.median(bottom - top) / 4) if apart else 0.0
+
+
+def _told(seen: list[tuple[dict[int, int], float]]) -> list[bool]:
+    """Which of the staffs of a page, by their count_lines, are a tablature."""
+    five = [apart for counts, apart in seen if counts and counts[5] >= PIECES / 2]
+    if not five:  # no staff at all: they are what most of their pieces are
+        many = {k: sum(counts.get(k, 0) for counts, _ in seen) for k in (4, 5, 6, 7)}
+        six = many[6] + many[7]
+        if six >= 1.5 * (many[4] + many[5]) or (len(seen) > 1 and many[4] >= 0.9 * PIECES * len(seen)):
+            return [bool(counts) for counts, _ in seen]
+        return [False] * len(seen)
+    usual, result = float(np.median(five)), []
+    for counts, apart in seen:
+        if not counts:
+            result.append(False)
+            continue
+        four, five, six, wider = counts[4], counts[5], counts[6] + counts[7], apart / usual
+        result.append(
+            (five == 0 and wider >= WIDE and four + counts[-4] >= NEARLY_ALL)
+            or (five == 0 and wider >= 0.9 and four >= PIECES - (wider >= WIDER))  # noqa: PLR2004
+            or (six >= NEARLY_ALL + (wider < WIDER) and five <= 1 and wider >= 0.8)  # noqa: PLR2004
+            or (wider >= WIDE and six >= PIECES / 2 and six >= four + five)
+        )
+    return result
+
+
+def tablatures(staffs: list[Staff], image: NDArray) -> list[Staff]:
+    """Those of the staffs which are a tablature."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    seen = [count_lines(staff, gray) for staff in staffs]
+    told = _told(seen)
+    # (and a bit of one, too short to tell)
+    result = [s for s, one, (counts, _) in zip(staffs, told, seen, strict=True) if one or (any(told) and not counts)]
+    if result:
+        eprint(len(result), "of", len(staffs), "staffs are a tablature, and are not read:", [counts for counts, _ in seen])
+    return result
+
+
+def paint_over(tabs: list[Staff], staffs: list[Staff], read: NDArray) -> None:
+    """The tablature, and its stems under it, out of the image which the notes are read from: it reaches into a staff's piece."""
+    for tab in tabs:
+        unit, edge = float(tab.average_unit_size), []
+        across = np.arange(tab.grid[0].x - 2 * unit, tab.grid[-1].x + 2 * unit, max(4.0, unit))
+        for line, beyond, way in ((0, 1.4, -1), (-1, 3.5, 1)):
+            at = np.interp(across, [p.x for p in tab.grid], [p.y[line] for p in tab.grid])
+            limit = at + way * beyond * unit
+            for staff in staffs:  # (never what is near a staff: its own notes may be there)
+                other = np.interp(across, [p.x for p in staff.grid], [p.y[0 if way > 0 else -1] for p in staff.grid])
+                if way * (float(np.median(other)) - float(np.median(at))) > 0:
+                    near = other - way * 4 * float(staff.average_unit_size)
+                    limit = np.where(way * (limit - near) > 0, np.where(way * (near - at) > 0, near, at), limit)
+            edge.append(list(zip(across, limit, strict=True)))
+        shape = cv2.fillPoly(np.zeros(read.shape[:2], np.uint8), [np.array(edge[0] + edge[1][::-1], np.int32)], 1) > 0
+        if shape.any():
+            read[shape] = np.percentile(read[shape], 70)
+
+
+# Whether the page being read has a tablature: only there is a clef read again. The reader took the F of a bass which goes far
+# over its staff, as one with a tablature does, for a G or a C now and then, and then its notes are others
+ON_PAGE: list[bool] = [False]
+
+
+def printed_clef(image: NDArray, staff: Staff) -> str:
+    """The clef at the beginning of a staff by its shape: a G goes over the staff and under it, and an F leaves the last spaces
+    empty. Nothing when it is another, or in doubt."""
+    gray = image if image.ndim == 2 else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)  # noqa: PLR2004
+    unit = float(staff.average_unit_size)
+    across = np.arange(staff.min_x + 0.8 * unit, staff.min_x + 4.2 * unit, unit / 8)
+    at = [point.x for point in staff.grid]
+    top, bottom = (np.interp(across, at, [point.y[line] for point in staff.grid]) for line in (0, 4))
+    inside = np.clip(across.astype(int), 0, gray.shape[1] - 1)
+
+    def space(k: int) -> float:
+        """How wide the ink is in the middle of a space (0 to 3, from the top; -1, over the staff; 4, under it)."""
+        down = np.arange(k + 0.33, k + 0.7, 0.08)[:, None]
+        rows = np.clip(np.round(top + down * (bottom - top) / 4), 0, gray.shape[0] - 1).astype(int)
+        return float((gray[rows, inside] < 0.6 * paper).any(axis=0).sum() / 8)
+
+    rows = np.clip(np.round(top + np.arange(-1, 5, 0.1)[:, None] * (bottom - top) / 4), 0, gray.shape[0] - 1).astype(int)
+    paper = float(np.percentile(gray[rows, inside], 75))
+    over, first, last, under = (space(k) for k in (-1, 0, 3, 4))
+    if min(over, under) >= 0.4:  # noqa: PLR2004
+        return "clef_G2"
+    return "clef_F4" if max(over, under) <= 0.3 and first >= 1.2 and last <= 0.5 * first else ""  # noqa: PLR2004
+
+
+def with_printed_clef(result: list, image: NDArray, staff: Staff, reader: object, again: "callable") -> list:  # type: ignore[valid-type]
+    """The reading of a staff, or another one which begins with the clef that is printed, where the reader saw another."""
+    clef = next((symbol.rhythm for symbol in result[:3] if symbol.rhythm.startswith("clef")), "")
+    if not ON_PAGE[0] or staff.is_grandstaff or not clef:
+        return result
+    printed = printed_clef(image, staff)
+    if not printed or clef[:6] == printed[:6]:
+        return result
+    kept, reader.melodraft_clef = reader.melodraft_last, printed
+    try:
+        other = again()
+    finally:
+        reader.melodraft_clef = None
+    notes = [sum(symbol.rhythm.startswith("note") for symbol in one) for one in (result, other)]
+    eprint("The clef printed is", printed, "and not", clef, "- read again:", notes, "notes")
+    if notes[1] < 0.8 * notes[0]:  # noqa: PLR2004
+        reader.melodraft_last = kept
+        return result
+    return other
+'''
+
+MAIN_L61 = [
+    ('''from homr.two_pages import''', '''from homr.tablature import ON_PAGE, paint_over, tablatures  # Melodraft L61
+from homr.two_pages import'''),
+    ('''    single = SingleStaffs(predictions, debug, to_input_image, staffs, notes)
+    single.gone''', '''    tabs = tablatures(staffs + gone, predictions.original)  # Melodraft L61
+    gone = [staff for staff in gone if not any(staff is tab for tab in tabs)]
+    tabs = [staff for staff in staffs if any(staff is tab for tab in tabs)]
+    staffs = [staff for staff in staffs if not any(staff is tab for tab in tabs)]
+    if not staffs:
+        raise NoStaffDetectedError("Only a tablature on the page")
+    single = SingleStaffs(predictions, debug, to_input_image, staffs, notes)
+    single.tabs = tabs
+    single.gone'''),
+    ('''    multi_staffs = join_piano_hands(''', '''    ON_PAGE[0] = len(single.tabs) > 0
+    paint_over(single.tabs, staffs, single.predictions.preprocessed)  # Melodraft L61: once they are grouped
+    multi_staffs = join_piano_hands('''),
+]
+
+STAFF_PARSING_L61 = [
+    ('''from homr.transformer.configs import Config, default_config
+''', '''from homr.tablature import with_printed_clef  # Melodraft L61
+from homr.transformer.configs import Config, default_config
+'''),
+    ('''    result = parse_staff_tromr(staff_image=staff_image, staff=transformed_staff, config=config)
+''', '''    result = parse_staff_tromr(staff_image=staff_image, staff=transformed_staff, config=config)
+    result = with_printed_clef(  # Melodraft L61
+        result, staff_image, transformed_staff, staff_parsing_tromr.inference,
+        lambda: parse_staff_tromr(staff_image=staff_image, staff=transformed_staff, config=config),
+    )
+'''),
+]
+
+STAFF2SCORE_L61 = [
+    ('''        # Make a prediction using decoder
+''', '''        # Melodraft L61: the clef it has to begin with, when it is known
+        self.decoder.melodraft_first = self.config.rhythm_vocab.get(getattr(self, "melodraft_clef", None))
+        # Make a prediction using decoder
+'''),
+]
+
+DECODER_L61 = [
+    ('''            rhythm_sample = np.array([[rhythmsp[:, -1, :].argmax()]])
+''', '''            rhythm_sample = np.array([[rhythmsp[:, -1, :].argmax()]])
+            if step == 0 and getattr(self, "melodraft_first", None) is not None:  # Melodraft L61
+                rhythm_sample = np.array([[self.melodraft_first]])
+'''),
+]
+
 STEPS = [
     ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
@@ -10315,6 +10555,11 @@ STEPS = [
     ('title_detection.py', MARK_L23M4, TITLE_DETECTION_L23M4),
     ('title_detection.py', MARK_L23X2, TITLE_DETECTION_L23X2),
     ('divided.py', MARK_L23X2, DIVIDED_L23X2),
+    ('tablature.py', MARK_L61, TABLATURE),
+    ('main.py', MARK_L61, MAIN_L61),
+    ('staff_parsing.py', 'Melodraft L61', STAFF_PARSING_L61),
+    ('transformer/staff2score.py', 'Melodraft L61', STAFF2SCORE_L61),
+    ('transformer/decoder_inference.py', 'Melodraft L61', DECODER_L61),
 ]
 
 
