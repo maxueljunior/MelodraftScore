@@ -8,7 +8,8 @@
 # measures; L42c's, the numbers of a book of exercises and the C of a time signature; and
 # L35b's, the texts of the staffs and the fingerings; L32b's, whose each staff is when some are hidden; and
 # L50's, the tempos, names, loudness and slurs of a score of several movements, and its lines as on the page; L23y's,
-# the words that are sung; L23w2's, the staffs found twice; L60's, two pages on one sheet; and L61's, the tablature under a staff):
+# the words that are sung; L23w2's, the staffs found twice; L60's, two pages on one sheet; L61's, the tablature under a staff;
+# and L23n2's, where the bar lines are):
 #   python -I homr_patch.py [<the homr package folder>]     (without the folder: the homr this Python imports)
 #
 # Why (docs/LEVE-REGISTRO.md, L23d): when a staff is hidden in some systems of a page, homr reads the staffs across
@@ -10712,6 +10713,102 @@ DECODER_L61 = [
 '''),
 ]
 
+# Item L23n2: the original next to the score marks the measure selected, and its edges were reckoned from the notes, whose places
+# are the attention's, and off by a space or two now and then. homr sees the bar lines in the image: each bar of the reading is
+# given the line it is, and the measure it ends says <!-- imgbar: x y -->, in the same numbers as imgpos. Only where a line is
+# seen that fits the notes around it: a bar without one says nothing, and no line adds or takes a measure.
+MARK_L23N2 = '# Melodraft L23n2'
+
+STAFF_PARSING_L23N2 = [
+    ('def parse_staff_image(\n', '''def _place_bar_lines(symbols: list[EncodedSymbol], staff: Staff, place: PointMapping) -> None:  # Melodraft L23n2
+    """
+    Gives each bar of the reading the bar line of the image that it is, in the order of both, and its place in the original.
+    What tells is the notes: those of the measure before are left of the line, and those of the measure after, right of it.
+    A bar without such a line gets none, and a line without a bar (a stem taken for one) is left out.
+    """
+    bars = [i for i, symbol in enumerate(symbols) if _is_bar_token(symbol)]
+    if not bars or not staff.grid:
+        return
+    # (the lines of a staff; the gap between the two of a grand staff is wider)
+    unit = float(np.median([b - a for p in staff.grid for a, b in itertools.pairwise(p.y)]))
+    lines: list[list[tuple[float, float]]] = []
+    for center in sorted(symbol.center for symbol in staff.symbols if isinstance(symbol, BarLine)):
+        if lines and center[0] - lines[-1][-1][0] < 1.5 * unit:  # (a double bar, a repeat, the two staffs of a piano)
+            lines[-1].append(center)
+        else:
+            lines.append([center])
+    at = [tuple(np.mean(line, axis=0)) for line in lines]
+
+    def notes(start: int, end: int) -> list[float]:
+        found = [_token_x(s) for s in symbols[start:end] if _is_timed_token(s)]
+        return [x for x in found if x is not None]
+
+    def fit(k: int, x: float) -> float | None:
+        """How badly the line at x is the bar k: None when it cannot be."""
+        before = notes(bars[k - 1] + 1 if k else 0, bars[k])
+        after = notes(bars[k] + 1, bars[k + 1] if k + 1 < len(bars) else len(symbols))
+        wrong = sum(note > x + 0.5 * unit for note in before) + sum(note < x - 0.5 * unit for note in after)
+        if wrong > 0.34 * (len(before) + len(after)):
+            return None
+        own = _token_x(symbols[bars[k]])
+        away = min(3.0, abs(own - x) / unit) if own is not None else 1.5
+        # (a stem is at its note, and a bar line is not)
+        touches = any(abs(note - x) < 0.8 * unit for note in before + after)
+        return 2.0 * wrong + 0.5 * away + (1.5 if touches else 0.0)
+
+    alone = 6.0  # a bar without a line, which is what a bad one is worth
+    best = [[0.0] * (len(at) + 1) for _ in range(len(bars) + 1)]
+    chosen = [[False] * (len(at) + 1) for _ in range(len(bars) + 1)]
+    for k in range(1, len(bars) + 1):
+        best[k][0] = k * alone
+        for j in range(1, len(at) + 1):
+            best[k][j] = min(best[k - 1][j] + alone, best[k][j - 1])
+            cost = fit(k - 1, at[j - 1][0])
+            if cost is not None and best[k - 1][j - 1] + cost < best[k][j]:
+                best[k][j], chosen[k][j] = best[k - 1][j - 1] + cost, True
+    k, j = len(bars), len(at)
+    while k and j:
+        if chosen[k][j]:
+            symbols[bars[k - 1]].melodraft_bar = place(at[j - 1])  # type: ignore[attr-defined]
+            k, j = k - 1, j - 1
+        elif best[k][j] == best[k][j - 1]:
+            j -= 1
+        else:
+            k -= 1
+
+
+def parse_staff_image(
+'''),
+    ('''    for symbol in result:
+        center = _get_symbol_center(symbol)
+        if center is not None:
+''', '''    _place_bar_lines(result, transformed_staff, lambda point: page_to_input_image(staff_to_page(point)))  # Melodraft L23n2
+    for symbol in result:
+        center = _get_symbol_center(symbol)
+        if center is not None:
+'''),
+]
+
+BUILDER_L23N2 = [
+    ('''            self.handlers[kind_of(group)](group, index)
+''', '''            closed = len(self.part.measures)  # Melodraft L23n2
+            self.handlers[kind_of(group)](group, index)
+            bar = next((s.melodraft_bar for s in group.symbols if hasattr(s, "melodraft_bar")), None)
+            if bar is not None and len(self.part.measures) > closed:  # Melodraft L23n2: the measure which this bar ends
+                self.part.measures[-1].melodraft_bar = (round(bar[0]), round(bar[1]))
+'''),
+]
+
+WRITER_L23N2 = [
+    ('''        for barline in right:
+            _barline(self.xml, barline)
+''', '''        for barline in right:
+            _barline(self.xml, barline)
+        if hasattr(measure, "melodraft_bar"):  # Melodraft L23n2
+            self.xml.append(ET.Comment(" imgbar: {}, {} ".format(*measure.melodraft_bar)))
+'''),
+]
+
 STEPS = [
     ('staff_parsing.py', 'Melodraft L23d: each staff is read once', REPLACEMENTS),
     ('staff_parsing.py', MARK_L23D3, STAFF_PARSING_L23D3),
@@ -10838,6 +10935,9 @@ STEPS = [
     ('staff_parsing.py', 'Melodraft L61', STAFF_PARSING_L61),
     ('transformer/staff2score.py', 'Melodraft L61', STAFF2SCORE_L61),
     ('transformer/decoder_inference.py', 'Melodraft L61', DECODER_L61),
+    ('staff_parsing.py', MARK_L23N2, STAFF_PARSING_L23N2),
+    ('music_xml/builder.py', MARK_L23N2, BUILDER_L23N2),
+    ('music_xml/writer.py', MARK_L23N2, WRITER_L23N2),
 ]
 
 
