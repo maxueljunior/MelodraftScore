@@ -178,7 +178,7 @@ describe('the texts of the pane', () => {
         expect(text.trim()).not.toBe('');
         expect(text).not.toMatch(/MuseScore/i);
         // (the name of the file and which of its pages these are, item L43)
-        expect((text.match(/%\d/g) ?? []).sort(), key).toEqual({ page: ['%1'], somePages: ['%1', '%2'] }[key] ?? []);
+        expect((text.match(/%\d/g) ?? []).sort(), key).toEqual({ empty: ['%1'], page: ['%1'], somePages: ['%1', '%2'] }[key] ?? []);
       }
     }
   });

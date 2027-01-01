@@ -29,6 +29,27 @@ export const NEWS: Release[] = [
       {
         icon: 'i-page',
         title: {
+          pt: 'Uma página do PDF que não veio',
+          en: 'A page of the PDF that is missing',
+          es: 'Una página del PDF que falta',
+          fr: 'Une page du PDF qui manque',
+          de: 'Eine fehlende Seite aus dem PDF',
+          ja: 'PDFの抜けたページをお知らせ',
+          zh: '提示 PDF 中缺失的页面',
+        },
+        text: {
+          pt: 'Se uma página com música do PDF não entrar na partitura, o Converter agora diz qual é e mostra essa página no original, ao lado.',
+          en: 'If a page of music in your PDF does not make it into the score, Convert file now says which one and shows it in the original, beside the score.',
+          es: 'Si una página con música del PDF no entra en la partitura, el conversor ahora dice cuál es y la muestra en el original, al lado.',
+          fr: 'Si une page de musique du PDF n’entre pas dans la partition, le convertisseur dit maintenant laquelle et la montre dans l’original, à côté.',
+          de: 'Wenn eine Notenseite des PDFs nicht in die Partitur gelangt, sagt der Konverter jetzt, welche es ist, und zeigt sie daneben im Original.',
+          ja: 'PDFの楽譜のページがスコアに入らなかったとき、どのページかをお知らせし、横に元の楽譜を表示するようになりました。',
+          zh: '如果 PDF 中有乐谱的页面没有进入转换结果，现在会告诉你是哪一页，并在旁边的原件中显示它。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
           pt: 'Duas abas abertas, nada se perde',
           en: 'Two tabs open, nothing lost',
           es: 'Dos pestañas abiertas, nada se pierde',

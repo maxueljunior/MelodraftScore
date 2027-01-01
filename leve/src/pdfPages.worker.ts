@@ -4,8 +4,9 @@
 //   in: {type: 'open', bytes}, then {type: 'draw', id, page, width}; out: PdfAnswer.
 // Item L43: for the choice of a long PDF's pages (convertPages.ts) the file is opened without being read whole ({type:
 // 'open', file}: PDFium asks for the pieces it needs, so a phone never holds a big PDF), and `take` gives a new PDF with
-// only the pages chosen, which is what goes to be converted.
+// only the pages chosen, which is what goes to be converted. Item L80: `look` says whether a page has staves.
 import { fetchAgain, fetchFirst } from './fetchAgain';
+import { LOOK_WIDE, hasStaves } from './convertStaves';
 import { HOMR_CACHE } from './homrTypes';
 
 export type PdfRequest =
@@ -13,11 +14,13 @@ export type PdfRequest =
   | { type: 'open'; file: File }
   /** `height`: the page is made to fit in the two */
   | { type: 'draw'; id: number; page: number; width: number; height?: number }
+  | { type: 'look'; id: number; page: number }
   | { type: 'take'; pages: number[] };
 export type PdfAnswer =
   | { type: 'pages'; sizes: [width: number, height: number][] }
   | { type: 'count'; count: number }
   | { type: 'drawn'; id: number; width: number; height: number; rgba: ArrayBuffer }
+  | { type: 'looked'; id: number; staves: boolean }
   | { type: 'taken'; bytes: ArrayBuffer }
   /** `id`: of the page that could not be drawn; `locked`: the PDF opens only with a password */
   | { type: 'error'; message: string; id?: number; locked?: boolean };
@@ -190,12 +193,35 @@ function draw(id: number, index: number, most: number, tall = Infinity): void {
   say({ type: 'drawn', id, width, height, rgba: rgba.buffer as ArrayBuffer }, [rgba.buffer]);
 }
 
+/** Whether a page has staves, by a gray drawing of it: as wide as a page is looked at, and a wide sheet as two of them. */
+function look(id: number, index: number): void {
+  const [w, h] = sizeOf(index);
+  if (!(w > 0 && h > 0)) throw new Error('a page without a size');
+  const width = Math.round(Math.min(LOOK_WIDE * Math.min(2, Math.max(1, w / h)), Math.sqrt((MOST * w) / h)));
+  const height = Math.max(1, Math.round((width * h) / w));
+  const memory = library.pdfium.wasmExports;
+  const buffer = memory.malloc(width * height);
+  if (!buffer) throw new Error('no memory for the page');
+  const page = library.FPDF_LoadPage(doc, index);
+  // FPDFBitmap_Gray = 1
+  const bitmap = library.FPDFBitmap_CreateEx(width, height, 1, buffer, width);
+  library.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
+  library.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 0x01);
+  const data = library.pdfium.HEAPU8.slice(buffer, buffer + width * height);
+  library.FPDFBitmap_Destroy(bitmap);
+  library.FPDF_ClosePage(page);
+  memory.free(buffer);
+  if (!page || !bitmap || unread) throw new Error('the page could not be drawn');
+  say({ type: 'looked', id, staves: hasStaves({ width, height, data }) });
+}
+
 self.onmessage = async ({ data }: MessageEvent<PdfRequest>) => {
   try {
     if (data.type === 'open') await ('file' in data ? openFile(data.file) : open(data.bytes));
     else if (data.type === 'take') take(data.pages);
+    else if (data.type === 'look') look(data.id, data.page);
     else draw(data.id, data.page, data.width, data.height);
   } catch (error) {
-    say({ type: 'error', message: error instanceof Error ? error.message : String(error), id: data.type === 'draw' ? data.id : undefined });
+    say({ type: 'error', message: error instanceof Error ? error.message : String(error), id: data.type === 'draw' || data.type === 'look' ? data.id : undefined });
   }
 };

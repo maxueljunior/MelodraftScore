@@ -173,6 +173,15 @@ export function partsAfter(xml: string): { pages: number[]; score?: string; musi
   return { pages, score: /<!--\s*score:\s*(\d+(?::\d+){0,2})\s*-->/.exec(xml)?.[1], music: /<part\s/.test(xml) };
 }
 
+/** Item L80: of a conversion of `pages` pages of a PDF, the ones, by their place from 0, that gave the score no measure: all
+ *  of them when it found no music (null), and none when the converter does not mark its pages. Not the parts of the
+ *  instruments, left out on purpose and said apart. */
+export function pagesEmpty(xml: string | null, pages: number): number[] {
+  if (xml === null) return Array.from({ length: pages }, (_, i) => i);
+  const { pages: parts, music } = partsAfter(xml);
+  return (music ? pagesLeftOut(xml, pages) : pagesEmpty(null, pages)).filter((i) => !parts.includes(i));
+}
+
 /** Item L23w: the pages, by their place from 0, read too badly to be of use: the parts on a page came out with numbers of
  *  measures a fifth apart or more. Of 719 readings with several parts it spoke on 19: 18 with a tenth of the notes wrong
  *  or many more, and one with empty measures too many (docs/LEVE-REGISTRO.md, L23w). A page of one part never shows it,

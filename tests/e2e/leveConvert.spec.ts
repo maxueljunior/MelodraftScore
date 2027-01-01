@@ -3143,11 +3143,138 @@ test.describe('light version, Convert file with the service', () => {
     broken = false;
     await question.getByRole('button', { name: T.pagesGo }).click();
     await expect(dialog).toHaveAttribute('data-page', 'progress');
-    await expect(question).toContainText('Não achamos música nestas páginas: 21-30.', { timeout: 60_000 });
+    await expect(question).toContainText('As páginas 21-22, 24-29 parecem ter música', { timeout: 60_000 });
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     expect(await measures(page)).toBe(23);
-    await beside(page, 33);
+    // (23 and 30 have only words)
+    await expect((await beside(page, 33)).locator('.or-empty')).toHaveCount(10);
     expect(pieces()).toBe(6);
+    await on.done();
+  });
+
+  test('the pages of a PDF that are not in the score are said once, by their numbers, and seen in the original; not a cover, a blank page or the parts (item L80)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(400_000);
+    serve({ DAILY_UNITS_PER_DEVICE: '500' });
+    const on = await open();
+    const { page, dialog, question } = on;
+    const lost = (...pages: number[]) => (n: number) => (pages.includes(n) ? 'music_staved_quiet' : 'music_staved');
+    const pane = page.locator('#original');
+    const given = async (pdf: Given, written?: string) => {
+      if (!(await dialog.isVisible())) await command(page);
+      await choose(on, pdf);
+      if (written) await dialog.getByLabel(T.pagesField).fill(written);
+      await convert(on);
+    };
+    /** What is said, and then the score as it is: no second question. */
+    const said = async (title: string, text: string, press: string) => {
+      await expect(question).toContainText(title, { timeout: 60_000 });
+      await expect(question).toContainText(text);
+      await question.getByRole('button', { name: press, exact: true }).click();
+      await expect(question.filter({ hasText: text })).toHaveCount(0);
+    };
+    const quietly = async (pages: number) => {
+      await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 60_000 });
+      await beside(page, pages);
+      await page.waitForTimeout(400);
+      await expect(question).toBeHidden();
+    };
+    const closeRate = () => page.locator('#cv-rate').getByRole('button', { name: T.close, exact: true }).click();
+    const inView = (n: number) => pane.locator('.or-page').nth(n).evaluate((el) => {
+      const [box, view] = [el.getBoundingClientRect(), el.closest('.or-view')!.getBoundingClientRect()];
+      return box.top >= view.top && box.top < view.top + view.height / 2;
+    });
+
+    // Three pages without the second: seen in the original, with the keyboard there
+    await given(book(3, lost(2)));
+    await said('Uma página não está na partitura', 'A página 2 parece ter música', 'Ver a página 2');
+    await expect.poll(() => inView(1)).toBe(true);
+    await expect(pane.locator('.or-view')).toBeFocused();
+    await expect(pane.locator('.or-empty')).toHaveText('Página 2: não achamos música aqui');
+    expect(await measures(page)).toBe(2);
+    await closeRate();
+    // Complete: nothing
+    await given(book(3, 'music_staved'));
+    await quietly(3);
+    await expect(pane.locator('.or-empty')).toHaveCount(0);
+    await closeRate();
+    // A page of words and a blank one: nothing is asked, and the original says it over them
+    await given(book(4, (n) => (n === 2 ? 'music_quiet' : n === 4 ? 'music_blank_quiet' : 'music')));
+    await quietly(4);
+    await expect(pane.locator('.or-empty')).toHaveText(['Página 2: não achamos música aqui', 'Página 4: não achamos música aqui']);
+    await closeRate();
+
+    // Twelve in two pieces: the 2nd, the last, and the two
+    for (const [pages, title, text] of [[[2], 'Uma página', 'A página 2 parece'], [[12], 'Uma página', 'A página 12 parece'], [[2, 12], 'Há páginas', 'As páginas 2, 12 parecem']] as const) {
+      await given(book(12, lost(...pages)));
+      await said(title, text, `Ver a página ${pages[0]}`);
+      await expect.poll(() => inView(pages[0] - 1)).toBe(true);
+      expect(await measures(page)).toBe(12 - pages.length);
+      await closeRate();
+    }
+    // Only some pages chosen: by their numbers in the whole PDF, and nothing of the ones not chosen
+    await given(book(12, lost(1, 5, 8)), '3-5, 8');
+    await said('Há páginas', 'As páginas 5, 8 parecem ter música', 'Ver a página 5');
+    await expect.poll(() => inView(2)).toBe(true);
+    await expect(pane.locator('.or-empty').last()).toHaveText('Página 8: não achamos música aqui');
+    await closeRate();
+    // The parts left out have their own words, and the page lost before them its own
+    await given(book(5, (n) => (n === 2 ? 'music_staved_quiet_partsfrom=4' : 'music_staved_partsfrom=4')));
+    await said(T.partsOutT, '(páginas: 4-5)', T.ok);
+    await said('Uma página', 'A página 2 parece', T.ok);
+    await expect(question).toBeHidden();
+    await expect(pane.locator('.or-empty')).toHaveCount(1);
+    await closeRate();
+    // The pages could not be looked at: a soft word, that frightens nobody
+    await page.evaluate(() => {
+      const Real = Worker;
+      (window as unknown as { Worker: unknown }).Worker = function (at: URL, options: WorkerOptions) {
+        if (options?.name !== 'pdf-look') return new Real(at, options);
+        const dead = { terminate() {}, postMessage() { setTimeout(() => (dead as unknown as { onerror(): void }).onerror()); } };
+        return dead;
+      };
+    });
+    await given(book(3, lost(2)));
+    await said('Uma página em que não achamos música', 'Se ela for uma capa ou só tiver texto, não falta nada.', T.ok);
+    await on.done();
+  });
+
+  test('the page lost, on a phone and a tablet, by touch: the question whole on the screen, and as much of the score in view as with nothing lost (item L80)', async () => {
+    test.skip(!PDFIUM, 'homr/ is not in dist-leve');
+    test.setTimeout(300_000);
+    serve({ DAILY_UNITS_PER_DEVICE: '500' });
+    const shots = process.env.L80_SHOTS;
+    const on = await open(true);
+    const { page, dialog, question } = on;
+    for (const [width, height] of [[390, 664], [664, 390], [820, 1180], [1600, 1000]]) {
+      await page.setViewportSize({ width, height });
+      const desks: number[] = [];
+      for (const lost of [false, true]) {
+        if (!(await dialog.isVisible())) await command(page);
+        await choose(on, book(3, (n) => (lost && n === 2 ? 'music_staved_quiet' : 'music_staved')));
+        await convert(on);
+        if (lost) {
+          await expect(question).toContainText('A página 2 parece ter música', { timeout: 60_000 });
+          const box = (await question.boundingBox())!;
+          expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${width}x${height}`).toBe(true);
+          for (const b of await question.locator('.dlg-foot .btn').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+          if (shots) await page.screenshot({ path: join(shots, `ask-${width}.png`) });
+          await question.getByRole('button', { name: 'Ver a página 2', exact: true }).tap();
+          await expect(question).toBeHidden();
+          await expect(page.locator('.or-empty')).toBeInViewport();
+        }
+        // (a slip that has just come takes no touch yet: bandTurns.ts)
+        await expect(page.locator('#cv-rate')).toBeVisible({ timeout: 60_000 });
+        await page.waitForTimeout(900);
+        await rated(page);
+        await beside(page, 3);
+        // (the next notice has come, and the view has settled)
+        await page.waitForTimeout(1500);
+        desks.push((await page.locator('#score').boundingBox())!.height);
+        if (shots) await page.screenshot({ path: join(shots, `${lost ? 'seen' : 'whole'}-${width}.png`) });
+      }
+      expect(desks[1], `${width}x${height}`).toBe(desks[0]);
+    }
     await on.done();
   });
 

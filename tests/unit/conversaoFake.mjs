@@ -10,6 +10,7 @@
 //                                "oddbars" gives the score of tests/fixtures/odd-measures, whose measures don't all add up (item L42b);
 //                                "dotted=N", ten measures of four quarters, the first N of them with a staccato (item L50c), and one quarter before them with "pickup" (item L49), and the fifth cut in two by a repeat with "halfway" (item L49b);
 //                                "partsfrom=N", told of HOMR_SCORE, leaves out the pages from the one numbered N on, as the parts after a score, and says so (item L59);
+//                                "quiet" in a page of such a PDF: that one gives no measure, and homr does not say so (item L80);
 //                                "movements", three of them, each ended by a final barline (item L78: tests/movementsScore.mjs);
 //                                "longrests", one with a rest of 4 measures and another whose number could not be read (item L44b)
 import fs from 'node:fs';
@@ -24,7 +25,9 @@ const num = (text, key, fallback) => Number((new RegExp(key + '=(\\d+(?:\\.\\d+)
 // (the first note is a doubtful one, above others of its chord that are not: a page of doubtful ones only is one read badly)
 const SURE = ['A', 'F', 'D', 'B'].map((step, k) => `<note><chord/><pitch><step>${step}</step><octave>${k === 3 ? 3 : 4}</octave></pitch><duration>4</duration><type>whole</type><!-- sure: 990 --></note>`).join('');
 const MEASURE = i => `<measure number="${i + 1}"><!-- imgpage: ${i} 0 0 0 0 -->${i ? '<print new-system="yes"/>' : '<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes><sound tempo="120"/>'}<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type><!-- imgpos: 300, 600 --><!-- sure: ${i ? 990 : 300} --></note>${i ? '' : SURE}</measure>`;
-const XML = n => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${Array.from({ length: n }, (_, i) => MEASURE(i)).join('')}</part></score-partwise>`;
+const XML = (n, quiet = []) => `<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>A</part-name></score-part></part-list><part id="P1">${Array.from({ length: n }, (_, i) => i).filter(i => !quiet.includes(i)).map((i, k) => (k ? MEASURE(i) : MEASURE(0).replace('imgpage: 0', `imgpage: ${i}`))).join('')}</part></score-partwise>`;
+/** The pages with "quiet" in them, by their place in the file (each page says what it does and its number). */
+const QUIET = text => [...text.matchAll(/\/([\w=]*?)_number=\d+/g)].flatMap((m, i) => (m[1].includes('quiet') ? [i] : []));
 // (the direction homr_patch.py writes for a range, item L33)
 const TEMPO = '<sound tempo="120"/>';
 const RANGE = '<direction placement="above"><direction-type><metronome parentheses="yes"><beat-unit>eighth</beat-unit><per-minute>96 - 126</per-minute></metronome></direction-type><sound tempo="55.5"/></direction>';
@@ -58,7 +61,7 @@ const WITHOUT_PARTS = (text, xml) => {
     const numbers = [...text.matchAll(/_number=(\d+)/g)].map(m => Number(m[1]));
     const [kept, out] = [numbers.filter(n => n < from), numbers.flatMap((n, i) => (n < from ? [] : [i]))];
     const told = `${out.length ? `<!-- parts: ${out.join(' ')} -->` : ''}<!-- score: ${Number(said) + kept.length}:4${out.length || into ? ':1' : ''} -->`;
-    return (kept.length ? xml(kept.length) : '<score-partwise version="4.0"><part-list/></score-partwise>').replace(/<score-partwise[^>]*>/, `$&${told}`);
+    return (kept.length ? xml(kept.length, QUIET(text)) : '<score-partwise version="4.0"><part-list/></score-partwise>').replace(/<score-partwise[^>]*>/, `$&${told}`);
 };
 
 if (mode === 'probe') {
@@ -98,7 +101,7 @@ if (mode === 'probe') {
         if (code === 0) {
             fs.mkdirSync(path.join(dir, 'out'), { recursive: true });
             const ext = { homr: 'musicxml', audiveris: 'mxl', transkun: 'mid', mt3: 'mid', basicpitch: 'mid' }[engine];
-            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('partsfrom=') ? WITHOUT_PARTS(text, XML) : text.includes('dotted=') ? DOTTED(num(text, 'dotted', 0), text.includes('notempo') ? '' : TEMPO, text.includes('pickup'), text.includes('halfway') ? HALVES : []) : text.includes('movements') ? movementsScore() : text.includes('longrests') ? RESTS(text.includes('notempo') ? '' : TEMPO) : text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? (text.includes('crowded') ? FULL() : MIDI) : XML(Math.max(inputs.length, pagesOf(text))).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
+            fs.writeFileSync(path.join(dir, 'out', 'result.' + ext), text.includes('partsfrom=') ? WITHOUT_PARTS(text, XML) : text.includes('dotted=') ? DOTTED(num(text, 'dotted', 0), text.includes('notempo') ? '' : TEMPO, text.includes('pickup'), text.includes('halfway') ? HALVES : []) : text.includes('movements') ? movementsScore() : text.includes('longrests') ? RESTS(text.includes('notempo') ? '' : TEMPO) : text.includes('oddbars') ? ODD(text.includes('notempo') ? '' : TEMPO) : text.includes('music') ? (ext === 'mid' ? (text.includes('crowded') ? FULL() : MIDI) : XML(Math.max(inputs.length, pagesOf(text)), QUIET(text)).replace(TEMPO, text.includes('notempo') ? '' : text.includes('range') ? RANGE : TEMPO)) : `<score engine="${engine}" inputs="${inputs.length}"${name ? ` env="${process.env[name] ?? ''}"` : ''}/>`);
         }
         fs.writeFileSync(path.join(dir, 'stats.txt'), '51200 0.50 0.40 0.10\n');
         process.exit(code);
