@@ -8756,3 +8756,60 @@ right place / right figure / the meter and every bar line right: the three draws
 in 26. The figures of the plain tones fall by four pieces of the 150 whose figures now come out wrong (`m38_00` -97, `m68_07` -96, `bach_05` -82,
 `m38_02` -27), and none gains as much; of one set alone the whole score moves by up to 5 points, trechos down and trechos2 up. Ending the notes of a keyboard where MT3 says was tried on the two old
 sets for it, and left out: `bach_05` still turns, and the place gains nothing (59.9 without the rule, 61.4 with it, 59.6 with it and those ends).
+
+### L35: how loud, the hairpins and the articulations of a clean PDF (2027-01-01)
+
+The marks are looked for in the picture, with homr's notes as the places (`PRINTED_MARKS` of `homr_patch.py`). Everything below is
+counted by `tools/leve/conversao/marcas_eval.py`: **right** is the same mark, in the same part, in the same measure and at the same
+onset in quarters (an articulation: also on the same staff); **false** is any other. A hairpin is right by where it begins.
+
+**What was tried, on the 20 clean pages of L31 [run]** (127 dynamics, 85 hairpins, 99 articulations, 3 fermatas; right / false):
+
+| | dynamics | hairpins | articulations | fermatas |
+|---|---|---|---|---|
+| homr as in L31 | 67 / 22 | 0 / 0 | 51 / 5 | 3 / 0 |
+| homr with what was in the service (L50, L62...) | 76 / 11 | 0 / 0 | 51 / 4 | 3 / 0 |
+| the copyist, 28m | 67 / 59 | 27 / 57 | 93 / 2 | 3 / 0 |
+| Audiveris | 61 / 81 | 48 / 25 | 79 / 58 | 2 / 0 |
+| the picture, first two networks | 113 / 15 | 77 / 8 | 93 / 34 | 3 / 0 |
+| **the picture, as it is now** | **126 / 3** | **85 / 0** | **94 / 8** | 3 / 0 |
+
+In the right measure, whatever the onset: 127, 85 and 97 (the copyist of L31: 115 of 128, 83 of 85, 95 of 99). 84 of the 85 hairpins also end
+where the printed one does. These 20 pages were used to look for mistakes, but not to train.
+
+**The pages drawn for it**: 45 pages of OpenScore's Lieder and String Quartets (CC0), drawn by the app's engine in eight music fonts
+(Leland, Bravura, Emmentaler, Gonville, Petaluma, MuseJazz, Finale Maestro and Broadway), with their MusicXML as the truth, without the marks the score hides (`marcas_draw.mjs`; `sq02` alone hides 248 staccatos). Numbers 1 to
+12 of each to write the rules and for the real samples of the networks (23 pages), 13 to 24 held out (22 pages), read once with the code finished:
+
+| | printed | before: right / false | now: right / false |
+|---|---|---|---|
+| rules, dynamics | 403 | 329 / 16 | 376 / 8 |
+| rules, hairpins | 158 | 0 / 0 | 147 / 8 |
+| rules, articulations | 779 | 679 / 20 | 747 / 22 |
+| rules, fermatas | 37 | 31 / 2 | 35 / 2 |
+| **held out, dynamics** | 265 | 224 / 12 | **239 / 7** |
+| **held out, hairpins** | 172 | 0 / 0 | **154 / 13** (163 in the measure, 142 also end right) |
+| **held out, articulations** | 700 | 680 / 12 | **687 / 16** |
+| **held out, fermatas** | 32 | 27 / 0 | 27 / 1 |
+
+Of the 37 false ones held out, 17 have no such mark in that measure at all: 6 dynamics, 4 hairpins, 6 articulations, 1 fermata.
+
+**The two networks** (`marcas_treino.py`, NumPy only to run): 29,184 weights for the words of how loud (20 kinds) and 8,741 for the signs,
+in whole numbers of 8 bits inside the Python file (51 KB more in `homr.zip`). Trained on the glyphs of the app's SMuFL fonts, on slurs cut by staff lines,
+letters, hyphens, rests and sharps drawn as negatives, and on pieces of the 23 pages labelled by eye.
+
+**Which pages** [run], by two measures. The paper: the share of it within one level of its most common one; clean PDFs 0.982 or more, photographs,
+scans, blurred and old pages and poor screens 0.697 or less; the limit is 0.97. And the staff lines: the share of a line which is as dark as its
+middle value in one row of the picture, the middle one of the page's lines; PDFs 0.995 or more (226 pages), scans in black and white,
+whose paper passes the first, 0.807 at the most (42 pages); the limit is 0.93. The second came after the held-out pages, from the scans: on one of
+them homr's six "sfz" were lost. No result of the 65 clean pages changed with it. With both, the MusicXML of the 95 pages of L31's hard sets (scans, photographs, dim, bent, hymns, books, screens, broken on purpose) is the same file as before, and so is every scan and photograph of the other 302 scores.
+
+**The notes** [run] (`same.py`: every element but dynamics, wedges, articulations and fermatas, each with its place in the measure): no difference in
+462 scores: the 95 of the hard sets, the 65 clean pages above and 302 more of 152 files (L62's: other parts, orchestras, books, scans, photographs).
+
+**What it costs** [run]: 0.4 s a page (21 pages, 45.7 s against 53.6 s for what comes after the models); `find_marks` alone 0.9 s in the middle and 2.2 s
+at the most with the computer busy; a page takes 18 to 76 s in the container with two processors. The highest memory of that part, 406 MB before and
+534 MB now, both far under the models' 2 GB, which are over by then.
+
+**In the app's engine** [run]: `Dynamic_Strings` converted and opened by the MusicXML importer and written again: 39 dynamics, 26 hairpins and 6
+articulations, the same; `leve_play_dump` has the loudness go 3750 > 5250 in steps along the first crescendo. The picture was looked at.
