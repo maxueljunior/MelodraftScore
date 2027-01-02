@@ -12204,6 +12204,7 @@ O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pd
 - **OneDrive, passou:** salvar cópia nova, a lista, mudar e salvar de novo, e o caso "mudou lá": outra versão gravada por fora, a pergunta apareceu e "Salvar uma cópia" guardou as duas.
 - **Defeito achado:** abrir do OneDrive falhava sempre, porque a Microsoft não manda o endereço do arquivo quando há `$select`. Corrigido no L84d (`bd1af837`); o pedido sem `$select` foi provado na página, com a conta de verdade, antes da correção.
 - **Endereços vistos:** envio e download por `my.microsoftpersonalcontent.com`, já liberado.
+- **No ar (4.15.0, `5aa0958c`, rodada 53232465928, 23h21).** As Novidades no computador, no celular (Chromium) e no iPhone (WebKit), sem erro na página; a política de privacidade nas sete línguas, com o Google Drive, o OneDrive e o uso limitado do Google; `/cloud/` responde. A marca "Melodraft" foi verificada e publicada no Google no mesmo dia.
 - **Falta, no endereço de verdade:** abrir do OneDrive com o código publicado, desligar, "mudou lá" no Google, o iPhone, e uma conta de trabalho ou escola.
 
 ## L40h. A publicação da 4.14.0 (2027-01-01)
