@@ -569,6 +569,30 @@ test.describe('light version, Google Drive and OneDrive', () => {
       expect(cloud.scores).toHaveLength(2);
     });
 
+    test(`${service}: Save as pressed while a save is on its way waits for it, and then asks once`, async () => {
+      const cloud = new FakeCloud(service);
+      const page = await start(await newContext([cloud]));
+      await openScore(page);
+      await edit(page);
+      await saved(page, service);
+      await edit(page);
+      let go = () => {};
+      cloud.fail('put', () => new Promise<void>((resolve) => (go = resolve)));
+      await page.keyboard.press('Control+s');
+      await expect(split(page)).toHaveAttribute('aria-busy', 'true');
+      await expect.poll(() => cloud.asked.filter((step) => step === 'put').length).toBe(2);
+      await page.keyboard.press('Control+Shift+s');
+      await page.keyboard.press('Control+Shift+s');
+      await expect(dialog(page)).toHaveCount(0);
+      go();
+      await expect(dialog(page)).toContainText('Salvar como');
+      await expect(dialog(page)).toHaveCount(1);
+      expect(cloud.scores[0].rev).toBe(2);
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+      await expect(split(page)).toHaveAttribute('aria-label', `Salva no ${there}`);
+    });
+
     test(`${service}: Save pressed twice, an edit on the way, and the page closed on the way`, async () => {
       const cloud = new FakeCloud(service);
       const context = await newContext([cloud]);

@@ -2587,6 +2587,14 @@ async function openFromCloud(bytes: ArrayBuffer, file: import('./cloudShared').C
  *  otherwise leave there without a word; any other one goes to this device. */
 async function saveAs(): Promise<boolean> {
   const score = current;
+  if (sending) {
+    // (pressed right after Save: the file still on its way there is waited for, as the press would be lost without a word)
+    if (asWaits) return false;
+    asWaits = true;
+    await sending;
+    asWaits = false;
+    if (score !== current) return false;
+  }
   if (!score?.cloud || saving) return save('as');
   const it = await loadCloud().catch(() => null);
   if (!it) return save('as');
@@ -2601,6 +2609,8 @@ async function saveInCloud(service: import('./cloudConfig').CloudName, as?: stri
   const score = current;
   if (!score || saving) return false;
   saving = true;
+  let sent!: () => void;
+  sending = new Promise((resolve) => (sent = resolve));
   let end: import('./cloud').CloudEnd;
   try {
     if (ink) await settleInk();
@@ -2610,6 +2620,8 @@ async function saveInCloud(service: import('./cloudConfig').CloudName, as?: stri
     return false;
   } finally {
     saving = false;
+    sending = null;
+    sent();
   }
   if (typeof end === 'boolean') return end;
   // Kept on this device instead
@@ -2618,6 +2630,9 @@ async function saveInCloud(service: import('./cloudConfig').CloudName, as?: stri
 }
 
 let saving = false;
+/** Ends with the save on its way to Google Drive or OneDrive, and whether a Save as is waiting for it */
+let sending: Promise<void> | null = null;
+let asWaits = false;
 /** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
  *  was saved, or into the .mscz (or the folder) it was opened from; a score not saved yet here, imported from another
  *  format or saved before MuseScore 4, asks where, as the desktop does. `as`: the name given already (saveAs). */

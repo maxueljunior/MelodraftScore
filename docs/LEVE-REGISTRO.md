@@ -12233,6 +12233,21 @@ O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pd
 - **Busca (regra 11).** Mudou só a explicação de Salvar como, nas sete línguas ("se estiver no Google Drive ou no OneDrive, pergunta onde"). `file-save-to-cloud`, `a-nuvem-abrir` e `a-nuvem-como` continuam verdade. Modelos não mudaram.
 - **Testes e medidas.** `leveCloud.spec.ts` com os dois serviços de mentira, 37 testes, no Windows e no Linux: recarregar e salvar sem janela, aba nova sem nada guardado, desligar e vencida apagam, as três escolhas do Salvar como e o cancelar, no computador, no tablet e no celular. Passam também os 2144 de unidade, `leveAsk`, `leveNews`, `leveCopies`, `leveHeaders`, `leveConsent`, os 13 de `leve.spec.ts` que salvam ou abrem, o build e as três checagens do site e `check:exposed`; `leve.spec.ts` inteiro não foi rodado. Altura da partitura no celular igual: 498 e 305 px em 390×664, 294 e 245 em 664×390. À parte, só com os serviços: `cloud`, 24,4 KB (gzip; eram 23,2). O serviço de mentira agora mantém boas as autorizações anteriores, como os de verdade.
 - **Só com conta de verdade:** se a janela fecha sozinha numa aba nova e no dia seguinte, a renovação da Microsoft depois de 1 hora, a devolução da autorização no Google, e o iPhone.
+- **Achado na conferência do orquestrador (2027-01-02):** Ctrl+Shift+S apertado com um salvar ainda a caminho da nuvem era ignorado sem aviso (um teste do próprio item falhou uma vez por isso). Agora espera o envio acabar e pergunta, uma vez só; teste novo nos dois serviços.
+
+## L87. A animação de "Salvando" (pedido de 2027-01-02)
+
+**O pedido do usuário:** "quando está salvando, seja independente de qual lugar que seja, se for Google Drive, OneDrive ou no próprio dispositivo do usuário, precisamos que o impeccable juntamente com o 21st.dev crie 1 loading surreal para falar para o usuário que está SALVANDO."
+
+**O combinado (recomendação do orquestrador):**
+1. **Uma animação só, com a cara do Melodraft** (música, as cores e as fontes de `DESIGN.md`), memorável, e a mesma nos três lugares; muda o nome do lugar. Três momentos: salvando, salvo e não salvou.
+2. **Diz a verdade.** "Salvo" só depois da confirmação de quem guardou; "salvando" não finge porcentagem; um erro nunca termina em festa.
+3. **Nunca atrasa nem segura o trabalho.** O arquivo é gravado na hora, sem espera posta para a animação aparecer. Dá para continuar escrevendo durante ela. No aparelho, que grava em milésimos, o que se vê é a passagem curta de "salvando" a "salvo", que corre depois de o arquivo já estar guardado.
+4. **Não cobre a partitura nem tira altura dela,** no celular em especial, e não repete um aviso que já existe: substitui o de hoje, não se soma a ele.
+5. **Salvar vinte vezes seguidas não pode cansar:** curta, e mais discreta quando um salvar vem logo depois de outro. A cópia automática não a mostra.
+6. **Para todos:** leitor de tela (uma frase, uma vez), movimento reduzido (sem animação, com o mesmo texto), e sem gastar processador depois que acaba.
+
+**Pronto quando:** os seis pontos com testes nos três lugares (Salvar, Salvar como e a primeira vez; sucesso, erro, sem internet e cancelar a janela de salvar), no computador, no tablet e no celular, nas sete línguas; capturas dos três momentos abertas e conferidas; a altura da partitura no celular igual; o peso do que foi acrescentado medido; busca conferida (regra 11); versão nova com Novidades.
 
 ## L40h. A publicação da 4.14.0 (2027-01-01)
 
