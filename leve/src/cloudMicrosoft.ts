@@ -3,18 +3,18 @@
 //
 // Leave is OAuth 2.0's code flow with PKCE, the one for an app with no server: the window of Microsoft's goes back to
 // /cloud/ (cloud/index.html), which hands the code to this page (cloudBack.ts) and closes. It is plain requests to the
-// identity platform and to Microsoft Graph, without a library. The leave that renews it lasts 24 hours at most, and is only
-// in this page's memory too: renewed without a window while the page is open.
+// identity platform and to Microsoft Graph, without a library. The leave lasts about an hour and is renewed without a window for
+// 24 hours at most, counted from the window, also over a reload of the page (cloudShared.ts). A tab duplicated has the same
+// renewal, and each one goes on with its own: Microsoft does not end the one before when it gives the next.
 import { CLOUD_CHANNEL, type CloudAnswer } from './cloudBack';
 import { cloudIds } from './cloudConfig';
-import { CloudError, ask, jsonOf, patiently, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
+import { CloudError, DAY_MS, MARGIN_MS, ask, dropLeave, jsonOf, keepLeave, keptLeave, patiently, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
 
 const SCOPE = 'Files.ReadWrite.AppFolder offline_access';
 const AUTHORITY = 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const APP_FOLDER = `${GRAPH}/me/drive/special/approot`;
 const FIELDS = 'id,name,size,cTag,eTag,lastModifiedDateTime,file,deleted';
-const MARGIN_MS = 60_000;
 /** The size of each piece of a file sent: a multiple of 320 KiB, and under 60 MiB, as Microsoft Graph asks. */
 const PIECE = 32 * 320 * 1024;
 
@@ -40,12 +40,19 @@ const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 const back = () => `${location.origin}/cloud/`;
 
 export class OneDrive implements CloudService {
-  private token = '';
-  private until = 0;
-  private renewal = '';
+  private token: string;
+  private until: number;
+  private renewal: string;
+  private renewalUntil: number;
+  /** One more each time the leave is forgotten: an answer on its way then is not kept */
+  private turn = 0;
   private renewing: Promise<boolean> | null = null;
   /** The next window's address, made before the click: the window has to open in it */
   private next: { url: string; state: string; verifier: string } | null = null;
+
+  constructor() {
+    ({ token: this.token, until: this.until, renewal: this.renewal, renewalUntil: this.renewalUntil } = keptLeave('microsoft'));
+  }
 
   async prepare(): Promise<void> {
     if (this.next) return;
@@ -71,14 +78,18 @@ export class OneDrive implements CloudService {
     return this.renew();
   }
   private renew(): Promise<boolean> {
-    if (!this.renewal) return Promise.resolve(false);
+    if (!this.renewal || Date.now() >= this.renewalUntil - MARGIN_MS) {
+      this.forget();
+      return Promise.resolve(false);
+    }
     this.renewing ??= this.redeem({ grant_type: 'refresh_token', refresh_token: this.renewal })
       .then(
         () => true,
         (error: unknown) => {
           // (no answer: the leave may still be good)
           if (error instanceof CloudError && error.kind === 'offline') throw error;
-          this.token = this.renewal = '';
+          // (too busy to answer: the window may do, and the leave kept is not refused)
+          if (!(error instanceof CloudError) || error.kind !== 'busy') this.forget();
           return false;
         },
       )
@@ -86,13 +97,28 @@ export class OneDrive implements CloudService {
     return this.renewing;
   }
   private async redeem(what: Record<string, string>): Promise<void> {
+    const { turn } = this;
+    const asked = Date.now();
     const response = await patiently(() => ask(`${AUTHORITY}/token`, { method: 'POST', body: new URLSearchParams({ client_id: cloudIds().microsoft.client, scope: SCOPE, ...what }) }));
     if (!response.ok) throw new CloudError('refused');
     const token = await jsonOf<Token>(response);
     if (!token.access_token) throw new CloudError('refused');
+    if (turn !== this.turn) throw new CloudError('refused');
     this.token = token.access_token;
     this.until = Date.now() + Number(token.expires_in ?? 0) * 1000;
+    // (a renewal ends with the first one: only the window gives another day)
+    if (what.grant_type === 'authorization_code') {
+      this.renewal = '';
+      this.renewalUntil = asked + DAY_MS;
+    }
     this.renewal = token.refresh_token ?? this.renewal;
+    // (and nothing of it lasts longer than that day)
+    this.until = Math.min(this.until, this.renewalUntil);
+    this.keep();
+  }
+  private keep(): void {
+    const { token, until, renewal, renewalUntil } = this;
+    keepLeave('microsoft', { token, until, renewal, renewalUntil });
   }
 
   connect(signal: AbortSignal, away: () => void): Promise<void> {
@@ -122,19 +148,30 @@ export class OneDrive implements CloudService {
         end();
         if (!data.code) return reject(new CloudError('refused'));
         this.redeem({ grant_type: 'authorization_code', code: data.code, redirect_uri: back(), code_verifier: next.verifier }).then(
-          () => (signal.aborted ? reject(new CloudError('cancelled')) : resolve()),
+          () => {
+            if (!signal.aborted) return resolve();
+            // (given up here: a leave that comes after is not kept)
+            this.forget();
+            reject(new CloudError('cancelled'));
+          },
           reject,
         );
       };
     });
   }
 
+  /** (call() has tried to renew it already) */
   expire(): void {
-    this.token = '';
+    this.forget();
+  }
+  forget(): void {
+    this.token = this.renewal = '';
+    this.turn += 1;
+    dropLeave('microsoft');
   }
 
   async disconnect(): Promise<void> {
-    this.token = this.renewal = '';
+    this.forget();
   }
 
   private async call(url: string, init: RequestInit = {}): Promise<Response> {

@@ -1,9 +1,11 @@
 // What Google Drive and OneDrive have in common (item L84c of docs/LEVE.md): the shape of a service, the ways it can fail,
 // and the requests. cloudGoogle.ts and cloudMicrosoft.ts are the services, and cloud.ts is what the person sees.
 //
-// The leave to use the account (the token) is only in this page's memory: never kept in the browser, nor in an address, nor
-// in an error. An error here says what kind it is, and never the name of a file nor what the service answered.
-import type { CloudName } from './cloudConfig';
+// The leave to use the account (the token) is in this page's memory and in this tab's sessionStorage, so that loading the page
+// again does not ask for it again (item L86): never in localStorage nor in IndexedDB, where it would be left for the next
+// person at a shared computer, nor in an address, nor in an error. An error here says what kind it is, and never the name of a
+// file nor what the service answered.
+import { cloudIds, usedClouds, type CloudName } from './cloudConfig';
 
 /** Where a score lives in a service. It is kept with a recent score and with a copy of auto save: the service's own id of the
  *  file, its name there, and which version of its content the page has (`rev`). Nothing about the account. */
@@ -50,6 +52,8 @@ export interface CloudService {
   connect(signal: AbortSignal, away: () => void): Promise<void>;
   /** The leave is not good any more (it was refused in the middle of something). */
   expire(): void;
+  /** Forgets the leave, here and in this tab's storage. */
+  forget(): void;
   /** Gives the leave back and forgets it. */
   disconnect(): Promise<void>;
   /** The files the app may see, the last changed first. */
@@ -66,6 +70,60 @@ export interface CloudService {
   names(): Promise<string[]>;
   /** The service's own window to choose a file, where it has one; null when the person gives up. */
   choose?(language: string): Promise<string | null>;
+}
+
+/** What a service gave: the leave and its end, and, only from Microsoft, what renews it without a window and the end of that */
+export interface Leave {
+  token: string;
+  until: number;
+  renewal: string;
+  renewalUntil: number;
+}
+export const NO_LEAVE: Leave = { token: '', until: 0, renewal: '', renewalUntil: 0 };
+/** No leave lasts longer than this: an hour or so, and Microsoft's renewal a day, counted from the window */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long before its end a leave counts as over: what starts with it has to finish with it. */
+export const MARGIN_MS = 60_000;
+
+const LEAVE = 'leve.cloudLeave';
+const leaveKey = (service: CloudName) => `${LEAVE}.${service}`;
+export function dropLeave(service: CloudName): void {
+  try {
+    sessionStorage.removeItem(leaveKey(service));
+  } catch {
+    // (no storage here: nothing was kept)
+  }
+}
+/** Keeps the leave for as long as this tab is open. A browser that gives no storage has it in the page's memory alone. */
+export function keepLeave(service: CloudName, { token, until, renewal, renewalUntil }: Leave): void {
+  try {
+    sessionStorage.setItem(leaveKey(service), JSON.stringify({ client: cloudIds()[service].client, token, until, renewal, renewalUntil }));
+  } catch {
+    // (and not an older one in its place)
+    dropLeave(service);
+  }
+}
+/** The leave this tab kept. What is over, broken, of another registration, or of a service turned off meanwhile (in another
+ *  tab) is thrown away. */
+export function keptLeave(service: CloudName): Leave {
+  try {
+    const text = sessionStorage.getItem(leaveKey(service));
+    if (text === null) return { ...NO_LEAVE };
+    const kept = JSON.parse(text) as Partial<Leave & { client: string }> | null;
+    const now = Date.now();
+    const good = (word: unknown, end: unknown) =>
+      typeof word === 'string' && /^[\x21-\x7e]+$/.test(word) && typeof end === 'number' && end > now + MARGIN_MS && end <= now + DAY_MS;
+    if (kept?.client === cloudIds()[service].client && usedClouds().includes(service)) {
+      const leave = { ...NO_LEAVE };
+      if (good(kept.token, kept.until)) Object.assign(leave, { token: kept.token, until: kept.until });
+      if (good(kept.renewal, kept.renewalUntil)) Object.assign(leave, { renewal: kept.renewal, renewalUntil: kept.renewalUntil });
+      if (leave.token || leave.renewal) return leave;
+    }
+  } catch {
+    // (not readable: thrown away below)
+  }
+  dropLeave(service);
+  return { ...NO_LEAVE };
 }
 
 /** The waits before asking again when the service is too busy (429 and 5xx), as both services ask for. */

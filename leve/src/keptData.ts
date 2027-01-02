@@ -52,6 +52,8 @@ const PLUGIN_SETTINGS = 'leve.plugin.';
 /** What is not taken, and why. */
 export const NOT_TAKEN: Record<string, string> = {
   'leve.cloud': 'which of Google Drive and OneDrive were used: each address asks for its own leave',
+  'leve.cloudLeave': 'the leave to use Google Drive or OneDrive, of one tab alone (cloudShared.ts)',
+  'leve.cloudOpen': 'the score of there a tab had open, for when it is loaded again',
   'leve.autosave': 'says that copies are kept: set again when they are added',
   'leve.userPlugins': 'the list read from the plugins installed: read again where they arrive',
   'leve.pluginsFolder': 'the name of a folder that only this address may read',

@@ -6,7 +6,7 @@ import { handBack } from '../../leve/src/cloudBack';
 import { cloudIds, cloudNames, setUsedCloud, usedClouds } from '../../leve/src/cloudConfig';
 import { GoogleDrive } from '../../leve/src/cloudGoogle';
 import { OneDrive } from '../../leve/src/cloudMicrosoft';
-import { CloudError, freeName, safeName, type CloudPlace, type CloudService } from '../../leve/src/cloudShared';
+import { CloudError, DAY_MS, NO_LEAVE, dropLeave, freeName, keepLeave, keptLeave, safeName, type CloudPlace, type CloudService } from '../../leve/src/cloudShared';
 import { CLOUD_TEXTS } from '../../leve/src/cloudTexts';
 
 const none = { google: { client: '', key: '', project: '' }, microsoft: { client: '' } };
@@ -54,6 +54,7 @@ afterEach(() => {
   give(undefined);
   localStorage.clear();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
 
@@ -105,6 +106,76 @@ describe('the texts', () => {
         expect(text, `${lang} ${key}`).not.toMatch(key === 'a2' ? /MuseScore/i : /sync|sincroni|synchron|同期|同步|MuseScore/i);
       }
     }
+  });
+});
+
+describe('the leave kept in the tab (item L86)', () => {
+  const HOUR = 3_600_000;
+  const key = 'leve.cloudLeave.microsoft';
+  const leave = (more = {}) => ({ token: 'T', until: Date.now() + HOUR, renewal: 'R', renewalUntil: Date.now() + DAY_MS, ...more });
+  const write = (more: object) => sessionStorage.setItem(key, JSON.stringify({ client: 'c', ...leave(), ...more }));
+  beforeEach(() => setUsedCloud('microsoft', true));
+
+  it('comes back as it was, from sessionStorage alone', () => {
+    const given = leave();
+    keepLeave('microsoft', given);
+    expect(keptLeave('microsoft')).toEqual(given);
+    expect(JSON.stringify({ ...localStorage })).toBe('{"leve.cloud":"microsoft"}');
+    expect(keptLeave('google')).toEqual(NO_LEAVE);
+    dropLeave('microsoft');
+    expect(sessionStorage.length).toBe(0);
+  });
+  it('is thrown away when it is over, broken, of another registration or of a service turned off', () => {
+    for (const more of [{ until: 1, renewalUntil: 1 }, { client: 'x' }, { token: 7, renewal: null }, { token: 'a b', renewal: '' }, { until: Date.now() + 9 * DAY_MS, renewalUntil: '1' }]) {
+      write(more);
+      expect(keptLeave('microsoft'), JSON.stringify(more)).toEqual(NO_LEAVE);
+      expect(sessionStorage.length).toBe(0);
+    }
+    for (const text of ['', '{', 'null', '[]', '3']) {
+      sessionStorage.setItem(key, text);
+      expect(keptLeave('microsoft'), text).toEqual(NO_LEAVE);
+      expect(sessionStorage.length).toBe(0);
+    }
+    write({});
+    setUsedCloud('microsoft', false);
+    expect(keptLeave('microsoft')).toEqual(NO_LEAVE);
+    expect(sessionStorage.length).toBe(0);
+  });
+  it('renews in the page loaded again, for a day counted from the window and no longer', async () => {
+    write({ until: 1 });
+    const end = (JSON.parse(sessionStorage.getItem(key)!) as { renewalUntil: number }).renewalUntil;
+    serve([/token$/, () => json({ access_token: 'NEW', refresh_token: 'R2', expires_in: 3600 })]);
+    expect(await new OneDrive().ready()).toBe(true);
+    expect(keptLeave('microsoft')).toMatchObject({ token: 'NEW', renewal: 'R2', renewalUntil: end });
+    // (a duplicated tab goes on with the renewal it has)
+    write({ until: 1, renewalUntil: 1 });
+    serve();
+    expect(await new OneDrive().ready()).toBe(false);
+    expect(asked).toHaveLength(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+  it('goes when the renewal is refused, stays when there is no answer, and does not come back after it is turned off', async () => {
+    write({ until: 1 });
+    serve([/token$/, () => 'cut']);
+    expect(await kind(new OneDrive().ready())).toBe('offline');
+    expect(keptLeave('microsoft').renewal).toBe('R');
+    let answer = (_: Response) => {};
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
+    const one = new OneDrive();
+    const renewed = one.ready();
+    await one.disconnect();
+    answer(json({ access_token: 'LATE', refresh_token: 'R9', expires_in: 3600 }));
+    expect(await renewed).toBe(false);
+    expect(sessionStorage.length).toBe(0);
+    write({ until: 1 });
+    serve([/token$/, () => json({ error: 'invalid_grant' }, 400)]);
+    expect(await new OneDrive().ready()).toBe(false);
+    expect(sessionStorage.length).toBe(0);
+  });
+  it('without storage is in the memory of the page alone', () => {
+    vi.stubGlobal('sessionStorage', undefined);
+    expect(() => keepLeave('google', leave())).not.toThrow();
+    expect(keptLeave('google')).toEqual(NO_LEAVE);
   });
 });
 
@@ -220,7 +291,7 @@ describe('OneDrive', () => {
     expect(error).toMatchObject({ kind: 'changed', file: { rev: 'c2' } });
   });
   it('renews the leave by itself once, and asks for it again when it cannot', async () => {
-    const renewable = () => Object.assign(allowed<CloudService>(new OneDrive()), { renewal: 'R1' });
+    const renewable = () => Object.assign(allowed<CloudService>(new OneDrive()), { renewal: 'R1', renewalUntil: Date.now() + DAY_MS });
     let good = false;
     const rules: Rule[] = [
       [/token$/, () => (good = true, json({ access_token: 'NEW', refresh_token: 'R2', expires_in: 3600 }))],

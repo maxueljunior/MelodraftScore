@@ -100,6 +100,34 @@ test.describe('light version, Google Drive and OneDrive', () => {
     await expect(split(page)).toHaveAttribute('aria-label', `Salva no ${NAME[service]}`, { timeout: 30_000 });
     await expect(tab(page)).not.toHaveText(/^\*/);
   }
+  const leaveOf = (page: Page, service: Service) => page.evaluate((name) => sessionStorage.getItem(`leve.cloudLeave.${name}`), service);
+  /** What the browser keeps for longer than the tab: localStorage, the cookies, the address and the two databases */
+  const everywhere = (page: Page) =>
+    page.evaluate(async () => {
+      const all: unknown[] = [{ ...localStorage }, document.cookie, location.href];
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise<IDBDatabase>((resolve) => {
+          const open = indexedDB.open(name!);
+          open.onsuccess = () => resolve(open.result);
+        });
+        for (const store of db.objectStoreNames) {
+          all.push(
+            await new Promise((resolve) => {
+              const got = db.transaction(store).objectStore(store).getAll();
+              got.onsuccess = () => resolve(got.result);
+            }),
+          );
+        }
+        db.close();
+      }
+      return JSON.stringify(all);
+    });
+  /** How many of the service's windows opened from now on */
+  function windows(page: Page): () => number {
+    let opened = 0;
+    page.on('popup', () => (opened += 1));
+    return () => opened;
+  }
   /** What the page must still be after a save that failed */
   async function nothingLost(page: Page): Promise<void> {
     await expect(tab(page)).toHaveText(/^\*/);
@@ -143,10 +171,12 @@ test.describe('light version, Google Drive and OneDrive', () => {
       expect(cloud.scores[0].rev).toBe(2);
       expect(cloud.scores[0].bytes.equals(before)).toBe(false);
       await expect(dialog(page)).toHaveCount(0);
-      // The leave is nowhere but in the page's memory
-      const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href]));
+      // The leave is in this tab alone: nowhere that another tab, or the next person, could find it
+      expect(await leaveOf(page, service)).toContain(cloud.token);
+      const kept = await everywhere(page);
+      expect(kept).toContain('repeats');
       expect(kept).not.toContain(cloud.token);
-      expect(JSON.parse(kept)[0]['leve.cloud']).toBe(service);
+      expect(await page.evaluate(() => localStorage.getItem('leve.cloud'))).toBe(service);
 
       // Home says where it lives, and opens it again with Save going there
       await page.keyboard.press('Control+Alt+w');
@@ -157,6 +187,242 @@ test.describe('light version, Google Drive and OneDrive', () => {
       await edit(page);
       await split(page).click();
       await expect.poll(() => cloud.scores[0].rev).toBe(3);
+    });
+
+    test(`${service}: loading the page again keeps the leave and the score, in this tab alone; turning it off ends both`, async () => {
+      const cloud = new FakeCloud(service);
+      const context = await newContext([cloud]);
+      const page = await start(context);
+      await openScore(page);
+      await edit(page);
+      await saved(page, service);
+      const opened = windows(page);
+
+      // Saved, and loaded again: the score comes back by itself, and Save goes to the same file
+      await page.reload();
+      await shown(page);
+      await expect(tab(page)).toHaveText('repeats');
+      await expect(split(page)).toHaveAttribute('aria-label', `Salva no ${there}`);
+      await edit(page);
+      await page.keyboard.press('Control+s');
+      await expect(page.locator('#toast')).toHaveText(`Salva no ${there}.`);
+      expect(cloud.scores.map(({ rev }) => rev)).toEqual([2]);
+
+      // With changes not saved: the automatic copy, as before, and Save there
+      await edit(page);
+      await page.evaluate(() => (window as unknown as { leveAutosaveNow(): Promise<void> }).leveAutosaveNow());
+      await expect.poll(() => copies(page)).toBe(1);
+      page.on('dialog', (one) => void one.accept());
+      await page.reload();
+      await press(page, 'Sim');
+      await shown(page);
+      await expect(split(page)).toHaveAttribute('aria-label', `Salvar no ${there}`);
+      await page.keyboard.press('Control+s');
+      await expect(page.locator('#toast')).toHaveText(`Salva no ${there}.`);
+      expect(cloud.scores.map(({ rev }) => rev)).toEqual([3]);
+
+      // Changed there meanwhile: what comes back is the newer one
+      cloud.change(cloud.scores[0], readFileSync(SCORE));
+      await page.reload();
+      await shown(page);
+      await edit(page);
+      await page.keyboard.press('Control+s');
+      await expect(page.locator('#toast')).toHaveText(`Salva no ${there}.`);
+      expect(cloud.scores.map(({ rev }) => rev)).toEqual([5]);
+
+      // Left at Home: it opens in Home, and the list comes without a window
+      await page.locator('.tool [data-area-go="home"]').click();
+      await page.reload();
+      await ready(page);
+      await page.locator('.from').getByRole('tab', { name: there }).click();
+      await expect(page.locator('.from-list .rec-name')).toHaveText(['repeats']);
+      await expect(page.locator('.tablist .tab')).toHaveCount(0);
+      expect(opened()).toBe(0);
+
+      // Another tab has nothing of it, and asks in the click
+      const other = await start(context);
+      expect(await other.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('leve.cloud')))).toEqual([]);
+      await answer(other, 'allow', () => other.locator('.from').getByRole('tab', { name: there }).click());
+      await expect(other.locator('.from-list .rec-name')).toHaveText(['repeats']);
+
+      // Turned off in a page just loaded, which has not used the leave yet: gone here, given back, and gone in the other tab
+      const token = (JSON.parse((await leaveOf(page, service))!) as { token: string }).token;
+      await page.reload();
+      await ready(page);
+      await page.evaluate(() => (window as unknown as { leveCommand(code: string): boolean }).leveCommand('file-open-from-cloud'));
+      await page.locator('.from-bar').getByRole('button', { name: 'Como funciona' }).click();
+      await dialog(page).getByText('Como desligo?').click();
+      await press(page, `Desligar o ${there}`);
+      await expect(page.locator('.from-first')).toBeVisible();
+      for (const one of [page, other]) await expect.poll(() => leaveOf(one, service)).toBeNull();
+      if (service === 'google') await expect.poll(() => page.evaluate(() => (window as unknown as { __revoked?: string }).__revoked)).toBe(token);
+      await answer(other, 'allow', async () => {
+        await other.locator('.from').getByRole('tab', { name: 'Recentes' }).click();
+        await other.locator('.from').getByRole('tab', { name: there }).click();
+        await other.locator('.from-first').getByRole('button', { name: GO[service] }).click();
+      });
+      await expect(other.locator('.from-list .rec-name')).toHaveText(['repeats']);
+    });
+
+    test(`${service}: a leave kept that is over, refused, broken or of another registration is thrown away`, async () => {
+      const cloud = new FakeCloud(service);
+      const page = await start(await newContext([cloud]));
+      await openScore(page);
+      await edit(page);
+      await saved(page, service);
+      const good = JSON.parse((await leaveOf(page, service))!) as object;
+      const opened = windows(page);
+      const over = { until: Date.now() - 1000, renewalUntil: Date.now() - 1000 };
+      for (const text of [JSON.stringify({ ...good, ...over }), '{"client":', 'null', JSON.stringify({ ...good, client: 'another' })]) {
+        await page.evaluate(([name, value]) => sessionStorage.setItem(`leve.cloudLeave.${name}`, value), [service, text]);
+        await page.reload();
+        await shown(page);
+        await expect.poll(() => leaveOf(page, service), text).toBeNull();
+      }
+      expect(opened()).toBe(0);
+      await edit(page);
+      await answer(page, 'allow', () => split(page).click());
+      await expect(page.locator('#toast')).toHaveText(`Salva no ${there}.`);
+      if (service === 'microsoft') {
+        // The hour is over and the day is not: renewed without a window
+        const now = JSON.parse((await leaveOf(page, service))!) as object;
+        await page.evaluate((value) => sessionStorage.setItem('leve.cloudLeave.microsoft', value), JSON.stringify({ ...now, until: Date.now() - 1000 }));
+        await page.reload();
+        await shown(page);
+        await edit(page);
+        await split(page).click();
+        await expect(page.locator('#toast')).toHaveText(`Salva no ${there}.`);
+        expect(opened()).toBe(1);
+      }
+      // Refused by the service, the renewal too
+      await page.reload();
+      await shown(page);
+      cloud.token = '';
+      cloud.fail('token', 400);
+      await edit(page);
+      await answer(page, 'allow', () => split(page).click());
+      await expect(page.locator('#toast')).toHaveText(`Salva no ${there}.`);
+      expect(await leaveOf(page, service)).toContain(cloud.token);
+      expect(cloud.scores).toHaveLength(1);
+    });
+
+    for (const [screen, options] of [
+      ['a computer', { viewport: { width: 1600, height: 1000 } }],
+      ['a tablet', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }],
+      ['a phone', { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }],
+    ] as [string, BrowserContextOptions][]) {
+      test(`${service}: Save as on ${screen} asks where, and the score lives there from then on`, async () => {
+        const cloud = new FakeCloud(service);
+        const otherName: Service = service === 'google' ? 'microsoft' : 'google';
+        const other = new FakeCloud(otherName);
+        const page = await start(await newContext([cloud, other], IDS, options));
+        cloud.put('repeats.mscz', readFileSync(SCORE));
+        const wide = screen === 'a computer';
+        await page.locator('.from').getByRole('tab', { name: there }).click();
+        await answer(page, 'allow', () => page.locator('.from-first').getByRole('button', { name: GO[service] }).click());
+        await page.locator('.from-list .rec-name').first().click();
+        await shown(page);
+        const lives = (name: string | null) =>
+          wide
+            ? expect(split(page)).toHaveAttribute('aria-label', name ? `Salva no ${name}` : 'Salvar')
+            : name
+              ? expect(page.locator('.place-sub:visible')).toHaveText(name)
+              : expect(page.locator('.place-sub:visible')).toHaveCount(0);
+        const ask = async (home: Service = service, next: Service = otherName) => {
+          if (wide) await page.keyboard.press('Control+Shift+s');
+          else {
+            await page.locator('#menu1').tap();
+            await page.getByRole('menuitem', { name: /^Arquivo/ }).tap();
+            await page.getByRole('menuitem').filter({ hasText: /^Salvar como/ }).tap();
+          }
+          await expect(dialog(page)).toContainText('Salvar como');
+          await expect(dialog(page).locator('.cloud-places b')).toHaveText([`No ${NAME[home]}`, `No ${NAME[next]}`, 'Neste aparelho']);
+          // (whole on the screen, with no scroll to reach a place)
+          const box = (await dialog(page).boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+          expect(await dialog(page).locator('.dlg-body').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+        };
+        const place = (name: string) => dialog(page).locator('.cloud-places button').filter({ hasText: name }).click();
+        const name = dialog(page).getByRole('textbox', { name: 'Nome' });
+        await lives(there);
+
+        // Given up: nothing changes
+        await ask();
+        if (SHOTS) {
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: `${SHOTS}/salvar-como-${service}-${screen.replace(' ', '-')}.png` });
+        }
+        await press(page, 'Cancelar');
+        await ask();
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).toHaveCount(0);
+        await lives(there);
+        expect([cloud.scores.length, other.scores.length]).toEqual([1, 0]);
+
+        // The same service: another file, and the one before as it was
+        await ask();
+        await expect(name).toHaveValue('repeats');
+        await name.fill('Ensaio.mscz');
+        await place(`No ${there}`);
+        await expect(page.locator('#toast')).toHaveText(`Salva no ${there}: Ensaio. Agora, Salvar grava lá.`);
+        await lives(there);
+        await expect(page.locator(wide ? '.tablist [aria-selected="true"]' : '.title-name:visible').first()).toHaveText('Ensaio');
+        expect(cloud.scores.map((file) => [file.name, file.rev])).toEqual([['repeats.mscz', 1], ['Ensaio.mscz', 1]]);
+
+        // The one before, opened again from there, is itself, and not the one just saved
+        await page.locator('#logo').click();
+        await page.locator('.from').getByRole('tab', { name: 'Recentes' }).click();
+        await page.locator('.from').getByRole('tab', { name: there }).click();
+        await page.locator('.from-list .rec-name').filter({ hasText: 'repeats' }).click();
+        await shown(page);
+        await expect(page.locator('.tablist .tab:not(.part)')).toHaveCount(2);
+
+        // The other service, with the first window refused and then given
+        await ask();
+        await place(`No ${NAME[otherName]}`);
+        await answer(page, 'refuse', () => press(page, GO[otherName]));
+        await expect(dialog(page)).toContainText('Faltou a permissão');
+        await lives(there);
+        await answer(page, 'allow', () => press(page, 'Tentar de novo'));
+        await expect(page.locator('#toast')).toHaveText(`Salva no ${NAME[otherName]}: repeats. Agora, Salvar grava lá.`);
+        await lives(NAME[otherName]);
+        expect(other.scores.map((file) => [file.name, file.rev])).toEqual([['repeats.mscz', 1]]);
+        await page.evaluate(() => (window as unknown as { leveCommand(code: string): boolean }).leveCommand('file-save'));
+        await expect.poll(() => other.scores[0].rev).toBe(2);
+        expect(cloud.scores.map(({ rev }) => rev)).toEqual([1, 1]);
+
+        // This device: said, and Save no longer goes there
+        await ask(otherName, service);
+        await name.fill('Em casa');
+        const [download] = await Promise.all([page.waitForEvent('download'), place('Neste aparelho')]);
+        expect(download.suggestedFilename()).toBe('Em casa.mscz');
+        await expect(page.locator('#toast')).toHaveText(`Salva neste aparelho: Em casa.mscz. Salvar não grava mais no ${NAME[otherName]}.`);
+        await lives(null);
+        await Promise.all([page.waitForEvent('download'), page.evaluate(() => (window as unknown as { leveCommand(code: string): boolean }).leveCommand('file-save'))]);
+        expect(other.scores.map(({ rev }) => rev)).toEqual([2]);
+
+        // And one that is not in the cloud is not asked
+        await Promise.all([page.waitForEvent('download'), page.evaluate(() => (window as unknown as { leveCommand(code: string): boolean }).leveCommand('file-save-as'))]);
+        await expect(dialog(page)).toHaveCount(0);
+      });
+    }
+
+    test(`${service}: a copy or a Save as that fails there is done on this device, and never in the place before`, async () => {
+      const cloud = new FakeCloud(service);
+      const page = await start(await newContext([cloud]));
+      await openScore(page);
+      await edit(page);
+      await saved(page, service);
+      await page.keyboard.press('Control+Shift+s');
+      cloud.fail('list', 'cut');
+      await dialog(page).locator('.cloud-places button').first().click();
+      await expect(dialog(page)).toContainText('Sem internet');
+      await Promise.all([page.waitForEvent('download'), press(page, 'Salvar neste aparelho')]);
+      await expect(page.locator('#toast')).toHaveText(`Salva neste aparelho: repeats.mscz. Salvar não grava mais no ${there}.`);
+      await expect(split(page)).toHaveAttribute('aria-label', 'Salvar');
+      expect(cloud.scores.map(({ rev }) => rev)).toEqual([1]);
     });
 
     test(`${service}: a window blocked, refused or given up saves nothing and says so`, async () => {
@@ -460,8 +726,77 @@ test.describe('light version, Google Drive and OneDrive', () => {
     await expect(split(page)).toHaveAttribute('aria-label', 'Salvar no Google Drive');
     expect([google.scores.length, microsoft.scores.length]).toEqual([1, 1]);
     // Save as, on the device: from then on it lives here
-    await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+Shift+s')]);
+    await page.keyboard.press('Control+Shift+s');
+    await Promise.all([page.waitForEvent('download'), dialog(page).getByRole('button', { name: 'Neste aparelho' }).click()]);
     await expect(split(page)).toHaveAttribute('aria-label', 'Salvar');
+  });
+
+  test('a copy for the other service that fails goes to this device, and not to where the score lives', async () => {
+    const google = new FakeCloud('google');
+    const microsoft = new FakeCloud('microsoft');
+    const page = await start(await newContext([google, microsoft]));
+    await openScore(page);
+    await edit(page);
+    await saved(page, 'google');
+    await edit(page);
+    await chooseIn(page, 'microsoft');
+    await answer(page, 'refuse', () => press(page, GO.microsoft));
+    await Promise.all([page.waitForEvent('download'), press(page, 'Salvar neste aparelho')]);
+    await expect(split(page)).toHaveAttribute('aria-label', 'Salvar no Google Drive');
+    expect([google.scores[0].rev, microsoft.scores.length]).toEqual([1, 0]);
+  });
+
+  test('the file of this device opened again does not put its old content under the score of the cloud', async () => {
+    const cloud = new FakeCloud('google');
+    const page = await start(await newContext([cloud]));
+    await openScore(page);
+    await edit(page);
+    await saved(page, 'google');
+    await page.locator('#logo').click();
+    await page.locator('#file').setInputFiles(SCORE);
+    await expect(page.locator('#app')).toHaveAttribute('data-area', 'score');
+    await idle(page);
+    await page.waitForTimeout(500);
+    const kept = await page.evaluate(
+      () =>
+        new Promise<number[][]>((resolve) => {
+          const open = indexedDB.open('notavia-leve');
+          open.onsuccess = () => {
+            const got = open.result.transaction('recent').objectStore('recent').getAll();
+            got.onsuccess = async () => {
+              const files = (got.result as { file: Blob }[]).map(async ({ file }) => [...new Uint8Array(await file.arrayBuffer())]);
+              open.result.close();
+              resolve(await Promise.all(files));
+            };
+          };
+        }),
+    );
+    expect(kept).toHaveLength(1);
+    expect(Buffer.from(kept[0]).equals(cloud.scores[0].bytes)).toBe(true);
+  });
+
+  test('a browser that keeps nothing in the tab works as before: a window after each load', async () => {
+    const cloud = new FakeCloud('google');
+    const context = await newContext([cloud]);
+    await context.addInitScript(() => {
+      Object.defineProperty(window, 'sessionStorage', {
+        get() {
+          throw new DOMException('no', 'SecurityError');
+        },
+      });
+    });
+    const page = await start(context);
+    await openScore(page);
+    await edit(page);
+    await saved(page, 'google');
+    await page.reload();
+    await ready(page);
+    await page.locator('#recent .rec-name').first().click();
+    await shown(page);
+    await edit(page);
+    await answer(page, 'allow', () => split(page).click());
+    await expect(page.locator('#toast')).toHaveText('Salva no Google Drive.');
+    expect(cloud.scores).toHaveLength(1);
   });
 
   test('the search finds saving there, opening from there and how it works, which says what Melodraft sees and how to turn it off', async () => {
@@ -477,7 +812,7 @@ test.describe('light version, Google Drive and OneDrive', () => {
     await look('onde fica o arquivo', 'Google Drive e OneDrive: como funciona', 'Abrir');
     const how = page.locator('#how-dlg');
     await expect(how).toBeVisible();
-    await expect(how.locator('summary')).toHaveText(['Onde o arquivo fica?', 'Quando ele é salvo?', 'E sem internet?', 'Posso usar a conta da escola ou do trabalho?', 'Como desligo?']);
+    await expect(how.locator('summary')).toHaveText(['Onde o arquivo fica?', 'Quando ele é salvo?', 'E sem internet?', 'Por que às vezes ele pede para confirmar de novo?', 'Posso usar a conta da escola ou do trabalho?', 'Como desligo?']);
     await how.locator('summary').nth(1).click();
     await expect(how.locator('details').nth(1)).toContainText('Não é sincronização');
     // nothing is on yet: no button that does nothing, and where the permission is

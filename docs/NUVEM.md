@@ -73,7 +73,7 @@ O Google só aparece com os três campos dele. Os quatro são públicos: qualque
 
 1. Salvar uma partitura nova. Ver a pasta e o arquivo no Drive ou no OneDrive. Mudar e salvar: continua um arquivo só.
 2. Mudar o arquivo em outro aparelho e salvar aqui: a pergunta aparece.
-3. Apagar lá e salvar aqui. Abrir pela aba do Início. Recarregar a página e salvar de novo.
+3. Apagar lá e salvar aqui. Abrir pela aba do Início. Recarregar a página e salvar de novo: nenhuma janela abre (L86). Numa aba nova e no dia seguinte, a janela abre no clique e deve fechar sozinha.
 4. No Google, "Procurar outra no Google Drive…" com um arquivo que não veio do Melodraft.
 5. Desligar, e ver a permissão na página da conta.
 6. Com o console aberto: nenhuma linha de "Content Security Policy" além de duas esperadas, "Applying inline style" com `style-src`: uma é a aparência de um botão do Google que não usamos, a outra é a posição do Picker, que está em `leve/src/cloud.css`.

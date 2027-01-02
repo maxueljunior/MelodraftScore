@@ -102,6 +102,31 @@
   font-size: inherit;
 }
 
+/* File > Save as: the name, and where */
+.cloud-name {
+  margin: 0 0 16px;
+}
+.cloud-name input {
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 10px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.cloud-name input:hover {
+  background: var(--paper);
+}
+.cloud-name input:focus-visible {
+  outline: 3px solid var(--sticker);
+  outline-offset: -1px;
+}
+.cloud-after {
+  margin-top: 12px;
+}
+
 /* Waiting for that window: a slip, not a modal, since the window is another */
 .cloud-wait-acts {
   display: flex;

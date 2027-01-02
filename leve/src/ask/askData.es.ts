@@ -52,7 +52,7 @@ insert-textframe@Pone un cuadro de texto entre los pentagramas.@cuadro de texto;
 file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla;cómo empezar;por dónde empiezo;tu primera partitura;mi primera partitura;primeros pasos
 file-open@Abre una partitura guardada en tu dispositivo.@abrir;abrir archivo;abrir partitura;abrir musicxml;abrir midi
 file-save@Guarda la partitura en el mismo archivo: en tu dispositivo o, si ya está allí, en Google Drive u OneDrive.@guardar;guardar el archivo;grabar la partitura;no perder el trabajo;salvar
-file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
+file-save-as@Guarda la partitura con otro nombre o en otra carpeta. Si está en Google Drive u OneDrive, pregunta dónde.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
 file-save-to-cloud@Guarda la partitura en tu propio Google Drive u OneDrive, en una carpeta llamada Melodraft. Después, cada clic en Guardar escribe en el mismo archivo.@guardar en la nube;nube;google drive;onedrive;one drive;guardar en google drive;guardar en el drive;guardar en onedrive;guardar en internet;copia de seguridad en línea;sincronizar
 file-save-a-copy@Guarda una copia y deja la original como está.@guardar una copia;duplicar la partitura;copia del archivo
 file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura;convertir en imagen;guardar como imagen

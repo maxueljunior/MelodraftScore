@@ -11,10 +11,11 @@
 // - a save that got no answer may have arrived: what was sent is kept, to know it as ours the next time.
 //
 // On this device stay only which services were used (cloudConfig.ts, no name nor address of an account) and, with a recent score or an
-// automatic copy, the service's id of its file, its name and its version (CloudPlace).
+// automatic copy, the service's id of its file, its name and its version (CloudPlace). The leave to use the account stays in
+// this tab, until it is closed (cloudShared.ts, item L86).
 import './cloud.css';
 import { cloudNames, setUsedCloud as setUsed, usedClouds as used, type CloudName } from './cloudConfig';
-import { CloudError, freeName, type CloudFailure, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
+import { CloudError, dropLeave, freeName, type CloudFailure, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
 import { SERVICE, ct, type CloudText } from './cloudTexts';
 import { ask, button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
@@ -30,6 +31,11 @@ export interface CloudScore {
 }
 /** Who saves on the device instead: File > Save, Save as, Save a copy */
 export type DeviceSave = 'save' | 'as' | 'copy';
+/** Where File > Save as goes, for a score that lives in a service: there, in the other one, or on this device (null) */
+export interface SaveAs {
+  service: CloudName | null;
+  name: string;
+}
 /** How a save ended: saved there, given up, or to be saved on the device in this way */
 export type CloudEnd = boolean | DeviceSave;
 
@@ -142,6 +148,15 @@ export class Cloud {
     document.querySelector<HTMLInputElement>('#search')?.addEventListener('input', () => {
       if (this.leaf !== 'recent' && this.panel.querySelector('.from-list')) void this.showFiles(this.leaf);
     });
+    // Turned off in another tab: this one forgets its leave too
+    window.addEventListener('storage', ({ key }) => {
+      if (key !== null && key !== 'leve.cloud') return;
+      for (const name of this.names) {
+        if (used().includes(name)) continue;
+        void this.services.get(name)?.then((service) => service.forget(), () => {});
+        dropLeave(name);
+      }
+    });
     this.update();
   }
 
@@ -222,13 +237,15 @@ export class Cloud {
 
   // --- Saving
 
-  /** Saves the score shown in `name`. `home`: and from now on it lives there; else it is another copy. Called in a click, with
-   *  no other save under way. */
-  async save(score: CloudScore, name: CloudName, home: boolean): Promise<CloudEnd> {
+  /** Saves the score shown in `name`. `home`: and from now on it lives there; else it is another copy. `as`: in another file,
+   *  of this name (File > Save as). Called in a click, with no other save under way. */
+  async save(score: CloudScore, name: CloudName, home: boolean, as?: string): Promise<CloudEnd> {
     if (!used().includes(name)) {
       if (!(await this.explain(name))) return false;
     }
-    let place = home && score.cloud?.service === name ? score.cloud : undefined;
+    // (what a save before sent and lost is not the file asked for now)
+    if (as !== undefined) this.sent.delete(score);
+    let place = as === undefined && home && score.cloud?.service === name ? score.cloud : undefined;
     const first = !used().includes(name);
     const lived = !!place;
     let written: Promise<{ bytes: Uint8Array; sig: string }> | null = null;
@@ -245,10 +262,11 @@ export class Cloud {
         const { bytes, sig } = await written;
         this.saving(score, name);
         place = await this.recognise(service, score, name, place, home);
-        const saved = place ? await this.replace(service, score, place, bytes) : await this.create(service, score, name, bytes, home);
+        const saved = place ? await this.replace(service, score, place, bytes) : await this.create(service, score, name, as ?? score.title, bytes, home);
         this.sent.delete(score);
         if (home) this.host.keep(score, { service: name, id: saved.id, name: saved.name, rev: saved.rev, modified: saved.modified }, bytes, sig);
-        this.host.tell(home ? ct(lived && place ? 'done' : 'doneNew', name) : ct('doneCopy', name, this.host.nameOf(saved.name)));
+        if (as !== undefined) this.host.tell(ct('doneAs', name, this.host.nameOf(saved.name)));
+        else this.host.tell(home ? ct(lived && place ? 'done' : 'doneNew', name) : ct('doneCopy', name, this.host.nameOf(saved.name)));
         return true;
       } catch (error) {
         // (the score itself could not be written: not for these questions, main.ts says it)
@@ -262,7 +280,7 @@ export class Cloud {
           (await this.service(name)).expire();
           continue;
         }
-        const next = await this.problem(error, name, place);
+        const next = await this.problem(error, name, place, this.instead(score, home, as !== undefined));
         if (next === 'replace') {
           // (over the version the person was told about, and no other)
           if (place && error.file) place = { ...place, rev: error.file.rev };
@@ -303,10 +321,10 @@ export class Cloud {
       throw error;
     }
   }
-  private async create(service: CloudService, score: CloudScore, to: CloudName, bytes: Uint8Array, home: boolean): Promise<CloudFile> {
+  private async create(service: CloudService, score: CloudScore, to: CloudName, title: string, bytes: Uint8Array, home: boolean): Promise<CloudFile> {
     const names = await service.names();
     for (let tries = 0; ; tries += 1) {
-      const name = freeName(score.title, names);
+      const name = freeName(title, names);
       try {
         return await service.create(name, bytes);
       } catch (error) {
@@ -319,11 +337,16 @@ export class Cloud {
     }
   }
 
+  /** How a save that failed there is done on this device. `here`: a score that lives in a service goes on living there, and a
+   *  copy is saved here; `moved`: where it cannot, it moves here. A Save as moves it, and a copy never does. */
+  private instead(score: CloudScore, home: boolean, as: boolean): { here: DeviceSave; moved: DeviceSave } {
+    if (as) return { here: 'as', moved: 'as' };
+    if (!score.cloud) return { here: 'save', moved: 'save' };
+    return { here: 'copy', moved: home ? 'as' : 'copy' };
+  }
   /** What went wrong and what can be done: again, another way there, or on this device (how); null to leave it as it is. */
-  private async problem(error: CloudError, name: CloudName, place: CloudPlace | undefined): Promise<'again' | 'replace' | 'create' | DeviceSave | null> {
+  private async problem(error: CloudError, name: CloudName, place: CloudPlace | undefined, { here, moved }: { here: DeviceSave; moved: DeviceSave }): Promise<'again' | 'replace' | 'create' | DeviceSave | null> {
     type Answer = 'again' | 'replace' | 'create' | DeviceSave;
-    // (a score that lives there goes on living there, and a copy is saved here; where it cannot, it moves here)
-    const here: DeviceSave = place ? 'copy' : 'save';
     const question = (title: CloudText, text: CloudText, hint: CloudText | null, buttons: [CloudText | 'tryAgain', Answer, boolean?][], value = '') => {
       const more = make('div', 'cloud-ask');
       if (hint) more.append(make('p', 'dlg-text cloud-more', ct(hint, name)));
@@ -335,7 +358,6 @@ export class Cloud {
         more,
       );
     };
-    const moved: DeviceSave = place ? 'as' : 'save';
     switch (error.kind) {
       case 'blocked':
         return question('blocked', 'blockedText', null, [['hereInstead', here], ['openWindow', 'again', true]], location.host);
@@ -403,6 +425,62 @@ export class Cloud {
     return link;
   }
 
+  private placeButton(image: string, head: string, hint: string, run: () => void): HTMLButtonElement {
+    const b = button('', '');
+    const words = make('span');
+    words.append(make('b', '', head));
+    if (hint) words.append(make('small', '', hint));
+    b.append(icon(image), words, icon('chevr'));
+    b.addEventListener('click', run);
+    return b;
+  }
+  /** File > Save as of a score that lives in a service: its name, and where. Null when given up. */
+  askAs(score: CloudScore): Promise<SaveAs | null> {
+    const home = score.cloud!.service;
+    return new Promise((resolve) => {
+      const dialog = makeDialog('cloud-dlg', ct('saveAs'));
+      let chosen: SaveAs | null = null;
+      const field = make('label', 'dlg-field cloud-name');
+      const input = make('input');
+      input.type = 'text';
+      input.maxLength = 180;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.enterKeyHint = 'done';
+      input.value = score.title;
+      field.append(make('span', '', t('name')), input);
+      const go = (service: CloudName | null) => {
+        chosen = { service, name: input.value.replace(/\.mscz\s*$/i, '').trim() || score.title };
+        dialog.el.close();
+      };
+      const list = make('div', 'cloud-places');
+      for (const name of [home, ...this.names.filter((other) => other !== home)]) list.append(this.placeButton('cloud', ct('inCloud', name), name === home ? ct('asBeside') : '', () => go(name)));
+      list.append(this.placeButton('device', ct('device'), '', () => go(null)));
+      const first = list.querySelector('button')!;
+      input.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        // (the name is done; where is still to be chosen)
+        event.preventDefault();
+        first.focus();
+      });
+      dialog.body.append(field, list, make('p', 'cloud-note cloud-after', ct('asHint', home)));
+      dialog.foot.append(dialog.cancel);
+      dialog.el.addEventListener('close', () => {
+        dialog.el.remove();
+        resolve(chosen);
+      });
+      document.body.append(dialog.el);
+      dialog.el.showModal();
+      // (with touch, the keyboard would come up over the places)
+      if (matchMedia('(pointer: coarse)').matches) first.focus({ focusVisible: false } as FocusOptions);
+      else input.select();
+    });
+  }
+  /** What is said when a score that lived in `from` was saved on this device by Save as */
+  movedHere(from: CloudName, file: string): string {
+    return ct('movedHere', from, file);
+  }
+
   /** File > Save to the cloud…: which one, if there are two */
   async choose(): Promise<CloudName | null> {
     if (this.names.length === 1) return this.names[0];
@@ -411,15 +489,12 @@ export class Cloud {
       let chosen: CloudName | null = null;
       const list = make('div', 'cloud-places');
       for (const name of this.names) {
-        const b = button('', '');
-        const words = make('span');
-        words.append(make('b', '', SERVICE[name]), make('small', '', ct(name === 'google' ? 'withGoogle' : 'withMicrosoft')));
-        b.append(icon('cloud'), words, icon('chevr'));
-        b.addEventListener('click', () => {
-          chosen = name;
-          dialog.el.close();
-        });
-        list.append(b);
+        list.append(
+          this.placeButton('cloud', SERVICE[name], ct(name === 'google' ? 'withGoogle' : 'withMicrosoft'), () => {
+            chosen = name;
+            dialog.el.close();
+          }),
+        );
       }
       dialog.body.append(list);
       dialog.foot.append(this.howLink('dlg-left'), dialog.cancel);
@@ -453,7 +528,7 @@ export class Cloud {
     column('sees', 'check', [...(has('google') ? ['seesGoogle' as const] : []), ...(has('microsoft') ? ['seesMicrosoft' as const] : [])]);
     column('hides', 'close', ['hides1', 'hides2', 'hides3']);
     dialog.body.append(see);
-    for (const n of [1, 2, 5, 3, 4] as const) {
+    for (const n of [1, 2, 5, 6, 3, 4] as const) {
       const details = make('details', 'how-more');
       const summary = make('summary', '', ct(`q${n}`));
       summary.append(icon('chev'));
@@ -494,13 +569,16 @@ export class Cloud {
   }
 
   private async turnOff(name: CloudName): Promise<void> {
+    // (a page loaded again may have the leave, and not the service yet: it is the one that gives it back)
+    const service = await this.service(name).catch(() => null);
     setUsed(name, false);
-    const service = this.services.get(name);
+    dropLeave(name);
     this.services.delete(name);
+    const off = service?.disconnect().catch(() => {});
     await this.host.forget(name);
     if (this.leaf === name) this.showFirst(name);
     this.host.tell(ct('offDone', name));
-    await service?.then((it) => it.disconnect()).catch(() => {});
+    await off;
   }
 
   // --- The Save button, the score's name, and the menu of both
@@ -808,7 +886,7 @@ export class Cloud {
   /** A recent score that lives in a service: what is there now, if the page already has leave and it answers soon; null to
    *  open the one kept here (saving asks before writing over another version). */
   async newest(place: CloudPlace): Promise<{ file: CloudFile; bytes: ArrayBuffer } | null> {
-    const service = await this.services.get(place.service)?.catch(() => null);
+    const service = await this.service(place.service).catch(() => null);
     if (!service) return null;
     const look = async () => {
       if (!(await service.ready())) return null;

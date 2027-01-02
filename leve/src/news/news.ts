@@ -23,6 +23,55 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.16.0',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-reload',
+        title: {
+          pt: 'Recarregou? Continua na sua conta',
+          en: 'Reloaded? Still in your account',
+          es: '¿Recargaste? Sigues en tu cuenta',
+          fr: 'Page rechargée, compte conservé',
+          de: 'Neu geladen? Weiter angemeldet',
+          ja: '再読み込みしても、もう一度の許可は不要',
+          zh: '重新加载后无需再次授权',
+        },
+        text: {
+          pt: 'Com uma partitura do Google Drive ou do OneDrive, recarregar a página não pede mais a permissão de novo. A partitura volta, e Salvar grava no mesmo arquivo.',
+          en: 'With a score from Google Drive or OneDrive, reloading the page no longer asks for permission again. The score comes back, and Save writes to the same file.',
+          es: 'Con una partitura de Google Drive u OneDrive, recargar la página ya no pide el permiso otra vez. La partitura vuelve, y Guardar escribe en el mismo archivo.',
+          fr: 'Avec une partition de Google Drive ou OneDrive, recharger la page ne redemande plus l’autorisation. La partition revient, et Enregistrer écrit dans le même fichier.',
+          de: 'Mit einer Partitur aus Google Drive oder OneDrive fragt das Neuladen der Seite nicht mehr nach der Erlaubnis. Die Partitur kommt zurück, und Speichern schreibt in dieselbe Datei.',
+          ja: 'Google Drive や OneDrive の楽譜を開いているとき、ページを再読み込みしても許可を求めなくなりました。楽譜は元どおりに開き、「保存」で同じファイルに書き込みます。',
+          zh: '打开 Google Drive 或 OneDrive 中的乐谱时，重新加载页面不再要求授权。乐谱会重新打开，“保存”会写入同一个文件。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Salvar como pergunta onde',
+          en: 'Save as asks where',
+          es: 'Guardar como pregunta dónde',
+          fr: 'Enregistrer sous demande où',
+          de: 'Speichern unter fragt, wohin',
+          ja: '「名前を付けて保存」で場所を選択',
+          zh: '“另存为”会询问位置',
+        },
+        text: {
+          pt: 'Numa partitura do Google Drive ou do OneDrive, Salvar como agora deixa escolher o nome e o lugar: o mesmo serviço, o outro ou este aparelho. Depois, Salvar grava ali.',
+          en: 'For a score in Google Drive or OneDrive, Save as now lets you choose the name and the place: the same service, the other one or this device. After that, Save writes there.',
+          es: 'En una partitura de Google Drive u OneDrive, Guardar como ahora deja elegir el nombre y el lugar: el mismo servicio, el otro o este dispositivo. Después, Guardar escribe allí.',
+          fr: 'Pour une partition de Google Drive ou OneDrive, Enregistrer sous laisse choisir le nom et le lieu : le même service, l’autre ou cet appareil. Ensuite, Enregistrer écrit là.',
+          de: 'Bei einer Partitur in Google Drive oder OneDrive wählen Sie mit Speichern unter jetzt Namen und Ort: derselbe Dienst, der andere oder dieses Gerät. Danach schreibt Speichern dorthin.',
+          ja: 'Google Drive や OneDrive の楽譜では、「名前を付けて保存」で名前と場所（同じサービス、もう一方、このデバイス）を選べます。そのあとは「保存」でそこに書き込みます。',
+          zh: '对于 Google Drive 或 OneDrive 中的乐谱，“另存为”现在可以选择名称和位置：同一服务、另一个服务或此设备。之后，“保存”会写入那里。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.15.0',
     month: '2027-01',
     main: [

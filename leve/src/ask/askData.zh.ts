@@ -51,7 +51,7 @@ insert-textframe@在谱表之间放一块文字。@插入文本框;文本框;文
 file-new@从空白或模板开始一份乐谱。@新建;新乐谱;从头开始;空白乐谱;创建乐谱;模板;怎么开始;从哪里开始;你的第一份乐谱;我的第一份乐谱;第一步
 file-open@打开保存在您设备上的乐谱。@打开;打开文件;打开乐谱;打开 musicxml;打开 midi
 file-save@把乐谱保存到同一个文件：在您的设备上；如果乐谱已在 Google Drive 或 OneDrive 中，就保存到那里。@保存;存盘;存档;保存文件;保存乐谱;不丢失工作
-file-save-as@用另一个名字或在另一个文件夹保存。@另存为;换个名字保存;改文件名;重命名文件
+file-save-as@用另一个名字或在另一个文件夹保存。如果乐谱在 Google Drive 或 OneDrive 中，会询问保存位置。@另存为;换个名字保存;改文件名;重命名文件
 file-save-to-cloud@把乐谱保存到您自己的 Google Drive 或 OneDrive，放在名为 Melodraft 的文件夹中。之后每次点击“保存”都写入同一个文件。@保存到云端;云端;云盘;谷歌云盘;Google Drive;OneDrive;保存到谷歌云盘;保存到 OneDrive;存到网上;在线备份;同步
 file-save-a-copy@保存一份副本，原件保持不变。@保存副本;复制乐谱文件;文件的副本
 file-export@生成 PDF、图片、MP3、MIDI、MusicXML 或视频。@导出;存为 pdf;生成 pdf;做成 pdf;mp3;音频文件;下载乐谱;乐谱图片;png;导出 midi;musicxml;乐谱视频;转成图片

@@ -652,7 +652,9 @@ async function openFile(
   const already = scores.find((s) => s.id === id);
   if (already) {
     await activate(already);
-    void putRecentFrom(already, file, modified);
+    // (one that went to Google Drive or OneDrive since: the recent score is the one of there, not this file as it was before)
+    if (already.cloud) void updateRecent(already.id, { opened: Date.now() }).then(renderRecent);
+    else void putRecentFrom(already, file, modified);
     return;
   }
   let alone = false;
@@ -2418,27 +2420,30 @@ function scheduleAutosave(): void {
 /** At the start: the copies the last visit left (a score with changes that was not saved nor closed), offered back as the
  *  desktop offers the session of a run that quit unexpectedly. Yes opens each one, with its changes marked not saved
  *  (and not in the recent list: the copy is not the file); No removes them; Esc leaves them for the next visit. Those of a
- *  tab that is still open are not offered, nor removed (item L79, autosave.ts). */
-async function offerRestore(): Promise<void> {
+ *  tab that is still open are not offered, nor removed (item L79, autosave.ts). False when the question was left for later. */
+async function offerRestore(): Promise<boolean> {
   let kept = false;
   try {
     kept = !!localStorage.getItem(AUTOSAVE_FLAG);
   } catch {
     // (no storage here: nothing was kept)
   }
-  if (!kept) return;
+  if (!kept) return true;
   const { leftAutosaves, refuseAutosaves, scoreOf, takeAutosave } = await loadAutosave();
   // (copies the browser could not read this time stay for the next visit)
   const copies = await leftAutosaves().catch(() => null);
-  if (!copies?.length) return;
+  if (!copies?.length) return true;
   const { ask } = await import('./dialog');
   const names = copies.map((copy) => copy.name.replace(/\.mscz$/i, '')).join(', ');
   const answer = await ask(t('restoreTitle'), t('restoreText', names), [
     { label: t('no'), value: 'no' },
     { label: t('yes'), value: 'yes', primary: true },
   ]);
-  if (answer === 'no') return refuseAutosaves(copies);
-  if (answer !== 'yes') return;
+  if (answer === 'no') {
+    await refuseAutosaves(copies);
+    return true;
+  }
+  if (answer !== 'yes') return false;
   for (const copy of copies) {
     const place = copy.place;
     // (two copies of one file, from two tabs: each one in its own tab here)
@@ -2446,6 +2451,7 @@ async function offerRestore(): Promise<void> {
     if (!(await takeAutosave(copy, id))) continue;
     await openFile(new File([copy.bytes], copy.name, { type: MSCZ_MIME, lastModified: copy.saved }), copy.name, id, place?.modified ?? copy.saved, undefined, place?.handle, true, place?.size, false, undefined, undefined, undefined, undefined, undefined, undefined, knownPlace(copy.cloud));
   }
+  return true;
 }
 
 // --- Item L84c: Google Drive and OneDrive (cloud.ts). Nothing of it is downloaded, and nothing of it is in the page, while no
@@ -2494,7 +2500,11 @@ const loadCloud = (): Promise<import('./cloud').Cloud> =>
           saveTo: (service) => void saveInCloud(service),
           saveHere: (how) => void (how === 'save' && current?.cloud ? save('copy') : save(how)),
           open: async (bytes, file, again) => {
-            const id = again ? (again as OpenScore).id : ((await listRecent()).find((r) => r.cloud?.service === file.service && r.cloud.id === file.id)?.id ?? `${file.service}\u0000${file.id}`);
+            const kept = await listRecent();
+            const own = `${file.service}\u0000${file.id}`;
+            // (a score that came from this file and was saved somewhere else since keeps the id: this one takes another)
+            const taken = scores.some((score) => score.id === own) || kept.some((r) => r.id === own);
+            const id = again ? (again as OpenScore).id : (kept.find((r) => r.cloud?.service === file.service && r.cloud.id === file.id)?.id ?? (taken ? `${own}\u0000${Date.now()}` : own));
             if (again) dropScore(again as OpenScore);
             await openFromCloud(bytes, file, id);
           },
@@ -2533,6 +2543,32 @@ async function writeWhole(score: OpenScore): Promise<{ bytes: Uint8Array; sig: s
   }
 }
 
+/** Item L86: the score of Google Drive or OneDrive this tab shows, for when its page is loaded again */
+const CLOUD_OPEN = 'leve.cloudOpen';
+if (withCloud) {
+  addEventListener('pagehide', () => {
+    try {
+      if (current?.cloud && app.dataset.area === 'score') sessionStorage.setItem(CLOUD_OPEN, current.id);
+      else sessionStorage.removeItem(CLOUD_OPEN);
+    } catch {
+      // (no storage here: it opens in Home, as any other)
+    }
+  });
+}
+/** Opens it again, from the copy Recent has or as it is there now: once, and only if nothing else is open or being done */
+async function reopenCloud(): Promise<void> {
+  let id: string | null = null;
+  try {
+    id = sessionStorage.getItem(CLOUD_OPEN);
+    sessionStorage.removeItem(CLOUD_OPEN);
+  } catch {
+    // (no storage here)
+  }
+  const free = () => !scores.length && !creating && desk.dataset.state !== 'opening' && !document.querySelector('dialog[open]');
+  if (!id || !knownPlace((await getRecent(id))?.cloud) || !free()) return;
+  await openRecent(id);
+}
+
 /** A file of a service, opened as any other. It lives there if Save may write over it: a .mscz of MuseScore 4, as on the
  *  device; any other one (an import, an older score) asks where when it is saved. */
 async function openFromCloud(bytes: ArrayBuffer, file: import('./cloudShared').CloudFile, id: string): Promise<void> {
@@ -2547,16 +2583,28 @@ async function openFromCloud(bytes: ArrayBuffer, file: import('./cloudShared').C
   await openFile(given, name, id, modified, from, undefined, false, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, place);
 }
 
+/** File > Save as: a score that lives in Google Drive or OneDrive asks where (item L86), as the file it goes to would
+ *  otherwise leave there without a word; any other one goes to this device. */
+async function saveAs(): Promise<boolean> {
+  const score = current;
+  if (!score?.cloud || saving) return save('as');
+  const it = await loadCloud().catch(() => null);
+  if (!it) return save('as');
+  const to = await it.askAs(score);
+  if (!to || score !== current) return false;
+  return to.service ? saveInCloud(to.service, to.name) : save('as', to.name);
+}
+
 /** Saves the score shown in Google Drive or OneDrive: where it lives there; or for the first time, and then it lives there; or
- *  another copy, when it lives in the other one. */
-async function saveInCloud(service: import('./cloudConfig').CloudName): Promise<boolean> {
+ *  another copy, when it lives in the other one; or in a new file named `as`, where it lives from then on (Save as). */
+async function saveInCloud(service: import('./cloudConfig').CloudName, as?: string): Promise<boolean> {
   const score = current;
   if (!score || saving) return false;
   saving = true;
   let end: import('./cloud').CloudEnd;
   try {
     if (ink) await settleInk();
-    end = await (await loadCloud()).save(score, service, !score.cloud || score.cloud.service === service);
+    end = await (await loadCloud()).save(score, service, as !== undefined || !score.cloud || score.cloud.service === service, as);
   } catch (error) {
     tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
     return false;
@@ -2566,18 +2614,21 @@ async function saveInCloud(service: import('./cloudConfig').CloudName): Promise<
   if (typeof end === 'boolean') return end;
   // Kept on this device instead
   if (score !== current) await activate(score);
-  return save(end);
+  return save(end, as);
 }
 
 let saving = false;
 /** File > Save, Save as and Save a copy (ProjectActionsController::saveProject). Save writes again where the score
  *  was saved, or into the .mscz (or the folder) it was opened from; a score not saved yet here, imported from another
- *  format or saved before MuseScore 4, asks where, as the desktop does. */
-async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean> {
+ *  format or saved before MuseScore 4, asks where, as the desktop does. `as`: the name given already (saveAs). */
+async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Promise<boolean> {
   const score = current;
   if (!score || saving) return false;
   if (mode === 'save' && score.cloud) return saveInCloud(score.cloud.service);
   saving = true;
+  // (item L86: from there to here, which is said: from now on Save writes here)
+  const from = mode === 'as' ? score.cloud?.service : undefined;
+  const done = (text: string, name: string) => tell(from && cloud ? cloud.movedHere(from, name) : text);
   try {
     if (ink) await settleInk();
     if (mode === 'selection') return await saveSelection(score);
@@ -2605,7 +2656,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
       tell(t('saved', name));
       return true;
     }
-    const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : score.title;
+    const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : as !== undefined ? (await import('./cloudShared')).safeName(as) : score.title;
     const near = score.handle ?? score.opened?.handle;
     const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save', near);
     if (picked === 'cancel') return false;
@@ -2613,7 +2664,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
       const [file] = await writeScore('mscz', base);
       download(`${base}.mscz`, file.bytes, MSCZ_MIME);
       if (mode !== 'copy') keep(score, `${base}.mscz`, file.bytes);
-      tell(t('downloaded', `${base}.mscz`));
+      done(t('downloaded', `${base}.mscz`), `${base}.mscz`);
       return true;
     }
     const chosen = picked.handle.name;
@@ -2624,7 +2675,10 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
       const name = titleOf(chosen);
       const parent = await pickFolder(t('chooseFolderAsk', name), picked.handle);
       await (picked.handle as unknown as { remove?(): Promise<void> }).remove?.().catch(() => {});
-      if (parent) await saveFolder(score, { parent }, name, mode === 'copy');
+      if (parent) {
+        await saveFolder(score, { parent }, name, mode === 'copy');
+        if (from) done('', `${name}.mscx`);
+      }
       return !!parent;
     }
     setStatus(t('saving', chosen));
@@ -2632,7 +2686,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
     if ((await writeOrDownload(picked.handle, file.bytes, MSCZ_MIME, true)) === 'downloaded') {
       // (the browser gave the file but refused to write in it: downloaded instead, as above)
       if (mode !== 'copy') keep(score, chosen, file.bytes);
-      tell(t('writeRefused', chosen));
+      tell([t('writeRefused', chosen), ...(from && cloud ? [cloud.movedHere(from, chosen)] : [])].join(' '));
       return true;
     }
     if (mode !== 'copy') {
@@ -2640,7 +2694,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection'): Promise<boolean
       score.folder = undefined;
       keep(score, chosen, file.bytes, chosen, await changedAt(picked.handle));
     }
-    tell(t('saved', chosen));
+    done(t('saved', chosen), chosen);
     return true;
   } catch (error) {
     // (item L79: a folder left with files of two versions is not for a message that goes by itself)
@@ -7526,7 +7580,7 @@ const COMMANDS: Record<string, Command> = {
         'file-open-from-cloud': { run: () => void loadCloud().then((it) => it.openFrom(), () => {}) },
       }
     : {}),
-  'file-save-as': { ...needsScore, run: () => void save('as') },
+  'file-save-as': { ...needsScore, run: () => void saveAs() },
   'file-save-a-copy': { ...needsScore, run: () => void save('copy') },
   // Item L10o: Save selection, Project properties (the engine answers with its dialog) and Quit
   'file-save-selection': { ...needsScore, run: () => void save('selection') },
@@ -8842,7 +8896,7 @@ if (withCloud) void ahead(loadCloud).catch(() => {});
 scheduleAutosave();
 void ready.then(
   async () => {
-    await offerRestore();
+    if (await offerRestore()) await reopenCloud().catch(() => {});
     // (item L46: after the first screen, and only when nothing was left to offer or do)
     if (newsByItself && (await returning)) await offerNews().catch(() => {});
   },

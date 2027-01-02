@@ -24,9 +24,9 @@ export type Fault = 'cut' | 'lost' | number | (() => Promise<void>);
 export class FakeCloud {
   readonly files: File[] = [];
   readonly asked: string[] = [];
-  /** The leave given last, still good */
-  token = '';
-  private renewal = '';
+  /** The leaves given, all still good: as the real ones, a new one (another tab's) does not end those before */
+  private leaves: string[] = [];
+  private renewals: string[] = [];
   private challenge = '';
   private code = '';
   private sessions = new Map<string, { id?: string; name?: string; tag?: string; got: Buffer }>();
@@ -34,6 +34,14 @@ export class FakeCloud {
   readonly service: Service;
   constructor(service: Service) {
     this.service = service;
+  }
+
+  /** The leave given last; '' ends them all */
+  get token(): string {
+    return this.leaves.at(-1) ?? '';
+  }
+  set token(token: string) {
+    this.leaves = token ? [...this.leaves, token] : [];
   }
 
   fail(step: Step, fault: Fault, times = 1): void {
@@ -96,7 +104,7 @@ export class FakeCloud {
     return true;
   }
   private allowed(route: Route): boolean {
-    return !!this.token && route.request().headers().authorization === `Bearer ${this.token}`;
+    return this.leaves.some((leave) => route.request().headers().authorization === `Bearer ${leave}`);
   }
 
   // --- Google
@@ -177,12 +185,13 @@ export class FakeCloud {
     if (await this.broken(route, 'token')) return;
     const good =
       sent.get('grant_type') === 'refresh_token'
-        ? !!this.renewal && sent.get('refresh_token') === this.renewal
+        ? this.renewals.includes(sent.get('refresh_token') ?? '')
         : sent.get('code') === this.code && createHash('sha256').update(sent.get('code_verifier') ?? '').digest('base64url') === this.challenge;
     if (!good || sent.has('client_secret')) return this.json(route, 400, { error: 'invalid_grant' });
     this.token = `microsoft-${randomUUID()}`;
-    this.renewal = `renewal-${randomUUID()}`;
-    return this.json(route, 200, { access_token: this.token, refresh_token: this.renewal, expires_in: 3600 });
+    const renewal = `renewal-${randomUUID()}`;
+    this.renewals.push(renewal);
+    return this.json(route, 200, { access_token: this.token, refresh_token: renewal, expires_in: 3600 });
   }
   private item = (file: File) => ({ id: file.id, name: file.name, size: file.bytes.length, cTag: `c-${file.rev}`, eTag: `e-${file.rev}`, lastModifiedDateTime: file.modified, file: {} });
   private async graph(route: Route): Promise<void> {

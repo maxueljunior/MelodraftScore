@@ -3,10 +3,10 @@
 //
 // Leave comes from Google Identity Services (the token model, for an app with no server), the library Google asks for; the
 // files go by plain requests to the Drive API v3. Nothing here runs, and nothing of Google's is downloaded, before the person
-// chooses Google Drive. A leave lasts about an hour and is asked for again in a click: Google gives no other way without a
-// server.
+// chooses Google Drive. A leave lasts about an hour, also over a reload of the page (cloudShared.ts), and is asked for again
+// in a click: Google gives no other way without a server.
 import { cloudIds } from './cloudConfig';
-import { CloudError, ask, jsonOf, patiently, tooBusy, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
+import { CloudError, MARGIN_MS, NO_LEAVE, ask, dropLeave, jsonOf, keepLeave, keptLeave, patiently, tooBusy, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -14,8 +14,6 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER = 'application/vnd.google-apps.folder';
 const FOLDER_NAME = 'Melodraft';
 const MSCZ = 'application/x-musescore';
-/** How long before its end a leave counts as over: what starts with it has to finish with it. */
-const MARGIN_MS = 60_000;
 
 interface Token {
   access_token?: string;
@@ -106,9 +104,13 @@ const busyGoogle = async (response: Response): Promise<boolean> =>
   tooBusy(response) || (response.status === 403 && /^(user)?rateLimitExceeded$/i.test(await reasonOf(response)));
 
 export class GoogleDrive implements CloudService {
-  private token = '';
-  private until = 0;
+  private token: string;
+  private until: number;
   private folder = '';
+
+  constructor() {
+    ({ token: this.token, until: this.until } = keptLeave('google'));
+  }
 
   async prepare(): Promise<void> {
     if (page().google?.accounts) return;
@@ -117,7 +119,9 @@ export class GoogleDrive implements CloudService {
   }
 
   async ready(): Promise<boolean> {
-    return !!this.token && Date.now() < this.until - MARGIN_MS;
+    if (this.token && Date.now() < this.until - MARGIN_MS) return true;
+    this.expire();
+    return false;
   }
 
   connect(signal: AbortSignal): Promise<void> {
@@ -128,7 +132,9 @@ export class GoogleDrive implements CloudService {
       const client = oauth2.initTokenClient({
         client_id: cloudIds().google.client,
         scope: SCOPE,
-        // (the person is asked for leave the first time only; later the window closes by itself, where there is one account)
+        // (the person is asked for leave the first time only; later the window closes by itself, where there is one account.
+        // With more than one, only "login_hint" would spare the choice, and it takes the person's e-mail or id, which the app
+        // neither asks for nor keeps)
         prompt: '',
         callback: (token) => {
           // (given up here: a leave that comes after is not used for something the person cancelled)
@@ -136,6 +142,7 @@ export class GoogleDrive implements CloudService {
           if (token.error || !token.access_token || !oauth2.hasGrantedAllScopes(token, SCOPE)) return fail('refused');
           this.token = token.access_token;
           this.until = Date.now() + Number(token.expires_in ?? 0) * 1000;
+          keepLeave('google', { ...NO_LEAVE, token: this.token, until: this.until });
           resolve();
         },
         error_callback: ({ type }) => fail(type === 'popup_failed_to_open' ? 'blocked' : type === 'popup_closed' ? 'closed' : 'busy'),
@@ -146,14 +153,21 @@ export class GoogleDrive implements CloudService {
 
   expire(): void {
     this.token = '';
+    dropLeave('google');
+  }
+  forget(): void {
+    this.expire();
+    this.folder = '';
   }
 
   async disconnect(): Promise<void> {
     const { token } = this;
-    this.token = '';
-    this.folder = '';
+    this.forget();
+    if (!token) return;
+    // (a page loaded again has the leave without having needed the library)
+    await this.prepare().catch(() => {});
     const oauth2 = page().google?.accounts?.oauth2;
-    if (!token || !oauth2) return;
+    if (!oauth2) return;
     await Promise.race([new Promise<void>((resolve) => oauth2.revoke(token, resolve)), new Promise((resolve) => setTimeout(resolve, 5000))]);
   }
 
