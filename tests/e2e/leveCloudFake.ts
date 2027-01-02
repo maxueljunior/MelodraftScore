@@ -256,7 +256,8 @@ export async function answer(page: Page, what: 'allow' | 'refuse' | 'close', pre
     await popup.close();
     return;
   }
-  await Promise.all([popup.waitForEvent('close'), popup.locator(`#${what}`).click()]);
+  // (the press closes the window, sometimes before Playwright hears that it was made: the closing is the proof)
+  await Promise.all([popup.waitForEvent('close'), popup.locator(`#${what}`).click().catch(() => {})]);
 }
 
 const GSI = `window.google = Object.assign(window.google || {}, { accounts: { oauth2: {

@@ -21,6 +21,7 @@ import { ask, button, makeDialog } from './dialog';
 import { lang, t } from './i18n';
 import { menuButton, type MenuItem, type MenuNode } from './menus';
 import type { Recent } from './recent';
+import type { SavePlace } from './saveStageTexts';
 
 /** What is here of a score open in the app (main.ts's OpenScore) */
 export interface CloudScore {
@@ -38,6 +39,16 @@ export interface SaveAs {
 }
 /** How a save ended: saved there, given up, or to be saved on the device in this way */
 export type CloudEnd = boolean | DeviceSave;
+
+/** What the sign of a save (saveStage.ts) shows with the message that it is saved */
+export interface SaveTold {
+  end?: 'saved' | 'downloaded';
+  place?: SavePlace;
+  /** The file's name, when it is not the score's own */
+  name?: string;
+  /** The message says more than the sign, and is also seen */
+  more?: boolean;
+}
 
 export interface CloudHost {
   current(): CloudScore | null;
@@ -62,6 +73,9 @@ export interface CloudHost {
   forget(service: CloudName): Promise<void>;
   home(): void;
   tell(text: string): void;
+  /** The sign of a save on its way to `service`, or that it failed (until the question about it is answered), or none */
+  saving(state: 'saving' | 'failed' | null, service: CloudName): void;
+  tellSaved(text: string, told: SaveTold): void;
   date(time: number): string;
   nameOf(file: string): string;
   language: string;
@@ -250,6 +264,7 @@ export class Cloud {
     const lived = !!place;
     let written: Promise<{ bytes: Uint8Array; sig: string }> | null = null;
     for (;;) {
+      let began = false;
       try {
         // (both at once: the window has to open in the click, and writing a long score takes a while)
         const leave = this.leave(name, first ? 'waitFirst' : 'waitAgain');
@@ -259,14 +274,17 @@ export class Cloud {
         });
         written.catch(() => {});
         const service = await leave;
-        const { bytes, sig } = await written;
         this.saving(score, name);
+        this.host.saving('saving', name);
+        began = true;
+        const { bytes, sig } = await written;
         place = await this.recognise(service, score, name, place, home);
         const saved = place ? await this.replace(service, score, place, bytes) : await this.create(service, score, name, as ?? score.title, bytes, home);
         this.sent.delete(score);
         if (home) this.host.keep(score, { service: name, id: saved.id, name: saved.name, rev: saved.rev, modified: saved.modified }, bytes, sig);
-        if (as !== undefined) this.host.tell(ct('doneAs', name, this.host.nameOf(saved.name)));
-        else this.host.tell(home ? ct(lived && place ? 'done' : 'doneNew', name) : ct('doneCopy', name, this.host.nameOf(saved.name)));
+        const file = this.host.nameOf(saved.name);
+        if (as !== undefined) this.host.tellSaved(ct('doneAs', name, file), { place: name, more: true });
+        else this.host.tellSaved(home ? ct(lived && place ? 'done' : 'doneNew', name) : ct('doneCopy', name, file), { place: name, name: home ? undefined : file });
         return true;
       } catch (error) {
         // (the score itself could not be written: not for these questions, main.ts says it)
@@ -274,6 +292,8 @@ export class Cloud {
         this.saving(null, null);
         // (a "Saved" of a moment ago is not left beside what comes now)
         this.host.tell('');
+        const asks = error.kind !== 'cancelled' && error.kind !== 'expired';
+        this.host.saving(began && asks ? 'failed' : null, name);
         if (error.kind === 'cancelled') return false;
         if (error.kind === 'expired') {
           // (its window opens again at once; where the browser no longer takes that for a click, it is asked in a dialog)
@@ -281,6 +301,7 @@ export class Cloud {
           continue;
         }
         const next = await this.problem(error, name, place, this.instead(score, home, as !== undefined));
+        this.host.saving(null, name);
         if (next === 'replace') {
           // (over the version the person was told about, and no other)
           if (place && error.file) place = { ...place, rev: error.file.rev };
@@ -618,10 +639,11 @@ export class Cloud {
     const to = score && this.savingScore === score ? this.savingTo : null;
     const service = to ?? place?.service;
     const clean = !!score && !score.needSave;
-    const key: CloudText = to ? 'savingIn' : place ? (clean ? 'savedIn' : 'saveIn') : 'save';
+    // (on its way: the sign in the menu band says it, item L87, and the button keeps its words)
+    const key: CloudText = service ? (clean && !to ? 'savedIn' : 'saveIn') : 'save';
     const words = ct(key, service);
     this.saveWords.textContent = words;
-    this.saveShort.textContent = ct(to ? 'saving' : place && clean ? 'saved' : 'save');
+    this.saveShort.textContent = ct(place && clean && !to ? 'saved' : 'save');
     this.saveButton.setAttribute('aria-label', words);
     this.saveButton.title = `${words} (${this.host.shortcut})`;
     this.saveButton.setAttribute('aria-busy', String(!!to));
@@ -634,7 +656,7 @@ export class Cloud {
       if (!service) continue;
       sub.querySelector('use')!.setAttribute('href', `#i-${image}`);
       const text = sub.querySelector('span')!;
-      text.textContent = to ? ct('saving') : SERVICE[service];
+      text.textContent = SERVICE[service];
       // (on a phone, where the search's button is long in the language in use, the place is its short name alone, never cut)
       sub.classList.remove('tight');
       // (the exact widths: scrollWidth is rounded, and half a pixel too little is enough to cut a word)
@@ -642,8 +664,8 @@ export class Cloud {
       whole.selectNodeContents(text);
       const tight = whole.getBoundingClientRect().width > text.getBoundingClientRect().width + 0.02;
       sub.classList.toggle('tight', tight);
-      if (tight && !to && service === 'google') text.textContent = 'Drive';
-      sel.setAttribute('aria-label', `${t('switchScore', sel.querySelector('.title-name')!.textContent ?? '')} (${to ? words : ct(clean ? 'nameSaved' : 'nameChanged', service)})`);
+      if (tight && service === 'google') text.textContent = 'Drive';
+      sel.setAttribute('aria-label', `${t('switchScore', sel.querySelector('.title-name')!.textContent ?? '')} (${ct(clean && !to ? 'nameSaved' : 'nameChanged', service)})`);
     }
   }
 

@@ -7,6 +7,7 @@ import { chromium, expect, type Browser, type BrowserContext, type BrowserContex
 import { preview, type PreviewServer } from 'vite';
 import { test } from './leveCsp';
 import { answer, FakeCloud, IDS, type Service } from './leveCloudFake';
+import { STAGE_TEXTS } from '../../leve/src/saveStageTexts';
 
 const executablePath = process.env.CHROMIUM_PATH || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined);
 const SHOTS = process.env.CLOUD_SHOTS;
@@ -927,6 +928,256 @@ test.describe('light version, Google Drive and OneDrive', () => {
     }
   });
 
+  // --- Item L87: the sign of a save, one for the three places (leve/src/saveStage.ts)
+
+  const SCREENS: [string, BrowserContextOptions][] = [
+    ['computador', { viewport: { width: 1600, height: 1000 } }],
+    ['tablet', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }],
+    ['celular', { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true }],
+    ['celular-deitado', { viewport: { width: 664, height: 390 }, hasTouch: true, isMobile: true }],
+  ];
+  const sign = (page: Page) => page.locator('.save-stage');
+  const command = (page: Page, code: string) => page.evaluate((c) => void (window as unknown as { leveCommand(code: string): boolean }).leveCommand(c), code);
+  /** Every state the sign goes through, with when; and every frame the page asks for */
+  async function watchSign(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const w = window as unknown as { __signs: [string, number][]; __frames: number };
+      w.__signs = [];
+      w.__frames = 0;
+      let last = '';
+      const ask = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (run) => {
+        w.__frames += 1;
+        return ask(run);
+      };
+      new MutationObserver(() => {
+        const now = document.querySelector<HTMLElement>('.save-stage')?.dataset.state ?? '';
+        if (last !== now) w.__signs.push([now, performance.now()]);
+        last = now;
+      }).observe(document.querySelector('.head')!, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+    });
+  }
+  const signs = (page: Page) => page.evaluate(() => (window as unknown as { __signs: [string, number][] }).__signs.splice(0));
+  const names = (list: [string, number][]) => list.map(([state]) => state);
+  /** In the menu band, and over nothing of the score */
+  async function offTheScore(page: Page): Promise<void> {
+    const at = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    const [mark, band, score] = [await at('.save-stage'), await at('.head'), await at('#score')];
+    expect(mark.top).toBeGreaterThanOrEqual(band.top);
+    expect(mark.bottom).toBeLessThanOrEqual(band.bottom);
+    expect(mark.bottom).toBeLessThanOrEqual(score.top);
+    expect(mark.left).toBeGreaterThanOrEqual(0);
+    expect(mark.right).toBeLessThanOrEqual(band.right);
+    expect(await sign(page).evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+  }
+  const shot = async (page: Page, name: string) => {
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  };
+  /** The browser's save dialog, answered with this page's private files; `__pick`: 'cancel', or 'broken' (a file that fails) */
+  const withPicker = (context: BrowserContext) =>
+    context.addInitScript(() => {
+      Object.assign(window, {
+        showSaveFilePicker: async ({ suggestedName }: { suggestedName: string }) => {
+          const how = (window as unknown as { __pick?: string }).__pick;
+          if (how === 'cancel') throw new DOMException('no', 'AbortError');
+          const handle = await (await navigator.storage.getDirectory()).getFileHandle(suggestedName, { create: true });
+          if (how === 'broken') Object.defineProperty(handle, 'createWritable', { value: () => Promise.reject(new Error('disco cheio')) });
+          return handle;
+        },
+      });
+    });
+
+  for (const [screen, options] of SCREENS) {
+    for (const service of ['google', 'microsoft'] as const) {
+      test(`${service}: the sign of a save on ${screen}: loose on its way, closed when kept, hanging when not`, async () => {
+        const cloud = new FakeCloud(service);
+        const page = await start(await newContext([cloud], IDS, options));
+        await openScore(page);
+        const height = () => page.locator('#score').evaluate((el) => el.clientHeight);
+        const before = await height();
+        await page.waitForFunction(() => performance.now() > 2500);
+        await idle(page);
+        await watchSign(page);
+        // Waiting for the leave is not saving
+        let go = () => {};
+        cloud.fail('put', () => new Promise<void>((resolve) => (go = resolve)));
+        await command(page, 'file-save-to-cloud');
+        await dialog(page).getByRole('button', { name: new RegExp(NAME[service]) }).click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), press(page, GO[service])]);
+        await expect(page.locator('.cloud-wait')).toBeVisible();
+        expect(names(await signs(page))).toEqual([]);
+        await Promise.all([popup.waitForEvent('close'), popup.locator('#allow').click().catch(() => {})]);
+        await expect(sign(page)).toHaveAttribute('data-state', 'saving');
+        await expect(sign(page)).toHaveText(`Salvando…${NAME[service]}`);
+        await expect(sign(page)).toHaveAttribute('aria-hidden', 'true');
+        // (said once: the button keeps its words)
+        await expect(page.getByText('Salvando', { exact: false }).filter({ visible: true })).toHaveCount(1);
+        await offTheScore(page);
+        // Not "saved" before the service says so, however long it takes, and nothing said of it
+        await page.waitForTimeout(900);
+        await expect(sign(page)).toHaveAttribute('data-state', 'saving');
+        await expect(page.locator('#toast')).toHaveText('');
+        await shot(page, `l87-${service}-${screen}-1-salvando`);
+        // The search under it still takes the press
+        await page.locator('#ask-open').click();
+        await expect(page.locator('#want-dlg')).toBeVisible();
+        await page.keyboard.press('Escape');
+        go();
+        await expect(sign(page)).toHaveAttribute('data-state', 'saved');
+        await expect(sign(page)).toHaveText(`Salva${NAME[service]}`);
+        await expect(page.locator('#toast')).toHaveText(`Salva no ${NAME[service]}, na pasta Melodraft.`);
+        await expect(page.locator('#toast')).toHaveCSS('opacity', '0');
+        await page.waitForTimeout(700);
+        await shot(page, `l87-${service}-${screen}-2-salva`);
+        expect(await height()).toBe(before);
+        await expect(sign(page)).toHaveCount(0);
+
+        // No internet: no barline, and the question says why; given up, the sign goes
+        await page.locator('#score').focus();
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('ArrowUp');
+        await idle(page);
+        await signs(page);
+        cloud.fail('put', 'cut');
+        await command(page, 'file-save');
+        await expect(dialog(page)).toContainText('Sem internet');
+        await expect(sign(page)).toHaveAttribute('data-state', 'failed');
+        await expect(sign(page)).toHaveText(`Não foi salva${NAME[service]}`);
+        await offTheScore(page);
+        await page.waitForTimeout(1100);
+        await shot(page, `l87-${service}-${screen}-3-nao-salva`);
+        expect(names(await signs(page))).toEqual(['saving', 'failed']);
+        await press(page, 'Tentar de novo');
+        await expect(page.locator('#toast')).toHaveText(`Salva no ${NAME[service]}.`);
+        await expect(sign(page)).toHaveCount(0);
+        expect(names(await signs(page)).filter(Boolean)).toEqual(['saving', 'saved']);
+      });
+    }
+
+    test(`this device: the sign of a save on ${screen}`, async () => {
+      const context = await newContext([], IDS, options);
+      await withPicker(context);
+      const page = await start(context);
+      await openScore(page);
+      const height = () => page.locator('#score').evaluate((el) => el.clientHeight);
+      const before = await height();
+      await page.waitForFunction(() => performance.now() > 2500);
+      await idle(page);
+      await watchSign(page);
+      const pick = (how: string) => page.evaluate((value) => void Object.assign(window, { __pick: value }), how);
+
+      // The browser's dialog given up: nothing is said
+      await pick('cancel');
+      await command(page, 'file-save-as');
+      await page.waitForTimeout(600);
+      expect(names(await signs(page))).toEqual([]);
+      await expect(page.locator('#toast')).toHaveText('');
+
+      // It could not be written: never "saved", and why, on the screen and until it is read
+      await pick('broken');
+      await command(page, 'file-save-as');
+      await expect(page.locator('#toast')).toContainText('disco cheio');
+      await expect(page.locator('#toast')).toHaveCSS('opacity', '1');
+      await expect(sign(page)).toHaveText('Não foi salvaNeste aparelho');
+      await offTheScore(page);
+      await page.waitForTimeout(1100);
+      await shot(page, `l87-aparelho-${screen}-3-nao-salva`);
+      expect(names(await signs(page))).toEqual(['saving', 'failed']);
+
+      // The first time: the file is there before the sign says it, and the sign goes by itself
+      await pick('');
+      await command(page, 'file-save-as');
+      await expect(page.locator('#toast')).toHaveText(/^Salvo: .+\.mscz\.$/);
+      await expect(page.locator('#toast')).toHaveCSS('opacity', '0');
+      await expect(sign(page)).toHaveText('SalvaNeste aparelho');
+      await offTheScore(page);
+      expect(await height()).toBe(before);
+      await expect(sign(page)).toHaveCount(0);
+      const first = await signs(page);
+      expect(names(first)).toEqual(['saving', 'saved', '']);
+
+      // And Save soon after: in the same file, and shorter
+      await command(page, 'file-save');
+      await expect(sign(page)).toHaveAttribute('data-state', 'saved');
+      // (still at its end: nothing asks for frames any more)
+      await page.waitForTimeout(1050);
+      const frames = await page.evaluate(async () => {
+        const w = window as unknown as { __frames: number };
+        const from = w.__frames;
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return w.__frames - from;
+      });
+      expect(frames).toBeLessThanOrEqual(1);
+      await expect(sign(page)).toHaveCount(0);
+      const second = await signs(page);
+      expect(names(second)).toEqual(['saving', 'saved', '']);
+      const seen = (list: [string, number][]) => list[2][1] - list[1][1];
+      expect(seen(second)).toBeLessThan(seen(first) - 500);
+
+      // The automatic copy is not a save
+      await page.locator('#score').focus();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ArrowUp');
+      await idle(page);
+      await page.evaluate(() => (window as unknown as { leveAutosaveNow(): Promise<void> }).leveAutosaveNow());
+      await expect.poll(() => copies(page)).toBe(1);
+      expect(names(await signs(page))).toEqual([]);
+    });
+  }
+
+  test('the sign where the browser only downloads says so, and with less motion nothing moves', async () => {
+    const context = await newContext([], IDS, { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    const page = await start(context);
+    await openScore(page);
+    await page.waitForFunction(() => performance.now() > 2500);
+    await idle(page);
+    await watchSign(page);
+    await Promise.all([page.waitForEvent('download'), command(page, 'file-save')]);
+    await expect(sign(page)).toHaveText('BaixadaNos seus downloads');
+    await expect(page.locator('#toast')).toHaveText('repeats.mscz foi para os downloads.');
+    const staff = () => page.locator('.ss-lines').getAttribute('d');
+    const still = await staff();
+    await page.waitForTimeout(300);
+    expect(await staff()).toBe(still);
+    expect(await sign(page).evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+    await shot(page, 'l87-baixada-celular');
+    await expect(sign(page)).toHaveCount(0);
+    expect(names(await signs(page))).toEqual(['saving', 'downloaded', '']);
+  });
+
+  test('the words of the sign are never cut, in any language, on the phones', async () => {
+    for (const [locale, lang] of [['en', 'en'], ['pt-BR', 'pt'], ['es', 'es'], ['fr', 'fr'], ['de', 'de'], ['ja', 'ja'], ['zh-CN', 'zh']] as const) {
+      const context = await newContext([], IDS, { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, locale });
+      const page = await start(context);
+      await openScore(page);
+      await page.waitForFunction(() => performance.now() > 2500);
+      await idle(page);
+      const texts = STAGE_TEXTS[lang];
+      for (const width of [390, 360]) {
+        await page.setViewportSize({ width, height: 664 });
+        await Promise.all([page.waitForEvent('download'), command(page, 'file-save')]);
+        await expect(sign(page)).toContainText(texts.downloads);
+        // (each pair of words in the sign that is there, which fits itself again as when the phone turns)
+        const cut = await page.evaluate((pairs) => {
+          const [title, place] = document.querySelectorAll('.ss-words > *');
+          return pairs.filter(([a, b]) => {
+            title.textContent = a;
+            place.textContent = b;
+            window.dispatchEvent(new Event('resize'));
+            return [title, place].some((one) => {
+              const range = document.createRange();
+              range.selectNodeContents(one);
+              return range.getBoundingClientRect().width > one.getBoundingClientRect().width + 0.02;
+            });
+          });
+        }, [[texts.saving, 'Google Drive'], [texts.saved, texts.device], [texts.failed, 'Google Drive'], [texts.downloaded, texts.downloads]]);
+        expect(cut, `${locale} ${width}`).toEqual([]);
+      }
+      await context.close();
+      contexts.pop();
+    }
+  });
+
   test('captures', async () => {
     test.skip(!SHOTS, 'CLOUD_SHOTS=<folder>');
     test.setTimeout(600_000);
@@ -968,7 +1219,7 @@ test.describe('light version, Google Drive and OneDrive', () => {
         const go = dialog(page).locator('.btn.primary');
         const [popup] = await Promise.all([page.waitForEvent('popup'), go.click()]);
         await shot('espera');
-        await popup.locator('#allow').click();
+        await Promise.all([popup.waitForEvent('close'), popup.locator('#allow').click().catch(() => {})]);
         await expect(page.locator('#toast')).toHaveText(/Melodraft/);
         await shot('salva');
         await menu();

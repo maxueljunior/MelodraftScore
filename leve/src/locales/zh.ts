@@ -173,7 +173,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   exportFailed: '无法导出 %1：%2',
   saved: '已保存：%1。',
   saveFailed: '无法保存 %1：%2',
-  saving: '正在保存 %1…',
   chooseFolder: '选择文件夹…',
   chooseFolderAsk: '选择放置乐谱文件夹 %1 的文件夹。',
   openFolderAsk: '%1 是未压缩文件夹中的乐谱：它的样式和分谱在旁边的文件中。选择该文件夹（%2），以便一起打开它们。',

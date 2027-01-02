@@ -174,7 +174,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   exportFailed: 'Impossible d’exporter %1 : %2',
   saved: 'Enregistré : %1.',
   saveFailed: 'Impossible d’enregistrer %1 : %2',
-  saving: 'Enregistrement de %1…',
   chooseFolder: 'Choisir un dossier…',
   chooseFolderAsk: 'Choisissez le dossier où va le dossier de la partition, %1.',
   openFolderAsk: '%1 est une partition dans un dossier non compressé : son style et ses parties sont dans les fichiers à côté. Choisissez ce dossier (%2) pour qu’ils s’ouvrent aussi.',

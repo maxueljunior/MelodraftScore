@@ -1,0 +1,133 @@
+/* The sign of a save (item L87; saveStage.ts): in the menu band, as high as it is, in the search's own dark cobalt. The notes'
+   heads are the tangerine one of the logo. */
+.head {
+  position: relative;
+}
+.save-stage {
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  overflow: hidden;
+  clip-path: inset(0);
+  background: var(--jacket-deep);
+  color: var(--on-jacket);
+  pointer-events: none;
+  animation: ss-open 0.32s var(--ease);
+}
+.save-stage[data-search='left'] {
+  --from: inset(0 100% 0 0);
+}
+@keyframes ss-open {
+  from {
+    clip-path: var(--from, inset(0 0 0 100%));
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.save-stage[data-leaving] {
+  clip-path: var(--from, inset(0 0 0 100%));
+  transition: clip-path 0.18s cubic-bezier(0.5, 0, 0.75, 0);
+}
+.ss-staff {
+  flex: none;
+  width: 84px;
+  height: 40px;
+  overflow: visible;
+}
+.ss-lines,
+.ss-stem {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.ss-stem {
+  stroke-width: 1.3;
+}
+.ss-head {
+  fill: var(--sticker);
+  transition: fill 0.3s;
+}
+.ss-end {
+  fill: currentColor;
+}
+.save-stage[data-state='failed'] :is(.ss-head, .ss-end) {
+  fill: var(--on-jacket-soft);
+}
+.ss-words {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.15;
+}
+.ss-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss-words b {
+  font-size: calc(15px * var(--ui-scale, 1));
+  font-weight: 800;
+  font-variation-settings: 'wdth' 88;
+}
+.ss-words span {
+  color: var(--on-jacket-soft);
+  font-size: calc(12px * var(--ui-scale, 1));
+  font-weight: 500;
+}
+.save-stage[data-tight='some'] .ss-words > * {
+  font-variation-settings: 'wdth' 80;
+}
+.save-stage[data-tight='most'] .ss-words > * {
+  font-variation-settings: 'wdth' 64;
+}
+/* (Japanese and Chinese have no narrow letters) */
+.save-stage[data-tight='most'] .ss-words b {
+  font-size: calc(13px * var(--ui-scale, 1));
+}
+/* Over the search: its magnifier where it takes the press, and its focus */
+.ss-search {
+  display: none;
+}
+.save-stage[data-search='right'] .ss-search,
+.save-stage[data-search='left'] .ss-search {
+  display: block;
+}
+.save-stage[data-search='left'] .ss-search {
+  order: -1;
+}
+.head:has(#ask-open:focus-visible) .save-stage .ss-search {
+  outline: 3px solid var(--sticker);
+  outline-offset: 5px;
+}
+.head:has(.save-stage:is([data-search='left'], [data-search='right'])) #ask-open {
+  outline-color: transparent;
+}
+@media (max-width: 600px) {
+  .save-stage {
+    gap: 8px;
+    padding: 0 12px 0 6px;
+  }
+  .ss-staff {
+    width: 76px;
+  }
+}
+@media (max-width: 374px) {
+  .ss-staff {
+    width: 64px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .save-stage,
+  .save-stage[data-leaving] {
+    animation: none;
+    transition: none;
+  }
+  .ss-head {
+    transition: none;
+  }
+}
