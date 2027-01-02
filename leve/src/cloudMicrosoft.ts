@@ -173,8 +173,8 @@ export class OneDrive implements CloudService {
     if (item.deleted) throw new CloudError('gone');
     return { service: 'microsoft', id: item.id, name: item.name ?? '', rev: item.cTag ?? item.eTag ?? '', modified: Date.parse(item.lastModifiedDateTime ?? '') || 0, size: item.size ?? -1 };
   }
-  private async item(id: string, fields = FIELDS): Promise<Item> {
-    return jsonOf<Item>(await this.call(`${GRAPH}/me/drive/items/${encodeURIComponent(id)}?${new URLSearchParams({ $select: fields })}`));
+  private async item(id: string, query = `?${new URLSearchParams({ $select: FIELDS })}`): Promise<Item> {
+    return jsonOf<Item>(await this.call(`${GRAPH}/me/drive/items/${encodeURIComponent(id)}${query}`));
   }
 
   async list(): Promise<CloudFile[]> {
@@ -203,7 +203,8 @@ export class OneDrive implements CloudService {
 
   async read(id: string): Promise<{ file: CloudFile; bytes: ArrayBuffer }> {
     for (let tries = 0; ; tries += 1) {
-      const item = await this.item(id, `${FIELDS},@microsoft.graph.downloadUrl`);
+      // (whole: with $select, OneDrive leaves the address of the bytes out, even when it is asked for by name)
+      const item = await this.item(id, '');
       const file = this.fileOf(item);
       const url = item['@microsoft.graph.downloadUrl'];
       if (!url) throw new CloudError('busy');

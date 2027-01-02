@@ -210,6 +210,8 @@ export class FakeCloud {
     }
     if (await this.broken(route, 'look')) return;
     if (!file) return this.json(route, 404, { error: { code: 'itemNotFound' } });
+    // (as the real one, seen on 2027-01-01: with $select the address of the bytes is left out, even when it is asked for by name)
+    if (new URL(route.request().url()).searchParams.has('$select')) return this.json(route, 200, this.item(file));
     return this.json(route, 200, { ...this.item(file), '@microsoft.graph.downloadUrl': `https://up.files.1drv.com/file/${file.id}` });
   }
   private async oneDriveFiles(route: Route): Promise<void> {
