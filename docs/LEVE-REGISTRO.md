@@ -12198,6 +12198,14 @@ O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pd
 - **"Google Drive" inteiro debaixo do nome, no celular.** No Linux do GitHub as letras têm largura em pixels inteiros: em português, a 390 px, o texto pedia 62 px e havia 61 (no Windows, 59,8 e 62,6), e saía só "Drive". A setinha ao lado do nome ficou 4 px mais perto dele e 4 px mais perto da busca: há 69. `npm run test:linux` reproduz em 2 minutos.
 - **Falta, só no ar ou com a conta dele:** o resto da ida e volta (L84b), o iPhone, a verificação da marca no Google e o logotipo na Microsoft (`docs/NUVEM.md`).
 
+**A ida e volta com as contas de verdade (L84b, 2027-01-01, pelo orquestrador com o usuário), em `localhost`, no Chrome do computador.**
+
+- **Google Drive, passou:** salvar nova (pasta Melodraft), mudar e salvar de novo (um arquivo só), a lista do Início, a janela de procurar (levou à partitura que já estava aberta), e salvar depois de o arquivo ir para a lixeira (a pergunta aparece e "Salvar de novo" grava).
+- **OneDrive, passou:** salvar cópia nova, a lista, mudar e salvar de novo, e o caso "mudou lá": outra versão gravada por fora, a pergunta apareceu e "Salvar uma cópia" guardou as duas.
+- **Defeito achado:** abrir do OneDrive falhava sempre, porque a Microsoft não manda o endereço do arquivo quando há `$select`. Corrigido no L84d (`bd1af837`); o pedido sem `$select` foi provado na página, com a conta de verdade, antes da correção.
+- **Endereços vistos:** envio e download por `my.microsoftpersonalcontent.com`, já liberado.
+- **Falta, no endereço de verdade:** abrir do OneDrive com o código publicado, desligar, "mudou lá" no Google, o iPhone, e uma conta de trabalho ou escola.
+
 ## L40h. A publicação da 4.14.0 (2027-01-01)
 
 O L79, L80, L81, L82 e L83. O L52 é só medida e o L84 é só desenho.
