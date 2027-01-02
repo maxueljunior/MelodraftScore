@@ -12207,6 +12207,19 @@ O usuário trouxe um PDF com sete prioridades (`Melodraft-Plano-7-Prioridades.pd
 - **No ar (4.15.0, `5aa0958c`, rodada 53232465928, 23h21).** As Novidades no computador, no celular (Chromium) e no iPhone (WebKit), sem erro na página; a política de privacidade nas sete línguas, com o Google Drive, o OneDrive e o uso limitado do Google; `/cloud/` responde. A marca "Melodraft" foi verificada e publicada no Google no mesmo dia.
 - **Falta, no endereço de verdade:** abrir do OneDrive com o código publicado, desligar, "mudou lá" no Google, o iPhone, e uma conta de trabalho ou escola.
 
+## L85. Nuvem: o refresh não pede login, e Ctrl+Shift+S pergunta onde salvar (pedido de 2027-01-02)
+
+**O pedido do usuário:** a cada refresh da página, o Google Drive e o OneDrive pedem login outra vez; e o Ctrl+Shift+S numa partitura da nuvem salva no computador, e dali em diante o Ctrl+S deixa de gravar na nuvem sem a pessoa perceber.
+
+**O combinado (recomendação do orquestrador):**
+1. **A autorização passa a durar enquanto a aba estiver aberta**, também depois de recarregar: `sessionStorage`, nunca `localStorage`, porque num computador de escola ou de família ela não pode sobrar para a próxima pessoa. Google: a autorização de cerca de 1 hora. Microsoft: também a renovação, de até 24 horas. "Desligar", a recusa do serviço e a autorização vencida apagam o que foi guardado.
+2. **Numa aba nova, ou vencida no Google,** a janela do serviço ainda abre com um clique, mas deve fechar sozinha quando a pessoa já autorizou e tem uma conta só. Conferir na documentação o que evita a escolha da conta sem pedir permissão nova nem guardar o e-mail.
+3. **Recarregar com uma partitura da nuvem aberta:** ela volta com o lugar dela, e Ctrl+S grava no mesmo arquivo, sem login.
+4. **Ctrl+Shift+S e Arquivo > Salvar como, numa partitura da nuvem:** perguntam onde: neste serviço com outro nome, no outro serviço, ou neste computador. O escolhido passa a ser o lugar da partitura, como em todo "Salvar como", e a tela diz isso. Partitura que não está na nuvem: nada muda.
+5. **As políticas de privacidade e de cookies, nas sete línguas, dizem o que fica guardado e até quando**, no mesmo lançamento. Onde o app, o site ou um comentário diz que a autorização fica só na memória, corrigir.
+
+**Pronto quando:** os cinco pontos com testes nos dois serviços de mentira (recarregar e salvar sem janela; aba nova sem nada guardado; desligar e vencida apagam; as três escolhas do Salvar como, com cancelar), no computador, no tablet e no celular; a altura da partitura no celular igual; busca conferida (regra 11); versão nova com Novidades nas sete línguas.
+
 ## L40h. A publicação da 4.14.0 (2027-01-01)
 
 O L79, L80, L81, L82 e L83. O L52 é só medida e o L84 é só desenho.
