@@ -12256,3 +12256,28 @@ O L79, L80, L81, L82 e L83. O L52 é só medida e o L84 é só desenho.
 - **Feito.** Os testes do GitHub passaram inteiros duas vezes (rodadas 53196340013, no branch de teste, e 53199323189, no `main`). O Converter foi trocado às 18h04, com a fila vazia, em 2 minutos (imagem `2027-01-01-2e2ffe31`), e o app entrou às 18h28.
 - **Conferido no ar.** As novidades no computador, no celular (Chromium) e no iPhone (WebKit), sem erro na página. Uma página da Leipzig com as dinâmicas a 70% (`l82/d/a_Lz_70.pdf`), lida pelo serviço e também só no navegador, com o serviço cortado (77 s, com 95,6 MB baixados na primeira vez): as dinâmicas saem nas duas, o que fecha a conferência que faltava desde a 4.13.0. Foi vista na tela, sem contar por programa; pelo serviço, não se vê o ff do piano no 3º compasso, que aparece pelo navegador.
 - **Não conferido no ar:** a pergunta da página sem música (L80) com uma leitura de verdade, a pasta `.mscx`, as Web Locks no Firefox e no Safari, o VoiceOver e um iPhone de verdade.
+
+## Relatos de 2027-01-02 (o R31 da fila)
+
+Cinco comentários novos de "Ruim" no Converter. O usuário pôs na fila as repetições do PDF (L85) em 2027-01-02, e deixou para outra hora o ritmo do áudio de sopro com acompanhamento.
+
+**O que chegou.** Dois comentários de PDF dizem que as repetições não foram lidas. Vieram sem arquivo: o caso deles não pôde ser visto.
+
+**O que as leituras do L52 já mostram** (`python -I l52/repeticoes.py`, rodado em `.cache/conversao/`; só a primeira parte de cada obra; sem o `shield_lodi`, que não tem leitura em `junta61/o/L52/`):
+
+| | no gabarito | lidas, no máximo |
+|---|---|---|
+| Barra que começa a repetição | 31 | 18 |
+| Barra que termina a repetição | 53 | 43 |
+| Casas 1 e 2 | 8 | 0 |
+
+- **É uma contagem, e não um acerto:** somado, por obra, o menor dos dois números, sem olhar o lugar. O acerto de verdade pode ser menor.
+- **O gabarito pode não ser igual à edição impressa:** é a transcrição do OpenScore. Conferir na página antes de contar como erro.
+- São digitalizações velhas; o PDF limpo não foi medido.
+- **Uma pista, não provada:** no Haydn, `volta` aparece no `raw.txt` da leitura, mas nenhuma casa chega ao MusicXML. O `drop_numbers` de `homr_patch.py` (L42) tira casas que toma por números de exercício: ver se tira também as de verdade. No Gail e no Schubert D.18 não há `volta` nem no `raw.txt`.
+
+**Pronto quando (L85):**
+- as repetições e as casas estão medidas por lugar, em PDF limpo e em digitalização, com um conjunto para ajustar e outro lido uma vez só;
+- saem mais certas do que hoje, sem repetição inventada a mais e sem piorar as notas nem os números de exercício do L42;
+- a partitura convertida toca as repetições e as casas na ordem certa no app;
+- busca (regra 11) e novidades conferidas.

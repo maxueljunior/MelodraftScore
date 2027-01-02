@@ -73,6 +73,7 @@ Seguem no escopo; uma diferença que sobra vira item novo aqui. O detalhe: regis
 
 *L23. Converter arquivo para partitura: prioridade do usuário (2026-12-20). Detalhe: registro, "Análise: Converter arquivo" e "Pedido do usuário: as melhorias do Converter arquivo".*
 
+- [ ] **L85. As repetições do PDF (com o usuário: só quando ele pedir) [Opus]**: o Converter perde barras de repetição e as casas 1 e 2. Medir por lugar, em PDF limpo e em digitalização, e corrigir sem perder notas nem inventar repetição (registro, "Relatos de 2027-01-02", R31).
 - [ ] **L71. "Tocar e escrever" (com o usuário)**: pronto, no ar desde 2026-12-30 em https://teste.notavia.pages.dev (branch `teste/tocar`, 4.10.0 só lá). Desde 2026-12-31 com o arranjo do L73 (L71c, commit `291b342c`). Falta alguém testar com um teclado de verdade; juntar ao `main` só quando o usuário mandar. O detalhe: registro do branch, L71.
 - [ ] **L87. Uma animação de "Salvando", no Google Drive, no OneDrive e no aparelho [Opus]**: pedido do usuário em 2027-01-02, com a impeccable e o 21st.dev. O combinado e o pronto: registro, "L87".
 - [ ] **L84b. Google Drive e OneDrive: a ida e volta de verdade (com o usuário)**: passou em `localhost` (2027-01-01); a 4.15.0 está no ar e a marca no Google, verificada; falta conferir no ar com a conta dele, junto com o L86 (recarregar, aba nova, dia seguinte, o iPhone), e depois o logotipo na Microsoft e tirar os `localhost` (`docs/NUVEM.md`).
