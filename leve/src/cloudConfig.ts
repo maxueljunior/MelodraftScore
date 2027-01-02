@@ -1,9 +1,9 @@
 // The app's public ids at Google and Microsoft, for opening and saving scores in Google Drive and OneDrive (item L84c of
 // docs/LEVE.md). The one place they are written. docs/NUVEM.md says how each one is made and what to put here (item L84b).
 // None of them is a secret: an app that runs in the browser has nowhere to keep one, and a path that asks for one is wrong.
-// A service that has not got all of its ids is nowhere in the app. And while OPEN is false neither is the other: only whoever
-// opens the app with "?cloud" at the end of its address sees them, to test (docs/NUVEM.md); without it the app is as it was
-// before. Item L84d turns it on, with the privacy policy that tells of it.
+// A service that has not got all of its ids is nowhere in the app. OPEN shows them to everyone (item L84d, with the
+// privacy policy that tells of them); false closes both again, but for whoever opens the app with "?cloud" at the end of its
+// address, to test (docs/NUVEM.md).
 
 export type CloudName = 'google' | 'microsoft';
 
@@ -24,7 +24,7 @@ const IDS: CloudIds = {
   microsoft: { client: 'f5f1dac8-bdbf-44fe-8875-7c7547124004' },
 };
 /** For everyone (true), or only with "?cloud" in the address (false) */
-const OPEN: boolean = false;
+const OPEN: boolean = true;
 const NONE: CloudIds = { google: { client: '', key: '', project: '' }, microsoft: { client: '' } };
 const asked = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).has('cloud');
 

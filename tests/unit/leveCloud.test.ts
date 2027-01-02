@@ -63,15 +63,11 @@ describe('which services show', () => {
     expect(cloudNames(all)).toEqual(['google', 'microsoft']);
     expect(cloudNames({ ...all, google: { ...all.google, project: ' ' } })).toEqual(['microsoft']);
   });
-  it('and nobody sees them without "?cloud" in the address, until item L84d', () => {
+  it('and everyone sees both, with the ids of the app (item L84d)', () => {
     give(undefined);
-    history.replaceState(null, '', '/');
-    expect(cloudNames()).toEqual([]);
-    history.replaceState(null, '', '/?cloud');
     expect(cloudNames()).toEqual(['google', 'microsoft']);
     expect(cloudIds().google.key).toHaveLength(39);
     expect(cloudIds().google.client.startsWith(`${cloudIds().google.project}-`)).toBe(true);
-    history.replaceState(null, '', '/');
   });
   it('remembers which were used, and nothing else', () => {
     setUsedCloud('microsoft', true);
