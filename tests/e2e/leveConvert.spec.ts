@@ -2823,7 +2823,7 @@ test.describe('light version, Convert file with the service', () => {
     await page.waitForTimeout(2000);
     await page.unroute('**/assets/saving-*.js');
     await page.locator('#file').setInputFiles('tests/fixtures/search-fixture.musicxml');
-    await expect(page.getByRole('tab', { selected: true })).toContainText('search-fixture', { timeout: 30_000 });
+    await expect(page.locator('.tablist').getByRole('tab', { selected: true })).toContainText('search-fixture', { timeout: 30_000 });
     const download = page.waitForEvent('download', { timeout: 20_000 });
     await page.evaluate(() => (window as unknown as { leveCommand(name: string): void }).leveCommand('file-save'));
     expect((await download).suggestedFilename()).toMatch(/\.mscz$/);
@@ -3213,13 +3213,13 @@ test.describe('light version, Convert file with the service', () => {
     const pane = await beside(page, 14);
     await expect(pane.locator('.or-name')).toHaveText('Páginas 1-14 de livro.pdf');
     // Continued on the same day: said again, no second score, and still there to go on with
-    const tabs = await page.locator('[role=tab]').count();
+    const tabs = await page.locator('.tablist [role=tab]').count();
     await question.getByRole('button', { name: T.pagesGo }).click();
     await expect(question).toContainText(T.dailyT, { timeout: 30_000 });
     await question.getByRole('button', { name: T.ok, exact: true }).click();
     await expect(dialog).toHaveAttribute('data-page', 'select');
     await expect(dialog).toContainText('livro.pdf: falta converter as páginas 15-23.');
-    expect(await page.locator('[role=tab]').count()).toBe(tabs);
+    expect(await page.locator('.tablist [role=tab]').count()).toBe(tabs);
     await on.done();
   });
 

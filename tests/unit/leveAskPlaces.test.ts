@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, NOTE_INPUT_BAR } from '../../leve/src/actionData';
 import { CONTEXT_MENU, MENUS, PLAYBACK_SETTINGS, type MenuEntry } from '../../leve/src/menuData';
+import { CLOUD_TEXTS } from '../../leve/src/cloudTexts';
 import { PREFERENCE_PAGES, PREFERENCE_TEXTS } from '../../leve/src/preferencesData';
 import { PROPERTIES } from '../../leve/src/propertiesData';
 import { STYLE_PAGES, STYLE_TEXTS } from '../../leve/src/styleData';
@@ -40,7 +41,7 @@ for (const list of [ACTIONS, CONTEXT_MENU, PROPERTIES, PREFERENCE_PAGES, PREFERE
 for (const [en, { pt }] of Object.entries(palettes)) add({ pt, en });
 STYLE_TEXTS.forEach(add);
 // i18n.ts's own messages (English first, then Portuguese) and the converter's
-for (const file of ['leve/src/i18n.ts', 'leve/src/convertTexts.ts']) {
+for (const file of ['leve/src/i18n.ts', 'leve/src/convertTexts.ts', 'leve/src/cloudTexts.ts']) {
   const seen = new Map<string, string>();
   for (const [, key, text] of readFileSync(file, 'utf8').matchAll(/^ {2}(\w+): '((?:[^'\\]|\\.)*)',$/gm)) {
     if (!seen.has(key)) seen.set(key, text);
@@ -126,8 +127,8 @@ describe("the search's places", () => {
         if (!Array.isArray(level) || !level.length) break;
         const here: (MenuEntry | 0)[] = level;
         const found = names(step, path.en[i]).map(([pt, en]) => here.find((e): e is MenuEntry => !!e && clean(e.pt) === clean(pt) && clean(e.en) === clean(en)));
-        // (Help > What's new, and Format > Number measures by movement, are put there by the page)
-        if (id !== 'a-novidades' && id !== 'b-movimentos') expect(found.every(Boolean), `${id}: ${step}`).toBe(true);
+        // (Help > What's new, Format > Number measures by movement, and File > Open from the cloud…, are put there by the page)
+        if (!['a-novidades', 'b-movimentos', 'a-nuvem-abrir', 'a-nuvem-como'].includes(id)) expect(found.every(Boolean), `${id}: ${step}`).toBe(true);
         level = found[0]?.sub;
       }
     }
@@ -262,6 +263,7 @@ describe.each([['Spanish', 'es'], ['French', 'fr'], ['German', 'de'], ['Japanese
       if (!seen.has(key)) know(text, (locale.messages as Record<string, string>)[key]);
       seen.add(key);
     }
+    for (const [key, text] of Object.entries(CLOUD_TEXTS.en)) know(text, CLOUD_TEXTS[lang][key as keyof typeof CLOUD_TEXTS.en]);
     for (const line of (JSON.parse(readFileSync(`leve/src/locales/palette.${lang}.data.ts`, 'utf8').match(/export default ("(?:[^"\\]|\\.)*");/)![1]) as string).split('\n')) {
       const [, en, own] = line.split('\t');
       know(en ?? '', own);

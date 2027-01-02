@@ -63,11 +63,11 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: '%1 aus der Liste entfernen',
   searchScores: 'Partituren durchsuchen',
   drop: 'Ziehen Sie eine Partiturdatei hierher, um sie zu öffnen, oder ein Foto, ein PDF, eine Aufnahme oder ein Video, um sie umzuwandeln.',
-  fine: 'Melodraft ist frei und quelloffen (GPL-3.0), gemacht aus dem Code von MuseScore Studio 4.7.6. Ein unabhängiges Projekt, weder mit Muse Group verbunden noch von ihr unterstützt. Ihre Partituren bleiben auf Ihrem Gerät. Nur ein Foto, ein PDF oder eine Aufnahme, die Sie konvertieren, kann an den Konvertierungsdienst von Melodraft gehen, der die Datei danach löscht.',
+  fine: 'Melodraft ist frei und quelloffen (GPL-3.0), gemacht aus dem Code von MuseScore Studio 4.7.6. Ein unabhängiges Projekt, weder mit Muse Group verbunden noch von ihr unterstützt. Ihre Partituren bleiben auf Ihrem Gerät oder in Ihrem eigenen Google Drive oder OneDrive, wenn Sie sie dort speichern. Nur ein Foto, ein PDF oder eine Aufnahme, die Sie konvertieren, kann an den Konvertierungsdienst von Melodraft gehen, der die Datei danach löscht.',
   sourceCode: 'Quellcode auf GitHub',
   licences: 'Lizenzen Dritter',
   consentTitle: 'Ihre Besuche in der App zählen?',
-  consentText: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um die Besuche in der App und die genutzten Funktionen zu zählen. Von Ihren Partituren wird nichts gesendet, auch nicht ihr Name. Wenn Sie ablehnen, wird nichts von Google geladen. Die Antwort gilt auch für die Website melodraft.com und für die Vitrine.',
+  consentText: 'Wenn Sie akzeptieren, setzt Google Analytics Cookies, um die Besuche in der App und die genutzten Funktionen zu zählen. Von Ihren Partituren wird nichts gesendet, auch nicht ihr Name. Wenn Sie ablehnen, wird Google Analytics nicht geladen. Die Antwort gilt auch für die Website melodraft.com und für die Vitrine.',
   consentAccept: 'Akzeptieren',
   consentDecline: 'Ablehnen',
   consentPolicy: 'Cookie-Richtlinie',
@@ -319,7 +319,7 @@ const locale: Locale = {
     prefsFontDefault: 'Die der App',
     prefsFontsNote: 'Es werden nur auf diesem Computer installierte Schriften aufgelistet; der Text ändert sich sofort.',
     prefsThemeFixed: 'Die Darstellung folgt jetzt dem System. Schalten Sie das aus, um eine zu wählen.',
-    prefsSaveLead: 'Von jeder Partitur mit nicht gespeicherten Änderungen wird in diesem Browser eine Kopie aufbewahrt, und die App bietet beim nächsten Öffnen an, sie wiederherzustellen. Beim Speichern oder Schließen einer Partitur wird ihre Kopie entfernt; nichts verlässt Ihr Gerät. Speichern in der Cloud und Veröffentlichen sind noch nicht verfügbar.',
+    prefsSaveLead: 'Von jeder Partitur mit nicht gespeicherten Änderungen wird in diesem Browser eine Kopie aufbewahrt, und die App bietet beim nächsten Öffnen an, sie wiederherzustellen. Beim Speichern oder Schließen einer Partitur wird ihre Kopie entfernt; sie verlässt Ihr Gerät nie. In Google Drive und OneDrive wird nur gespeichert, wenn Sie auf Speichern klicken. Veröffentlichen ist noch nicht verfügbar.',
   },
 };
 export default locale;

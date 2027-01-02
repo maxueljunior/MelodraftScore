@@ -2,9 +2,9 @@
 
 O que criar nos dois serviços e onde cada valor entra. O código é o do L84c: `leve/src/cloudGoogle.ts` e `cloudMicrosoft.ts`.
 
-**Feito em 2027-01-01** (os passos 1 a 3 abaixo, pelo orquestrador, com o ok do usuário): as duas APIs, o escopo, o cliente "Melodraft app", a chave do Picker, o registro "Melodraft" na Microsoft e os valores no arquivo. Ninguém do público vê nada ainda. **Falta:** o teste de ida e volta (passo 4); no L84d, o logotipo na Microsoft, a verificação da marca no Google e abrir para todos.
+**Feito em 2027-01-01** (os passos 1 a 3 abaixo, pelo orquestrador, com o ok do usuário): as duas APIs, o escopo, o cliente "Melodraft app", a chave do Picker, o registro "Melodraft" na Microsoft e os valores no arquivo. Abertos para todos no L84d (`OPEN = true` em `leve/src/cloudConfig.ts`, um commit só disso: para fechar, desfaça-o). **Falta:** o teste de ida e volta (passo 4) e, depois de publicado, o logotipo na Microsoft, a verificação da marca no Google e a conferência no iPhone.
 
-**Como ligar para testar:** ponha `?cloud` no fim do endereço: `http://localhost:4174/?cloud` ou, depois de publicado, `https://app.melodraft.com/?cloud`. Sem isso, o app é igual ao de antes, e uma partitura salva na nuvem durante o teste aparece em Recentes como uma deste aparelho. **Como abrir para todos (L84d):** `OPEN = true` em `leve/src/cloudConfig.ts`.
+**O que dizemos às pessoas** está em quatro lugares, e cada frase foi conferida no código: a janela "Como funciona" (`leve/src/cloudTexts.ts`), a política de privacidade (`privacy.cloud`) e a de cookies em `landing/src/i18n/*.ts`, e o guia do `.mscz`. Mudou o que o código pede, guarda ou envia: mude os quatro e a data em `landing/src/cookies.ts`. Com `OPEN = false`, os dois só aparecem com `?cloud` no fim do endereço.
 
 A chave do Picker é pública e está liberada na varredura de dados expostos (`tools/exposed/allow.json`), só ela e só nesses lugares: se for trocada, troque lá a impressão do valor.
 
@@ -45,7 +45,7 @@ O Google só aparece com os três campos dele. Os quatro são públicos: qualque
    - Não a vincule a uma conta de serviço.
 6. **Marca** (Google Auth Platform > Branding). Nome `Melodraft`; página inicial `https://melodraft.com/`; política de privacidade `https://melodraft.com/privacy/`; termos: opcional, pode ficar vazio; domínio autorizado `melodraft.com`, que precisa estar confirmado no Search Console por um dono do projeto.
 
-**A marca precisa de verificação?** Para funcionar, não. O `drive.file` não é confidencial, então não há auditoria. A verificação da marca é outra coisa, mais leve: é ela que faz a janela mostrar o nome e o logotipo. Recomendado: pedir **depois** que a política de privacidade falar do Google Drive (L84d), porque o Google lê essa página. Ela não impede o teste de ida e volta. Mudar o nome ou o logotipo depois pede a verificação de novo, e a tela da marca é a mesma do login da Vitrine.
+**A marca precisa de verificação?** Para funcionar, não. O `drive.file` não é confidencial, então não há auditoria. A verificação da marca é outra coisa, mais leve: é ela que faz a janela mostrar o nome e o logotipo. Recomendado: pedir **depois** de publicar a política de privacidade que fala do Google Drive (pronta no L84d), porque o Google lê essa página. Ela não impede o teste de ida e volta. Mudar o nome ou o logotipo depois pede a verificação de novo, e a tela da marca é a mesma do login da Vitrine.
 
 **Contas de escola:** um aluno com menos de 18 anos só entra se a escola liberar o Melodraft. Não há cadastro nosso que mude isso.
 
@@ -69,7 +69,7 @@ O Google só aparece com os três campos dele. Os quatro são públicos: qualque
 
 ## 4. O teste de ida e volta, com os valores no lugar
 
-`npm run build:leve` e `npx vite preview -c leve/vite.config.ts`, e abra `http://localhost:4174/?cloud`. Use `localhost`, e não `127.0.0.1`. O Google avisa que um cliente novo pode levar de cinco minutos a algumas horas para valer. Um serviço de cada vez:
+`npm run build:leve` e `npx vite preview -c leve/vite.config.ts`, e abra `http://localhost:4174/`. Use `localhost`, e não `127.0.0.1`. O Google avisa que um cliente novo pode levar de cinco minutos a algumas horas para valer. Um serviço de cada vez:
 
 1. Salvar uma partitura nova. Ver a pasta e o arquivo no Drive ou no OneDrive. Mudar e salvar: continua um arquivo só.
 2. Mudar o arquivo em outro aparelho e salvar aqui: a pergunta aparece.
@@ -80,7 +80,7 @@ O Google só aparece com os três campos dele. Os quatro são públicos: qualque
 
 **A conferir só aqui, porque os testes usam serviços de mentira:**
 
-- **OneDrive, os endereços dos arquivos.** A Microsoft não publica a lista dos servidores de envio e de download. `leve/public/_headers` libera os que foram vistos (`*.1drv.com`, `api.onedrive.com`, `my.microsoftpersonalcontent.com`, `*.sharepoint.com`). Se o console recusar outro, acrescente-o ali, e em nenhum outro lugar.
+- **OneDrive, os endereços dos arquivos.** A Microsoft não publica a lista dos servidores de envio e de download. `leve/public/_headers` libera os que foram vistos (`*.1drv.com`, `api.onedrive.com`, `my.microsoftpersonalcontent.com`, `*.sharepoint.com`). Com uma conta pessoal, em 2027-01-01, o envio e o download foram por `my.microsoftpersonalcontent.com`. Se o console recusar outro, acrescente-o ali, e em nenhum outro lugar.
 - **OneDrive, o nome da pasta.** Há relatos de contas pessoais em que ela sai como "Graph". Se acontecer, mudar o texto do app, não o registro.
 - **Os dois no iPhone**, com o app publicado: o Safari é o mais rígido com janelas.
 

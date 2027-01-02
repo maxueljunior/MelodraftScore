@@ -51,8 +51,9 @@ measures-per-system@Elige cuántos compases caben en cada línea.@compases por s
 insert-textframe@Pone un cuadro de texto entre los pentagramas.@cuadro de texto;caja de texto;párrafo;marco de texto;explicación del ejercicio
 file-new@Empieza una partitura en blanco o con una plantilla.@nuevo;nueva partitura;empezar de cero;partitura en blanco;crear partitura;plantilla;cómo empezar;por dónde empiezo;tu primera partitura;mi primera partitura;primeros pasos
 file-open@Abre una partitura guardada en tu dispositivo.@abrir;abrir archivo;abrir partitura;abrir musicxml;abrir midi
-file-save@Guarda la partitura en tu dispositivo.@guardar;guardar el archivo;grabar la partitura;no perder el trabajo;salvar
+file-save@Guarda la partitura en el mismo archivo: en tu dispositivo o, si ya está allí, en Google Drive u OneDrive.@guardar;guardar el archivo;grabar la partitura;no perder el trabajo;salvar
 file-save-as@Guarda la partitura con otro nombre o en otra carpeta.@guardar como;guardar con otro nombre;cambiar el nombre del archivo;renombrar archivo
+file-save-to-cloud@Guarda la partitura en tu propio Google Drive u OneDrive, en una carpeta llamada Melodraft. Después, cada clic en Guardar escribe en el mismo archivo.@guardar en la nube;nube;google drive;onedrive;one drive;guardar en google drive;guardar en el drive;guardar en onedrive;guardar en internet;copia de seguridad en línea;sincronizar
 file-save-a-copy@Guarda una copia y deja la original como está.@guardar una copia;duplicar la partitura;copia del archivo
 file-export@Genera PDF, imagen, MP3, MIDI, MusicXML o video.@exportar;guardar en pdf;sacar pdf;hacer un pdf;mp3;archivo de audio;descargar la partitura;imagen de la partitura;png;exportar midi;musicxml;video de la partitura;convertir en imagen;guardar como imagen
 file-convert-to-score@Lee una foto, un PDF, un audio o el sonido de un video y escribe la partitura, con la letra que esté impresa. Se pueden elegir las páginas del PDF y los instrumentos del audio. Puede equivocarse en algunas notas.@convertir archivo;foto de la partitura;foto a partitura;pdf a partitura;audio a partitura;escanear partitura;digitalizar;transcribir audio;pasar del papel a la computadora;sacar foto de la partitura;convertir un pdf largo;pdf con muchas páginas;elegir las páginas del pdf;elegir los instrumentos del audio;qué instrumentos suenan en la grabación;mp3 a partitura;convertir video;video a partitura;mp4 a partitura;transcribir un video;sacar las notas de un video;tengo un video y quiero la partitura;convertir un video;abrir mp4;abrir un video;webm;m4a a partitura;convertir m4a;abrir m4a;aac a partitura;nota de voz a partitura;grabación del celular a partitura
@@ -92,7 +93,6 @@ b-ponto@Alarga la nota en la mitad de su valor.@puntillo;nota con puntillo;punto
 b-prolongar@Suma dos notas iguales en una sola, más larga.@ligadura;ligadura de prolongación;ligadura de unión;unir dos notas iguales;prolongar la nota;unir dos notas
 b-tocar@Toca la partitura.@reproducir;tocar;escuchar la partitura;oír;play;dar play
 b-metronomo@Activa el clic del tiempo mientras suena.@metrónomo;clic del tiempo;marcar el pulso;escuchar el pulso
-x-nuvem@Melodraft no guarda partituras en internet. Se quedan en tu dispositivo.@guardar en la nube;nube;google drive;guardar en internet;copia de seguridad en línea;sincronizar
 x-junto@Dos personas no pueden trabajar en la misma partitura al mismo tiempo.@trabajar con un amigo por internet;editar juntos;colaborar;colaboración;dos personas al mismo tiempo;tiempo real con un amigo
 x-enviar@Melodraft no envía mensajes. Exportas el archivo y lo envías desde tu aplicación.@mandar por whatsapp;whatsapp;enviar por correo;mandar a alguien;compartir;compartir enlace;publicar
 x-compor@Melodraft no compone. Escribe, toca e imprime la música que tú creas.@componer una canción para mí;hazme una canción;crear música solo;inventar melodía;arreglo automático;música automática
@@ -104,6 +104,8 @@ menu-file-open@Muestra las últimas partituras que abriste.@abrir recientes;part
 file-close@Cierra la partitura abierta.@cerrar;cerrar la partitura;cerrar el archivo;cerrar la pestaña
 file-save-selection@Guarda en un archivo nuevo solo el pasaje elegido.@guardar selección;guardar solo un pasaje;guardar un pedazo;guardar solo una parte
 quit@Cierra todo y vuelve a Inicio.@salir;salir del programa;cerrar todo;terminar
+a-nuvem-abrir@Abre una partitura que está en tu Google Drive u OneDrive, también la que guardaste en otro dispositivo. Las mismas pestañas están en Inicio, al lado de Recientes.@abrir desde google drive;abrir desde el drive;abrir desde onedrive;abrir una partitura de la nube;abrir en otra computadora;seguir en otro dispositivo;buscar en google drive
+a-nuvem-como@Cuenta lo que Melodraft ve en tu cuenta, dónde queda el archivo y cuándo se guarda, y tiene el botón para desactivarlo. También está en la flecha al lado de Guardar.@desactivar google drive;desactivar onedrive;desconectar google drive;desconectar mi cuenta de google;quitar el permiso;dónde está mi archivo;dónde se guarda la partitura;melodraft ve mis archivos;privacidad
 g-colar@Pega el pasaje con las notas a la mitad o al doble de su duración.@pegar a mitad de duración;pegar a doble duración;pegar más rápido;pegar más lento
 notation-swap@Cambia el pasaje elegido por lo que copiaste, y guarda lo que salió.@intercambiar con el portapapeles;cambiar por lo copiado;cambiar un pasaje por otro
 g-selecionar@Selecciona de una vez todo lo parecido, o una sección entera.@seleccionar similares;seleccionar iguales;seleccionar sección;seleccionar todo lo parecido;seleccionar más
@@ -200,7 +202,7 @@ pr-pequena@Deja la nota más pequeña, como en las notas guía.@nota pequeña;no
 f-idioma@Cambia el idioma de Melodraft.@idioma;lengua;cambiar el idioma;poner en español;language
 f-atalhos@Muestra y cambia las teclas de cada función.@atajos;atajos de teclado;teclas rápidas;cambiar atajo
 f-aparencia@Cambia el tema claro u oscuro, los colores y el tamaño de las letras de la aplicación.@tema;tema oscuro;modo oscuro;modo noche;alto contraste;apariencia de la aplicación
-f-autosave@Guarda la partitura solo cada cierto número de minutos.@guardado automático;guardar automáticamente;guardar solo;autoguardado
+f-autosave@Guarda sola, cada cierto número de minutos, una copia en este dispositivo de lo que aún no se ha guardado.@guardado automático;guardar automáticamente;guardar solo;autoguardado
 a-novidades@Cuenta qué cambió en Melodraft en cada versión.@novedades;qué cambió;qué hay de nuevo;nueva versión;versión de la aplicación;historial de versiones;actualizaciones
 a-vitrine@Abre, en otra pestaña, la página donde músicos, profesores, bandas, escuelas y lutieres publican su propio perfil. Solo quien publica crea una cuenta.@vitrine;promocionar mi trabajo;promocionar mi banda;publicar mi perfil;encontrar un profesor de música;encontrar músicos
 a-apoiar@Ayuda a mantener Melodraft en línea, con cualquier valor.@apoyar;donar;donación;contribuir
@@ -497,6 +499,9 @@ Vitrine=Vitrine
 Support Melodraft=Apoya a Melodraft
 Side bar (at the bottom on a phone)=Barra lateral (abajo, en el teléfono)
 Original=Original
+Open from the cloud…=Abrir de la nube…
+How it works=Cómo funciona
+Google Drive and OneDrive: how it works=Google Drive y OneDrive: cómo funciona
 Original beside the score=Original al lado
 Review=Revisar
 Review the conversion=Revisar la conversión

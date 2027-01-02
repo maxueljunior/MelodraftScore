@@ -387,7 +387,7 @@
 ["mal hören, wie das klingt", "b-tocar", "val"],
 ["die Partitur soll erklingen", "b-tocar", "val"],
 ["ein Ticktack, damit ich nicht rauskomme", "b-metronomo", "val"],
-["meine Noten von einem anderen Computer aus sehen", "x-nuvem", "val"],
+["meine Noten von einem anderen Computer aus sehen", "a-nuvem-abrir file-save-to-cloud", "val"],
 ["das meiner Lehrerin per whatsapp geben", "x-enviar", "val"],
 ["es soll mir ein Lied erfinden", "x-compor", "val"],
 ["ins Mikrofon singen und die Noten kommen raus", "x-gravar", "val"],
@@ -497,5 +497,8 @@
 ["jeder Satz soll seine eigene Taktzählung haben", "b-movimentos", "L78"],
 ["das Konzert geht bis 200, aber der dritte Satz sollte bei eins beginnen", "b-movimentos", "L78"],
 ["die Nummerierung soll beim Satzwechsel wieder auf eins springen", "b-movimentos", "L78"],
-["eigene Taktnummern für jeden Satz", "b-movimentos", "L78"]
+["eigene Taktnummern für jeden Satz", "b-movimentos", "L78"],
+["meine Partitur in Google Drive ablegen","file-save-to-cloud","L84d"],
+["öffnen, was ich in OneDrive gespeichert habe","a-nuvem-abrir","L84d"],
+["Google Drive nicht mehr benutzen","a-nuvem-como","L84d"]
 ]

@@ -205,8 +205,8 @@ export default {
             detail: 'Volume, panorâmica, mudo e solo de cada instrumento, o timbre dele, a reverberação e os medidores de nível.',
           },
           {
-            title: 'Os seus arquivos, no seu aparelho',
-            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu aparelho. Abrir e salvar não envia nada.',
+            title: 'Os seus arquivos são seus',
+            detail: 'Abre o que o app de computador abre, de .mscz e MusicXML em diante, e salva de volta no seu aparelho ou, se você quiser, no seu próprio Google Drive ou OneDrive. Abrir e salvar não nos envia nada.',
           },
           {
             title: 'Exportar',
@@ -270,7 +270,11 @@ export default {
         },
         {
           q: 'Onde ficam salvas as minhas partituras?',
-          a: 'No seu próprio aparelho: as partituras abrem dele e são salvas de volta nele, e abrir e salvar não envia nada. Se a aba fechar antes de você salvar, a próxima visita oferece a última cópia, guardada no navegador a cada cinco minutos.',
+          a: 'No seu próprio aparelho ou, se você quiser, no seu próprio Google Drive ou OneDrive. Nos dois casos, abrir e salvar não nos envia nada. Se a aba fechar antes de você salvar, a próxima visita oferece a última cópia, guardada no navegador a cada cinco minutos.',
+        },
+        {
+          q: 'Posso abrir as minhas partituras em outro computador?',
+          a: 'Pode. Salve a partitura no seu Google Drive ou OneDrive, pela setinha ao lado de Salvar, e abra no outro computador pela aba com esse nome, no Início. Não é sincronização: uma mudança é salva lá quando você clica em Salvar.',
         },
         {
           q: 'O que fica de fora da versão no navegador?',
@@ -288,7 +292,7 @@ export default {
       body: [
         'Alguns computadores não deixam instalar nada: o da escola, o do trabalho, um Chromebook, um tablet. O Melodraft é para eles. É um editor de partituras completo que roda numa aba do navegador, e que vai com você no celular.',
         'Não é uma imitação. O Melodraft é feito do código-fonte do MuseScore Studio 4.7.6, licenciado sob a GPL-3.0, e o Melodraft também é licenciado sob a GPL-3.0. A notação e o som saem dos motores desse próprio programa; a interface em volta deles é do Melodraft. O código-fonte completo está no repositório do projeto no GitHub.',
-        'É grátis e de código aberto. Não há cadastro nem plano pago. As suas partituras abrem do seu aparelho e são salvas de volta nele.',
+        'É grátis e de código aberto. Não há cadastro nem plano pago. As suas partituras abrem do seu aparelho e são salvas de volta nele, ou no seu próprio Google Drive ou OneDrive.',
         'O Melodraft é um projeto independente, não afiliado nem endossado pela Muse Group.',
       ],
       absent: 'O que fica fora do navegador: Muse Sounds e Muse Sampler, plugins VST, Muse Hub, SoundFonts próprias e as contas do MuseScore.com e do Audio.com, com o que elas salvam e publicam na nuvem.',
@@ -524,7 +528,7 @@ export default {
           {
             heading: 'Sua música fica com você',
             body: [
-              'O que você escreve fica no seu aparelho: nada é enviado. Salve em .mscz, imprima ou exporte em PDF, MusicXML, MIDI ou MP3.',
+              'O que você escreve fica no seu aparelho, ou no seu próprio Google Drive ou OneDrive, se você salvar lá: não é enviado para nós. Salve em .mscz, imprima ou exporte em PDF, MusicXML, MIDI ou MP3.',
             ],
           },
           {
@@ -536,7 +540,7 @@ export default {
         ],
         question: {
           q: 'Existe um limite de partituras?',
-          a: 'Não. As partituras são arquivos no seu próprio aparelho, então você escreve quantas quiser. O Melodraft é grátis e de código aberto, e não há conta para criar.',
+          a: 'Não. As partituras são arquivos seus, no seu aparelho ou no seu Google Drive ou OneDrive, então você escreve quantas quiser. O Melodraft é grátis e de código aberto, e não há conta para criar.',
         },
       },
       mscz: {
@@ -575,8 +579,16 @@ export default {
           {
             heading: 'Salvar de novo',
             body: [
-              'Salvar grava um arquivo .mscz no seu aparelho. No Chrome e no Edge, no computador, você escolhe onde; nos outros navegadores, ele vai para os seus downloads. Nada é enviado.',
+              'Salvar grava um arquivo .mscz no seu aparelho. No Chrome e no Edge, no computador, você escolhe onde; nos outros navegadores, ele vai para os seus downloads. Salvando assim, nada é enviado.',
               'Você também pode exportar a partitura em PDF, MusicXML, MIDI ou áudio.',
+            ],
+          },
+          {
+            heading: 'Salvar no Google Drive ou no OneDrive',
+            steps: [
+              'Clique na setinha ao lado de Salvar e escolha Google Drive ou OneDrive.',
+              'Entre na sua conta na página que abre e autorize o Melodraft. A partitura vai para uma pasta chamada Melodraft, na sua própria conta.',
+              'Daí em diante, Salvar grava no mesmo arquivo. Em outro aparelho, abra pela aba Google Drive ou OneDrive do Início.',
             ],
           },
         ],
@@ -619,7 +631,7 @@ export default {
           {
             heading: 'Entregar o trabalho',
             body: [
-              'Salve a partitura no Chromebook, imprima ou exporte em PDF, MusicXML, MIDI ou MP3. Nada é enviado.',
+              'Salve a partitura no Chromebook ou no seu Google Drive, imprima ou exporte em PDF, MusicXML, MIDI ou MP3. Ela não é enviada para nós. Com uma conta do Google da escola, pode ser preciso que a escola libere o Google Drive antes.',
             ],
           },
         ],
@@ -656,7 +668,7 @@ export default {
           {
             heading: 'Os arquivos ficam com você',
             body: [
-              'Abra um arquivo .mscz ou MusicXML do tablet e salve de volta quando terminar. No Safari, os arquivos salvos vão para os seus downloads. Nada é enviado.',
+              'Abra um arquivo .mscz ou MusicXML do tablet, ou do seu Google Drive ou OneDrive, e salve de volta quando terminar. No Safari, os arquivos salvos no tablet vão para os seus downloads. As suas partituras não são enviadas para nós.',
             ],
           },
           {
@@ -793,7 +805,7 @@ export default {
     choice: {
       heading: 'A sua escolha',
       body: [
-        'Na primeira visita, um aviso pergunta se o Google Analytics pode gravar cookies. Aceitar e Recusar têm o mesmo tamanho, e nada é carregado do Google antes da sua resposta, em qualquer país.',
+        'Na primeira visita, um aviso pergunta se o Google Analytics pode gravar cookies. Aceitar e Recusar têm o mesmo tamanho, e o Google Analytics não é carregado antes da sua resposta, em qualquer país.',
         'A sua resposta fica neste navegador e vale para este site, para o app e para a Vitrine. Mude-a aqui ou em “Configurar cookies”, no pé de toda página e do Início do app, ou em “Cookies”, no pé da Vitrine. Recusar depois de ter aceitado desliga o Google Analytics e apaga os cookies dele.',
       ],
     },
@@ -801,7 +813,7 @@ export default {
       heading: 'Se você aceitar',
       body: [
         'Este site carrega o Google Analytics 4, um serviço do Google. Ele registra as páginas que você abre aqui e quando, os cliques que abrem o app ou a Vitrine, o site que trouxe você, o seu idioma, o tipo de aparelho e de navegador, o tamanho da tela, e uma localização aproximada (país e cidade) que o Google calcula a partir do seu endereço IP. O Google Analytics não registra nem guarda endereços IP.',
-        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e a conversão de um arquivo em partitura: que começou, terminou ou falhou, só com o tipo do arquivo (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não), onde foi feita (no serviço de conversão ou no navegador), o motivo da falha, de uma lista fixa (como serviço cheio ou nenhuma música encontrada), e o Boa ou Ruim que você der ao resultado. Registra também que a página de apoio foi aberta e de onde (support_open), e que o código Pix foi copiado, em português do Brasil (support_copy), ou o link do Ko-fi foi aberto, nos outros idiomas (support_kofi); não se você pagou, o que o app não sabe. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google: nem o nome, nem o título, nem o conteúdo. Registra também que o convite para a Vitrine apareceu depois de uma exportação (vitrine_offer), e que ela foi aberta e de onde (vitrine_open). Na Vitrine, ele registra o tipo de página aberta, e se alguém publicou, deu uma estrela, compartilhou ou abriu um contato; nunca qual perfil foi visto nem o que foi procurado.',
+        'O app também o carrega. Lá, ele registra que o app foi aberto, quando e por quanto tempo, e quais funções são usadas: uma partitura nova, o formato de uma partitura aberta ou exportada (como PDF ou MusicXML), o Tocar, um plugin de fábrica pelo nome, e a conversão de um arquivo em partitura: que começou, terminou ou falhou, só com o tipo do arquivo (imagem, PDF, arquivo de áudio ou gravação de uma aba; piano ou não), onde foi feita (no serviço de conversão ou no navegador), o motivo da falha, de uma lista fixa (como serviço cheio ou nenhuma música encontrada), e o Boa ou Ruim que você der ao resultado. Registra também que a página de apoio foi aberta e de onde (support_open), e que o código Pix foi copiado, em português do Brasil (support_copy), ou o link do Ko-fi foi aberto, nos outros idiomas (support_kofi); não se você pagou, o que o app não sabe. Vão também os mesmos dados de aparelho, idioma e localização. Nada das suas partituras nem dos arquivos que você converte é enviado ao Google Analytics: nem o nome, nem o título, nem o conteúdo. Registra também que o convite para a Vitrine apareceu depois de uma exportação (vitrine_offer), e que ela foi aberta e de onde (vitrine_open). Na Vitrine, ele registra o tipo de página aberta, e se alguém publicou, deu uma estrela, compartilhou ou abriu um contato; nunca qual perfil foi visto nem o que foi procurado.',
         'A publicidade fica desligada: os Google signals e a personalização de anúncios estão desativados, e nenhum consentimento para anúncios é dado. Os números só mostram quantas pessoas visitam, quais páginas leem, quantas usam o app e quais funções dele.',
       ],
       google: 'Como o Google usa as informações dos sites que usam os serviços dele',
@@ -809,7 +821,7 @@ export default {
     declined: {
       heading: 'Se você recusar',
       body: [
-        'Nada é carregado do Google e nenhum cookie dele é gravado; só a sua resposta fica guardada. O site e o app funcionam do mesmo jeito.',
+        'O Google Analytics não é carregado e não grava nenhum cookie; só a sua resposta fica guardada. O site e o app funcionam do mesmo jeito.',
       ],
     },
     none: {
@@ -830,6 +842,23 @@ export default {
         'Se uma conversão não der partitura, ou se o app não puder aceitar o arquivo que você escolheu, a mensagem que diz o motivo tem um link, “Contar o que houve”. Nada é enviado se você não escrever ali e apertar Enviar comentário. Esse texto vai como o de cima e fica guardado pelo mesmo tempo, com uma coisa a mais: o motivo que o app mostrou, de uma lista fixa (como nenhuma música encontrada ou arquivo grande demais). Quando ver o arquivo pode mostrar a causa, a mesma opção, sempre desmarcada, deixa enviá-lo junto com o texto, com as mesmas regras e os mesmos 90 dias; não há partitura para ir com ele. Um arquivo que o app recusou pelo tipo ou pelo tamanho não é enviado.',
       ],
       host: 'Política de privacidade da Hostinger',
+    },
+    cloud: {
+      heading: 'Google Drive e OneDrive',
+      body: [
+        'Isto é opcional: o app pode abrir e salvar partituras no seu próprio Google Drive ou OneDrive. Até você escolher um deles no app, nada é carregado dele e nada é enviado a ele.',
+        'Você entra na conta na página do próprio Google ou da Microsoft, e nós nunca vemos a sua senha. No Google Drive, o app só pede permissão para os arquivos que ele cria e os que você escolher lá (drive.file). No OneDrive, só para a pasta dele, Melodraft, dentro de Aplicativos. Ele não vê os seus outros arquivos.',
+        'O app lê o nome, a data e a versão dessas partituras, para mostrar a lista, e o arquivo que você abre, para mostrá-lo. Ele grava a partitura quando você clica em Salvar. O arquivo vai direto entre o seu navegador e a sua conta: não passa pelos nossos servidores, e nós não o vemos, não o guardamos e não o passamos a ninguém. Ele não é usado para anúncios nem para treinar IA.',
+        'A permissão fica só na memória da página aberta e some quando você a fecha. O seu navegador guarda qual serviço você usa e, com as partituras recentes e as cópias automáticas, uma cópia da partitura e o identificador, o nome, a versão e a data dela lá. O Google Analytics não fica sabendo que você abriu ou salvou uma partitura em nenhum dos dois.',
+        'Para parar, abra “Como funciona” na setinha ao lado de Salvar, no app, e desligue o serviço. Para tirar também a permissão, remova o Melodraft na página da sua conta, abaixo. As suas partituras continuam na sua conta.',
+      ],
+      limited: 'O uso que o Melodraft faz das informações recebidas das APIs do Google, e a transferência delas para qualquer outro app, seguem a Google API Services User Data Policy, inclusive os requisitos de Uso Limitado (Limited Use).',
+      links: {
+        googleAccount: 'Apps com acesso à sua Conta do Google',
+        microsoftAccount: 'Apps com acesso à sua conta da Microsoft',
+        google: 'Política de privacidade do Google',
+        microsoft: 'Política de privacidade da Microsoft',
+      },
     },
     support: {
       heading: 'Apoiar o Melodraft',
@@ -853,7 +882,7 @@ export default {
       heading: 'Nada mais',
       body: [
         'Não há cadastro, formulário nem publicidade neste site. As fontes e as imagens vêm do endereço do próprio site.',
-        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele, e abrir e salvar não envia nada. O app só envia um arquivo quando você converte um, e só nos manda o arquivo e a partitura para estudo se você escolher isso depois de responder Ruim, ou só o arquivo, ao contar de uma conversão que não deu partitura, como dito acima.',
+        'O app trabalha com as suas partituras no seu próprio aparelho: elas abrem dele e são salvas de volta nele. Uma partitura só vai para o Google Drive ou o OneDrive se você a salvar lá. O app só envia um arquivo ao nosso serviço quando você converte um, e só nos manda o arquivo e a partitura para estudo se você escolher isso depois de responder Ruim, ou só o arquivo, ao contar de uma conversão que não deu partitura, como dito acima.',
         'A Vitrine, em vitrine.melodraft.com, onde músicos publicam o próprio perfil, é um serviço à parte. O site e o app só têm links para ela, e não enviam nada a ela. Na página inicial você pode escrever seu nome para ver como ficaria: ele não sai do seu navegador, e, se você apertar o botão, a Vitrine abre com ele já preenchido. Só é enviado se você publicar lá. Conta só existe lá, só para quem publica, e a página de privacidade dela diz o que fica guardado.',
       ],
     },
@@ -934,10 +963,12 @@ export default {
     },
     app: {
       heading: 'O que o app guarda',
-      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, a página de apoio, o código Pix copiado, o link do Ko-fi aberto, a Vitrine aberta, a conversão de um arquivo, como ela terminou e o Boa ou Ruim dado a ela); se recusar, não carrega nada do Google. Nos dois casos, nada das suas partituras é enviado ao Google. A conversão de arquivos (Convert file) envia o arquivo que você escolhe e o número do dia descrito abaixo ao serviço de conversão do Melodraft, que apaga o arquivo depois de convertido. Se você responder Ruim ao resultado, ou quiser contar por que nenhum saiu, o app também pode enviar o comentário que você escrever e, só se você escolher, o arquivo e a partitura, se houver: a página de privacidade diz mais. Para funcionar, o app guarda estas coisas no seu navegador, no seu aparelho, e, fora esse número, não envia nenhuma delas a lugar nenhum:',
+      body: 'O app abre em app.melodraft.com. Se você aceitar, ele usa o Google Analytics para contar as visitas e quais funções são usadas (uma partitura nova, o formato de uma partitura aberta ou exportada, o Tocar, um plugin, a página de apoio, o código Pix copiado, o link do Ko-fi aberto, a Vitrine aberta, a conversão de um arquivo, como ela terminou e o Boa ou Ruim dado a ela); se recusar, o Google Analytics não é carregado. Nos dois casos, nada das suas partituras é enviado ao Google Analytics. Se você escolher o Google Drive ou o OneDrive, o app carrega o que esse serviço precisa, e as partituras que você salvar lá vão direto para a sua conta; as janelas de entrada deles podem usar cookies próprios. A conversão de arquivos (Convert file) envia o arquivo que você escolhe e o número do dia descrito abaixo ao serviço de conversão do Melodraft, que apaga o arquivo depois de convertido. Se você responder Ruim ao resultado, ou quiser contar por que nenhum saiu, o app também pode enviar o comentário que você escrever e, só se você escolher, o arquivo e a partitura, se houver: a página de privacidade diz mais. Para funcionar, o app guarda estas coisas no seu navegador, no seu aparelho, e, fora esse número e o que você salva no Google Drive ou no OneDrive, não envia nenhuma delas a lugar nenhum:',
       items: [
         'As últimas 10 partituras que você abriu ou salvou, e as que trouxe do endereço antigo do app: uma cópia de cada arquivo e uma imagem pequena da primeira página.',
         'Uma cópia da partitura com alterações não salvas, a cada 5 minutos, a menos que você mude isso nas Preferências. Ela some quando você salva ou fecha a partitura.',
+        'Para uma partitura do Google Drive ou do OneDrive, junto com essas cópias: em qual dos dois ela está, e o identificador, o nome, a versão e a data dela lá, para Salvar gravar no mesmo arquivo.',
+        'Qual dos dois serviços você usa (leve.cloud), até você desligar. A sua senha nunca fica guardada, nem a permissão para entrar na sua conta.',
         'As suas preferências, atalhos, paletas e áreas de trabalho.',
         'Os plugins que você instala e o acesso que você dá a arquivos e pastas do computador.',
         'Os sons, para não baixar de novo.',
@@ -989,7 +1020,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'Contar esta visita?',
-    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site, ao app e à Vitrine, as páginas lidas, os cliques que abrem o app ou a Vitrine e as funções usadas no app. Se recusar, nada é carregado do Google.',
+    body: 'Se você aceitar, o Google Analytics grava cookies para contar as visitas a este site, ao app e à Vitrine, as páginas lidas, os cliques que abrem o app ou a Vitrine e as funções usadas no app. Se recusar, o Google Analytics não é carregado.',
     accept: 'Aceitar',
     decline: 'Recusar',
     settings: 'Configurar cookies',

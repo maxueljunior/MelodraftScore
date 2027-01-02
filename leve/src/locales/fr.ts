@@ -63,11 +63,11 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: 'Retirer %1 de la liste',
   searchScores: 'Rechercher des partitions',
   drop: 'Déposez ici un fichier de partition pour l’ouvrir, ou une photo, un PDF, un audio ou une vidéo pour les convertir.',
-  fine: 'Melodraft est libre et open source (GPL-3.0), fait à partir du code de MuseScore Studio 4.7.6. Un projet indépendant, sans lien avec Muse Group ni approuvé par elle. Vos partitions restent sur votre appareil. Seul un fichier que vous convertissez (photo, PDF ou enregistrement) peut partir au service de conversion de Melodraft, qui l’efface ensuite.',
+  fine: 'Melodraft est libre et open source (GPL-3.0), fait à partir du code de MuseScore Studio 4.7.6. Un projet indépendant, sans lien avec Muse Group ni approuvé par elle. Vos partitions restent sur votre appareil, ou dans votre propre Google Drive ou OneDrive si vous les y enregistrez. Seul un fichier que vous convertissez (photo, PDF ou enregistrement) peut partir au service de conversion de Melodraft, qui l’efface ensuite.',
   sourceCode: 'Code source sur GitHub',
   licences: 'Licences tierces',
   consentTitle: 'Compter vos visites dans l’application ?',
-  consentText: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites dans l’application et les fonctions utilisées. Rien de vos partitions n’est envoyé, pas même leur nom. Si vous refusez, rien n’est chargé depuis Google. La réponse vaut aussi pour le site, melodraft.com, et pour la Vitrine.',
+  consentText: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites dans l’application et les fonctions utilisées. Rien de vos partitions n’est envoyé, pas même leur nom. Si vous refusez, Google Analytics n’est pas chargé. La réponse vaut aussi pour le site, melodraft.com, et pour la Vitrine.',
   consentAccept: 'Accepter',
   consentDecline: 'Refuser',
   consentPolicy: 'Politique de cookies',
@@ -316,7 +316,7 @@ const notes: Record<NoteKey, string> = {
   prefsFontDefault: 'Celle de l’application',
   prefsFontsNote: 'Seules les polices installées sur cet ordinateur sont listées ; le texte change tout de suite.',
   prefsThemeFixed: 'Le thème suit maintenant le système. Désactivez cette option pour en choisir un.',
-  prefsSaveLead: 'Une copie de chaque partition aux modifications non enregistrées est conservée dans ce navigateur, et l’application propose de la restaurer à la prochaine ouverture. Enregistrer ou fermer une partition supprime sa copie ; rien ne quitte votre appareil. L’enregistrement dans le cloud et la publication ne sont pas encore disponibles.',
+  prefsSaveLead: 'Une copie de chaque partition aux modifications non enregistrées est conservée dans ce navigateur, et l’application propose de la restaurer à la prochaine ouverture. Enregistrer ou fermer une partition supprime sa copie, qui ne quitte jamais votre appareil. Dans Google Drive et OneDrive, rien n’est enregistré tant que vous ne cliquez pas sur Enregistrer. La publication n’est pas encore disponible.',
 };
 
 /** French typography (DESIGN.md): a no-break space before : ; ? ! and », and after «, so the mark never starts a line. */

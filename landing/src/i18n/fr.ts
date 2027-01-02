@@ -207,8 +207,8 @@ export default {
             detail: 'Volume, panoramique, muet et solo pour chaque instrument, sa sonorité, la réverbération et les indicateurs de niveau.',
           },
           {
-            title: 'Vos fichiers, sur votre appareil',
-            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil. Ouvrir et enregistrer n’envoie rien.',
+            title: 'Vos fichiers restent à vous',
+            detail: 'Ouvre ce qu’ouvre l’application de bureau, à commencer par .mscz et MusicXML, et enregistre sur votre appareil ou, si vous voulez, dans votre propre Google Drive ou OneDrive. Ouvrir et enregistrer ne nous envoie rien.',
           },
           {
             title: 'Exporter',
@@ -272,7 +272,11 @@ export default {
         },
         {
           q: 'Où sont enregistrées mes partitions ?',
-          a: 'Sur votre propre appareil : les partitions s’ouvrent depuis lui et s’y enregistrent, et ouvrir et enregistrer n’envoie rien. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose la dernière copie, gardée dans le navigateur toutes les cinq minutes.',
+          a: 'Sur votre propre appareil ou, si vous voulez, dans votre propre Google Drive ou OneDrive. Dans les deux cas, ouvrir et enregistrer ne nous envoie rien. Si l’onglet se ferme avant l’enregistrement, la visite suivante vous propose la dernière copie, gardée dans le navigateur toutes les cinq minutes.',
+        },
+        {
+          q: 'Puis-je ouvrir mes partitions sur un autre ordinateur ?',
+          a: 'Oui. Enregistrez la partition dans votre Google Drive ou OneDrive, avec la flèche à côté d’Enregistrer, et ouvrez-la sur l’autre ordinateur depuis l’onglet de ce nom, dans l’accueil. Ce n’est pas une synchronisation : une modification y est enregistrée quand vous cliquez sur Enregistrer.',
         },
         {
           q: 'Qu’est-ce qui manque dans la version navigateur ?',
@@ -289,7 +293,7 @@ export default {
       body: [
         'Certains ordinateurs ne laissent rien installer : celui de l’école, celui du bureau, un Chromebook, une tablette. Melodraft est fait pour eux. C’est un éditeur de partitions complet qui tourne dans un onglet du navigateur, et qui vous suit sur le téléphone.',
         'Ce n’est pas une imitation. Melodraft est construit à partir du code source de MuseScore Studio 4.7.6, distribué sous licence GPL-3.0, et Melodraft est lui aussi sous licence GPL-3.0. La notation et le son viennent des moteurs mêmes de ce programme ; l’interface qui les entoure est celle de Melodraft. Le code source complet se trouve dans le dépôt du projet sur GitHub.',
-        'C’est gratuit et open source. Il n’y a ni inscription ni offre payante. Vos partitions s’ouvrent depuis votre appareil et s’y enregistrent.',
+        'C’est gratuit et open source. Il n’y a ni inscription ni offre payante. Vos partitions s’ouvrent depuis votre appareil et s’y enregistrent, ou dans votre propre Google Drive ou OneDrive.',
         'Melodraft est un projet indépendant, ni affilié à Muse Group ni approuvé par Muse Group.',
       ],
       absent: 'Ce qui reste hors du navigateur : Muse Sounds et Muse Sampler, les plugins VST, Muse Hub, vos propres SoundFonts, et les comptes MuseScore.com et Audio.com, avec l’enregistrement et la publication en ligne.',
@@ -525,7 +529,7 @@ export default {
           {
             heading: 'Votre musique reste à vous',
             body: [
-              'Ce que vous écrivez reste sur votre appareil : rien n’est envoyé. Enregistrez en .mscz, imprimez, ou exportez en PDF, MusicXML, MIDI ou MP3.',
+              'Ce que vous écrivez reste sur votre appareil, ou dans votre propre Google Drive ou OneDrive si vous l’y enregistrez : ce n’est pas envoyé chez nous. Enregistrez en .mscz, imprimez, ou exportez en PDF, MusicXML, MIDI ou MP3.',
             ],
           },
           {
@@ -537,7 +541,7 @@ export default {
         ],
         question: {
           q: 'Y a-t-il une limite de partitions ?',
-          a: 'Non. Les partitions sont des fichiers sur votre propre appareil : écrivez-en autant que vous voulez. Melodraft est gratuit et open source, et il n’y a pas de compte à créer.',
+          a: 'Non. Les partitions sont vos fichiers, sur votre appareil ou dans votre Google Drive ou OneDrive : écrivez-en autant que vous voulez. Melodraft est gratuit et open source, et il n’y a pas de compte à créer.',
         },
       },
       mscz: {
@@ -576,8 +580,16 @@ export default {
           {
             heading: 'L’enregistrer de nouveau',
             body: [
-              'Enregistrer écrit un fichier .mscz sur votre appareil. Dans Chrome et Edge, sur ordinateur, vous choisissez où ; dans les autres navigateurs, il va dans vos téléchargements. Rien n’est envoyé.',
+              'Enregistrer écrit un fichier .mscz sur votre appareil. Dans Chrome et Edge, sur ordinateur, vous choisissez où ; dans les autres navigateurs, il va dans vos téléchargements. Enregistré ainsi, rien n’est envoyé.',
               'Vous pouvez aussi exporter la partition en PDF, MusicXML, MIDI ou audio.',
+            ],
+          },
+          {
+            heading: 'L’enregistrer dans Google Drive ou OneDrive',
+            steps: [
+              'Cliquez sur la flèche à côté d’Enregistrer et choisissez Google Drive ou OneDrive.',
+              'Connectez-vous sur la page qui s’ouvre et autorisez Melodraft. La partition va dans un dossier appelé Melodraft, dans votre propre compte.',
+              'Ensuite, Enregistrer écrit dans le même fichier. Sur un autre appareil, ouvrez-la depuis l’onglet Google Drive ou OneDrive de l’accueil.',
             ],
           },
         ],
@@ -620,7 +632,7 @@ export default {
           {
             heading: 'Rendre le devoir',
             body: [
-              'Enregistrez la partition sur le Chromebook, imprimez-la ou exportez-la en PDF, MusicXML, MIDI ou MP3. Rien n’est envoyé.',
+              'Enregistrez la partition sur le Chromebook ou dans votre Google Drive, imprimez-la ou exportez-la en PDF, MusicXML, MIDI ou MP3. Elle ne nous est pas envoyée. Avec un compte Google de l’école, l’école doit parfois autoriser Google Drive d’abord.',
             ],
           },
         ],
@@ -657,7 +669,7 @@ export default {
           {
             heading: 'Vos fichiers restent chez vous',
             body: [
-              'Ouvrez un fichier .mscz ou MusicXML depuis la tablette, et enregistrez-le quand vous avez fini. Dans Safari, les fichiers enregistrés vont dans vos téléchargements. Rien n’est envoyé.',
+              'Ouvrez un fichier .mscz ou MusicXML depuis la tablette, ou depuis votre Google Drive ou OneDrive, et enregistrez-le quand vous avez fini. Dans Safari, les fichiers enregistrés sur la tablette vont dans vos téléchargements. Vos partitions ne nous sont pas envoyées.',
             ],
           },
           {
@@ -797,7 +809,7 @@ export default {
     choice: {
       heading: 'Votre choix',
       body: [
-        'Lors de votre première visite, un bandeau demande si Google Analytics peut déposer des cookies. Accepter et Refuser ont la même taille, et rien n’est chargé depuis Google avant votre réponse, dans aucun pays.',
+        'Lors de votre première visite, un bandeau demande si Google Analytics peut déposer des cookies. Accepter et Refuser ont la même taille, et Google Analytics n’est pas chargé avant votre réponse, dans aucun pays.',
         'Votre réponse est gardée dans ce navigateur et vaut pour ce site, pour l’application et pour la Vitrine. Changez-la ici, avec « Cookies » au pied de la Vitrine, ou avec « Gérer les cookies », au pied de chaque page et de l’accueil de l’application. Refuser après avoir accepté arrête Google Analytics et supprime ses cookies.',
       ],
     },
@@ -805,7 +817,7 @@ export default {
       heading: 'Si vous acceptez',
       body: [
         'Ce site charge Google Analytics 4, un service de Google. Il enregistre les pages que vous ouvrez ici et quand, les clics qui ouvrent l’application ou la Vitrine, le site qui vous a amené, votre langue, le type d’appareil et de navigateur, la taille de l’écran, et une localisation approximative (pays et ville) que Google déduit de votre adresse IP. Google Analytics n’enregistre ni ne conserve les adresses IP.',
-        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, et la conversion d’un fichier en partition : qu’elle a commencé, abouti ou échoué, avec seulement le type de fichier (image, PDF, fichier audio ou enregistrement d’un onglet ; piano ou non), l’endroit où elle s’est faite (le service de conversion ou le navigateur), la raison d’un échec, tirée d’une liste fixe (comme service complet ou aucune musique trouvée), et le Bon ou Mauvais que vous donnez au résultat. Il enregistre aussi que la page de soutien a été ouverte et d’où (support_open), et que le code Pix a été copié, en portugais du Brésil (support_copy), ou le lien vers Ko-fi ouvert, dans les autres langues (support_kofi) ; pas si vous avez payé, ce que l’application ne sait pas. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions ni des fichiers que vous convertissez n’est envoyé à Google : ni leur nom, ni leur titre, ni leur contenu. Il enregistre aussi que l’invitation à la Vitrine s’est affichée après un export (vitrine_offer), et que la Vitrine a été ouverte et d’où (vitrine_open). Dans la Vitrine, il enregistre le type de page ouverte, et si quelqu’un a publié, donné une étoile, partagé ou ouvert un contact ; jamais quel profil a été vu ni ce qui a été cherché.',
+        'L’application le charge aussi. Il y enregistre que l’application a été ouverte, quand et pendant combien de temps, et quelles fonctions sont utilisées : une nouvelle partition, le format d’une partition ouverte ou exportée (comme PDF ou MusicXML), Lecture, un plugin intégré par son nom, et la conversion d’un fichier en partition : qu’elle a commencé, abouti ou échoué, avec seulement le type de fichier (image, PDF, fichier audio ou enregistrement d’un onglet ; piano ou non), l’endroit où elle s’est faite (le service de conversion ou le navigateur), la raison d’un échec, tirée d’une liste fixe (comme service complet ou aucune musique trouvée), et le Bon ou Mauvais que vous donnez au résultat. Il enregistre aussi que la page de soutien a été ouverte et d’où (support_open), et que le code Pix a été copié, en portugais du Brésil (support_copy), ou le lien vers Ko-fi ouvert, dans les autres langues (support_kofi) ; pas si vous avez payé, ce que l’application ne sait pas. S’y ajoutent les mêmes informations sur l’appareil, la langue et la localisation. Rien de vos partitions ni des fichiers que vous convertissez n’est envoyé à Google Analytics : ni leur nom, ni leur titre, ni leur contenu. Il enregistre aussi que l’invitation à la Vitrine s’est affichée après un export (vitrine_offer), et que la Vitrine a été ouverte et d’où (vitrine_open). Dans la Vitrine, il enregistre le type de page ouverte, et si quelqu’un a publié, donné une étoile, partagé ou ouvert un contact ; jamais quel profil a été vu ni ce qui a été cherché.',
         'La publicité est désactivée : les Google signals et la personnalisation des annonces sont coupés, et aucun consentement publicitaire n’est donné. Les chiffres montrent seulement combien de personnes viennent, quelles pages elles lisent, combien utilisent l’application et quelles fonctions.',
       ],
       google: 'Comment Google utilise les informations des sites qui utilisent ses services',
@@ -813,7 +825,7 @@ export default {
     declined: {
       heading: 'Si vous refusez',
       body: [
-        'Rien n’est chargé depuis Google et aucun de ses cookies n’est déposé ; seule votre réponse est gardée. Le site et l’application fonctionnent de la même façon.',
+        'Google Analytics n’est pas chargé et ne dépose aucun cookie ; seule votre réponse est gardée. Le site et l’application fonctionnent de la même façon.',
       ],
     },
     none: {
@@ -834,6 +846,23 @@ export default {
         'Si une conversion ne donne pas de partition, ou si l’application ne peut pas accepter le fichier choisi, le message qui dit pourquoi comporte un lien, « Nous dire ce qui s’est passé ». Rien n’est envoyé si vous n’y écrivez pas et n’appuyez pas sur Envoyer le commentaire. Ce texte part comme celui décrit plus haut et est gardé aussi longtemps, avec une chose en plus : la raison affichée par l’application, tirée d’une liste fixe (comme aucune musique trouvée ou fichier trop volumineux). Quand voir le fichier peut montrer la cause, la même option, toujours décochée, vous permet de l’envoyer avec le texte, avec les mêmes règles et les mêmes 90 jours ; il n’y a pas de partition pour l’accompagner. Un fichier que l’application a refusé pour son type ou sa taille n’est pas envoyé.',
       ],
       host: 'Politique de confidentialité de Hostinger',
+    },
+    cloud: {
+      heading: 'Google Drive et OneDrive',
+      body: [
+        'C’est facultatif : l’application peut ouvrir et enregistrer des partitions dans votre propre Google Drive ou OneDrive. Tant que vous n’en choisissez pas un dans l’application, rien n’en est chargé et rien ne lui est envoyé.',
+        'Vous vous connectez sur la page de Google ou de Microsoft, et nous ne voyons jamais votre mot de passe. Dans Google Drive, l’application ne demande l’autorisation que pour les fichiers qu’elle crée et ceux que vous y choisissez (drive.file). Dans OneDrive, seulement pour son propre dossier, Melodraft, sous Applications. Elle ne voit pas vos autres fichiers.',
+        'L’application lit le nom, la date et la version de ces partitions, pour afficher la liste, et le fichier que vous ouvrez, pour l’afficher. Elle écrit la partition quand vous cliquez sur Enregistrer. Le fichier va directement de votre navigateur à votre compte et retour : il ne passe pas par nos serveurs, et nous ne le voyons pas, ne le gardons pas et ne le partageons avec personne. Il ne sert ni à la publicité ni à entraîner une IA.',
+        'L’autorisation reste seulement dans la mémoire de la page ouverte et disparaît quand vous la fermez. Votre navigateur garde le service que vous utilisez et, avec les partitions récentes et les copies automatiques, une copie de la partition et son identifiant, son nom, sa version et sa date là-bas. Google Analytics ne sait pas que vous avez ouvert ou enregistré une partition dans l’un ou l’autre.',
+        'Pour arrêter, ouvrez « Comment ça marche » dans la flèche à côté d’Enregistrer, dans l’application, et désactivez le service. Pour retirer aussi l’autorisation, supprimez Melodraft sur la page de votre compte, ci-dessous. Vos partitions restent dans votre compte.',
+      ],
+      limited: 'L’utilisation par Melodraft des informations reçues des API Google, et leur transfert à toute autre application, respectent la Google API Services User Data Policy, y compris les exigences d’utilisation limitée (Limited Use).',
+      links: {
+        googleAccount: 'Applications ayant accès à votre compte Google',
+        microsoftAccount: 'Applications ayant accès à votre compte Microsoft',
+        google: 'Règles de confidentialité de Google',
+        microsoft: 'Déclaration de confidentialité de Microsoft',
+      },
     },
     support: {
       heading: 'Soutenir Melodraft',
@@ -857,7 +886,7 @@ export default {
       heading: 'Rien d’autre',
       body: [
         'Il n’y a ni inscription, ni formulaire, ni publicité sur ce site. Les polices et les images viennent de l’adresse du site lui-même.',
-        'L’application travaille avec vos partitions sur votre propre appareil : elles s’ouvrent depuis lui et y sont enregistrées, et ouvrir et enregistrer n’envoie rien. L’application n’envoie un fichier que quand vous en convertissez un, et ne nous transmet le fichier et sa partition pour étude que si vous le choisissez après avoir répondu Mauvais, ou le fichier seul, en nous parlant d’une conversion qui n’a pas donné de partition, comme dit plus haut.',
+        'L’application travaille avec vos partitions sur votre propre appareil : elles s’ouvrent depuis lui et y sont enregistrées. Une partition ne va dans Google Drive ou OneDrive que si vous l’y enregistrez. L’application n’envoie un fichier à notre service que quand vous en convertissez un, et ne nous transmet le fichier et sa partition pour étude que si vous le choisissez après avoir répondu Mauvais, ou le fichier seul, en nous parlant d’une conversion qui n’a pas donné de partition, comme dit plus haut.',
         'La Vitrine, sur vitrine.melodraft.com, où les musiciens publient leur propre profil, est un service à part. Le site et l’application n’ont que des liens vers elle et ne lui envoient rien. Sur la page d’accueil, vous pouvez écrire votre nom pour voir le résultat : il ne quitte pas votre navigateur et, si vous appuyez sur le bouton, la Vitrine s’ouvre avec ce nom déjà rempli. Il n’est envoyé que si vous y publiez. Un compte n’existe que là, seulement pour qui publie, et sa propre page de confidentialité dit ce qu’elle conserve.',
       ],
     },
@@ -938,10 +967,12 @@ export default {
     },
     app: {
       heading: 'Ce que garde l’application',
-      body: 'L’application s’ouvre sur app.melodraft.com. Si vous acceptez, elle utilise Google Analytics pour compter les visites et les fonctions utilisées (une nouvelle partition, le format d’une partition ouverte ou exportée, Lecture, un plugin, la page de soutien, le code Pix copié, le lien vers Ko-fi ouvert, la Vitrine ouverte, la conversion d’un fichier, son issue et le Bon ou Mauvais qui lui est donné) ; si vous refusez, elle ne charge rien depuis Google. Dans les deux cas, rien de vos partitions n’est envoyé à Google. Convert file envoie le fichier que vous choisissez et le nombre du jour décrit plus bas au service de conversion de Melodraft, qui efface le fichier une fois converti. Si vous répondez Mauvais au résultat, ou voulez nous dire pourquoi il n’y en a pas eu, l’application peut aussi envoyer le commentaire que vous écrivez et, seulement si vous le choisissez, le fichier et la partition, s’il y en a une : la page de confidentialité en dit plus. Pour fonctionner, l’application garde ceci dans votre navigateur, sur votre appareil, et, à part ce nombre, n’en envoie rien nulle part :',
+      body: 'L’application s’ouvre sur app.melodraft.com. Si vous acceptez, elle utilise Google Analytics pour compter les visites et les fonctions utilisées (une nouvelle partition, le format d’une partition ouverte ou exportée, Lecture, un plugin, la page de soutien, le code Pix copié, le lien vers Ko-fi ouvert, la Vitrine ouverte, la conversion d’un fichier, son issue et le Bon ou Mauvais qui lui est donné) ; si vous refusez, Google Analytics n’est pas chargé. Dans les deux cas, rien de vos partitions n’est envoyé à Google Analytics. Si vous choisissez Google Drive ou OneDrive, l’application charge ce dont ce service a besoin, et les partitions que vous y enregistrez vont directement dans votre compte ; leurs fenêtres de connexion peuvent utiliser leurs propres cookies. Convert file envoie le fichier que vous choisissez et le nombre du jour décrit plus bas au service de conversion de Melodraft, qui efface le fichier une fois converti. Si vous répondez Mauvais au résultat, ou voulez nous dire pourquoi il n’y en a pas eu, l’application peut aussi envoyer le commentaire que vous écrivez et, seulement si vous le choisissez, le fichier et la partition, s’il y en a une : la page de confidentialité en dit plus. Pour fonctionner, l’application garde ceci dans votre navigateur, sur votre appareil, et, à part ce nombre et ce que vous enregistrez dans Google Drive ou OneDrive, n’en envoie rien nulle part :',
       items: [
         'Les 10 dernières partitions que vous avez ouvertes ou enregistrées, et celles apportées de l’ancienne adresse de l’application : une copie de chaque fichier et une petite image de sa première page.',
         'Une copie de la partition dont les modifications ne sont pas enregistrées, toutes les 5 minutes, sauf si vous changez cela dans les Préférences. Elle disparaît quand vous enregistrez ou fermez la partition.',
+        'Pour une partition de Google Drive ou OneDrive, avec ces copies : dans lequel des deux elle est, et son identifiant, son nom, sa version et sa date là-bas, pour qu’Enregistrer écrive dans le même fichier.',
+        'Lequel des deux services vous utilisez (leve.cloud), jusqu’à ce que vous le désactiviez. Votre mot de passe n’est jamais gardé, ni l’autorisation d’entrer dans votre compte.',
         'Vos préférences, raccourcis, palettes et espaces de travail.',
         'Les plugins que vous installez et l’accès que vous donnez à des fichiers et dossiers de votre ordinateur.',
         'Les sons, pour ne pas les télécharger à nouveau.',
@@ -993,7 +1024,7 @@ export default {
   consent: {
     label: 'Cookies',
     heading: 'On compte cette visite ?',
-    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites de ce site, de l’application et de la Vitrine, les pages lues, les clics qui ouvrent l’application ou la Vitrine et les fonctions utilisées dans l’application. Si vous refusez, rien n’est chargé depuis Google.',
+    body: 'Si vous acceptez, Google Analytics dépose des cookies pour compter les visites de ce site, de l’application et de la Vitrine, les pages lues, les clics qui ouvrent l’application ou la Vitrine et les fonctions utilisées dans l’application. Si vous refusez, Google Analytics n’est pas chargé.',
     accept: 'Accepter',
     decline: 'Refuser',
     settings: 'Gérer les cookies',

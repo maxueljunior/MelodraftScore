@@ -387,7 +387,7 @@
 ["听听是什么样子", "b-tocar", "val"],
 ["我想让乐谱响起来", "b-tocar", "val"],
 ["滴答声让我不走拍", "b-metronomo", "val"],
-["从另一台电脑看我的谱子", "x-nuvem", "val"],
+["从另一台电脑看我的谱子", "a-nuvem-abrir file-save-to-cloud", "val"],
 ["用 whatsapp 发给我老师", "x-enviar", "val"],
 ["让它帮我编一首歌", "x-compor", "val"],
 ["对着麦克风唱就出音符", "x-gravar", "val"],
@@ -497,5 +497,8 @@
 ["想让每个乐章有自己的小节计数", "b-movimentos", "L78"],
 ["协奏曲编到了200，但第三乐章应该从一开始", "b-movimentos", "L78"],
 ["换乐章时编号要回到一", "b-movimentos", "L78"],
-["各乐章独立的小节号", "b-movimentos", "L78"]
+["各乐章独立的小节号", "b-movimentos", "L78"],
+["把乐谱放到谷歌云盘","file-save-to-cloud","L84d"],
+["打开我存在 OneDrive 的乐谱","a-nuvem-abrir","L84d"],
+["不再使用谷歌云盘","a-nuvem-como","L84d"]
 ]

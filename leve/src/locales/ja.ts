@@ -62,11 +62,11 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: '%1 を一覧から削除',
   searchScores: 'スコアを検索',
   drop: 'スコアファイルをここにドロップして開きます。写真、PDF、音声、動画をドロップすると変換します。',
-  fine: 'Melodraft は MuseScore Studio 4.7.6 のコードから作られた、無料のオープンソース（GPL-3.0）です。独立したプロジェクトで、Muse Group とは提携しておらず、承認も受けていません。スコアはお使いのデバイスに残ります。変換する写真、PDF、録音だけが Melodraft の変換サービスに送られることがあり、変換後に削除されます。',
+  fine: 'Melodraft は MuseScore Studio 4.7.6 のコードから作られた、無料のオープンソース（GPL-3.0）です。独立したプロジェクトで、Muse Group とは提携しておらず、承認も受けていません。スコアはお使いのデバイスに残ります。Google Drive や OneDrive に保存した場合は、あなた自身のアカウントに残ります。変換する写真、PDF、録音だけが Melodraft の変換サービスに送られることがあり、変換後に削除されます。',
   sourceCode: 'GitHub のソースコード',
   licences: 'サードパーティのライセンス',
   consentTitle: 'アプリへの訪問を数えてもいいですか？',
-  consentText: '同意すると、Google アナリティクスがアプリへの訪問と使われた機能を数えるために Cookie を保存します。スコアの内容は、名前も含めて何も送信されません。拒否すると、Google からは何も読み込みません。この答えはサイト（melodraft.com）と Vitrine でも有効です。',
+  consentText: '同意すると、Google アナリティクスがアプリへの訪問と使われた機能を数えるために Cookie を保存します。スコアの内容は、名前も含めて何も送信されません。拒否すると、Google アナリティクスは読み込まれません。この答えはサイト（melodraft.com）と Vitrine でも有効です。',
   consentAccept: '同意する',
   consentDecline: '拒否する',
   consentPolicy: 'Cookie ポリシー',
@@ -318,7 +318,7 @@ const locale: Locale = {
     prefsFontDefault: 'アプリ標準',
     prefsFontsNote: 'このコンピューターにインストールされているフォントだけが表示されます。文字はすぐに変わります。',
     prefsThemeFixed: 'テーマは今、システムに合わせています。選ぶには、これをオフにしてください。',
-    prefsSaveLead: '保存されていない変更があるスコアのコピーはこのブラウザーに保管され、次にアプリを開いたときに復元を提案します。スコアを保存するか閉じると、そのコピーは削除されます。データが端末の外に出ることはありません。クラウドへの保存と公開は、まだ利用できません。',
+    prefsSaveLead: '保存されていない変更があるスコアのコピーはこのブラウザーに保管され、次にアプリを開いたときに復元を提案します。スコアを保存するか閉じると、そのコピーは削除されます。コピーが端末の外に出ることはありません。Google Drive と OneDrive には、「保存」をクリックしたときだけ保存されます。公開は、まだ利用できません。',
   },
 };
 export default locale;

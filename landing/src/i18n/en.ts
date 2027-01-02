@@ -212,8 +212,8 @@ const en = {
             detail: 'Volume, pan, mute and solo for each instrument, its sound, the reverb and the level meters.',
           },
           {
-            title: 'Your files, on your device',
-            detail: 'Opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device. Opening and saving upload nothing.',
+            title: 'Your files stay yours',
+            detail: 'Opens what the desktop app opens, from .mscz and MusicXML on, and saves back to your device or, if you choose, to your own Google Drive or OneDrive. Opening and saving send us nothing.',
           },
           {
             title: 'Export',
@@ -282,7 +282,11 @@ const en = {
         },
         {
           q: 'Where are my scores saved?',
-          a: 'On your own device: scores open from it and save back to it, and opening and saving upload nothing. If the tab closes before you save, the next visit offers back the last copy, kept in your browser every five minutes.',
+          a: 'On your own device or, if you choose, in your own Google Drive or OneDrive. Either way, opening and saving send us nothing. If the tab closes before you save, the next visit offers back the last copy, kept in your browser every five minutes.',
+        },
+        {
+          q: 'Can I open my scores on another computer?',
+          a: 'Yes. Save the score in your Google Drive or OneDrive, with the arrow beside Save, and open it on the other computer from the tab with that name in Home. It is not synchronization: a change is saved there when you press Save.',
         },
         {
           q: 'What does the browser version leave out?',
@@ -299,7 +303,7 @@ const en = {
       body: [
         'Some computers will not let you install anything: the school’s, the office’s, a Chromebook, a tablet. Melodraft is for them. It is a full score editor that runs in a browser tab, and it goes with you to the phone.',
         'It is not a look-alike. Melodraft is built from the source code of MuseScore Studio 4.7.6, which is licensed under the GPL-3.0, and Melodraft is licensed under the GPL-3.0 too. The notation and the sound come from that program’s own engines; the interface around them is Melodraft’s. The complete source code is in the project’s repository on GitHub.',
-        'It is free and open source. There is no sign-up and no paid plan. Your scores open from your device and save back to it.',
+        'It is free and open source. There is no sign-up and no paid plan. Your scores open from your device and save back to it, or to your own Google Drive or OneDrive.',
         'Melodraft is an independent project. It is not affiliated with or endorsed by Muse Group.',
       ],
       // Decision of 2026-11-15 ("say it in one line"): what the browser version leaves out, each item checked against the
@@ -540,7 +544,7 @@ const en = {
           {
             heading: 'Your music stays yours',
             body: [
-              'What you write stays on your device: nothing is uploaded. Save it as .mscz, print it, or export it as PDF, MusicXML, MIDI or MP3.',
+              'What you write stays on your device, or in your own Google Drive or OneDrive if you save it there: it is not sent to us. Save it as .mscz, print it, or export it as PDF, MusicXML, MIDI or MP3.',
             ],
           },
           {
@@ -552,7 +556,7 @@ const en = {
         ],
         question: {
           q: 'Is there a limit of scores?',
-          a: 'No. The scores are files on your own device, so you write as many as you like. Melodraft is free and open source, and there is no account to create.',
+          a: 'No. The scores are your own files, on your device or in your Google Drive or OneDrive, so you write as many as you like. Melodraft is free and open source, and there is no account to create.',
         },
       },
       mscz: {
@@ -591,8 +595,16 @@ const en = {
           {
             heading: 'Saving it again',
             body: [
-              'Save writes a .mscz file to your device. In Chrome and Edge on a computer, you choose where it goes; in other browsers, it goes to your downloads. Nothing is uploaded.',
+              'Save writes a .mscz file to your device. In Chrome and Edge on a computer, you choose where it goes; in other browsers, it goes to your downloads. Saved this way, nothing is uploaded.',
               'You can also export the score as PDF, MusicXML, MIDI or audio.',
+            ],
+          },
+          {
+            heading: 'Saving it in Google Drive or OneDrive',
+            steps: [
+              'Press the arrow beside Save and choose Google Drive or OneDrive.',
+              'Sign in on the page that opens and allow Melodraft. The score goes to a folder called Melodraft, in your own account.',
+              'From then on, Save writes the same file. On another device, open it from the Google Drive or OneDrive tab in Home.',
             ],
           },
         ],
@@ -635,7 +647,7 @@ const en = {
           {
             heading: 'Hand it in',
             body: [
-              'Save the score on the Chromebook, print it, or export it as PDF, MusicXML, MIDI or MP3. Nothing is uploaded.',
+              'Save the score on the Chromebook or in your Google Drive, print it, or export it as PDF, MusicXML, MIDI or MP3. It is not sent to us. With a Google account from school, the school may have to allow Google Drive first.',
             ],
           },
         ],
@@ -672,7 +684,7 @@ const en = {
           {
             heading: 'Your files stay with you',
             body: [
-              'Open a .mscz or MusicXML file from the tablet, and save it back when you are done. In Safari, saved files go to your downloads. Nothing is uploaded.',
+              'Open a .mscz or MusicXML file from the tablet, or from your Google Drive or OneDrive, and save it back when you are done. In Safari, files saved on the tablet go to your downloads. Your scores are not sent to us.',
             ],
           },
           {
@@ -813,7 +825,7 @@ const en = {
     choice: {
       heading: 'Your choice',
       body: [
-        'On your first visit, a banner asks whether Google Analytics may set cookies. Accept and Decline are the same size, and nothing is loaded from Google before you answer, in any country.',
+        'On your first visit, a banner asks whether Google Analytics may set cookies. Accept and Decline are the same size, and Google Analytics is not loaded before you answer, in any country.',
         'Your answer is kept in this browser and serves this website, the app and the Vitrine. Change it here, with “Cookie settings” at the foot of every page and of the app’s Home, or with “Cookies” at the foot of the Vitrine. Declining after accepting stops Google Analytics and deletes its cookies.',
       ],
     },
@@ -821,7 +833,7 @@ const en = {
       heading: 'If you accept',
       body: [
         'This website loads Google Analytics 4, a service of Google. It records the pages you open here and when, the clicks that open the app or the Vitrine, the site that sent you, your language, the kind of device and browser, the screen size, and an approximate location (country and city) that Google works out from your IP address. Google Analytics does not log or store IP addresses.',
-        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google: not their names, not their titles, not what is in them. It also records that the invitation to the Vitrine appeared after an export (vitrine_offer), and that the Vitrine was opened and from where (vitrine_open). In the Vitrine, it records the kind of page opened, and whether someone published, gave a star, shared or opened a contact; never which profile was seen or what was searched for.',
+        'The app loads it too. There it records that the app was opened, when and for how long, and which of its functions are used: a new score, the format of a score opened or exported (such as PDF or MusicXML), Play, a built-in plugin by its name, and the conversion of a file into a score: that it started, finished or failed, with only the kind of file (image, PDF, audio file or tab recording; piano or not), where it was done (the conversion service or the browser), the reason for a failure, from a fixed list (such as service full or no music found), and the Good or Bad you give the result. It also records that the page about supporting Melodraft was opened and from where (support_open), and that the Pix code was copied, in Portuguese (Brazil) (support_copy), or the link to Ko-fi opened, in the other languages (support_kofi); not whether you paid, which the app does not know. It sends the same details about your device, language and location. Nothing about your scores or the files you convert is sent to Google Analytics: not their names, not their titles, not what is in them. It also records that the invitation to the Vitrine appeared after an export (vitrine_offer), and that the Vitrine was opened and from where (vitrine_open). In the Vitrine, it records the kind of page opened, and whether someone published, gave a star, shared or opened a contact; never which profile was seen or what was searched for.',
         'Advertising is off: Google signals and ad personalization are switched off, and no consent for advertising is given. The numbers only show how many people visit, which pages they read, how many use the app and which of its functions.',
       ],
       google: 'How Google uses information from sites that use its services',
@@ -829,7 +841,7 @@ const en = {
     declined: {
       heading: 'If you decline',
       body: [
-        'Nothing is loaded from Google and no Google cookie is set; only your answer is kept. The website and the app work just the same.',
+        'Google Analytics is not loaded and sets no cookie; only your answer is kept. The website and the app work just the same.',
       ],
     },
     none: {
@@ -853,6 +865,25 @@ const en = {
         'If a conversion gives no score, or the app cannot take the file you chose, the message that says why has a link, “Tell us what happened”. Nothing is sent unless you write there and press Submit feedback. That text goes as the one above and is kept as long, with one thing more: the reason the app gave, from a fixed list (such as no music found or file too large). When seeing the file could show the cause, the same option, always unticked, lets you send it with the text, under the same rules and the same 90 days; there is no score to go with it. A file the app refused for its kind or its size is not sent.',
       ],
       host: 'Hostinger’s privacy policy',
+    },
+    // Item L84d of docs/LEVE.md: every sentence was read against leve/src/cloud*.ts; when one of them changes, change this, and
+    // PRIVACY_UPDATED. `limited` is the sentence Google asks for; the policy's name in it is made a link by the page.
+    cloud: {
+      heading: 'Google Drive and OneDrive',
+      body: [
+        'This is optional: the app can open and save scores in your own Google Drive or OneDrive. Until you choose one of them in the app, nothing is loaded from it and nothing is sent to it.',
+        'You sign in on Google’s or Microsoft’s own page, so we never see your password. In Google Drive, the app asks for permission only for the files it creates and the ones you pick there (drive.file). In OneDrive, only for its own folder, Melodraft, inside Apps. It does not see your other files.',
+        'The app reads the name, date and version of those scores to list them, and the file you open to show it. It writes the score when you press Save. The file goes straight between your browser and your account: it does not pass through our servers, and we do not see it, keep it or share it with anyone. It is not used for advertising or to train AI.',
+        'The permission stays only in the memory of the open page, and is gone when you close it. Your browser keeps which service you use and, with the recent scores and the automatic copies, a copy of the score and its identifier, name, version and date there. Google Analytics is not told that you opened or saved a score in either one.',
+        'To stop, open “How it works” in the arrow beside Save, in the app, and turn the service off. To take the permission away as well, remove Melodraft on your account’s page, below. Your scores stay in your account.',
+      ],
+      limited: 'Melodraft’s use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.',
+      links: {
+        googleAccount: 'Apps with access to your Google Account',
+        microsoftAccount: 'Apps with access to your Microsoft account',
+        google: 'Google’s privacy policy',
+        microsoft: 'Microsoft’s privacy statement',
+      },
     },
     // The support (tasks L67 and L68; src/support.ts, and the app's L39 and L39b): a Pix in pt-br, Ko-fi in the other languages, and
     // every language tells of both, its own first. What Ko-fi, PayPal and Stripe pass on was read in Ko-fi's help and policy on 2026-12-24.
@@ -880,7 +911,7 @@ const en = {
       heading: 'Nothing else',
       body: [
         'There is no sign-up, no form and no advertising on this website. The fonts and images come from this website’s own address.',
-        'The app works with your scores on your own device: they open from it and save back to it, and opening and saving upload nothing. The app sends a file only when you convert one, and sends us the file and its score to study only if you choose to after answering Bad, or the file alone when telling us about a conversion that gave no score, as described above.',
+        'The app works with your scores on your own device: they open from it and save back to it. A score goes to Google Drive or OneDrive only if you save it there. The app sends our service a file only when you convert one, and sends us the file and its score to study only if you choose to after answering Bad, or the file alone when telling us about a conversion that gave no score, as described above.',
         'The Vitrine, at vitrine.melodraft.com, where musicians publish a profile of their own, is a separate service. The website and the app only link to it, and send it nothing. On the home page you can type your name to see how it would look: it does not leave your browser, and if you press the button the Vitrine opens with it already filled in. It is sent only if you publish there. An account exists only there, only for those who publish, and its own privacy page says what it keeps.',
       ],
     },
@@ -965,10 +996,12 @@ const en = {
     },
     app: {
       heading: 'What the app keeps',
-      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the page about supporting, the Pix code copied, the link to Ko-fi opened, the Vitrine opened, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, it loads nothing from Google. Either way, nothing about your scores is sent to Google. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, or choose to tell us why none came out, the app can also send the comment you write and, only if you choose to, the file and the score, if there is one: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number, sends none of them anywhere:',
+      body: 'The app opens at app.melodraft.com. If you accept, it uses Google Analytics to count visits and which of its functions are used (a new score, the format of a score opened or exported, Play, a plugin, the page about supporting, the Pix code copied, the link to Ko-fi opened, the Vitrine opened, the conversion of a file, how it ended and the Good or Bad given to it); if you decline, Google Analytics is not loaded. Either way, nothing about your scores is sent to Google Analytics. If you choose Google Drive or OneDrive, the app loads what that service needs, and the scores you save there go straight to your account; their sign-in windows may use cookies of their own. Convert file sends the file you choose and the day’s number described below to Melodraft’s conversion service, which deletes the file once converted. If you answer Bad to the result, or choose to tell us why none came out, the app can also send the comment you write and, only if you choose to, the file and the score, if there is one: the privacy page says more. To do its work, the app keeps these things in your browser, on your device, and, apart from that number and what you save in Google Drive or OneDrive, sends none of them anywhere:',
       items: [
         'The last 10 scores you opened or saved, and any you brought from the app’s old address: a copy of each file and a small picture of its first page.',
         'A copy of a score with unsaved changes, every 5 minutes unless you change that in Preferences. It goes when you save or close the score.',
+        'For a score of Google Drive or OneDrive, along with these copies: which of the two it is in, and its identifier, name, version and date there, so that Save writes the same file.',
+        'Which of the two services you use (leve.cloud), until you turn it off. Your password is never kept, nor the permission to enter your account.',
         'Your preferences, shortcuts, palettes and workspaces.',
         'The plugins you install, and the access you give to files and folders on your computer.',
         'The sounds, so that they are not downloaded again.',
@@ -1023,7 +1056,7 @@ const en = {
   consent: {
     label: 'Cookies',
     heading: 'Count this visit?',
-    body: 'If you accept, Google Analytics sets cookies to count visits to this website, the app and the Vitrine, the pages read, the clicks that open the app or the Vitrine and which of the app’s functions are used. If you decline, nothing loads from Google.',
+    body: 'If you accept, Google Analytics sets cookies to count visits to this website, the app and the Vitrine, the pages read, the clicks that open the app or the Vitrine and which of the app’s functions are used. If you decline, Google Analytics is not loaded.',
     accept: 'Accept',
     decline: 'Decline',
     settings: 'Cookie settings',

@@ -23,6 +23,76 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.15.0',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-disc',
+        title: {
+          pt: 'Salve no Google Drive ou no OneDrive',
+          en: 'Save in Google Drive or OneDrive',
+          es: 'Guarda en Google Drive u OneDrive',
+          fr: 'Enregistrez dans Google Drive ou OneDrive',
+          de: 'In Google Drive oder OneDrive speichern',
+          ja: 'Google Drive と OneDrive に保存',
+          zh: '保存到 Google Drive 或 OneDrive',
+        },
+        text: {
+          pt: 'Clique na setinha ao lado de Salvar e escolha o serviço. A partitura vai para a pasta Melodraft, na sua conta. Depois, Salvar grava no mesmo arquivo.',
+          en: 'Click the arrow beside Save and choose the service. The score goes to the Melodraft folder in your account. After that, Save writes the same file.',
+          es: 'Haz clic en la flecha al lado de Guardar y elige el servicio. La partitura va a la carpeta Melodraft de tu cuenta. Después, Guardar escribe en el mismo archivo.',
+          fr: 'Cliquez sur la flèche à côté d’Enregistrer et choisissez le service. La partition va dans le dossier Melodraft de votre compte. Ensuite, Enregistrer écrit dans le même fichier.',
+          de: 'Klicken Sie auf den Pfeil neben Speichern und wählen Sie den Dienst. Die Partitur kommt in den Ordner Melodraft in Ihrem Konto. Danach schreibt Speichern in dieselbe Datei.',
+          ja: '「保存」の横の矢印をクリックしてサービスを選ぶと、楽譜はあなたのアカウントの Melodraft フォルダーに入ります。そのあとは「保存」で同じファイルに書き込みます。',
+          zh: '点击“保存”旁边的箭头并选择服务，乐谱会保存到您账户中的 Melodraft 文件夹。之后，“保存”会写入同一个文件。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Abra em outro aparelho',
+          en: 'Open on another device',
+          es: 'Abre en otro dispositivo',
+          fr: 'Ouvrez sur un autre appareil',
+          de: 'Auf einem anderen Gerät öffnen',
+          ja: '別のデバイスで開く',
+          zh: '在另一台设备上打开',
+        },
+        text: {
+          pt: 'As partituras salvas lá aparecem numa aba do Início, com o nome do serviço, no computador, no tablet e no celular.',
+          en: 'The scores saved there appear in a tab of Home with the name of the service, on the computer, the tablet and the phone.',
+          es: 'Las partituras guardadas allí aparecen en una pestaña de Inicio con el nombre del servicio, en la computadora, la tableta y el teléfono.',
+          fr: 'Les partitions enregistrées là-bas apparaissent dans un onglet de l’accueil au nom du service, sur ordinateur, tablette et téléphone.',
+          de: 'Die dort gespeicherten Partituren erscheinen auf der Startseite in einem Tab mit dem Namen des Dienstes, auf Computer, Tablet und Handy.',
+          ja: '保存した楽譜は、ホームにあるサービス名のタブに表示されます。パソコン、タブレット、スマートフォンで使えます。',
+          zh: '保存在那里的乐谱会显示在主页中以该服务命名的标签里，电脑、平板和手机上都可以使用。',
+        },
+      },
+      {
+        icon: 'i-check',
+        title: {
+          pt: 'Direto para a sua conta',
+          en: 'Straight to your account',
+          es: 'Directo a tu cuenta',
+          fr: 'Directement dans votre compte',
+          de: 'Direkt in Ihr Konto',
+          ja: 'あなたのアカウントに直接保存',
+          zh: '直接保存到您的账户',
+        },
+        text: {
+          pt: 'O arquivo não passa pelos nossos servidores, e nós não o vemos. “Como funciona”, na setinha ao lado de Salvar, explica tudo e tem o botão de desligar.',
+          en: 'The file does not pass through our servers, and we cannot see it. “How it works”, in the arrow beside Save, explains it all and has the button to turn it off.',
+          es: 'El archivo no pasa por nuestros servidores y no podemos verlo. “Cómo funciona”, en la flecha al lado de Guardar, lo explica todo y tiene el botón para desactivarlo.',
+          fr: 'Le fichier ne passe pas par nos serveurs et nous ne pouvons pas le voir. « Comment ça marche », dans la flèche à côté d’Enregistrer, explique tout et permet de désactiver.',
+          de: 'Die Datei geht nicht über unsere Server, und wir können sie nicht sehen. „So funktioniert es“ im Pfeil neben Speichern erklärt alles und hat die Schaltfläche zum Abschalten.',
+          ja: 'ファイルは私たちのサーバーを通らず、私たちには見えません。「保存」の横の矢印にある「仕組み」で詳しく説明し、オフにすることもできます。',
+          zh: '文件不经过我们的服务器，我们也看不到它。“保存”旁边箭头中的“使用说明”解释了一切，也有关闭按钮。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.14.0',
     month: '2027-01',
     main: [

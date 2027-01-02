@@ -838,5 +838,18 @@
 ["i want every movement to have its own measure count", "b-movimentos", "L78", "en"],
 ["the concerto is numbered up to 200 but the third movement should begin at one", "b-movimentos", "L78", "en"],
 ["make the numbering go back to one when the movement changes", "b-movimentos", "L78", "en"],
-["separate bar numbers for each movement", "b-movimentos", "L78", "en"]
+["separate bar numbers for each movement", "b-movimentos", "L78", "en"],
+["quero guardar minhas músicas na conta do google", "file-save-to-cloud", "L84d", "pt"],
+["mandar a partitura pro drive", "file-save-to-cloud", "L84d", "pt"],
+["backup das minhas partituras na nuvem", "file-save-to-cloud", "L84d", "pt"],
+["abrir aqui a partitura que salvei no drive pelo celular", "a-nuvem-abrir", "L84d", "pt"],
+["pegar um arquivo do onedrive", "a-nuvem-abrir", "L84d", "pt"],
+["como paro de usar o google drive", "a-nuvem-como", "L84d", "pt"],
+["o que o melodraft vê na minha conta do google", "a-nuvem-como", "L84d", "pt"],
+["keep my songs in my google account", "file-save-to-cloud", "L84d", "en"],
+["put this score on onedrive", "file-save-to-cloud", "L84d", "en"],
+["get a score from my google drive", "a-nuvem-abrir", "L84d", "en"],
+["see on my laptop what i saved in the cloud", "a-nuvem-abrir", "L84d", "en"],
+["stop using onedrive", "a-nuvem-como", "L84d", "en"],
+["is my music private in google drive", "a-nuvem-como", "L84d", "en"]
 ]

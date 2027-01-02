@@ -588,6 +588,8 @@ interface FromFolder {
   dir?: FileSystemDirectoryHandle;
 }
 
+/** Item L84d: what was opened from Google Drive or OneDrive */
+const cloudFiles = new WeakSet<Blob>();
 /** Opens a file: from the device, a drop, or the recent list. An .mscx picked on the device is the main file of an
  *  uncompressed score folder, and the page asks for that folder too (item L6e); one from the recent list comes with
  *  the folder's files the list kept. `handle`: the file on the device, from the browser's open dialog or the list. */
@@ -794,7 +796,8 @@ async function openFile(
     if (alone) tell(t('withoutFolder', name));
     if (!restored) void putRecentFrom(score, file, modified);
     // (item L22: the format alone, never the name; item L23c: a score converted counts as score_convert, sent there)
-    if (!restored && !converted) appEvent('score_open', { formato: formatOf(suffix) });
+    // (item L84d: nothing of a file of Google Drive or OneDrive is counted, not even its format: the privacy policy says so)
+    if (!restored && !converted && !cloudFiles.has(file)) appEvent('score_open', { formato: formatOf(suffix) });
   } catch (error) {
     desk.dataset.state = 'error';
     if (engineCancelled(error)) {
@@ -2539,7 +2542,9 @@ async function openFromCloud(bytes: ArrayBuffer, file: import('./cloudShared').C
   const place = lives ? { service, id: file.id, name, rev, modified } : undefined;
   // (an .mscx there has no folder that the page could ask for)
   const from: FromFolder | undefined = suffixOf(name) === 'mscx' ? { files: [] } : undefined;
-  await openFile(new File([bytes], name, { lastModified: modified }), name, id, modified, from, undefined, false, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, place);
+  const given = new File([bytes], name, { lastModified: modified });
+  cloudFiles.add(given);
+  await openFile(given, name, id, modified, from, undefined, false, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, place);
 }
 
 /** Saves the score shown in Google Drive or OneDrive: where it lives there; or for the first time, and then it lives there; or
@@ -3292,6 +3297,7 @@ async function openRecent(id: string): Promise<void> {
           dir: entry.dir,
         }
       : undefined;
+  if (place) cloudFiles.add(entry.file);
   await openFile(entry.file, entry.name, entry.id, entry.modified, from, entry.handle, false, undefined, false, undefined, undefined, undefined, undefined, undefined, undefined, place);
 }
 
@@ -7517,6 +7523,7 @@ const COMMANDS: Record<string, Command> = {
           ...needsScore,
           run: () => void loadCloud().then((it) => it.choose()).then((service) => service && saveInCloud(service), () => {}),
         },
+        'file-open-from-cloud': { run: () => void loadCloud().then((it) => it.openFrom(), () => {}) },
       }
     : {}),
   'file-save-as': { ...needsScore, run: () => void save('as') },
@@ -7979,7 +7986,7 @@ function topItems(index: number): MenuNode[] {
   // Item L84c: and the other way, after Open
   if (TOP[index] === 'menuFile' && cloud) {
     const at = list.findIndex((entry) => entry !== 0 && entry.c === 'file-open');
-    nodes.splice(at + 1, 0, { label: cloud.openLabel(), run: () => cloud?.openFrom() });
+    nodes.splice(at + 1, 0, { code: 'file-open-from-cloud', label: cloud.openLabel(), run: () => cloud?.openFrom() });
   }
   // Help's items of the Melodraft's own (MuseScore has none), after "Ask for help": item L46's news
   if (TOP[index] === 'menuHelp') {
@@ -8070,6 +8077,7 @@ async function openAsk(): Promise<void> {
         if ('support' in place) openSupport('barra');
         else if ('news' in place) void openNews();
         else if ('vitrine' in place) openVitrine();
+        else if ('cloudHow' in place) void loadCloud().then((it) => it.showHow(), () => {});
         else if ('preferences' in place) void import('./preferencesDialog').then(({ showPreferences }) => showPreferences($('#ask-open'), preferencesHost, { page: place.preferences }));
         else {
           setArea('score');

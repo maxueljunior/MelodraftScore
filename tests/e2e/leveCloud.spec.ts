@@ -13,6 +13,8 @@ const SHOTS = process.env.CLOUD_SHOTS;
 const SCORE = 'tests/fixtures/playback/repeats.mscz';
 const NAME: Record<Service, string> = { google: 'Google Drive', microsoft: 'OneDrive' };
 const GO: Record<Service, string> = { google: 'Continuar no Google', microsoft: 'Continuar na Microsoft' };
+/** An app without the two services (item L84d turned them on for everybody) */
+const NONE = { google: { client: '', key: '', project: '' }, microsoft: { client: '' } };
 const THEIRS = /google|gstatic|microsoft|1drv|onedrive|sharepoint|live\.com/;
 
 test.describe('light version, Google Drive and OneDrive', () => {
@@ -462,8 +464,36 @@ test.describe('light version, Google Drive and OneDrive', () => {
     await expect(split(page)).toHaveAttribute('aria-label', 'Salvar');
   });
 
+  test('the search finds saving there, opening from there and how it works, which says what Melodraft sees and how to turn it off', async () => {
+    const page = await start(await newContext([new FakeCloud('google')]));
+    const look = async (text: string, name: string, go: string) => {
+      await page.locator('#ask-open').click();
+      await page.locator('#ask-text').fill(text);
+      await expect(page.locator('#want-dlg .ask-name')).toHaveText(name);
+      await page.locator('#want-dlg .btn.primary').getByText(go, { exact: true }).click();
+    };
+    await look('abrir do google drive', 'Abrir da nuvem', 'Usar agora');
+    await expect(page.locator('.from').getByRole('tab', { name: 'Google Drive' })).toHaveAttribute('aria-selected', 'true');
+    await look('onde fica o arquivo', 'Google Drive e OneDrive: como funciona', 'Abrir');
+    const how = page.locator('#how-dlg');
+    await expect(how).toBeVisible();
+    await expect(how.locator('summary')).toHaveText(['Onde o arquivo fica?', 'Quando ele é salvo?', 'E sem internet?', 'Posso usar a conta da escola ou do trabalho?', 'Como desligo?']);
+    await how.locator('summary').nth(1).click();
+    await expect(how.locator('details').nth(1)).toContainText('Não é sincronização');
+    // nothing is on yet: no button that does nothing, and where the permission is
+    await how.locator('summary').last().click();
+    await expect(how.locator('details').last()).toContainText('Ainda não há nada ligado');
+    await expect(how.locator('details').last().getByRole('button')).toHaveCount(0);
+    await expect(how.getByRole('link', { name: 'Permissões da conta do Google' })).toHaveAttribute('href', 'https://myaccount.google.com/connections');
+    await expect(how.getByRole('link', { name: 'Política de privacidade' })).toHaveAttribute('href', 'https://melodraft.com/pt-br/privacy/#pv-cloud');
+    await page.keyboard.press('Escape');
+    await openScore(page);
+    await look('salvar na nuvem', 'Salvar na nuvem', 'Usar agora');
+    await expect(dialog(page).getByRole('button', { name: /Google Drive/ })).toBeVisible();
+  });
+
   test('without ids the app is the one of before, and asks nothing of theirs', async () => {
-    const context = await newContext([], null);
+    const context = await newContext([], NONE);
     const asked: string[] = [];
     context.on('request', (request) => {
       if (THEIRS.test(new URL(request.url()).hostname) || /\/cloud/.test(request.url())) asked.push(request.url());
@@ -483,7 +513,7 @@ test.describe('light version, Google Drive and OneDrive', () => {
 
   test('on a phone the score keeps its height, and saving on the device its presses', async () => {
     const sizes: Record<string, number[]> = {};
-    for (const ids of [null, IDS]) {
+    for (const ids of [NONE, IDS]) {
       for (const viewport of [{ width: 390, height: 664 }, { width: 664, height: 390 }]) {
         const context = await newContext([], ids, { viewport, hasTouch: true, isMobile: true });
         const page = await start(context);
@@ -495,7 +525,7 @@ test.describe('light version, Google Drive and OneDrive', () => {
         await expect(page.locator('#app')).toHaveAttribute('data-writing', /.*/);
         await page.waitForTimeout(400);
         (sizes[key] ??= []).push(first, await height());
-        if (ids) {
+        if (ids === IDS) {
           // Ctrl+S has no place there; Save in the File menu is as far as before
           await page.locator('.title-sel:visible').first().tap();
           await expect(page.locator('.place-head')).toBeVisible();

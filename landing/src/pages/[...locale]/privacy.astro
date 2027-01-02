@@ -32,6 +32,16 @@ const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/';
 // The company that rents the server of the conversion service (task L64; docs/EVIDENCE.md, L23b).
 const HOSTINGER_PRIVACY = 'https://www.hostinger.com/legal/privacy-policy';
 const KOFI_PRIVACY = 'https://more.ko-fi.com/privacy';
+// Google Drive and OneDrive in the app (item L84d of docs/LEVE.md)
+const GOOGLE_API_POLICY = 'https://developers.google.com/terms/api-services-user-data-policy';
+const GOOGLE_API_POLICY_NAME = 'Google API Services User Data Policy';
+const [beforePolicy = '', afterPolicy = ''] = pv.cloud.limited.split(GOOGLE_API_POLICY_NAME);
+const CLOUD_LINKS = [
+  ['googleAccount', 'https://myaccount.google.com/connections'],
+  ['microsoftAccount', 'https://account.live.com/consent/Manage'],
+  ['google', 'https://policies.google.com/privacy'],
+  ['microsoft', 'https://privacy.microsoft.com/privacystatement'],
+] as const;
 ---
 
 <Base locale={locale} page="privacy">
@@ -115,6 +125,23 @@ const KOFI_PRIVACY = 'https://more.ko-fi.com/privacy';
                 {pv.convert.host}
               </a>
             </p>
+          </div>
+        </section>
+
+        <section class="entry" aria-labelledby="pv-cloud">
+          <h2 class="entry__heading" id="pv-cloud">{pv.cloud.heading}</h2>
+          <div class="entry__body">
+            {pv.cloud.body.map((p) => <p><NoBreak text={p} /></p>)}
+            <p>
+              <NoBreak text={beforePolicy} /><a class="entry__link" href={GOOGLE_API_POLICY} hreflang="en" rel="noopener">{GOOGLE_API_POLICY_NAME}</a><NoBreak text={afterPolicy} />
+            </p>
+            {
+              CLOUD_LINKS.map(([name, href]) => (
+                <p>
+                  <a class="entry__link" href={href} rel="noopener">{pv.cloud.links[name]}</a>
+                </p>
+              ))
+            }
           </div>
         </section>
 

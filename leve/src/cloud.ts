@@ -17,7 +17,7 @@ import { cloudNames, setUsedCloud as setUsed, usedClouds as used, type CloudName
 import { CloudError, freeName, type CloudFailure, type CloudFile, type CloudPlace, type CloudService } from './cloudShared';
 import { SERVICE, ct, type CloudText } from './cloudTexts';
 import { ask, button, makeDialog } from './dialog';
-import { t } from './i18n';
+import { lang, t } from './i18n';
 import { menuButton, type MenuItem, type MenuNode } from './menus';
 import type { Recent } from './recent';
 
@@ -435,7 +435,7 @@ export class Cloud {
 
   // --- How it works, and turning it off
 
-  private showHow(): void {
+  showHow(): void {
     const dialog = makeDialog('how-dlg', ct('howTitle'));
     const see = make('div', 'how-see');
     const column = (head: CloudText, mark: string, lines: CloudText[]) => {
@@ -453,12 +453,21 @@ export class Cloud {
     column('sees', 'check', [...(has('google') ? ['seesGoogle' as const] : []), ...(has('microsoft') ? ['seesMicrosoft' as const] : [])]);
     column('hides', 'close', ['hides1', 'hides2', 'hides3']);
     dialog.body.append(see);
-    for (const n of [1, 2, 3, 4] as const) {
+    for (const n of [1, 2, 5, 3, 4] as const) {
       const details = make('details', 'how-more');
       const summary = make('summary', '', ct(`q${n}`));
       summary.append(icon('chev'));
-      details.append(summary, make('p', '', ct(`a${n}`)));
+      details.append(summary, make('p', '', ct(n === 4 && !used().length ? 'a4none' : `a${n}`)));
       if (n === 4) {
+        for (const name of used()) {
+          const off = button(ct('off', name), 'btn');
+          off.addEventListener('click', () => {
+            dialog.el.close();
+            void this.turnOff(name);
+          });
+          details.append(off);
+        }
+        details.append(make('p', '', ct('a4account')));
         const links = make('p', 'how-links');
         for (const name of this.names) {
           const link = make('a', 'cloud-link', ct(name === 'google' ? 'accountGoogle' : 'accountMicrosoft'));
@@ -468,20 +477,16 @@ export class Cloud {
           links.append(link);
         }
         details.append(links);
-        for (const name of used()) {
-          const off = button(ct('off', name), 'btn');
-          off.addEventListener('click', () => {
-            dialog.el.close();
-            void this.turnOff(name);
-          });
-          details.append(off);
-        }
       }
       dialog.body.append(details);
     }
     const ok = button(ct('gotIt'), 'btn primary');
     ok.addEventListener('click', () => dialog.el.close());
-    dialog.foot.append(ok);
+    const policy = make('a', 'cloud-link dlg-left', ct('policy'));
+    policy.href = `https://melodraft.com/${{ en: '', pt: 'pt-br/', zh: 'zh-cn/' }[lang as string] ?? `${lang}/`}privacy/#pv-cloud`;
+    policy.target = '_blank';
+    policy.rel = 'noopener';
+    dialog.foot.append(policy, ok);
     dialog.el.addEventListener('close', () => dialog.el.remove());
     document.body.append(dialog.el);
     dialog.el.showModal();

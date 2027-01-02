@@ -1425,7 +1425,7 @@ test.describe('light version', () => {
     await question.getByRole('button', { name: 'OK' }).click();
 
     // A PDF opened as a score asks to convert it, and the score given back opens in a new tab
-    const tabs = await page.getByRole('tab').count();
+    const tabs = await page.locator('.tablist').getByRole('tab').count();
     await page.evaluate((data) => {
       const transfer = new DataTransfer();
       transfer.items.add(new File([new Uint8Array(data)], 'coral.pdf', { type: 'application/pdf' }));
@@ -1441,7 +1441,7 @@ test.describe('light version', () => {
     ];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(page.getByRole('tab', { name: /coral\.musicxml/ })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
-    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(tabs + 1);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
     await expect(dialog).toBeHidden();
     expect(asked).toContain('GET /jobs/job1/result');
@@ -1767,7 +1767,7 @@ test.describe('light version', () => {
     await expect.poll(() => asked.includes('DELETE /jobs/job1')).toBe(true);
 
     // Again, to the end: the score opens in a new tab, through the engine's MIDI importer, a staff for each instrument
-    const tabs = await page.getByRole('tab').count();
+    const tabs = await page.locator('.tablist').getByRole('tab').count();
     chooser = page.waitForEvent('filechooser');
     await dialog.getByRole('button', { name: 'Selecionar', exact: true }).click();
     await (await chooser).setFiles(wav);
@@ -1778,7 +1778,7 @@ test.describe('light version', () => {
     ];
     await dialog.getByRole('button', { name: 'Converter', exact: true }).click();
     await expect(page.getByRole('tab', { name: /violino\.mid/ })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
-    await expect(page.getByRole('tab')).toHaveCount(tabs + 1);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(tabs + 1);
     await expect(page.getByRole('img', { name: /^Página 1 de / })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     expect(await inkOf(page, 0)).toBeGreaterThan(0.005);
     await expect(dialog).toBeHidden();
@@ -2475,7 +2475,7 @@ test.describe('light version', () => {
     await expect(warning).toContainText('File is not a valid MNX document.');
     await warning.getByRole('button', { name: 'OK' }).click();
     await expect(warning).toHaveCount(0);
-    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(1);
     await expect(page.getByRole('img', { name: `Página 1 de ${MNX_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
 
     // Preferences > Import: "Require exact schema validation" off, kept with OK; then the same file opens, as in the app
@@ -3027,7 +3027,7 @@ test.describe('light version', () => {
     await page.locator('#file').setInputFiles(TRIUMPH);
     await expectTriumph(page);
     await page.locator('#file').setInputFiles(SECOND);
-    const tabs = page.getByRole('tab');
+    const tabs = page.locator('.tablist').getByRole('tab');
     await expect(tabs).toHaveCount(2);
     await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#score')).not.toHaveAttribute('data-pages', '3');
@@ -3144,7 +3144,7 @@ test.describe('light version', () => {
     await warning.getByRole('button', { name: 'OK' }).click();
     await expect(warning).toHaveCount(0);
     // No tab for it; the tab shown opens again in the new engine and draws
-    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(2);
     await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-index="0"]')).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
@@ -3160,7 +3160,7 @@ test.describe('light version', () => {
     await page.locator('#file').setInputFiles(BB);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(BB_PAGES), { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${BB_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    await expect(page.getByRole('tab')).toHaveCount(3);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(3);
     await page.getByRole('tab', { name: 'triumph' }).click();
     await expectTriumph(page);
   });
@@ -3246,7 +3246,7 @@ test.describe('light version', () => {
     // again in the new engine
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await replaced()).toBe(1);
-    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(1);
     await expect.poll(() => heldScores(page), { timeout: 60_000 }).toEqual({ scoresRead: 3, scoresKept: 0 });
     await expectTriumph(page);
 
@@ -3255,7 +3255,7 @@ test.describe('light version', () => {
     await page.locator('#file').setInputFiles(MUSICXML);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(2);
 
     // A data file the engine opens while laying the score out (the fonts of Arial Narrow, item L2l) does not come
     const fonts = '**/res/fonts/liberation-narrow/**';
@@ -3265,13 +3265,13 @@ test.describe('light version', () => {
     await expect(toast).toHaveText(failed('edge-arial-narrow.capx'), { timeout: 60_000 });
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await replaced()).toBe(2);
-    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(2);
     await expect(page.getByRole('tab', { name: 'search-fixture' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     await page.context().unroute(fonts);
     await page.locator('#file').setInputFiles(CAP_ARIAL_NARROW);
-    await expect(page.getByRole('tab')).toHaveCount(3);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(3);
     await expect(page.getByRole('img', { name: /^Página 1 de/ })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
     // and the first tab comes back whole
     await page.getByRole('tab', { name: 'triumph' }).click();
@@ -3360,7 +3360,7 @@ test.describe('light version', () => {
       await expect(shown).toHaveCount(0);
     }
     expect(forum).toHaveLength(1);
-    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(1);
     await expectTriumph(page);
   });
 
@@ -3397,7 +3397,7 @@ test.describe('light version', () => {
     await expect(page.locator('#toast')).toHaveText('A abertura de mozart-k581.md.musicxml foi cancelada.');
     // No window (nothing broke), no tab for it; the tab shown opens again in the new worker and draws
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByRole('tab')).toHaveCount(2);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(2);
     await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
     await expect(page.getByRole('tab', { name: 'repeats' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });
@@ -3410,7 +3410,7 @@ test.describe('light version', () => {
     await page.locator('#file').setInputFiles(MUSICXML);
     await expect(page.locator('#score')).toHaveAttribute('data-pages', String(MUSICXML_PAGES), { timeout: 60_000 });
     await expect(page.getByRole('img', { name: `Página 1 de ${MUSICXML_PAGES}` })).toHaveAttribute('data-drawn', /.+/, { timeout: 60_000 });
-    await expect(page.getByRole('tab')).toHaveCount(3);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(3);
     expect(await slowShown()).toBe(1);
   });
 
@@ -4184,11 +4184,11 @@ test.describe('light version', () => {
 
     // The image in the part's title frame: before, without a size and not drawn
     await page.locator('#file').setInputFiles('tests/fixtures/canvas/svg-part-image.mscz');
-    await expect(page.getByRole('tab', { selected: true })).toHaveText('svg-part-image', { timeout: 60_000 });
+    await expect(page.locator('.tablist').getByRole('tab', { selected: true })).toHaveText('svg-part-image', { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]').first()).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Partes…' }).click();
     await page.getByRole('dialog', { name: 'Partes' }).getByRole('button', { name: 'Abrir todas' }).click();
-    await expect(page.getByRole('tab', { selected: true })).toContainText('Piano');
+    await expect(page.locator('.tablist').getByRole('tab', { selected: true })).toContainText('Piano');
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
     const part = await exportSvg();
     // the textArea's glyphs, stretched as in the score above (the same file and size: the same width over height,
@@ -5669,7 +5669,7 @@ test.describe('light version', () => {
     await expect(undo).toHaveAttribute('aria-label', 'Desfazer ‘Editar propriedades do projeto’');
     expect(await mscx()).toContain('<metaTag name="composer">Fulano</metaTag>');
     expect(await mscx()).toContain('<metaTag name="tema">Alegria</metaTag>');
-    await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText('*triumph');
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText('*triumph');
 
     // The dialog shows them; a property deleted and Escape changes nothing; Undo brings the first information back
     await file('Propriedades do projeto');
@@ -6010,7 +6010,8 @@ test.describe('light version', () => {
   });
 
   test('a phone: a submenu opens in the menu\'s place and goes back; a shortcut the browser keeps says so; less motion', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, locale: 'pt-BR', reducedMotion: 'reduce' });
+    // (932: where all of File fits under the top bar, with Open from the cloud…; where it does not, it goes up to show its end)
+    const context = await browser.newContext({ viewport: { width: 390, height: 932 }, hasTouch: true, locale: 'pt-BR', reducedMotion: 'reduce' });
     const page = await context.newPage();
     await start(page);
     await page.getByRole('button', { name: 'Menu', exact: true }).tap();
@@ -6228,7 +6229,7 @@ test.describe('light version', () => {
     const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const title = escape(name.replace(/\.[^.]+$/, ''));
     const suffix = escape(/\.[^.]+$/.exec(name)?.[0] ?? '');
-    await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(new RegExp(`^\\*?${title}(${suffix})?$`), { timeout: 60_000 });
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(new RegExp(`^\\*?${title}(${suffix})?$`), { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(pages, { timeout: 60_000 });
   };
   const playAndWait = async (page: Page) => {
@@ -6336,7 +6337,7 @@ test.describe('light version', () => {
     await expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
     await expect(asking).toBeVisible();
     await asking.getByRole('button', { name: 'Sim', exact: true }).click();
-    const tab = page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)');
+    const tab = page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)');
     await expect(tab).toHaveText('*search-fixture', { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(2 /* the pages in view at 1280×800 */, { timeout: 60_000 });
     expect(await copies()).toHaveLength(1);
@@ -6384,7 +6385,7 @@ test.describe('light version', () => {
     await page.locator('#score').focus();
     await page.keyboard.press('Control+a');
     await page.keyboard.press('Control+ArrowUp');
-    const tab = page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)');
+    const tab = page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)');
     await expect(tab).toHaveText('*search-fixture');
     await page.evaluate(() => (window as unknown as { leveAutosaveNow(): Promise<void> }).leveAutosaveNow());
     // The copy keeps the file's handle
@@ -7189,7 +7190,7 @@ test.describe('light version', () => {
     await start(page);
     await openShort(page, 'tests/fixtures/playback/mixer.mscz');
     expect(namesFiles).toEqual([]);
-    const shownTab = page.locator('[role="tab"][aria-selected="true"]');
+    const shownTab = page.locator('.tablist [role="tab"][aria-selected="true"]');
     await expect(shownTab).toHaveText('mixer');
     await openShort(page, 'tests/fixtures/import-names/instrument_channels.mid');
     expect(once(namesFiles)).toEqual(['pt']);
@@ -7241,7 +7242,7 @@ test.describe('light version', () => {
     await start(page);
     await openShort(page, 'tests/fixtures/canvas/reunion.mscz');
     // A file from before MuseScore 4 shows its suffix, as the desktop's tab showed it (item L5l15)
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('*reunion.mscz');
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]')).toHaveText('*reunion.mscz');
     // but Home drops the suffix of every .mscz, of any version (RecentScoresModel::makeItem, item L5l17)
     await page.getByRole('button', { name: 'Melodraft: início' }).click();
     await expect(page.locator('#recent .rec-name')).toHaveText(['reunion']);
@@ -7805,7 +7806,7 @@ test.describe('light version', () => {
     const scoreTab = page.getByRole('tab', { name: /^parts-from-folder( Não salvo)?$/ });
     const fluteTab = page.getByRole('tab', { name: 'Flute (parte de parts-from-folder)' });
     const pianoTab = page.getByRole('tab', { name: 'Piano (parte de parts-from-folder)' });
-    await expect(page.locator('[role="tab"]')).toHaveText(['parts-from-folder', 'Flute', 'Piano']);
+    await expect(page.locator('.tablist [role="tab"]')).toHaveText(['parts-from-folder', 'Flute', 'Piano']);
     await expect(scoreTab).toHaveAttribute('aria-selected', 'true');
     // The score's own page: Flute and Piano on it.
     const inkScore = await inkOf(page, 0);
@@ -7853,10 +7854,10 @@ test.describe('light version', () => {
 
     // Another score in between: the parts' tabs and the solo stay.
     await page.locator('#file').setInputFiles(TRIUMPH);
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
     await pianoTab.click();
     await expect(pianoTab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('[role="tab"]')).toHaveText(['*parts-from-folder', 'Flute', 'Piano', 'triumph']);
+    await expect(page.locator('.tablist [role="tab"]')).toHaveText(['*parts-from-folder', 'Flute', 'Piano', 'triumph']);
     await expect(panel.getByRole('button', { name: 'Piano Solo' })).toHaveAttribute('aria-pressed', 'true');
     // Saved: the solo in the part's own file only.
     await page.locator('#score').focus();
@@ -8507,7 +8508,7 @@ test.describe('light version', () => {
     cello.out.auxSends = [{ active: true, signalAmount: 0.1 }, { active: true, signalAmount: 0 }];
     files['audiosettings.json'] = strToU8(JSON.stringify(settings, null, 4));
     await page.locator('#file').setInputFiles({ name: 'muse.mscz', mimeType: 'application/octet-stream', buffer: Buffer.from(zipSync(files)) });
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('*muse', { timeout: 60_000 });
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]')).toHaveText('*muse', { timeout: 60_000 });
     await page.locator('#rail').getByRole('button', { name: 'Mixer' }).click();
     const panel = page.getByRole('complementary', { name: 'Mixer' });
     await expect(panel.getByRole('region', { name: 'Violoncello' }).getByRole('button', { name: /^Violoncello Timbre/ })).toHaveText('MS Basic');
@@ -8521,7 +8522,7 @@ test.describe('light version', () => {
       return json;
     };
     expect(sorted(saved['audiosettings.json'])).toEqual(sorted(unzipSync(readFileSync('tests/fixtures/layout/real-muse.mscz'))['audiosettings.json']));
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('muse');
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]')).toHaveText('muse');
     await context.close();
   });
 
@@ -9363,7 +9364,7 @@ test.describe('light version', () => {
     // Another score, three pages side by side: Shift and a drag from the bottom margin of page 1 to the top of page 2
     // selects on both pages (Score::lassoSelect takes the rectangle to each page it covers), and the range goes on
     await page.locator('#file').setInputFiles(TRIUMPH);
-    await expect(page.locator('[role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]')).toHaveText('triumph', { timeout: 60_000 });
     await page.locator('#zoom-level').fill('35');
     await page.locator('#zoom-level').press('Enter');
     await expect(page.locator('#zoom-level')).toHaveValue('35%');
@@ -14164,7 +14165,7 @@ test.describe('light version', () => {
     await expect(dialog.getByRole('button', { name: 'Done' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'New score' }).click();
     await dialog.getByRole('searchbox').fill('flute');
@@ -15172,7 +15173,7 @@ test.describe('light version', () => {
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.locator('#file').setInputFiles('tests/fixtures/playback/sound-flags.mscx');
-    await expect(page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(/sound-flags/, { timeout: 60_000 });
+    await expect(page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)')).toHaveText(/sound-flags/, { timeout: 60_000 });
     await expect(page.locator('canvas.page[data-drawn]')).toHaveCount(1, { timeout: 60_000 });
     {
       const resources = (await engineStats(page)).resources;
@@ -15820,7 +15821,7 @@ test.describe('light version', () => {
     const panel = page.locator('#panel');
     const rows = page.locator('.hi-row');
     const current = page.locator('.hi-row[aria-current="step"]');
-    const tab = page.getByRole('tab').first();
+    const tab = page.locator('.tablist').getByRole('tab').first();
     const find = async (text: string) => {
       await page.locator('#score').focus();
       await page.keyboard.press('Control+f');
@@ -15980,7 +15981,7 @@ test.describe('light version', () => {
     await expect(top).toHaveAttribute('aria-pressed', 'false');
     await page.locator('#score').focus();
     await page.keyboard.press('Delete');
-    await expect(page.getByRole('tab').first()).toHaveText(/^\*/);
+    await expect(page.locator('.tablist').getByRole('tab').first()).toHaveText(/^\*/);
     await page.keyboard.press('Control+f');
     await page.keyboard.type('5-6');
     await page.keyboard.press('Enter');

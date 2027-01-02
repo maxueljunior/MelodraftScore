@@ -105,7 +105,8 @@ describe('the texts', () => {
       for (const [key, text] of Object.entries(texts)) {
         expect(text.trim(), `${lang} ${key}`).not.toBe('');
         expect(places(text), `${lang} ${key}`).toEqual(places(CLOUD_TEXTS.en[key as keyof typeof texts]));
-        expect(text, `${lang} ${key}`).not.toMatch(/sync|sincroni|synchron|同期|同步|MuseScore/i);
+        // (a2 is the one that says it is not a synchronization)
+        expect(text, `${lang} ${key}`).not.toMatch(key === 'a2' ? /MuseScore/i : /sync|sincroni|synchron|同期|同步|MuseScore/i);
       }
     }
   });

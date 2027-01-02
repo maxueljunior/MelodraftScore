@@ -62,7 +62,7 @@ const titleOf = (text: string): string => noMark(text.replace(/\s*\(&.\)/, '')).
 const lastOf = (path: Both<string[]>): Both => both(noDots(path.pt.at(-1)!), noDots(path.en.at(-1)!), path.own && noDots(path.own.at(-1)!));
 
 /** The items the page itself puts in a menu, by their function (main.ts, topItems) */
-const ADDED: Record<string, string> = { 'b-movimentos': 'number-by-movement' };
+const ADDED: Record<string, string> = { 'b-movimentos': 'number-by-movement', 'a-nuvem-abrir': 'file-open-from-cloud', 'a-nuvem-como': 'file-open-from-cloud' };
 
 /** The catalog, from the app's menus (menuData.ts's MENUS). A line whose action the menus no longer have is left out
  *  (tests/unit/leveAsk.test.ts says which). With another language, `other` has its texts and `title` its menus': the

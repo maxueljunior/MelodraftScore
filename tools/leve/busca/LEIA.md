@@ -89,10 +89,14 @@ node tools/leve/busca/mede.mjs [língua] erros modelo=saida.bin                 
 
 ## Uma função retirada, sem ensinar de novo
 
-O modelo continua a responder com a função que saiu. Em `leve/src/ask/askMix.ts`, `GONE` diz quais duas funções entram no lugar
+O modelo continua a responder com a função que saiu. Em `leve/src/ask/askMix.ts`, `GONE` diz quais funções entram no lugar
 dela (item L72: `a-guia`, o guia que saiu, vira Nova partitura ou o Manual online; vale a que o dicionário achou primeiro). O
 modelo não muda, e por isso nenhuma outra resposta muda. As frases dela passam, em `askData.ts`, no `askData` de cada língua e nos
 `treino*.json`, para a função que ajuda; nas `provas*.json`, as duas valem. Quando os modelos forem ensinados de novo, tire a linha.
+
+No L84d, `x-nuvem` ("o Melodraft não guarda na internet") virou três: salvar lá, abrir de lá e como funciona. O modelo não as
+distingue, então só a frase igual à do dicionário responde sozinha; as outras mostram as três. `THERE` e `CLOUD`, no mesmo arquivo,
+levam "abrir" e "salvar" para as de lá quando a frase diz "drive" ou "nuvem". Saem juntos com a linha.
 
 ## Em espanhol, francês, alemão, japonês e chinês
 

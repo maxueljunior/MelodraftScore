@@ -9,7 +9,9 @@ export type AskPlace =
   | { preferences: string }
   | { support: true }
   | { news: true }
-  | { vitrine: true };
+  | { vitrine: true }
+  /** How Google Drive and OneDrive work, and turning them off (item L84d) */
+  | { cloudHow: true };
 
 const COMMANDS: Record<string, string> = {
   'b-sustenido': 'sharp',
@@ -60,6 +62,7 @@ export function placeOf(id: string, path: readonly string[]): AskPlace | null {
   if (id === 'a-apoiar') return { support: true };
   if (id === 'a-novidades') return { news: true };
   if (id === 'a-vitrine') return { vitrine: true };
+  if (id === 'a-nuvem-como') return { cloudHow: true };
   if (path[0] === 'Paletas') return { panel: 'palettes' };
   if (path[0] === 'Propriedades') return { panel: 'properties' };
   if (path[0] === 'Layout') return { panel: 'layout' };

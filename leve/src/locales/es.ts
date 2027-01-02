@@ -62,11 +62,11 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: 'Quitar %1 de la lista',
   searchScores: 'Buscar partituras',
   drop: 'Suelte aquí un archivo de partitura para abrirlo, o una foto, un PDF, un audio o un video para convertirlo.',
-  fine: 'Melodraft es libre y de código abierto (GPL-3.0), hecho con el código de MuseScore Studio 4.7.6. Un proyecto independiente, sin vínculo con Muse Group ni respaldo suyo. Sus partituras se quedan en su dispositivo. Solo una foto, un PDF o una grabación que convierta puede ir al servicio de conversión de Melodraft, que borra el archivo después.',
+  fine: 'Melodraft es libre y de código abierto (GPL-3.0), hecho con el código de MuseScore Studio 4.7.6. Un proyecto independiente, sin vínculo con Muse Group ni respaldo suyo. Sus partituras se quedan en su dispositivo, o en su propio Google Drive u OneDrive si las guarda allí. Solo una foto, un PDF o una grabación que convierta puede ir al servicio de conversión de Melodraft, que borra el archivo después.',
   sourceCode: 'Código fuente en GitHub',
   licences: 'Licencias de terceros',
   consentTitle: '¿Contamos sus visitas a la aplicación?',
-  consentText: 'Si acepta, Google Analytics guarda cookies para contar las visitas a la aplicación y las funciones usadas. No se envía nada de sus partituras, ni siquiera sus nombres. Si rechaza, no se carga nada de Google. La respuesta vale también para el sitio, melodraft.com, y para la Vitrine.',
+  consentText: 'Si acepta, Google Analytics guarda cookies para contar las visitas a la aplicación y las funciones usadas. No se envía nada de sus partituras, ni siquiera sus nombres. Si rechaza, Google Analytics no se carga. La respuesta vale también para el sitio, melodraft.com, y para la Vitrine.',
   consentAccept: 'Aceptar',
   consentDecline: 'Rechazar',
   consentPolicy: 'Política de cookies',
@@ -318,7 +318,7 @@ const locale: Locale = {
     prefsFontDefault: 'La de la propia aplicación',
     prefsFontsNote: 'Solo aparecen las fuentes instaladas en este equipo; el texto cambia al instante.',
     prefsThemeFixed: 'El tema sigue ahora al sistema. Desactive esa opción para elegir uno.',
-    prefsSaveLead: 'Se guarda en este navegador una copia de cada partitura con cambios sin guardar, y la aplicación ofrece restaurarla la próxima vez que la abra. Al guardar o cerrar una partitura se elimina su copia; nada sale de su dispositivo. Guardar en la nube y publicar aún no están disponibles.',
+    prefsSaveLead: 'Se guarda en este navegador una copia de cada partitura con cambios sin guardar, y la aplicación ofrece restaurarla la próxima vez que la abra. Al guardar o cerrar una partitura se elimina su copia, que nunca sale de su dispositivo. En Google Drive y OneDrive solo se guarda cuando hace clic en Guardar. Publicar aún no está disponible.',
   },
 };
 export default locale;

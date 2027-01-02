@@ -16,7 +16,7 @@ Until December 2026 the project was called Notavia. This repository and some nam
 - **Converts** a photo or a PDF of printed music, or a recording (MP3, WAV, FLAC), into a score you can edit, with AI. It gets some notes wrong, so check the result.
 - **Saves and exports** `.mscz`, `.mscx`, MusicXML, MIDI, MEI, MNX, LRC, Braille, PDF, PNG, SVG, WAV, MP3, OGG, FLAC, AAC and MP4.
 
-Scores open from your device and save back to it. They are not uploaded. The one exception is what you choose to convert: the photo, PDF or recording goes to Melodraft's conversion service and is deleted once converted, unless you choose to send it to us to help improve it. It trains no AI.
+Scores open from your device and save back to it or, if you choose, to your own Google Drive or OneDrive, straight from the browser: they do not pass through our servers. The one exception is what you choose to convert: the photo, PDF or recording goes to Melodraft's conversion service and is deleted once converted, unless you choose to send it to us to help improve it. It trains no AI.
 
 It does not do everything the desktop program does. Not in the browser: Muse Sounds and Muse Sampler, VST plugins, Muse Hub, your own SoundFonts, and MuseScore.com and Audio.com accounts.
 

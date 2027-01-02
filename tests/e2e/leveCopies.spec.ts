@@ -55,7 +55,7 @@ test.describe('light version, the copies of auto save', () => {
     return page;
   }
   const ready = (page: Page) => expect(page.locator('body')).toHaveAttribute('data-engine', 'ready', { timeout: 60_000 });
-  const tab = (page: Page) => page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)');
+  const tab = (page: Page) => page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)');
   async function openScore(page: Page, file = 'tests/fixtures/playback/repeats.mscz'): Promise<void> {
     await page.locator('#file').setInputFiles(file);
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 60_000 });

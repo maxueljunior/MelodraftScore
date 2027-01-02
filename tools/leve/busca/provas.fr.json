@@ -387,7 +387,7 @@
 ["voyons comment ça sonne", "b-tocar", "val"],
 ["je veux que la partition se joue", "b-tocar", "val"],
 ["un tic tac pour ne pas me perdre", "b-metronomo", "val"],
-["voir mes partitions depuis un autre ordinateur", "x-nuvem", "val"],
+["voir mes partitions depuis un autre ordinateur", "a-nuvem-abrir file-save-to-cloud", "val"],
 ["passer ça à ma prof par whatsapp", "x-enviar", "val"],
 ["qu'il m'invente une chanson", "x-compor", "val"],
 ["chanter dans le micro et que les notes sortent", "x-gravar", "val"],
@@ -497,5 +497,8 @@
 ["je veux que chaque mouvement ait son propre compte de mesures", "b-movimentos", "L78"],
 ["le concerto va jusqu'à 200 mais le troisième mouvement devrait commencer à un", "b-movimentos", "L78"],
 ["que la numérotation revienne à un quand le mouvement change", "b-movimentos", "L78"],
-["des numéros de mesure séparés pour chaque mouvement", "b-movimentos", "L78"]
+["des numéros de mesure séparés pour chaque mouvement", "b-movimentos", "L78"],
+["mettre ma partition dans google drive","file-save-to-cloud","L84d"],
+["ouvrir ce que j’ai enregistré dans onedrive","a-nuvem-abrir","L84d"],
+["arrêter d’utiliser google drive","a-nuvem-como","L84d"]
 ]

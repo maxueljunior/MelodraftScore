@@ -5,7 +5,7 @@ import { MENUS, type MenuEntry } from '../../leve/src/menuData';
 import { buildCatalog, entryOfItem } from '../../leve/src/ask/askCatalog';
 import { THEMES } from '../../leve/src/ask/askData';
 import { askTitle, HINTS } from '../../leve/src/ask/askOpen';
-import { mix, type Guess } from '../../leve/src/ask/askMix';
+import { GONE, mix, type Guess } from '../../leve/src/ask/askMix';
 import { mayComeAhead } from '../../leve/src/ask/askAhead';
 import { asAsked } from '../../leve/src/ask/askFold';
 import { AskModel } from '../../leve/src/ask/askModel';
@@ -18,6 +18,8 @@ const missing: string[] = [];
 const catalog = buildCatalog(MENUS, (id) => missing.push(id));
 const words = new AskWords(catalog);
 const ids = new Set(catalog.map((entry) => entry.id));
+/** Whether the function comes in the place of one the model learned and the app no longer has (askMix.ts) */
+const inItsPlace = (id: string, kinds: string[]) => Object.entries(GONE).some(([gone, instead]) => kinds.includes(gone) && instead.includes(id));
 
 describe('the search\'s catalog', () => {
   it('names only actions the menus have, each function once and in a theme', () => {
@@ -127,6 +129,38 @@ describe('how to begin, now without the guide "Your first score" (item L72)', ()
   });
 });
 
+describe('Google Drive and OneDrive, where the models still say that no score is kept online (item L84d)', () => {
+  const SAVE = 'file-save-to-cloud';
+  const OPEN = 'a-nuvem-abrir';
+  const HOW = 'a-nuvem-como';
+  const WANTED: Record<string, [string, string][]> = {
+    pt: [['salvar na nuvem', SAVE], ['google drive', SAVE], ['salvar no onedrive', SAVE], ['abrir do google drive', OPEN], ['continuar em outro aparelho', OPEN], ['onde fica o arquivo', HOW], ['desligar o google drive', HOW]],
+    en: [['save to the cloud', SAVE], ['onedrive', SAVE], ['save to google drive', SAVE], ['open from google drive', OPEN], ['open on another computer', OPEN], ['where is my file', HOW], ['turn off google drive', HOW]],
+    es: [['guardar en la nube', SAVE], ['google drive', SAVE], ['abrir desde google drive', OPEN], ['desactivar google drive', HOW], ['dónde está mi archivo', HOW]],
+    fr: [['enregistrer dans le cloud', SAVE], ['google drive', SAVE], ['ouvrir depuis google drive', OPEN], ['désactiver google drive', HOW], ['où est mon fichier', HOW]],
+    de: [['in der Cloud speichern', SAVE], ['Google Drive', SAVE], ['aus Google Drive öffnen', OPEN], ['Google Drive abschalten', HOW], ['wo ist meine Datei', HOW]],
+    ja: [['クラウドに保存', SAVE], ['Google Drive', SAVE], ['Google Driveから開く', OPEN], ['Google Driveをオフにする', HOW], ['ファイルはどこ', HOW]],
+    zh: [['保存到云端', SAVE], ['Google Drive', SAVE], ['从谷歌云盘打开', OPEN], ['关闭谷歌云盘', HOW], ['我的文件在哪里', HOW]],
+  };
+  it.each(Object.entries(WANTED))('are found with the small model too: %s', async (lang, texts) => {
+    const other = lang === 'pt' || lang === 'en' ? null : OTHERS[lang as keyof typeof OTHERS];
+    const known = other ? new AskWords(buildCatalog(MENUS, undefined, other, titlesIn(lang as keyof typeof OTHERS)), other.words) : words;
+    const model = await AskModel.from(new Blob([readFileSync(`leve/src/models/ask-small${other ? `-${lang}` : ''}.bin`)]));
+    for (const [text, id] of texts) {
+      expect(known.search(text).found[0]?.id, text).toBe(id);
+      expect(mix(text, known, known.search(text), model.guess(text)).found[0]?.id, text).toBe(id);
+    }
+  });
+  it('said in other words, show the three, for the models take them as one', async () => {
+    const model = await AskModel.from(new Blob([readFileSync('leve/src/models/ask-small.bin')]));
+    for (const text of ['como paro de usar o google drive', 'is my music private in google drive', 'put this score on onedrive', 'keep my songs in my google account']) {
+      const { kind, found } = mix(text, words, words.search(text), model.guess(text));
+      expect(kind, text).toBe('unsure');
+      expect(found.map((entry) => entry.id).sort(), text).toEqual([HOW, OPEN, SAVE].sort());
+    }
+  });
+});
+
 describe('the small model', async () => {
   const model = await AskModel.from(new Blob([readFileSync('leve/src/models/ask-small.bin')]));
   const ask = (text: string) => {
@@ -187,7 +221,7 @@ describe('the small model', async () => {
   });
   it('knows every function of the catalog', () => {
     const sums = (model as unknown as { meta: { kinds: string[] } }).meta.kinds;
-    expect([...ids].filter((id) => !sums.includes(id))).toEqual([]);
+    expect([...ids].filter((id) => !sums.includes(id) && !inItsPlace(id, sums))).toEqual([]);
   });
 });
 
@@ -299,7 +333,7 @@ describe.each(Object.entries(IN_OTHERS) as [keyof typeof IN_OTHERS, (typeof IN_O
   });
   it('its model knows every function of the catalog', () => {
     const { kinds } = (model as unknown as { meta: { kinds: string[] } }).meta;
-    expect([...ids].filter((id) => !kinds.includes(id))).toEqual([]);
+    expect([...ids].filter((id) => !kinds.includes(id) && !inItsPlace(id, kinds))).toEqual([]);
   });
 });
 

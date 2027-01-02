@@ -387,7 +387,7 @@
 ["どんなふうに鳴るか聞こう", "b-tocar", "val"],
 ["楽譜を鳴らしたい", "b-tocar", "val"],
 ["ずれないようにカチカチ鳴らす", "b-metronomo", "val"],
-["別のパソコンから自分の楽譜を見る", "x-nuvem", "val"],
+["別のパソコンから自分の楽譜を見る", "a-nuvem-abrir file-save-to-cloud", "val"],
 ["これを whatsapp で先生に送る", "x-enviar", "val"],
 ["曲を考えてほしい", "x-compor", "val"],
 ["マイクに向かって歌うと音符になる", "x-gravar", "val"],
@@ -497,5 +497,8 @@
 ["楽章それぞれに独自の小節番号を付けたい", "b-movimentos", "L78"],
 ["協奏曲の番号が200まで続くけど第3楽章は1からにしたい", "b-movimentos", "L78"],
 ["楽章が変わったら番号を1に戻してほしい", "b-movimentos", "L78"],
-["楽章別の小節番号", "b-movimentos", "L78"]
+["楽章別の小節番号", "b-movimentos", "L78"],
+["楽譜をGoogle Driveに入れる","file-save-to-cloud","L84d"],
+["OneDriveに保存した楽譜を開く","a-nuvem-abrir","L84d"],
+["Google Driveを使うのをやめる","a-nuvem-como","L84d"]
 ]

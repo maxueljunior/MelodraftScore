@@ -62,11 +62,11 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   removeRecent: '从列表中移除 %1',
   searchScores: '搜索乐谱',
   drop: '将乐谱文件拖放到这里以打开，或拖放照片、PDF、音频或视频以转换。',
-  fine: 'Melodraft 是免费的开源软件（GPL-3.0），由 MuseScore Studio 4.7.6 的代码制作。这是一个独立项目，与 Muse Group 无关，也未获其认可。您的乐谱保留在您的设备上。只有您要转换的照片、PDF 或录音可能会发送到 Melodraft 的转换服务，转换后即被删除。',
+  fine: 'Melodraft 是免费的开源软件（GPL-3.0），由 MuseScore Studio 4.7.6 的代码制作。这是一个独立项目，与 Muse Group 无关，也未获其认可。您的乐谱保留在您的设备上；如果您保存到 Google Drive 或 OneDrive，则保留在您自己的账户里。只有您要转换的照片、PDF 或录音可能会发送到 Melodraft 的转换服务，转换后即被删除。',
   sourceCode: 'GitHub 上的源代码',
   licences: '第三方许可证',
   consentTitle: '统计您对应用的访问吗？',
-  consentText: '如果您接受，Google Analytics 会设置 Cookie 来统计对应用的访问和用到的功能。不会发送您乐谱的任何内容，连名称也不会。如果您拒绝，就不会从 Google 加载任何内容。您的回答对网站 melodraft.com 和 Vitrine 同样有效。',
+  consentText: '如果您接受，Google Analytics 会设置 Cookie 来统计对应用的访问和用到的功能。不会发送您乐谱的任何内容，连名称也不会。如果您拒绝，就不会加载 Google Analytics。您的回答对网站 melodraft.com 和 Vitrine 同样有效。',
   consentAccept: '接受',
   consentDecline: '拒绝',
   consentPolicy: 'Cookie 政策',
@@ -318,7 +318,7 @@ const locale: Locale = {
     prefsFontDefault: '应用自带',
     prefsFontsNote: '只列出此电脑上已安装的字体；文字会立即改变。',
     prefsThemeFixed: '主题现在跟随系统。关闭后才能选择。',
-    prefsSaveLead: '每份有未保存更改的乐谱都会在此浏览器中保留一份副本，下次打开应用时会提示恢复。保存或关闭乐谱后，其副本会被删除；任何内容都不会离开您的设备。云端保存和发布暂不可用。',
+    prefsSaveLead: '每份有未保存更改的乐谱都会在此浏览器中保留一份副本，下次打开应用时会提示恢复。保存或关闭乐谱后，其副本会被删除；副本绝不会离开您的设备。只有您点击“保存”时，才会保存到 Google Drive 和 OneDrive。发布暂不可用。',
   },
 };
 export default locale;

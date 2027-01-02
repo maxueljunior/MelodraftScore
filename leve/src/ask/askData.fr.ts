@@ -51,8 +51,9 @@ measures-per-system@Choisit combien de mesures tiennent sur chaque ligne.@mesure
 insert-textframe@Met un bloc de texte entre les portées.@cadre de texte;bloc de texte;zone de texte;paragraphe;explication de l'exercice
 file-new@Commence une partition vide ou à partir d'un modèle.@nouveau;nouvelle partition;partir de zéro;partition vierge;créer une partition;modèle;comment commencer;par où commencer;votre première partition;ma première partition;premiers pas
 file-open@Ouvre une partition enregistrée sur votre appareil.@ouvrir;ouvrir un fichier;ouvrir une partition;ouvrir un musicxml;ouvrir un midi
-file-save@Enregistre la partition sur votre appareil.@enregistrer;sauvegarder;sauver;enregistrer le fichier;sauvegarder la partition;ne pas perdre mon travail
+file-save@Enregistre la partition dans le même fichier : sur votre appareil ou, si elle y est déjà, dans Google Drive ou OneDrive.@enregistrer;sauvegarder;sauver;enregistrer le fichier;sauvegarder la partition;ne pas perdre mon travail
 file-save-as@Enregistre la partition sous un autre nom ou dans un autre dossier.@enregistrer sous;enregistrer sous un autre nom;changer le nom du fichier;renommer le fichier
+file-save-to-cloud@Enregistre la partition dans votre propre Google Drive ou OneDrive, dans un dossier appelé Melodraft. Ensuite, chaque clic sur Enregistrer écrit dans le même fichier.@enregistrer dans le cloud;cloud;google drive;onedrive;one drive;enregistrer dans google drive;enregistrer dans le drive;enregistrer dans onedrive;enregistrer sur internet;sauvegarde en ligne;synchroniser
 file-save-a-copy@Enregistre une copie et laisse l'original tel quel.@enregistrer une copie;dupliquer la partition;copie du fichier
 file-export@Crée un PDF, une image, un MP3, un MIDI, un MusicXML ou une vidéo.@exporter;enregistrer en pdf;faire un pdf;sortir un pdf;mp3;fichier audio;télécharger la partition;image de la partition;png;exporter en midi;musicxml;vidéo de la partition;convertir en image
 file-convert-to-score@Lit une photo, un PDF, un enregistrement ou le son d’une vidéo et écrit la partition, avec les paroles imprimées. On peut choisir les pages du PDF et les instruments de l’enregistrement. Peut se tromper sur quelques notes.@convertir un fichier;photo de la partition;photo en partition;pdf en partition;audio en partition;scanner une partition;numériser;transcrire un enregistrement;passer du papier à l'ordinateur;rendre un pdf modifiable;convertir un long pdf;pdf avec beaucoup de pages;choisir les pages du pdf;choisir les instruments de l'enregistrement;quels instruments jouent dans l'audio;mp3 en partition;convertir une vidéo;vidéo en partition;mp4 en partition;transcrire une vidéo;tirer les notes d'une vidéo;j'ai une vidéo et je veux la partition;ouvrir mp4;ouvrir une vidéo;webm;m4a en partition;convertir un m4a;ouvrir m4a;aac en partition;mémo vocal en partition;enregistrement du téléphone en partition
@@ -92,7 +93,6 @@ b-ponto@Allonge la note de la moitié de sa valeur.@point d'augmentation;note po
 b-prolongar@Additionne deux notes identiques en une seule, plus longue.@liaison;liaison de durée;relier deux notes identiques;prolonger la note;tenir la note sur la mesure suivante;la note continue à sonner;son continu;continuer dans la mesure suivante
 b-tocar@Joue la partition.@lecture;lire;jouer;écouter la partition;entendre;play;lancer la musique
 b-metronomo@Active le clic des temps pendant la lecture.@métronome;clic des temps;marquer la pulsation;battre la mesure;son des temps
-x-nuvem@Melodraft ne garde pas de partitions sur internet. Elles restent sur votre appareil.@enregistrer dans le cloud;cloud;google drive;enregistrer sur internet;sauvegarde en ligne;synchroniser;depuis un autre ordinateur;sur un autre ordinateur
 x-junto@Deux personnes ne peuvent pas travailler sur la même partition en même temps.@travailler avec un ami par internet;modifier ensemble;collaborer;collaboration;deux personnes en même temps;temps réel avec un ami
 x-enviar@Melodraft n'envoie pas de messages. Vous exportez le fichier et vous l'envoyez depuis votre application.@envoyer par whatsapp;whatsapp;envoyer par mail;envoyer à quelqu'un;partager;partager un lien;publier;à mon prof par whatsapp
 x-compor@Melodraft ne compose pas. Il écrit, joue et imprime la musique que vous créez.@compose-moi une chanson;fais-moi une chanson;créer de la musique tout seul;inventer une mélodie;arrangement automatique;musique automatique
@@ -104,6 +104,8 @@ menu-file-open@Montre les dernières partitions que vous avez ouvertes.@ouvrir r
 file-close@Ferme la partition ouverte.@fermer;fermer la partition;fermer le fichier;fermer l'onglet
 file-save-selection@Enregistre dans un nouveau fichier seulement le passage choisi.@enregistrer la sélection;enregistrer seulement un passage;enregistrer un morceau de la partition;enregistrer seulement une partie
 quit@Ferme tout et revient à l'Accueil.@quitter;quitter le programme;tout fermer;terminer
+a-nuvem-abrir@Ouvre une partition qui est dans votre Google Drive ou OneDrive, aussi celle enregistrée sur un autre appareil. Les mêmes onglets sont dans l’accueil, à côté de Récents.@ouvrir depuis google drive;ouvrir depuis le drive;ouvrir depuis onedrive;ouvrir une partition du cloud;depuis un autre ordinateur;sur un autre ordinateur;continuer sur un autre appareil;chercher dans google drive
+a-nuvem-como@Dit ce que Melodraft voit dans votre compte, où est le fichier et quand il est enregistré, avec le bouton pour désactiver. C’est aussi dans la flèche à côté d’Enregistrer.@désactiver google drive;désactiver onedrive;déconnecter google drive;déconnecter mon compte google;retirer l’autorisation;où est mon fichier;où est enregistrée ma partition;melodraft voit mes fichiers;confidentialité
 g-colar@Colle le passage avec des notes de durée moitié ou double.@coller à la moitié de la durée;coller au double de la durée;coller plus rapide;coller plus lent
 notation-swap@Échange le passage choisi avec ce que vous avez copié, et garde ce qui en sort.@échanger avec le presse-papier;échanger avec ce que j'ai copié;échanger deux passages
 g-selecionar@Sélectionne d'un coup tout ce qui est semblable, ou une section entière.@sélectionner les semblables;sélectionner les pareils;sélectionner la section;sélectionner tout ce qui se ressemble;sélectionner plus
@@ -200,7 +202,7 @@ pr-pequena@Rend la note plus petite, comme pour les notes repères.@petite note;
 f-idioma@Change la langue de Melodraft.@langue;changer la langue;mettre en français;language
 f-atalhos@Montre et change les touches de chaque fonction.@raccourcis;raccourcis clavier;touches rapides;changer un raccourci
 f-aparencia@Change le thème clair ou sombre, les couleurs et la taille des lettres de l'application.@thème;thème sombre;mode sombre;mode nuit;contraste élevé;apparence de l'application
-f-autosave@Enregistre la partition toute seule à intervalles de quelques minutes.@enregistrement automatique;enregistrer automatiquement;sauvegarde automatique;enregistrer tout seul
+f-autosave@Garde toute seule sur cet appareil, à intervalles de quelques minutes, une copie de ce qui n’est pas encore enregistré.@enregistrement automatique;enregistrer automatiquement;sauvegarde automatique;enregistrer tout seul
 a-novidades@Dit ce qui a changé dans Melodraft à chaque version.@nouveautés;ce qui a changé;quoi de neuf;nouvelle version;version de l’application;historique des versions;mises à jour
 a-vitrine@Ouvre, dans un autre onglet, la page où musiciens, professeurs, groupes, écoles et luthiers publient leur propre profil. Seul celui qui publie crée un compte.@vitrine;faire connaître mon travail;faire connaître mon groupe;publier mon profil;trouver un professeur de musique;trouver des musiciens
 a-apoiar@Aide à garder Melodraft en ligne, avec le montant que vous voulez.@soutenir;faire un don;don;contribuer
@@ -498,6 +500,9 @@ Vitrine=Vitrine
 Support Melodraft=Soutenez Melodraft
 Side bar (at the bottom on a phone)=Barre latérale (en bas, sur le téléphone)
 Original=Original
+Open from the cloud…=Ouvrir depuis le cloud…
+How it works=Comment ça marche
+Google Drive and OneDrive: how it works=Google Drive et OneDrive : comment ça marche
 Original beside the score=Original à côté
 Review=Vérifier
 Review the conversion=Vérifier la conversion

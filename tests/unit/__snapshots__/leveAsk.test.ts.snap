@@ -2,7 +2,6 @@
 
 exports[`the search's catalog > has every action of the menus that works (what is left out, by name) 1`] = `
 [
-  "file-save-to-cloud",
   "file-share-audio",
   "check-update",
   "ask-help",

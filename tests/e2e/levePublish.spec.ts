@@ -525,7 +525,7 @@ test.describe('light version, at the moment of a publishing', () => {
     const font = /res\/fonts\/liberation-narrow\//;
     late(site, font, 1000);
     await page.locator('#file').setInputFiles(CAP_ARIAL_NARROW);
-    await expect(page.getByRole('tab')).toHaveCount(3, { timeout: 30_000 });
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(3, { timeout: 30_000 });
     expect(refused(site, font)).toBeGreaterThan(0);
 
     expect(await enginesReplaced(page)).toBe(0);
@@ -544,7 +544,7 @@ test.describe('light version, at the moment of a publishing', () => {
     await expectOpen(page);
     // An import is a score not saved yet
     await page.locator('#file').setInputFiles(MUSICXML);
-    const tab = page.locator('[role="tab"][aria-selected="true"]:not(.prop-tab)');
+    const tab = page.locator('.tablist [role="tab"][aria-selected="true"]:not(.prop-tab)');
     await expect(tab).toHaveText('*search-fixture.musicxml', { timeout: 30_000 });
     // (what saving needs is here before anyone saves)
     await expect.poll(() => came(site, /^\/assets\/saving-/) && came(site, /^\/assets\/autosave-/)).toBeTruthy();
@@ -566,7 +566,7 @@ test.describe('light version, at the moment of a publishing', () => {
     await updated.getByRole('button', { name: 'Agora não' }).click();
     await page.locator('#file').setInputFiles(CAP_ARIAL_NARROW);
     await expect(updated).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(page.locator('.tablist').getByRole('tab')).toHaveCount(1);
     await expect(tab).toHaveText('*search-fixture.musicxml');
     await expect(page.locator('#score')).toHaveAttribute('data-state', 'shown', { timeout: 30_000 });
     // Nothing loads the page by itself
