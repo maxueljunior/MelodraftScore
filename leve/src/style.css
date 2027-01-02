@@ -2989,10 +2989,13 @@ body.mnemonics .menubar u {
     padding: 0 4px;
     gap: 0;
   }
+  /* (the arrow close to the name, and to the search: the room is for the name and for where the score is, under it) */
   .head .title-sel[data-has-scores] {
     display: inline-flex;
     max-width: none;
     flex: 1 1 0;
+    gap: 2px;
+    padding-right: 4px;
   }
   .tool {
     height: 56px;
