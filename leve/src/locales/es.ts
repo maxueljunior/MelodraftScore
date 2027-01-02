@@ -173,7 +173,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   exportFailed: 'No se pudo exportar %1: %2',
   saved: 'Guardado: %1.',
   saveFailed: 'No se pudo guardar %1: %2',
-  saving: 'Guardando %1…',
   chooseFolder: 'Elegir carpeta…',
   chooseFolderAsk: 'Elija la carpeta donde va la carpeta de la partitura, %1.',
   openFolderAsk: '%1 es una partitura en una carpeta sin comprimir: su estilo y sus partes están en los archivos de al lado. Elija esa carpeta (%2) para que también se abran.',

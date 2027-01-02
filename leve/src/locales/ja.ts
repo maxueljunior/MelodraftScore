@@ -173,7 +173,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   exportFailed: '%1 をエクスポートできませんでした：%2',
   saved: '保存しました：%1。',
   saveFailed: '%1 を保存できませんでした：%2',
-  saving: '%1 を保存しています…',
   chooseFolder: 'フォルダーを選択…',
   chooseFolderAsk: 'スコアのフォルダー %1 を置くフォルダーを選んでください。',
   openFolderAsk: '%1 は非圧縮フォルダーのスコアです。スタイルとパートは隣のファイルにあります。それらも開くには、そのフォルダー（%2）を選んでください。',

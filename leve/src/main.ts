@@ -135,9 +135,21 @@ let toastTimer = 0;
 function tell(text: string): void {
   // (item L73: on a phone the pencil and the keys show that the writing began or ended: only for the screen reader there)
   toast.toggleAttribute('data-quiet', text === t('inputByNoteNameMode') || text === t('normalMode'));
+  toast.removeAttribute('data-save');
   toast.textContent = text;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.textContent = ''), 3500);
+}
+/** Item L87: the sign of a save in the menu band (saveStage.ts), the same for this device and the cloud; null until it is
+ *  downloaded, and then the message alone says it, as before. It never makes a save wait. */
+let saveStage: import('./saveStage').SaveStage | null = null;
+const loadSaveStage = () => import('./saveStage').then(({ SaveStage }) => (saveStage ??= new SaveStage()));
+/** A save ended well: the sign shows it, and the message is only for the screen reader; or also on the screen, when it says
+ *  `more` than that it is saved. `name`: of a file that is not the score's own (a copy). */
+function tellSaved(text: string, { end = 'saved', place = 'device', name, more = false }: import('./cloud').SaveTold = {}): void {
+  const signed = saveStage?.end(end, place, name) ?? false;
+  tell(text);
+  toast.toggleAttribute('data-save', signed && !more);
 }
 onDisabledItem(tell);
 setBackText(t('menuBack'));
@@ -2256,6 +2268,7 @@ async function saveFolder(
   const { allowWriting, writeFolder, writeIntoFolder } = await loadSaving();
   if ('dir' in where && !(await allowWriting(where.dir))) throw new Error(t('folderRefused', where.dir.name));
   // (item L10o: `options` [1], of Save selection, which is a copy)
+  saveStage?.begin('device');
   const files = await writeScore('mscx', name, options);
   let dir: FileSystemDirectoryHandle;
   if ('dir' in where) {
@@ -2271,7 +2284,7 @@ async function saveFolder(
     score.folder = { dir, name };
     keep(score, `${name}.mscx`, file.bytes, `${name}.mscz`);
   }
-  tell(t('saved', `${dir.name}/${name}.mscx`));
+  tellSaved(t('saved', `${dir.name}/${name}.mscx`), { name: copy ? name : undefined });
 }
 
 // --- Item L10r3: auto save (Preferences > Save & publish; ProjectAutoSaver). Every "Auto save every" minutes, the score
@@ -2521,6 +2534,12 @@ const loadCloud = (): Promise<import('./cloud').Cloud> =>
             showHomePage('scores');
           },
           tell,
+          saving: (state, service) => {
+            if (state === 'saving') saveStage?.begin(service);
+            else if (state === 'failed') saveStage?.fail(service, true);
+            else saveStage?.clear();
+          },
+          tellSaved,
           date: formatModified,
           nameOf: recentNameOf,
           language: document.documentElement.lang,
@@ -2616,6 +2635,7 @@ async function saveInCloud(service: import('./cloudConfig').CloudName, as?: stri
     if (ink) await settleInk();
     end = await (await loadCloud()).save(score, service, as !== undefined || !score.cloud || score.cloud.service === service, as);
   } catch (error) {
+    saveStage?.fail(service);
     tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
     return false;
   } finally {
@@ -2643,7 +2663,8 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Pr
   saving = true;
   // (item L86: from there to here, which is said: from now on Save writes here)
   const from = mode === 'as' ? score.cloud?.service : undefined;
-  const done = (text: string, name: string) => tell(from && cloud ? cloud.movedHere(from, name) : text);
+  const done = (text: string, name: string, told: import('./cloud').SaveTold = {}) =>
+    from && cloud ? tellSaved(cloud.movedHere(from, name), { ...told, more: true }) : tellSaved(text, told);
   try {
     if (ink) await settleInk();
     if (mode === 'selection') return await saveSelection(score);
@@ -2656,7 +2677,7 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Pr
       if (await savesInPlace(score.opened, score.bytes, score.bytesName)) score.handle = score.opened.handle;
     }
     if (mode === 'save' && score.handle) {
-      setStatus(t('saving', score.handle.name));
+      saveStage?.begin('device');
       const [file] = await writeScore('mscz', score.title);
       const name = score.handle.name;
       if ((await writeOrDownload(score.handle, file.bytes, MSCZ_MIME, false)) === 'downloaded') {
@@ -2664,11 +2685,11 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Pr
         // no save dialog, and Save asks again (its file stays as it was).
         score.handle = undefined;
         keep(score, name, file.bytes);
-        tell(t('writeRefused', name));
+        tellSaved(t('writeRefused', name), { end: 'downloaded', place: 'downloads', more: true });
         return true;
       }
       keep(score, name, file.bytes, name, await changedAt(score.handle));
-      tell(t('saved', name));
+      tellSaved(t('saved', name));
       return true;
     }
     const base = mode === 'copy' ? `${score.title} - ${t('copySuffix')}` : as !== undefined ? (await import('./cloudShared')).safeName(as) : score.title;
@@ -2676,10 +2697,11 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Pr
     const picked = await pickFile(`${base}.mscz`, saveKinds(canPickFolder), 'notavia-save', near);
     if (picked === 'cancel') return false;
     if (picked === 'download') {
+      saveStage?.begin('device');
       const [file] = await writeScore('mscz', base);
       download(`${base}.mscz`, file.bytes, MSCZ_MIME);
       if (mode !== 'copy') keep(score, `${base}.mscz`, file.bytes);
-      done(t('downloaded', `${base}.mscz`), `${base}.mscz`);
+      done(t('downloaded', `${base}.mscz`), `${base}.mscz`, { end: 'downloaded', place: 'downloads', name: mode === 'copy' ? base : undefined });
       return true;
     }
     const chosen = picked.handle.name;
@@ -2696,12 +2718,12 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Pr
       }
       return !!parent;
     }
-    setStatus(t('saving', chosen));
+    saveStage?.begin('device');
     const [file] = await writeScore('mscz', titleOf(chosen));
     if ((await writeOrDownload(picked.handle, file.bytes, MSCZ_MIME, true)) === 'downloaded') {
       // (the browser gave the file but refused to write in it: downloaded instead, as above)
       if (mode !== 'copy') keep(score, chosen, file.bytes);
-      tell([t('writeRefused', chosen), ...(from && cloud ? [cloud.movedHere(from, chosen)] : [])].join(' '));
+      tellSaved([t('writeRefused', chosen), ...(from && cloud ? [cloud.movedHere(from, chosen)] : [])].join(' '), { end: 'downloaded', place: 'downloads', more: true });
       return true;
     }
     if (mode !== 'copy') {
@@ -2709,19 +2731,23 @@ async function save(mode: 'save' | 'as' | 'copy' | 'selection', as?: string): Pr
       score.folder = undefined;
       keep(score, chosen, file.bytes, chosen, await changedAt(picked.handle));
     }
-    done(t('saved', chosen), chosen);
+    done(t('saved', chosen), chosen, { name: mode === 'copy' ? titleOf(chosen) : undefined });
     return true;
   } catch (error) {
+    const asked = error instanceof Error && 'kept' in error && !error.kept;
+    saveStage?.fail('device', asked);
     // (item L79: a folder left with files of two versions is not for a message that goes by itself)
-    if (error instanceof Error && 'kept' in error && !error.kept) {
+    if (asked) {
       const { ask } = await import('./dialog');
       await ask(t('scoreNotSaved'), error.message, [{ label: t('ok'), value: 'ok', primary: true }]);
+      saveStage?.clear();
       return false;
     }
     tell(t('saveFailed', score.title, error instanceof Error ? error.message : String(error)));
     return false;
   } finally {
     saving = false;
+    saveStage?.settle();
   }
 }
 
@@ -2747,7 +2773,7 @@ async function saveSelection(score: OpenScore): Promise<boolean> {
   if (picked === 'cancel') return false;
   if (picked === 'download') {
     download(`${base}.mscz`, first.bytes, MSCZ_MIME);
-    tell(t('downloaded', `${base}.mscz`));
+    tellSaved(t('downloaded', `${base}.mscz`), { end: 'downloaded', place: 'downloads', name: base });
     return true;
   }
   const chosen = picked.handle.name;
@@ -2759,10 +2785,11 @@ async function saveSelection(score: OpenScore): Promise<boolean> {
     if (parent) await saveFolder(score, { parent }, name, true, [1, 0]);
     return !!parent;
   }
-  setStatus(t('saving', chosen));
+  saveStage?.begin('device');
   const [file] = titleOf(chosen) === base ? [first] : await writeScore('mscz', titleOf(chosen), [1, 0]);
   const how = await writeOrDownload(picked.handle, file.bytes, MSCZ_MIME, true);
-  tell(t(how === 'downloaded' ? 'writeRefused' : 'saved', chosen));
+  if (how === 'downloaded') tellSaved(t('writeRefused', chosen), { end: 'downloaded', place: 'downloads', more: true });
+  else tellSaved(t('saved', chosen), { name: titleOf(chosen) });
   return true;
 }
 
@@ -8815,7 +8842,7 @@ if (location.origin === OLD_ADDRESS) {
 }
 // What saving needs, ready before the first Ctrl+S (the browser's save dialog wants it soon after the key), and what keeps
 // a copy of the changes: in a page left open while a new version is published, both go on working (item L29).
-setTimeout(() => void ahead(() => Promise.all([loadSaving(), loadAutosave(), loadCopyNotice()])).catch(() => {}), 1500);
+setTimeout(() => void ahead(() => Promise.all([loadSaving(), loadAutosave(), loadCopyNotice(), loadSaveStage()])).catch(() => {}), 1500);
 
 // For the browser test and tools/leve/measure-app.mjs: what the worker downloaded, how much memory the engine has,
 // and the playback state.

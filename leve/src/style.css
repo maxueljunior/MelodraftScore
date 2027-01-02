@@ -1870,6 +1870,11 @@ body.mnemonics .menubar u {
   opacity: 0;
   transform: translate(-50%, 8px);
 }
+/* (item L87: the sign of a save shows it, in the menu band: this is for the screen reader) */
+.toast[data-save] {
+  opacity: 0;
+  transition: none;
+}
 /* Item L4q: an opening that takes long says so, with Cancel. A card slip like the dialogs, where the toast is, but
    it stays and takes presses: the score's other tabs stay in view (no modal). The words over the moving band, Cancel
    at the right. */

@@ -23,6 +23,55 @@ export interface Release {
 
 export const NEWS: Release[] = [
   {
+    version: '4.17.0',
+    month: '2027-01',
+    main: [
+      {
+        icon: 'i-check',
+        title: {
+          pt: 'Veja a partitura ser salva',
+          en: 'See your score being saved',
+          es: 'Mira cómo se guarda tu partitura',
+          fr: 'Voyez votre partition s’enregistrer',
+          de: 'Sehen, wie die Partitur gespeichert wird',
+          ja: '楽譜が保存される様子が見えます',
+          zh: '看得见的保存过程',
+        },
+        text: {
+          pt: 'Enquanto salva, uma pauta ondula no alto da tela. Quando está guardada, as notas assentam e a barra final fecha. Tudo sem cobrir a música.',
+          en: 'While it saves, a staff ripples at the top of the screen. Once it is kept, the notes settle and the final barline closes. The music is never covered.',
+          es: 'Mientras guarda, un pentagrama ondula en lo alto de la pantalla. Cuando está guardada, las notas se asientan y la barra final cierra. Sin tapar la música.',
+          fr: 'Pendant l’enregistrement, une portée ondule en haut de l’écran. Ensuite, les notes se posent et la barre finale se ferme. La musique n’est jamais cachée.',
+          de: 'Beim Speichern schwingt oben ein Notensystem. Ist die Partitur gesichert, setzen sich die Noten und der Schlussstrich erscheint. Die Musik bleibt immer frei.',
+          ja: '保存中は画面の上で五線が波打ちます。保存が終わると音符が収まり、終止線が引かれます。楽譜は隠れません。',
+          zh: '保存时，屏幕上方的五线谱会飘动。保存完成后，音符归位，终止线落下。不会遮住乐谱。',
+        },
+      },
+      {
+        icon: 'i-page',
+        title: {
+          pt: 'Igual em todo lugar, e diz a verdade',
+          en: 'The same everywhere, and it tells the truth',
+          es: 'Igual en todas partes, y dice la verdad',
+          fr: 'Pareil partout, et il dit la vérité',
+          de: 'Überall gleich, und immer ehrlich',
+          ja: 'どこに保存しても同じ表示',
+          zh: '无论保存到哪里都一样',
+        },
+        text: {
+          pt: 'No aparelho, no Google Drive ou no OneDrive, “Salva” só aparece depois que o arquivo está lá. Se não deu, a pauta fica solta e o app diz por quê.',
+          en: 'On your device, in Google Drive or in OneDrive, “Saved” only appears once the file is there. If it fails, the staff stays loose and the app says why.',
+          es: 'En el dispositivo, en Google Drive o en OneDrive, “Guardada” solo aparece cuando el archivo ya está allí. Si falla, el pentagrama queda suelto y la app dice por qué.',
+          fr: 'Sur l’appareil, dans Google Drive ou OneDrive, «\u00a0Enregistrée\u00a0» n’apparaît qu’une fois le fichier arrivé. En cas d’échec, la portée reste libre et l’app dit pourquoi.',
+          de: 'Ob Gerät, Google Drive oder OneDrive: „Gespeichert“ erscheint erst, wenn die Datei dort ist. Klappt es nicht, bleibt das System lose und die App sagt, warum.',
+          ja: 'デバイスでも、Google Drive や OneDrive でも、「保存しました」はファイルが届いてから表示されます。失敗したときは五線がほどけたままになり、理由が示されます。',
+          zh: '无论是本设备、Google Drive 还是 OneDrive，文件真正保存好后才会显示“已保存”。如果失败，五线谱会保持松散，应用会说明原因。',
+        },
+      },
+    ],
+    more: [],
+  },
+  {
     version: '4.16.0',
     month: '2027-01',
     main: [

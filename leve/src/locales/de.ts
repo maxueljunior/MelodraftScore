@@ -174,7 +174,6 @@ const own: Omit<Record<MessageKey, string>, keyof typeof MESSAGES> = {
   exportFailed: '%1 konnte nicht exportiert werden: %2',
   saved: 'Gespeichert: %1.',
   saveFailed: '%1 konnte nicht gespeichert werden: %2',
-  saving: '%1 wird gespeichert…',
   chooseFolder: 'Ordner wählen…',
   chooseFolderAsk: 'Wählen Sie den Ordner, in den der Ordner der Partitur, %1, kommt.',
   openFolderAsk: '%1 ist eine Partitur in einem unkomprimierten Ordner: Ihr Stil und ihre Auszüge sind in den Dateien daneben. Wählen Sie diesen Ordner (%2), damit sie auch geöffnet werden.',
